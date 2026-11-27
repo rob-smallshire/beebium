@@ -462,6 +462,180 @@ TEST_CASE("An empty deck's Recent opens to one greyed line, \"No Recent Tapes\""
     CHECK_FALSE(recent->menu()->actions().front()->isEnabled());
 }
 
+// --- the tape library (#321) -----------------------------------------------------------
+
+TEST_CASE("The library's tapes are listed once on connect, by their kind",
+          "[cassette][library]") {
+    Deck d;
+    REQUIRE(wait_until([&] { return d.cassette.library_tapes().size() == 3; }));
+    CHECK(d.server.library.list_requests == 1);
+    CHECK(d.server.library.last_kind == beebium::LIBRARY_ITEM_KIND_TAPE);
+    const LibraryEntry* welcome = d.cassette.library_tape(QStringLiteral("acorn-welcome-tape"));
+    REQUIRE(welcome);
+    CHECK(welcome->title == QStringLiteral("Acorn Welcome Tape"));
+    CHECK(welcome->filename == QStringLiteral("acorn-welcome-tape.uef"));
+    CHECK(welcome->writable);
+    CHECK_FALSE(d.cassette.library_tape(QStringLiteral("acorn-demonstration-tape"))->writable);
+}
+
+TEST_CASE("An empty deck's menu offers Library after New Blank Tape, inserting by id",
+          "[cassette][deck][library]") {
+    Deck d;
+    REQUIRE(wait_until([&] { return !d.cassette.library_tapes().empty(); }));
+    QMenu* menu = d.row.browse_menu();
+    Q_EMIT menu->aboutToShow();
+    QStringList top;
+    for (QAction* action : menu->actions()) {
+        if (!action->isSeparator()) {
+            top << action->text();
+        }
+    }
+    CHECK(top == QStringList{QStringLiteral("Browse..."), QStringLiteral("Recent"),
+                             QStringLiteral("New Blank Tape"), QStringLiteral("Library"),
+                             QStringLiteral("Input Device")});
+    QMenu* library = action_named(menu, QStringLiteral("Library"))->menu();
+    REQUIRE(library);
+    CHECK(library->toolTipsVisible());
+    QStringList titles;
+    for (QAction* action : library->actions()) {
+        titles << action->text();
+    }
+    CHECK(titles == QStringList{QStringLiteral("Acorn Demonstration Tape"),
+                                QStringLiteral("Acorn Welcome Tape")});
+    QAction* welcome = action_named(library, QStringLiteral("Acorn Welcome Tape"));
+    CHECK(welcome->toolTip() == QStringLiteral("The cassette that came with the BBC Micro."));
+    welcome->trigger();
+    REQUIRE(wait_until([&] { return d.row.name_text() == QStringLiteral("Acorn Welcome Tape"); }));
+    {
+        std::lock_guard lock(d.server.cassette.calls_mutex);
+        CHECK(d.server.cassette.inserted_urls == std::vector<std::string>{"acorn-welcome-tape"});
+    }
+    CHECK(d.cassette.deck().borrowed());
+    CHECK(d.cassette.deck().library_title == QStringLiteral("Acorn Welcome Tape"));
+    // Recent is for the user's own files.
+    wait_until([] { return false; }, std::chrono::milliseconds(100));
+    CHECK(d.settings.recent_tapes().isEmpty());
+}
+
+TEST_CASE("With no usable library tape the Library menu says so, and a remote server still lends",
+          "[cassette][deck][library]") {
+    Deck d;
+    {
+        std::lock_guard lock(d.server.library.mutex);
+        for (auto& item : d.server.library.tapes) {
+            item.usable = false;
+        }
+    }
+    d.cassette.start(channel_to(d.server));
+    REQUIRE(wait_until([&] { return d.server.library.list_requests == 2; }));
+    REQUIRE(wait_until([&] { return d.cassette.deck().known && !d.cassette.library_tapes().empty(); }));
+    d.local = false;
+    d.row.refresh();
+    QMenu* menu = d.row.browse_menu();
+    Q_EMIT menu->aboutToShow();
+    QAction* library = action_named(menu, QStringLiteral("Library"));
+    REQUIRE(library);
+    CHECK(library->isEnabled());
+    REQUIRE(library->menu()->actions().size() == 1);
+    CHECK(library->menu()->actions().front()->text() ==
+          QStringLiteral("No library tapes for this machine"));
+    CHECK_FALSE(library->menu()->actions().front()->isEnabled());
+}
+
+TEST_CASE("A borrowed tape shows its title and a Library badge, and no path to copy",
+          "[cassette][deck][library]") {
+    Deck d;
+    d.load();
+    CHECK_FALSE(d.row.shows_library_badge());
+    CHECK(std::unique_ptr<QMenu>(d.row.make_path_menu()) != nullptr);
+    d.row.key(CassetteKey::eject)->click();
+    REQUIRE(wait_until([&] { return !d.cassette.deck().tape_inserted; }));
+    d.cassette.insert_from_library(QStringLiteral("acorn-welcome-tape"),
+                                   QStringLiteral("Acorn Welcome Tape"));
+    REQUIRE(wait_until([&] { return d.row.shows_library_badge(); }));
+    CHECK(d.row.name_text() == QStringLiteral("Acorn Welcome Tape"));
+    CHECK(d.row.library_badge()->text() == QStringLiteral("Library"));
+    CHECK(d.row.library_badge()->toolTip() == QStringLiteral("Borrowed from the library"));
+    CHECK_FALSE(d.row.name_label()->toolTip().contains(QStringLiteral("acorn-welcome-tape")));
+    CHECK(std::unique_ptr<QMenu>(d.row.make_path_menu()) == nullptr);
+}
+
+TEST_CASE("A borrowed plain UEF offers Save a Copy and Restore Original; a CSW offers neither",
+          "[cassette][deck][library][actions]") {
+    Deck d;
+    REQUIRE(wait_until([&] { return !d.cassette.library_tapes().empty(); }));
+    d.cassette.insert_from_library(QStringLiteral("acorn-demonstration-tape"),
+                                   QStringLiteral("Acorn Demonstration Tape"));
+    REQUIRE(wait_until([&] { return d.row.shows_library_badge(); }));
+    CHECK_FALSE(d.row.offers_library_actions());
+    CHECK_FALSE(d.row.actions_button()->isVisibleTo(&d.row));
+    d.row.key(CassetteKey::eject)->click();
+    REQUIRE(wait_until([&] { return !d.cassette.deck().tape_inserted; }));
+
+    d.cassette.insert_from_library(QStringLiteral("acorn-welcome-tape"),
+                                   QStringLiteral("Acorn Welcome Tape"));
+    REQUIRE(wait_until([&] { return d.row.shows_library_badge(); }));
+    CHECK(d.row.offers_library_actions());
+    CHECK(d.row.actions_button()->isVisibleTo(&d.row));
+    CHECK(d.row.actions_button()->popupMode() == QToolButton::InstantPopup);
+    std::unique_ptr<QMenu> menu(d.row.make_library_menu());
+    REQUIRE(menu);
+    QStringList texts;
+    for (QAction* action : menu->actions()) {
+        texts << action->text();
+    }
+    CHECK(texts == QStringList{QStringLiteral("Save a Copy..."), QStringLiteral("Restore Original")});
+    CHECK(d.row.save_copy_name() == QStringLiteral("acorn-welcome-tape.uef"));
+    d.local = false;
+    menu.reset(d.row.make_library_menu());
+    CHECK_FALSE(action_named(menu.get(), QStringLiteral("Save a Copy..."))->isEnabled());
+    CHECK(action_named(menu.get(), QStringLiteral("Restore Original"))->isEnabled());
+}
+
+TEST_CASE("A borrowed tape's Restore Original asks first; Save a Copy saves or says why not",
+          "[cassette][deck][library][actions]") {
+    Deck d;
+    d.cassette.insert_from_library(QStringLiteral("acorn-welcome-tape"),
+                                   QStringLiteral("Acorn Welcome Tape"));
+    REQUIRE(wait_until([&] { return d.row.shows_library_badge(); }));
+    QStringList asked;
+    bool answer = false;
+    d.row.set_confirm_restore([&](const QString& title) {
+        asked << title;
+        return answer;
+    });
+    d.row.restore_original();
+    CHECK(asked == QStringList{QStringLiteral("Acorn Welcome Tape")});
+    wait_until([] { return false; }, std::chrono::milliseconds(100));
+    {
+        std::lock_guard lock(d.server.cassette.calls_mutex);
+        CHECK(d.server.cassette.restores == 0);
+    }
+    answer = true;
+    d.row.restore_original();
+    REQUIRE(wait_until([&] {
+        std::lock_guard lock(d.server.cassette.calls_mutex);
+        return d.server.cassette.restores == 1;
+    }));
+
+    d.row.save_copy_to(d.dir.filePath(QStringLiteral("Mine")));
+    REQUIRE(wait_until([&] { return QFileInfo::exists(d.dir.filePath(QStringLiteral("Mine.uef"))); }));
+    REQUIRE(wait_until([&] {
+        return d.row.message_text() == QStringLiteral("Saved a copy as Mine.uef");
+    }));
+    {
+        std::lock_guard lock(d.server.cassette.calls_mutex);
+        CHECK(d.server.cassette.last_save_overwrite == true);
+    }
+    CHECK(d.settings.recent_tapes().isEmpty());
+    d.row.save_copy_to(d.dir.filePath(QStringLiteral("Mine.csw")));
+    // The server's sentence, verbatim, as the deck shows a refusal.
+    REQUIRE(wait_until([&] {
+        return d.row.message_text() == QStringLiteral("A copy of this tape must end in .uef.");
+    }));
+    CHECK(d.row.message().kind == CassetteMessage::Kind::failure);
+}
+
 TEST_CASE("A loaded tape shows its name, what it is, its state, the counter and its length",
           "[cassette][deck]") {
     Deck d;

@@ -13,6 +13,7 @@
 #ifndef BEEBIUM_LINUX_APP_SESSION_CASSETTE_HPP
 #define BEEBIUM_LINUX_APP_SESSION_CASSETTE_HPP
 
+#include "app/LibraryListing.hpp"
 #include "app/LiveInput.hpp"
 
 #include "cassette.grpc.pb.h"
@@ -41,8 +42,9 @@ class RpcWorker;
 
 // The tape in the deck, as the server describes it (client specification 9.0).
 struct TapeInfo {
-    QString name;    // the file's name
-    QString url;     // as it was inserted: a file:// URL or a path
+    QString name;    // the file's name; a borrowed tape's library title
+    QString url;     // as it was inserted: a file:// URL or a path; a borrowed
+                     // tape's library id, never to be read as a path
     QString format;  // "UEF", "CSW", "WAV" or "LIVE"
     QString title;   // the image's own title, else empty
     QString origin;  // the tool that made the image, else empty
@@ -80,6 +82,11 @@ struct DeckState {
     // Why To the end of the recordings would be refused now, as the
     // server says it; empty when it would be accepted.
     QString append_refusal;
+    // A tape borrowed from the library: its id and the manifest's title,
+    // both empty for the user's own file.
+    QString library_id;
+    QString library_title;
+    bool borrowed() const { return tape_inserted && !library_id.isEmpty(); }
 
     // A live input is the tape: it cannot be wound, sought or recorded on.
     bool live() const { return tape_inserted && tape.format == QStringLiteral("LIVE"); }
@@ -169,8 +176,22 @@ public:
     // each generation it publishes; empty otherwise.
     const SignalMap& signal_map() const { return signal_map_; }
     const std::vector<BlankTapeTemplate>& blank_tapes() const { return blank_tapes_; }
+    // Every tape the library lists, usable or not; read once on connect.
+    const std::vector<LibraryEntry>& library_tapes() const { return library_tapes_; }
+    const LibraryEntry* library_tape(const QString& id) const {
+        return find_library_entry(library_tapes_, id);
+    }
 
     void insert(const QString& path);
+    // Borrow a library tape by its id: no path crosses, so a remote server
+    // lends its own.
+    void insert_from_library(const QString& id, const QString& title);
+    // A borrowed tape's working copy, as it now stands, to `path` on the
+    // server's host; the deck keeps the working copy. The caller has asked
+    // about replacing a file there.
+    void save_tape_copy(const QString& title, const QString& path);
+    // Discard a borrowed tape's working copy for a fresh one from the master.
+    void restore_original(const QString& title);
     void press(CassetteKey key);
     void seek(double position_seconds);
     // Copy a template to `path` on the server's host.
@@ -198,6 +219,13 @@ Q_SIGNALS:
                       const beebium::linux_client::CassetteOutcome& outcome);
     void create_finished(const QString& label, const beebium::linux_client::CassetteOutcome& outcome);
     void blank_tapes_changed();
+    void library_tapes_changed();
+    void library_insert_finished(const QString& title,
+                                 const beebium::linux_client::CassetteOutcome& outcome);
+    void save_copy_finished(const QString& title,
+                            const beebium::linux_client::CassetteOutcome& outcome);
+    void restore_finished(const QString& title,
+                          const beebium::linux_client::CassetteOutcome& outcome);
     void signal_map_changed();
     void live_ended(const beebium::linux_client::LiveSummary& summary);
 
@@ -212,12 +240,14 @@ private:
               std::function<void(const Result&)> deliver);
 
     std::shared_ptr<beebium::CassetteService::Stub> stub_;
+    std::shared_ptr<beebium::LibraryService::Stub> library_stub_;
     std::unique_ptr<CassetteStatusStream> stream_;
     std::unique_ptr<LiveStream> live_;
     bool live_finishing_ = false;
     std::unique_ptr<RpcWorker> rpc_;
     DeckState deck_;
     std::vector<BlankTapeTemplate> blank_tapes_;
+    std::vector<LibraryEntry> library_tapes_;
     SignalMap signal_map_;
     // The tape and generation of the map last asked for.
     std::optional<std::pair<QString, std::uint32_t>> signal_map_asked_;

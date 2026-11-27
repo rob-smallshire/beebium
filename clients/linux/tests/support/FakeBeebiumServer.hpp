@@ -768,6 +768,7 @@ public:
         std::string reason;
         bool writable = true;
         std::string description;
+        std::string extension = ".ssd";
     };
 
     std::mutex mutex;
@@ -777,6 +778,13 @@ public:
         {"hybrid-music-5000-system-disc_4", "Hybrid Music 5000 System Disc 4", false,
          "needs the Hybrid Music 5000 fitted", true, ""},
         {"acorn-econet-utilities", "Acorn Econet Utilities", true, "", true, ""}};
+    // A plain UEF, writable; a CSW, read-only; one not usable here.
+    std::vector<Item> tapes{
+        {"acorn-welcome-tape", "Acorn Welcome Tape", true, "", true,
+         "The cassette that came with the BBC Micro.", ".uef"},
+        {"hybrid-music-5000-demo-tape", "Hybrid Music 5000 Demo Tape", false,
+         "needs the Hybrid Music 5000 fitted", true, "", ".uef"},
+        {"acorn-demonstration-tape", "Acorn Demonstration Tape", true, "", false, "", ".csw"}};
     std::atomic<int> list_requests{0};
     beebium::LibraryItemKind last_kind = beebium::LIBRARY_ITEM_KIND_UNSPECIFIED;
 
@@ -785,22 +793,33 @@ public:
         std::lock_guard lock(mutex);
         ++list_requests;
         last_kind = request->kind();
-        if (request->kind() != beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC &&
-            request->kind() != beebium::LIBRARY_ITEM_KIND_UNSPECIFIED) {
-            return grpc::Status::OK;
-        }
-        for (const Item& item : floppy_discs) {
+        const auto list = [&](const std::vector<Item>& items, beebium::LibraryItemKind kind) {
+            if (request->kind() != kind && request->kind() != beebium::LIBRARY_ITEM_KIND_UNSPECIFIED) {
+                return;
+            }
+            for (const Item& item : items) {
+                add(response, item, kind);
+            }
+        };
+        list(floppy_discs, beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
+        list(tapes, beebium::LIBRARY_ITEM_KIND_TAPE);
+        return grpc::Status::OK;
+    }
+
+private:
+    static void add(beebium::ListLibraryResponse* response, const Item& item,
+                    beebium::LibraryItemKind kind) {
+        {
             auto* listed = response->add_items();
             listed->set_id(item.id);
-            listed->set_kind(beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
-            listed->set_filename(item.id + ".ssd");
+            listed->set_kind(kind);
+            listed->set_filename(item.id + item.extension);
             listed->set_title(item.title);
             listed->set_description(item.description);
             listed->set_usable(item.usable);
             listed->set_reason(item.reason);
             listed->set_writable(item.writable);
         }
-        return grpc::Status::OK;
     }
 };
 
@@ -820,6 +839,12 @@ public:
     // The next insert fails with this kind and sentence, when set.
     std::optional<std::pair<beebium::CassetteErrorKind, std::string>> fail_next_insert;
     std::vector<std::string> inserted_urls;
+    // The library tapes an insert by bare id finds: id to title and file.
+    std::map<std::string, std::pair<std::string, std::string>> library_tapes{
+        {"acorn-welcome-tape", {"Acorn Welcome Tape", "acorn-welcome-tape.uef"}},
+        {"acorn-demonstration-tape", {"Acorn Demonstration Tape", "acorn-demonstration-tape.csw"}}};
+    int restores = 0;
+    std::optional<bool> last_save_overwrite;
     // The keys pressed, in order: "play", "stop", "seek 12.5", ...
     std::vector<std::string> calls;
     std::uint32_t min_interval_ms = 0;
@@ -996,7 +1021,85 @@ public:
                                     "; eject it before inserting " + name_of(request->url()) + ".");
                 return grpc::Status::OK;
             }
-            take(request->url());
+            const std::string& url = request->url();
+            // A bare name is a library id, as the server takes one.
+            if (url.find('/') == std::string::npos && url.find(':') == std::string::npos) {
+                const auto found = library_tapes.find(url);
+                if (found == library_tapes.end()) {
+                    response->set_kind(beebium::CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE);
+                    response->set_error("The tape library holds no tape called " + url + ".");
+                    return grpc::Status::OK;
+                }
+                borrow(url, found->second.first, found->second.second);
+            } else {
+                take(url);
+            }
+            response->set_success(true);
+            *response->mutable_tape() = status_.tape();
+        }
+        publish();
+        return grpc::Status::OK;
+    }
+
+    // The working copy out to a file: a bare name gains .uef.
+    grpc::Status SaveTapeCopy(grpc::ServerContext*, const beebium::SaveTapeCopyRequest* request,
+                              beebium::SaveTapeCopyResponse* response) override {
+        std::lock_guard lock(calls_mutex);
+        last_save_overwrite = request->overwrite();
+        if (!status_.tape_inserted()) {
+            response->set_kind(beebium::CASSETTE_ERROR_KIND_DECK_EMPTY);
+            response->set_error("The cassette deck holds no tape.");
+            return grpc::Status::OK;
+        }
+        if (status_.library_id().empty()) {
+            response->set_kind(beebium::CASSETTE_ERROR_KIND_NOT_BORROWED);
+            response->set_error("The tape in the deck is not borrowed from the library.");
+            return grpc::Status::OK;
+        }
+        std::string path = request->destination_path();
+        const auto dot = path.find_last_of('.');
+        const auto slash = path.find_last_of('/');
+        if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) {
+            path += ".uef";
+        } else if (path.substr(dot) != ".uef") {
+            response->set_kind(beebium::CASSETTE_ERROR_KIND_WRONG_EXTENSION);
+            response->set_error("A copy of this tape must end in .uef.");
+            return grpc::Status::OK;
+        }
+        if (std::FILE* existing = std::fopen(path.c_str(), "rb")) {
+            std::fclose(existing);
+            if (!request->overwrite()) {
+                response->set_kind(beebium::CASSETTE_ERROR_KIND_DESTINATION_EXISTS);
+                response->set_error("A file already exists at " + path + ".");
+                return grpc::Status::OK;
+            }
+        }
+        std::FILE* file = std::fopen(path.c_str(), "wb");
+        if (!file) {
+            response->set_kind(beebium::CASSETTE_ERROR_KIND_WRITE_FAILED);
+            response->set_error("Beebium could not write " + path + ".");
+            return grpc::Status::OK;
+        }
+        std::fclose(file);
+        response->set_success(true);
+        response->set_created_path(path);
+        return grpc::Status::OK;
+    }
+
+    // A fresh working copy from the master, at the start, stopped.
+    grpc::Status RestoreOriginalTape(grpc::ServerContext*, const beebium::RestoreOriginalTapeRequest*,
+                                     beebium::RestoreOriginalTapeResponse* response) override {
+        {
+            std::lock_guard lock(calls_mutex);
+            if (status_.library_id().empty()) {
+                response->set_kind(beebium::CASSETTE_ERROR_KIND_NOT_BORROWED);
+                response->set_error("The tape in the deck is not borrowed from the library.");
+                return grpc::Status::OK;
+            }
+            ++restores;
+            const std::string id = status_.library_id();
+            const auto& [title, filename] = library_tapes.at(id);
+            borrow(id, title, filename);
             response->set_success(true);
             *response->mutable_tape() = status_.tape();
         }
@@ -1222,6 +1325,8 @@ private:
     }
     void eject_locked() {
         status_.set_tape_inserted(false);
+        status_.clear_library_id();
+        status_.clear_library_title();
         status_.set_signal_map_ready(false);
         signal_levels_.clear();
         status_.clear_tape();
@@ -1273,6 +1378,16 @@ private:
         response->set_kind(beebium::CASSETTE_ERROR_KIND_NO_CASSETTE_INTERFACE);
         response->set_error("This machine has no cassette interface.");
         return true;
+    }
+    // As the server lends one: the tape's name is the title, its url the
+    // bare id, and the status says borrowed.
+    void borrow(const std::string& id, const std::string& title, const std::string& filename) {
+        eject_locked();
+        take(filename);
+        status_.mutable_tape()->set_name(title);
+        status_.mutable_tape()->set_url(id);
+        status_.set_library_id(id);
+        status_.set_library_title(title);
     }
     void take(const std::string& url) {
         const std::string name = name_of(url);

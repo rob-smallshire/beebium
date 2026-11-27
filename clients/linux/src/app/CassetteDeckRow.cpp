@@ -34,6 +34,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
@@ -58,6 +59,8 @@ QStyle::StandardPixmap cassette_error_icon(int kind) {
     case beebium::CASSETTE_ERROR_KIND_INVALID_POSITION:
     case beebium::CASSETTE_ERROR_KIND_LIVE_SOURCE:
     case beebium::CASSETTE_ERROR_KIND_NOT_READY:
+    case beebium::CASSETTE_ERROR_KIND_DESTINATION_EXISTS:
+    case beebium::CASSETTE_ERROR_KIND_WRONG_EXTENSION:
         return QStyle::SP_MessageBoxInformation;
     default:
         return QStyle::SP_MessageBoxWarning;
@@ -269,10 +272,28 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
 
     name_ = new ElidedLabel(this);
     name_->setTextInteractionFlags(Qt::NoTextInteraction);
+    // A borrowed tape's title carries a small Library badge where a file's
+    // name has its path, as a borrowed disc's does.
+    badge_ = new QLabel(tr("Library"), this);
+    badge_->setObjectName(QStringLiteral("libraryBadge"));
+    badge_->setToolTip(tr("Borrowed from the library"));
+    QFont small = badge_->font();
+    small.setPointSizeF(small.pointSizeF() * 0.8);
+    badge_->setFont(small);
+    badge_->setEnabled(false);  // the secondary text colour
+    badge_->setStyleSheet(QStringLiteral(
+        "QLabel#libraryBadge { border: 1px solid palette(mid); border-radius: 6px; "
+        "padding: 0px 4px; }"));
+    badge_->hide();
     state_ = new ElidedLabel(this);
     metadata_ = new ElidedLabel(this);
     metadata_->setEnabled(false);  // the secondary text colour
-    layout->addWidget(name_);
+    auto* name_line = new QHBoxLayout;
+    name_line->setContentsMargins(0, 0, 0, 0);
+    name_line->setSpacing(6);
+    name_line->addWidget(name_, 1);
+    name_line->addWidget(badge_, 0, Qt::AlignVCenter);
+    layout->addLayout(name_line);
     layout->addWidget(state_);
     layout->addWidget(metadata_);
 
@@ -396,6 +417,22 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
         keys_[latching]->setCheckable(true);
     }
     keys->addStretch(1);
+    // A borrowed writable tape's own actions, beside Eject; the same menu as
+    // a right-click on the row.
+    actions_ = new QToolButton(key_row_);
+    actions_->setObjectName(QStringLiteral("libraryActions"));
+    actions_->setText(tr("Library Tape Actions"));
+    actions_->setToolTip(tr("Save a copy of this tape, or restore it to its original contents"));
+    actions_->setIcon(QIcon::fromTheme(
+        QStringLiteral("view-more"),
+        QIcon::fromTheme(QStringLiteral("view-more-symbolic"),
+                         style()->standardIcon(QStyle::SP_ToolBarHorizontalExtensionButton))));
+    actions_->setPopupMode(QToolButton::InstantPopup);
+    actions_menu_ = new QMenu(actions_);
+    actions_menu_->setToolTipsVisible(true);
+    actions_->setMenu(actions_menu_);
+    actions_->hide();
+    keys->addWidget(actions_);
     add_key(CassetteKey::eject, QStringLiteral("ejectTape"), tr("Eject tape"),
             themed("media-eject", QStyle::SP_ArrowUp, this));
     layout->addWidget(key_row_);
@@ -486,6 +523,41 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
                     }
                 }
                 show_failure(failure);
+            });
+    connect(actions_menu_, &QMenu::aboutToShow, this, [this] {
+        actions_menu_->clear();
+        std::unique_ptr<QMenu> built(make_library_menu());
+        if (built) {
+            for (QAction* action : built->actions()) {
+                action->setParent(actions_menu_);
+                actions_menu_->addAction(action);
+            }
+        }
+    });
+    connect(&cassette_, &SessionCassette::library_insert_finished, this,
+            [this](const QString& title, const CassetteOutcome& outcome) {
+                if (!outcome.ok) {  // never recent: Recent is the user's own files
+                    show_library_failure(
+                        outcome, tr("Beebium could not reach the cassette deck to insert %1.").arg(title));
+                }
+            });
+    connect(&cassette_, &SessionCassette::save_copy_finished, this,
+            [this](const QString& title, const CassetteOutcome& outcome) {
+                if (outcome.ok) {
+                    show_notice(
+                        tr("Saved a copy as %1").arg(QFileInfo(outcome.created_path).fileName()));
+                    return;
+                }
+                show_library_failure(
+                    outcome,
+                    tr("Beebium could not reach the cassette deck to save a copy of %1.").arg(title));
+            });
+    connect(&cassette_, &SessionCassette::restore_finished, this,
+            [this](const QString& title, const CassetteOutcome& outcome) {
+                if (!outcome.ok) {
+                    show_library_failure(
+                        outcome, tr("Beebium could not reach the cassette deck to restore %1.").arg(title));
+                }
             });
     connect(&cassette_, &SessionCassette::key_finished, this,
             [this](CassetteKey, const CassetteOutcome& outcome) {
@@ -597,8 +669,10 @@ void CassetteDeckRow::present() {
     }
     name_->setEnabled(inserted);
     if (inserted) {
-        name_->set_whole(deck.tape.name);
-        name_->set_note(path_for_disc_url(deck.tape.url));
+        name_->set_whole(deck.borrowed() && !deck.library_title.isEmpty() ? deck.library_title
+                                                                          : deck.tape.name);
+        // A borrowed tape's url is its library id, no path at all.
+        name_->set_note(deck.borrowed() ? QString() : path_for_disc_url(deck.tape.url));
         metadata_->set_whole(tape_description(deck.tape).join(QStringLiteral(" - ")));
     } else {
         name_->set_whole(local ? tr("Empty - Drop tape image here")
@@ -612,6 +686,8 @@ void CassetteDeckRow::present() {
     position_line_->setVisible(inserted);
     key_row_->setVisible(inserted);
     empty_row_->setVisible(!inserted);
+    badge_->setVisible(deck.borrowed());
+    actions_->setVisible(offers_library_actions());
     const double duration = deck.tape.duration_seconds;
     // An unknown length has the counter alone, with no proportional timeline.
     duration_->setVisible(duration > 0.0);
@@ -1001,6 +1077,21 @@ void CassetteDeckRow::rebuild_menu() {
         blank->addAction(tape.label, this, [this, tape] { new_blank_tape(tape); });
     }
     blank->setEnabled(local && !cassette_.blank_tapes().empty());
+    // The library's tapes this machine can use, lent by id: offered
+    // whatever the server's host, and not recorded in Recent.
+    QMenu* library = menu_->addMenu(tr("Library"));
+    library->setToolTipsVisible(true);
+    const std::vector<LibraryEntry> lendable = visible_library_entries(cassette_.library_tapes());
+    for (const LibraryEntry& tape : lendable) {
+        QAction* action = library->addAction(tape.title, this, [this, tape] {
+            clear_message();
+            cassette_.insert_from_library(tape.id, tape.title);
+        });
+        action->setToolTip(tape.description);
+    }
+    if (lendable.empty()) {
+        library->addAction(tr("No library tapes for this machine"))->setEnabled(false);
+    }
     menu_->addSeparator();
     // The host's audio inputs by the platform's own names, every kind: a
     // line-in and a microphone are not told apart on every platform.
@@ -1106,8 +1197,99 @@ void CassetteDeckRow::dropEvent(QDropEvent* event) {
     drop_files(paths);
 }
 
+bool CassetteDeckRow::shows_library_badge() const {
+    return badge_->isVisibleTo(this);
+}
+
+const QLabel* CassetteDeckRow::name_label() const {
+    return name_;
+}
+
+bool CassetteDeckRow::offers_library_actions() const {
+    if (!deck().borrowed()) {
+        return false;
+    }
+    // An item the listing does not hold is offered nothing; the server
+    // would refuse a read-only one regardless.
+    const LibraryEntry* item = cassette_.library_tape(deck().library_id);
+    return item && item->writable;
+}
+
+QString CassetteDeckRow::borrowed_title() const {
+    return deck().library_title.isEmpty() ? deck().tape.name : deck().library_title;
+}
+
+QString CassetteDeckRow::save_copy_name() const {
+    const LibraryEntry* item = cassette_.library_tape(deck().library_id);
+    return item && !item->filename.isEmpty() ? item->filename : deck().library_id;
+}
+
+QMenu* CassetteDeckRow::make_library_menu() {
+    if (!offers_library_actions()) {
+        return nullptr;
+    }
+    const bool local = shares_ && shares_();
+    auto* menu = new QMenu(this);
+    menu->setToolTipsVisible(true);
+    // Save a Copy hands the server a path, so needs one that is this host's.
+    QAction* save = menu->addAction(tr("Save a Copy..."), this, &CassetteDeckRow::save_copy);
+    save->setEnabled(local);
+    save->setToolTip(local ? QString()
+                           : tr("The server is on another host, so it cannot save files here"));
+    menu->addAction(tr("Restore Original"), this, &CassetteDeckRow::restore_original);
+    return menu;
+}
+
+void CassetteDeckRow::save_copy() {
+    // Where Save a Copy last saved a tape, else Documents (3.6).
+    const QString path = save_file(this, DialogLocations(settings_), QStringLiteral("save-tape-copy"),
+                                   tr("Save a Copy"), save_copy_name(),
+                                   tr("UEF tape image (*.uef)"));
+    if (!path.isEmpty()) {
+        save_copy_to(path);
+    }
+}
+
+void CassetteDeckRow::save_copy_to(const QString& path) {
+    clear_message();
+    // A bare name gains the tape's own extension at the server.
+    cassette_.save_tape_copy(borrowed_title(), path);
+}
+
+void CassetteDeckRow::restore_original() {
+    const QString title = borrowed_title();
+    const bool confirmed = confirm_restore_ ? confirm_restore_(title) : [&] {
+        QMessageBox box(QMessageBox::Warning, tr("Restore Original"),
+                        tr("Restore \"%1\" to its original contents?").arg(title),
+                        QMessageBox::Cancel, window());
+        box.setInformativeText(tr("Your changes to it will be lost."));
+        QPushButton* restore = box.addButton(tr("Restore"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.exec();
+        return box.clickedButton() == restore;
+    }();
+    if (!confirmed) {
+        return;
+    }
+    clear_message();
+    cassette_.restore_original(title);
+}
+
+void CassetteDeckRow::show_library_failure(const CassetteOutcome& outcome, const QString& unreached) {
+    CassetteMessage failure;
+    failure.kind = CassetteMessage::Kind::failure;
+    if (!outcome.reached) {
+        failure.text = unreached;
+        failure.detail = outcome.message;
+    } else {
+        failure.text = outcome.message;
+        failure.icon = cassette_error_icon(outcome.kind);
+    }
+    show_failure(failure);
+}
+
 QMenu* CassetteDeckRow::make_path_menu() {
-    if (!deck().tape_inserted || deck().tape.url.isEmpty()) {
+    if (!deck().tape_inserted || deck().tape.url.isEmpty() || deck().borrowed()) {
         return nullptr;
     }
     const QString path = path_for_disc_url(deck().tape.url);
@@ -1124,6 +1306,11 @@ QMenu* CassetteDeckRow::make_path_menu() {
 }
 
 void CassetteDeckRow::contextMenuEvent(QContextMenuEvent* event) {
+    std::unique_ptr<QMenu> library(make_library_menu());
+    if (library) {
+        library->exec(event->globalPos());
+        return;
+    }
     std::unique_ptr<QMenu> menu(make_path_menu());
     if (menu) {
         menu->exec(event->globalPos());

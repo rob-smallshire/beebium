@@ -87,6 +87,9 @@ public:
 
     using Shares = std::function<bool()>;
     using AudioInputs = std::function<std::vector<AudioInputDevice>()>;
+    // Whether to restore the borrowed tape of this title; by default a
+    // dialog, replaced in tests.
+    using ConfirmRestore = std::function<bool(const QString& title)>;
 
     CassetteDeckRow(SessionCassette& cassette, ClientSettings* settings, Shares shares,
                     QWidget* parent = nullptr);
@@ -109,6 +112,10 @@ public:
 
     // For tests: what the deck shows.
     QString name_text() const;
+    const QLabel* name_label() const;
+    // The small Library badge beside a borrowed tape's title.
+    QLabel* library_badge() const { return badge_; }
+    bool shows_library_badge() const;
     QString state_text() const;
     QString metadata_text() const;
     QString counter_text() const;
@@ -140,6 +147,22 @@ public:
     // The loaded tape's menu: Copy Path, and Open Containing Folder where
     // the path is this host's. The caller owns it; none for an empty deck.
     QMenu* make_path_menu();
+    // Only a tape borrowed from the library whose item the library lists as
+    // writable (a plain UEF): the working copy is the user's to save or
+    // discard.
+    bool offers_library_actions() const;
+    // Save a Copy... and Restore Original, or none where not offered. The
+    // caller owns it.
+    QMenu* make_library_menu();
+    // A borrowed writable tape's actions, beside Eject.
+    QToolButton* actions_button() const { return actions_; }
+    // The name Save a Copy's dialog starts from: the library's file name.
+    QString save_copy_name() const;
+    // As Save a Copy does once its dialog has a path.
+    void save_copy_to(const QString& path);
+    // Ask, naming the tape, then restore it.
+    void restore_original();
+    void set_confirm_restore(ConfirmRestore confirm) { confirm_restore_ = std::move(confirm); }
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -162,12 +185,21 @@ private:
     std::optional<LiveInputFormat> current_format(const QByteArray& id, const QString& channel) const;
     void new_blank_tape(const BlankTapeTemplate& blank);
     void set_highlighted(bool highlighted);
+    void save_copy();
+    QString borrowed_title() const;
+    // The server's sentence for a library call's refusal, as the deck shows
+    // a refused insert; `unreached` leads where the call did not arrive.
+    void show_library_failure(const CassetteOutcome& outcome, const QString& unreached);
 
     SessionCassette& cassette_;
     ClientSettings* settings_;
     Shares shares_;
     QLabel* motor_;
     ElidedLabel* name_;
+    QLabel* badge_;
+    QToolButton* actions_;
+    QMenu* actions_menu_;
+    ConfirmRestore confirm_restore_;
     ElidedLabel* state_;
     ElidedLabel* metadata_;
     QWidget* position_line_;

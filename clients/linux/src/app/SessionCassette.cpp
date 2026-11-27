@@ -92,6 +92,10 @@ DeckState deck_state_from(const beebium::DeckStatus& status) {
     deck.signal_map_ready = status.signal_map_ready();
     deck.signal_map_generation = status.signal_map_generation();
     deck.append_refusal = QString::fromStdString(status.append_refusal());
+    if (deck.tape_inserted) {
+        deck.library_id = QString::fromStdString(status.library_id());
+        deck.library_title = QString::fromStdString(status.library_title());
+    }
     return deck;
 }
 
@@ -292,6 +296,8 @@ SessionCassette::~SessionCassette() {
 void SessionCassette::start(std::shared_ptr<grpc::Channel> channel) {
     stop();
     stub_ = std::shared_ptr<beebium::CassetteService::Stub>(beebium::CassetteService::NewStub(channel));
+    library_stub_ = std::shared_ptr<beebium::LibraryService::Stub>(
+        beebium::LibraryService::NewStub(channel));
     rpc_ = std::make_unique<RpcWorker>();
     const unsigned generation = ++generation_;
     stream_ = std::make_unique<CassetteStatusStream>(
@@ -331,6 +337,16 @@ void SessionCassette::start(std::shared_ptr<grpc::Channel> channel) {
             blank_tapes_ = templates;
             Q_EMIT blank_tapes_changed();
         });
+    // The library's tapes once too; a server without them leaves the menu
+    // saying so. None on a machine with no cassette interface.
+    post<std::vector<LibraryEntry>>(
+        [stub = library_stub_](grpc::ClientContext& context) {
+            return list_library(*stub, context, beebium::LIBRARY_ITEM_KIND_TAPE);
+        },
+        [this](const std::vector<LibraryEntry>& tapes) {
+            library_tapes_ = tapes;
+            Q_EMIT library_tapes_changed();
+        });
 }
 
 void SessionCassette::stop() {
@@ -347,6 +363,7 @@ void SessionCassette::stop() {
         rpc_.reset();
     }
     stub_.reset();
+    library_stub_.reset();
     drop_signal_map();
     if (deck_.known) {
         deck_ = {};
@@ -439,6 +456,67 @@ void SessionCassette::on_unavailable(unsigned generation) {
     deck_.known = true;
     Q_EMIT deck_changed();
     drop_signal_map();
+}
+
+void SessionCassette::insert_from_library(const QString& id, const QString& title) {
+    const std::string name = id.toStdString();
+    post<CassetteOutcome>(
+        [stub = stub_, name](grpc::ClientContext& context) {
+            beebium::InsertTapeRequest request;
+            request.set_url(name);  // the bare id, as the listing gave it
+            beebium::InsertTapeResponse response;
+            const grpc::Status status = stub->InsertTape(&context, request, &response);
+            if (!status.ok()) {
+                return failed_call(status);
+            }
+            CassetteOutcome outcome;
+            outcome.ok = response.success();
+            outcome.kind = static_cast<int>(response.kind());
+            outcome.message = QString::fromStdString(response.error());
+            return outcome;
+        },
+        [this, title](const CassetteOutcome& outcome) {
+            Q_EMIT library_insert_finished(title, outcome);
+        });
+}
+
+void SessionCassette::save_tape_copy(const QString& title, const QString& path) {
+    const std::string destination = path.toStdString();
+    post<CassetteOutcome>(
+        [stub = stub_, destination](grpc::ClientContext& context) {
+            beebium::SaveTapeCopyRequest request;
+            request.set_destination_path(destination);
+            request.set_overwrite(true);  // the file dialog has asked
+            beebium::SaveTapeCopyResponse response;
+            const grpc::Status status = stub->SaveTapeCopy(&context, request, &response);
+            if (!status.ok()) {
+                return failed_call(status);
+            }
+            CassetteOutcome outcome;
+            outcome.ok = response.success();
+            outcome.kind = static_cast<int>(response.kind());
+            outcome.message = QString::fromStdString(response.error());
+            outcome.created_path = QString::fromStdString(response.created_path());
+            return outcome;
+        },
+        [this, title](const CassetteOutcome& outcome) { Q_EMIT save_copy_finished(title, outcome); });
+}
+
+void SessionCassette::restore_original(const QString& title) {
+    post<CassetteOutcome>(
+        [stub = stub_](grpc::ClientContext& context) {
+            beebium::RestoreOriginalTapeResponse response;
+            const grpc::Status status = stub->RestoreOriginalTape(&context, {}, &response);
+            if (!status.ok()) {
+                return failed_call(status);
+            }
+            CassetteOutcome outcome;
+            outcome.ok = response.success();
+            outcome.kind = static_cast<int>(response.kind());
+            outcome.message = QString::fromStdString(response.error());
+            return outcome;
+        },
+        [this, title](const CassetteOutcome& outcome) { Q_EMIT restore_finished(title, outcome); });
 }
 
 void SessionCassette::insert(const QString& path) {
