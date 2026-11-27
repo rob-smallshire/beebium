@@ -1077,6 +1077,11 @@ public:
             std::cerr << "Error: " << *err << "\n";
             return ExitCode::USAGE;
         }
+        if (auto err = preset_library_disc_error(
+                {config.machine.floppy_filepaths.begin(), config.machine.floppy_filepaths.end()})) {
+            std::cerr << "Error: " << *err << "\n";
+            return ExitCode::USAGE;
+        }
 
         // Determine output path
         std::filesystem::path target_filepath;
@@ -1713,6 +1718,23 @@ public:
             std::cerr << "Error: preset model '" << preset_model
                       << "' is not a known model (one of: " << known << ")\n";
             return ExitCode::DATAERR;
+        }
+
+        // A preset never borrows a library disc (#321).
+        if (preset.contains("storage") && preset["storage"].is_object() &&
+            preset["storage"].contains("floppy_drives") &&
+            preset["storage"]["floppy_drives"].is_array()) {
+            std::vector<std::string> references;
+            for (const auto& drive : preset["storage"]["floppy_drives"]) {
+                if (drive.is_object() && drive.contains("image_uri") &&
+                    drive["image_uri"].is_string()) {
+                    references.push_back(drive["image_uri"].get<std::string>());
+                }
+            }
+            if (auto err = preset_library_disc_error(references)) {
+                std::cerr << "Error: " << *err << "\n";
+                return ExitCode::DATAERR;
+            }
         }
 
         // The id comes from the name it is imported by (PresetPaths::name_of).

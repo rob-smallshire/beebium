@@ -28,6 +28,7 @@
 #include "beebium/Sha1.hpp"
 #include "beebium/library/Library.hpp"
 #include "beebium/server/DfsRomManifest.hpp"
+#include "beebium/server/ResourcePaths.hpp"
 #include "beebium/server/RomPaths.hpp"
 #include "beebium/server/SystemDirectories.hpp"
 
@@ -56,6 +57,29 @@ inline std::optional<std::filesystem::path> find_floppy_library_dirpath() {
 // the user's presets, in the per-user Beebium directory.
 inline std::filesystem::path floppy_library_working_copies_dirpath() {
     return beebium::platform::user_state_base_dirpath() / "library" / "discs";
+}
+
+// True when `reference` is a bare name the floppy library has a sidecar for:
+// a library id, not a file name.
+inline bool is_floppy_library_id(const std::string& reference) {
+    if (!is_bare_reference(reference)) return false;
+    const auto dirpath = find_floppy_library_dirpath();
+    std::error_code ec;
+    return dirpath && std::filesystem::is_regular_file(*dirpath / (reference + ".json"), ec);
+}
+
+// Why a preset may not name the floppy references `references`, or nullopt
+// when it may. A preset creates machines and never borrows (#321): its discs
+// are files, copied into each machine it makes, so a library id is refused.
+// A saved machine, an instance and not a preset, may borrow.
+inline std::optional<std::string> preset_library_disc_error(
+    const std::vector<std::string>& references) {
+    for (const auto& reference : references) {
+        if (is_floppy_library_id(reference)) {
+            return "A preset names its disc file; '" + reference + "' is a library id.";
+        }
+    }
+    return std::nullopt;
 }
 
 namespace library_detail {

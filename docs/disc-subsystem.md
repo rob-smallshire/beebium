@@ -848,8 +848,13 @@ SHA-1: the DFS releases `DfsRomManifest` knows, DFS 2.24 and 2.45, and ADFS
 its file `<id>.rom` in the library directory or the ROM directory, and is
 titled by its id.
 
-**Borrowing.** A bare name (no scheme, no directory) in `InsertDisc`, in
-`--floppy` or in a preset's drive is a library id. The drive opens this
+**Borrowing.** A bare name (no scheme, no directory) in `InsertDisc` or
+`--floppy` is a library id. A preset never borrows: it creates machines,
+and its discs are files copied into each machine it makes. So create-preset,
+import-preset and `--preset` refuse a library id with "A preset names its
+disc file; 'x' is a library id." A saved machine is an instance, not a
+preset. Its own `preset.json` keeps an id given at launch, and it borrows
+again when it is resumed. The drive opens this
 user's working copy, `<per-user directory>/library/discs/<filename>`. The
 copy is made writable from the master on first use and then kept across
 eject and relaunch, and the master is never opened for writing. The drive

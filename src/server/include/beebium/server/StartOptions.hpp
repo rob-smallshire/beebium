@@ -19,6 +19,7 @@
 
 #include "beebium/server/SubcommandCommon.hpp"
 #include "beebium/server/BuiltinExtensions.hpp"
+#include "beebium/server/LibraryLoader.hpp"
 #include "beebium/server/MachineDocument.hpp"
 #include "beebium/server/ServerConfig.hpp"
 #include "beebium/server/PresetLoader.hpp"
@@ -650,13 +651,26 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
 
     // The baseline the command line overrides: a preset, read and checked
     // against this executable.
-    auto apply_baseline = [&config](const PresetSource& source) -> std::optional<int> {
+    // A saved machine's own preset.json may borrow a library disc; a
+    // preset may not (#321).
+    auto apply_baseline = [&config](const PresetSource& source,
+                                    bool saved_machine) -> std::optional<int> {
         auto result = load_preset(source);
         if (!result) {
             for (const auto& e : result.errors()) {
                 std::cerr << "Error: " << e.message << "\n";
             }
             return result.unreadable ? ExitCode::NOINPUT : ExitCode::CONFIG;
+        }
+        if (!saved_machine && result.config->storage) {
+            std::vector<std::string> references;
+            for (const auto& [drive, uri] : result.config->storage->floppy_drives) {
+                if (uri) references.push_back(*uri);
+            }
+            if (auto err = preset_library_disc_error(references)) {
+                std::cerr << "Error: " << *err << "\n";
+                return ExitCode::CONFIG;
+            }
         }
         if (auto err = preset_model_error<Memory>(*result.config)) {
             std::cerr << "Error: " << *err << "\n";
@@ -713,7 +727,9 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
                 std::cerr << "Error: " << error << "\n";
                 return ExitCode::NOINPUT;
             }
-            if (auto exit_code = apply_baseline(*config.launch.preset)) return exit_code;
+            if (auto exit_code = apply_baseline(*config.launch.preset, /*saved_machine=*/true)) {
+                return exit_code;
+            }
             // The machine's own identity, over its preset's.
             config.launch.machine_dirpath = std::filesystem::absolute(*dirpath);
             config.launch.machine_uuid = record->uuid;
@@ -732,7 +748,9 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
                 std::cerr << "Error: " << open_error << "\n";
                 return ExitCode::NOINPUT;
             }
-            if (auto exit_code = apply_baseline(*config.launch.preset)) return exit_code;
+            if (auto exit_code = apply_baseline(*config.launch.preset, /*saved_machine=*/false)) {
+                return exit_code;
+            }
         }
     }
 

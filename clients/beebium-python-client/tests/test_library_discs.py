@@ -16,6 +16,9 @@ the running machine, and borrowing a disc by its id."""
 from __future__ import annotations
 
 import hashlib
+import json
+import os
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -24,6 +27,7 @@ import pytest
 from beebium.client import Beebium
 from beebium.client.disc import DiscError, DiscErrorKind
 from beebium.client.exceptions import ServerNotFoundError
+from beebium.client.installation import ServerInstallation
 
 AMPLINEX = "amplinex-001-002"
 MUSIC_SYSTEM = "hybrid-music-5000-system-4"
@@ -132,5 +136,83 @@ def test_a_machine_with_no_disc_controller_can_use_no_library_disc(
             for item in items:
                 assert not item.usable
                 assert item.reason == "This machine has no disc controller."
+    except ServerNotFoundError as e:
+        pytest.skip(str(e))
+
+
+# ---------------------------------------------------------------------------
+# A preset never borrows; a saved machine may
+# ---------------------------------------------------------------------------
+
+PRESET_REFUSAL = f"A preset names its disc file; '{AMPLINEX}' is a library id."
+
+
+@pytest.fixture
+def run(beebium_server_filepath: Path | None, user_dirpath: Path):
+    """Run a server subcommand of a variant with a scratch per-user directory."""
+    try:
+        installation = (ServerInstallation.default() if beebium_server_filepath is None
+                        else ServerInstallation.coerce(beebium_server_filepath))
+        command = installation.command("model-b-plus")
+    except ServerNotFoundError as e:
+        pytest.skip(str(e))
+
+    def _run(*args: str | Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [*command, *map(str, args)], capture_output=True, text=True, timeout=60,
+            env={**os.environ, "BEEBIUM_USER_DIRPATH": str(user_dirpath)})
+
+    return _run
+
+
+def _preset_naming(dirpath: Path, image_uri: str) -> Path:
+    dirpath.mkdir()
+    (dirpath / "preset.json").write_text(json.dumps({
+        "name": "Borrowing",
+        "model": "model-b-plus",
+        "storage": {"floppy_drives": [{"drive": 0, "image_uri": image_uri}]},
+    }))
+    return dirpath
+
+
+def test_create_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
+    result = run("create-preset", "--name", "Borrowing", "--floppy", f"0:{AMPLINEX}",
+                 "--output", tmp_path / "borrowing.beebium-preset")
+    assert result.returncode != 0
+    assert PRESET_REFUSAL in result.stderr
+    assert not (tmp_path / "borrowing.beebium-preset").exists()
+
+
+def test_a_preset_naming_a_library_id_is_refused_at_load(run, tmp_path: Path) -> None:
+    preset = _preset_naming(tmp_path / "borrowing", AMPLINEX)
+    result = run("start", "--preset", preset, "--port", "0", "--wait=api")
+    assert result.returncode != 0
+    assert PRESET_REFUSAL in result.stderr
+
+
+def test_import_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
+    preset = _preset_naming(tmp_path / "borrowing", AMPLINEX)
+    result = run("import-preset", preset)
+    assert result.returncode != 0
+    assert PRESET_REFUSAL in result.stderr
+
+
+def test_a_saved_machine_launched_with_a_library_disc_borrows_it_again(
+        user_dirpath: Path, beebium_server_filepath: Path | None, tmp_path: Path) -> None:
+    machine = tmp_path / "Borrower.beebium-machine"
+    try:
+        with _launch(user_dirpath, beebium_server_filepath, "model-b-plus",
+                     ["--floppy", f"0:{AMPLINEX}"]) as bbc:
+            _item(bbc, AMPLINEX)
+            bbc.run_until_or_timeout(lambda: False, 0.5, chunk_seconds=0.5)
+            bbc.debugger.ensure_running()
+            bbc.system.save_machine(machine)
+        recorded = json.loads((machine / "preset.json").read_text())
+        assert recorded["storage"]["floppy_drives"][0]["image_uri"] == AMPLINEX
+        with _launch(user_dirpath, beebium_server_filepath, "model-b-plus",
+                     ["--machine", str(machine)]) as bbc:
+            status = bbc.disc.status.drives[0]
+            assert status.library_id == AMPLINEX
+            assert status.disc_url == AMPLINEX
     except ServerNotFoundError as e:
         pytest.skip(str(e))
