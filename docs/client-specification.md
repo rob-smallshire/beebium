@@ -2332,8 +2332,10 @@ preset carries its own disc, copied per machine, and shows as file-backed.
 
 Rests on: `library.proto LibraryService.ListLibrary`; `disc.proto
 DiscService.InsertDisc` with a bare id, `DriveStatus.library_id` and
-`library_title`, `SaveDiscCopy` and `RestoreOriginalDisc`; `cassette.proto`
-likewise for the deck.
+`library_title`, `SaveDiscCopy` and `RestoreOriginalDisc`; `cassette.proto
+CassetteService.InsertTape` with a bare id, `DeckStatus.library_id` and
+`library_title`, `SaveTapeCopy` and `RestoreOriginalTape`. Presets refuse a
+library id for a tape as for a disc.
 
 Conformance:
 
