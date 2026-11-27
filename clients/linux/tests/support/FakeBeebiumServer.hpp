@@ -429,6 +429,8 @@ public:
         std::string url;
         bool motor = false;
         bool write_protected = false;
+        std::string library_id;  // a borrowed disc's; its url is the id too
+        std::string library_title;
     };
 
     std::mutex calls_mutex;
@@ -487,6 +489,8 @@ public:
             status->set_disc_url(drives[i].url);
             status->set_motor_on(drives[i].motor);
             status->set_write_protected(drives[i].write_protected);
+            status->set_library_id(drives[i].library_id);
+            status->set_library_title(drives[i].library_title);
             if (!drives[i].name.empty()) {
                 status->mutable_disc()->set_name(drives[i].name);
                 status->mutable_disc()->set_format("SSD");
@@ -522,6 +526,7 @@ public:
             }
             const std::string& url = request->url();
             std::string name = url.substr(url.find_last_of('/') + 1);
+            bool borrowed = false;
             // A bare name is a library id, as the server takes one.
             if (url.find('/') == std::string::npos && url.find(':') == std::string::npos) {
                 const auto found = library_titles.find(url);
@@ -531,10 +536,14 @@ public:
                     return grpc::Status::OK;
                 }
                 name = found->second;
+                borrowed = true;
             }
             drive.state = beebium::DISC_DRIVE_STATE_LOADED;
             drive.url = url;
             drive.name = name;
+            // As the server's: the status says borrowed, the event does not.
+            drive.library_id = borrowed ? url : std::string();
+            drive.library_title = borrowed ? name : std::string();
             response->set_success(true);
             response->mutable_disc()->set_name(drive.name);
             response->mutable_disc()->set_format("SSD");

@@ -38,11 +38,17 @@ struct DriveInfo {
     int number = 0;
     State state = State::empty;
     QString disc_name;
-    QString disc_url;  // a file:// URL or a bare path, as it was mounted
+    QString disc_url;  // a file:// URL or a bare path, as it was mounted; a
+                       // borrowed disc's library id, never to be read as a path
     QString format;    // "SSD", "ADL", "HFE v3"
     int sides = 0;
     bool motor_on = false;
     bool write_protected = false;
+    // A disc borrowed from the library: its id and the manifest's title,
+    // both empty for the user's own file.
+    QString library_id;
+    QString library_title;
+    bool borrowed() const { return !library_id.isEmpty(); }
 };
 
 // How a disc call went: the server's classification and its own words.
@@ -133,6 +139,9 @@ Q_SIGNALS:
 private:
     void on_status(unsigned generation, const beebium::GetDriveStatusResponse& status);
     void on_event(unsigned generation, const beebium::DiscEvent& event);
+    // The insert event does not say whether a disc is borrowed; the drive
+    // status does, so it is read once after each insert.
+    void read_library_fields();
     template <typename Result>
     void post(std::function<Result(grpc::ClientContext&)> call,
               std::function<void(const Result&)> deliver);

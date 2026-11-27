@@ -231,6 +231,50 @@ TEST_CASE("A library disc is inserted by its bare id, never as a file URL",
     CHECK(c.discs.drive(0)->disc_name == QStringLiteral("Acorn Welcome Disc 1.22"));
 }
 
+TEST_CASE("A borrowed disc is known by the drive status, read again after its insert",
+          "[storage][library]") {
+    Connected c;
+    c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                QStringLiteral("Acorn Welcome Disc 1.22"));
+    // The insert event carries no library fields; the status does.
+    REQUIRE(wait_until([&] { return !c.discs.drive(0)->library_id.isEmpty(); }));
+    CHECK(c.discs.drive(0)->library_id == QStringLiteral("acorn-welcome-disc_1_22"));
+    CHECK(c.discs.drive(0)->library_title == QStringLiteral("Acorn Welcome Disc 1.22"));
+    CHECK(c.discs.drive(0)->borrowed());
+    c.discs.eject(0, false);
+    REQUIRE(wait_until([&] { return c.state(0) == DriveInfo::State::empty; }));
+    CHECK_FALSE(c.discs.drive(0)->borrowed());
+    CHECK(c.discs.drive(0)->library_title.isEmpty());
+    // The user's own file is not borrowed, wherever it came from.
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("Elite.ssd"));
+    c.discs.insert(0, path);
+    REQUIRE(wait_until([&] { return c.state(0) == DriveInfo::State::loaded; }));
+    wait_until([] { return false; }, std::chrono::milliseconds(100));
+    CHECK_FALSE(c.discs.drive(0)->borrowed());
+}
+
+TEST_CASE("A disc borrowed before the window connected is known from the first status",
+          "[storage][library]") {
+    FakeServer server;
+    {
+        std::lock_guard lock(server.disc.calls_mutex);
+        auto& drive = server.disc.drives[1];
+        drive.state = beebium::DISC_DRIVE_STATE_LOADED;
+        drive.name = "Acorn Econet Utilities";
+        drive.url = "acorn-econet-utilities";
+        drive.library_id = "acorn-econet-utilities";
+        drive.library_title = "Acorn Econet Utilities";
+    }
+    SessionDiscs discs;
+    discs.start(channel_to(server));
+    REQUIRE(wait_until([&] { return discs.loaded(); }));
+    CHECK(discs.drive(1)->borrowed());
+    CHECK(discs.drive(1)->library_title == QStringLiteral("Acorn Econet Utilities"));
+    CHECK_FALSE(discs.drive(0)->borrowed());
+    discs.stop();
+}
+
 // --- the Storage mode -----------------------------------------------------------------
 
 namespace {
@@ -336,6 +380,28 @@ TEST_CASE("An empty drive's menu ends in Library: the usable discs by title, ins
     // Recent is for the user's own files.
     wait_until([] { return false; }, std::chrono::milliseconds(100));
     CHECK(s.settings.recent_discs().isEmpty());
+}
+
+TEST_CASE("A borrowed disc's row shows its title and a Library badge, and no path to copy",
+          "[storage][sidebar][library]") {
+    Shown s;
+    const QString path = s.touch(QStringLiteral("Elite.ssd"));
+    s.c.discs.insert(1, path);
+    REQUIRE(wait_until([&] { return s.row(1)->state_text() == QStringLiteral("Elite.ssd"); }));
+    CHECK_FALSE(s.row(1)->shows_library_badge());
+    s.c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                  QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
+    CHECK(s.row(0)->state_text() == QStringLiteral("Acorn Welcome Disc 1.22"));
+    CHECK(s.row(0)->library_badge()->text() == QStringLiteral("Library"));
+    CHECK(s.row(0)->library_badge()->toolTip() == QStringLiteral("Borrowed from the library"));
+    // Its id is not a path, so the name's tooltip does not offer it as one.
+    CHECK_FALSE(s.row(0)->state_label()->toolTip().contains(QStringLiteral("acorn-welcome-disc")));
+    // Copy Path and Open Containing Folder do not apply to a borrowed disc.
+    CHECK(std::unique_ptr<QMenu>(s.row(0)->make_path_menu()) == nullptr);
+    CHECK(std::unique_ptr<QMenu>(s.row(1)->make_path_menu()) != nullptr);
+    s.c.discs.eject(0, false);
+    REQUIRE(wait_until([&] { return !s.row(0)->shows_library_badge(); }));
 }
 
 TEST_CASE("With no usable library disc the Library menu says so in one greyed line",

@@ -106,6 +106,9 @@ public:
     QPushButton* cancel_button() const { return cancel_; }
     QPushButton* force_button() const { return force_; }
     QMenu* browse_menu() const { return menu_; }
+    // The small Library badge beside a borrowed disc's title.
+    QLabel* library_badge() const { return badge_; }
+    bool shows_library_badge() const;
     bool highlighted() const { return highlighted_; }
     // Why a drag would be refused now, or empty if it would be accepted:
     // by the drive's state and the server's locality only, never by what
@@ -114,7 +117,8 @@ public:
     // As a drop of these files would go.
     void drop_files(const QStringList& paths);
     // The loaded disc's menu: Copy Path, and Open Containing Folder where
-    // the path is this host's. The caller owns it; none for an empty drive.
+    // the path is this host's. The caller owns it; none for an empty drive,
+    // nor for a borrowed disc, which is no file of the user's.
     QMenu* make_path_menu();
 
 Q_SIGNALS:
@@ -144,6 +148,7 @@ private:
     QLabel* title_;
     QLabel* motor_;
     ElidedLabel* state_;
+    QLabel* badge_;
     ElidedLabel* detail_line_;
     QWidget* message_line_;
     ElidedLabel* message_marker_;

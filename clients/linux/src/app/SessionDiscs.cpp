@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cstdio>
 #include <iterator>
+#include <optional>
 
 namespace beebium::linux_client {
 
@@ -225,6 +226,8 @@ void SessionDiscs::on_status(unsigned generation, const beebium::GetDriveStatusR
         drive.disc_url = QString::fromStdString(reported.disc_url());
         drive.motor_on = reported.motor_on();
         drive.write_protected = reported.write_protected();
+        drive.library_id = QString::fromStdString(reported.library_id());
+        drive.library_title = QString::fromStdString(reported.library_title());
         if (reported.has_disc()) {
             take_metadata(drive, reported.disc());
         }
@@ -261,7 +264,10 @@ void SessionDiscs::on_event(unsigned generation, const beebium::DiscEvent& event
         drive->state = DriveInfo::State::loaded;
         drive->disc_url = QString::fromStdString(event.disc_url());
         drive->write_protected = false;
+        drive->library_id.clear();
+        drive->library_title.clear();
         take_metadata(*drive, event.disc());
+        read_library_fields();
         break;
     case beebium::DISC_EVENT_EJECTED:
     case beebium::DISC_EVENT_FORCE_EJECTED: {
@@ -286,6 +292,44 @@ void SessionDiscs::on_event(unsigned generation, const beebium::DiscEvent& event
         return;
     }
     Q_EMIT drives_changed();
+}
+
+void SessionDiscs::read_library_fields() {
+    post<std::optional<beebium::GetDriveStatusResponse>>(
+        [stub = stub_](grpc::ClientContext& context) -> std::optional<beebium::GetDriveStatusResponse> {
+            beebium::GetDriveStatusResponse response;
+            if (!stub->GetDriveStatus(&context, {}, &response).ok()) {
+                return std::nullopt;
+            }
+            return response;
+        },
+        [this](const std::optional<beebium::GetDriveStatusResponse>& status) {
+            if (!status) {
+                return;
+            }
+            bool changed = false;
+            for (const auto& reported : status->drives()) {
+                for (auto& drive : drives_) {
+                    // Only the disc the status describes; another may have
+                    // gone in since.
+                    if (drive.number != static_cast<int>(reported.drive()) ||
+                        drive.state == DriveInfo::State::empty ||
+                        drive.disc_url != QString::fromStdString(reported.disc_url())) {
+                        continue;
+                    }
+                    const QString id = QString::fromStdString(reported.library_id());
+                    const QString title = QString::fromStdString(reported.library_title());
+                    if (drive.library_id != id || drive.library_title != title) {
+                        drive.library_id = id;
+                        drive.library_title = title;
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                Q_EMIT drives_changed();
+            }
+        });
 }
 
 void SessionDiscs::insert(int drive, const QString& path) {

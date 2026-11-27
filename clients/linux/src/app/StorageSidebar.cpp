@@ -158,9 +158,27 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     // ellipsis at the sidebar's edge, the whole of it in the tooltip.
     state_ = new ElidedLabel(this);
     state_->setTextInteractionFlags(Qt::NoTextInteraction);
+    // A borrowed disc's title carries a small Library badge where a file's
+    // name has its path, so the two are told apart at a glance.
+    badge_ = new QLabel(tr("Library"), this);
+    badge_->setObjectName(QStringLiteral("libraryBadge"));
+    badge_->setToolTip(tr("Borrowed from the library"));
+    QFont small = badge_->font();
+    small.setPointSizeF(small.pointSizeF() * 0.8);
+    badge_->setFont(small);
+    badge_->setEnabled(false);  // the secondary text colour
+    badge_->setStyleSheet(QStringLiteral(
+        "QLabel#libraryBadge { border: 1px solid palette(mid); border-radius: 6px; "
+        "padding: 0px 4px; }"));
+    badge_->hide();
     detail_line_ = new ElidedLabel(this);
     detail_line_->setEnabled(false);  // the secondary text colour
-    layout->addWidget(state_);
+    auto* state_line = new QHBoxLayout;
+    state_line->setContentsMargins(0, 0, 0, 0);
+    state_line->setSpacing(6);
+    state_line->addWidget(state_, 1);
+    state_line->addWidget(badge_, 0, Qt::AlignVCenter);
+    layout->addLayout(state_line);
     layout->addWidget(detail_line_);
     message_line_ = new QWidget(this);
     auto* message_layout = new QHBoxLayout(message_line_);
@@ -277,6 +295,10 @@ QString DriveRow::detail_text() const {
     return detail_line_->isVisibleTo(this) ? detail_line_->whole() : QString();
 }
 
+bool DriveRow::shows_library_badge() const {
+    return badge_->isVisibleTo(this);
+}
+
 QString DriveRow::state_text() const {
     return state_->whole();
 }
@@ -318,9 +340,12 @@ void DriveRow::present() {
     case DriveInfo::State::ejecting: {
         state_->set_whole(state == DriveInfo::State::ejecting
                               ? (eject_stalled_ ? tr("Ejecting - drive busy") : tr("Ejecting..."))
-                              : info->disc_name);
-        // The name only; the path is in the tooltip and the context menu.
-        state_->set_note(path_for_disc_url(info->disc_url));
+                              : info->borrowed() && !info->library_title.isEmpty()
+                                  ? info->library_title
+                                  : info->disc_name);
+        // The name only; the path is in the tooltip and the context menu. A
+        // borrowed disc's url is its library id, no path at all.
+        state_->set_note(info->borrowed() ? QString() : path_for_disc_url(info->disc_url));
         // No format or sides: the server knows them, and the row reads
         // better without them.
         detail_line_->set_whole(state == DriveInfo::State::ejecting ? info->disc_name
@@ -329,6 +354,8 @@ void DriveRow::present() {
         break;
     }
     }
+
+    badge_->setVisible(!messaging && state == DriveInfo::State::loaded && info->borrowed());
 
     // Shown only with something to say, so no blank band.
     detail_line_->setVisible(!messaging && state != DriveInfo::State::empty &&
@@ -550,7 +577,8 @@ void DriveRow::dropEvent(QDropEvent* event) {
 
 QMenu* DriveRow::make_path_menu() {
     const DriveInfo* info = drive();
-    if (!info || info->state == DriveInfo::State::empty || info->disc_url.isEmpty()) {
+    if (!info || info->state == DriveInfo::State::empty || info->disc_url.isEmpty() ||
+        info->borrowed()) {
         return nullptr;
     }
     const QString path = path_for_disc_url(info->disc_url);
