@@ -552,23 +552,29 @@ private struct DriveRowView: View {
 
     /// The Recent submenu: recently inserted images newest first, each
     /// reinserting through the same path as Browse. An entry whose file is
-    /// gone is shown disabled so the user still sees what was there. The
-    /// submenu itself is disabled when the list is empty.
+    /// gone is shown disabled so the user still sees what was there. When the
+    /// list is empty the submenu holds the single greyed "No Recent Discs"
+    /// line, matching the Library submenu, so nothing in this menu disables
+    /// itself.
     @ViewBuilder
     private var recentMenu: some View {
         let discs = recentDiscs.discs
         let labels = RecentDiscsManager.menuLabels(for: discs)
         Menu("Recent") {
-            ForEach(Array(zip(discs, labels)), id: \.0.id) { disc, label in
-                Button(label) {
-                    insertDisc(url: URL(fileURLWithPath: disc.filepath))
+            if discs.isEmpty {
+                Button("No Recent Discs") { }
+                    .disabled(true)
+            } else {
+                ForEach(Array(zip(discs, labels)), id: \.0.id) { disc, label in
+                    Button(label) {
+                        insertDisc(url: URL(fileURLWithPath: disc.filepath))
+                    }
+                    .disabled(!FileManager.default.fileExists(atPath: disc.filepath))
                 }
-                .disabled(!FileManager.default.fileExists(atPath: disc.filepath))
+                Divider()
+                Button("Clear Recent Discs") { recentDiscs.clear() }
             }
-            Divider()
-            Button("Clear Recent Discs") { recentDiscs.clear() }
         }
-        .disabled(discs.isEmpty)
     }
 
     /// The New Blank Disc submenu: one entry per shipped template, labelled by

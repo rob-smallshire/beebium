@@ -591,16 +591,20 @@ struct CassetteDeckView: View {
         let tapes = recentTapes.tapes
         let labels = RecentTapesManager.menuLabels(for: tapes)
         Menu("Recent") {
-            ForEach(Array(zip(tapes, labels)), id: \.0.id) { tape, label in
-                Button(label) {
-                    insertTape(url: URL(fileURLWithPath: tape.filepath))
+            if tapes.isEmpty {
+                Button("No Recent Tapes") { }
+                    .disabled(true)
+            } else {
+                ForEach(Array(zip(tapes, labels)), id: \.0.id) { tape, label in
+                    Button(label) {
+                        insertTape(url: URL(fileURLWithPath: tape.filepath))
+                    }
+                    .disabled(!FileManager.default.fileExists(atPath: tape.filepath))
                 }
-                .disabled(!FileManager.default.fileExists(atPath: tape.filepath))
+                Divider()
+                Button("Clear Recent Tapes") { recentTapes.clear() }
             }
-            Divider()
-            Button("Clear Recent Tapes") { recentTapes.clear() }
         }
-        .disabled(tapes.isEmpty)
     }
 
     /// The New Blank Tape submenu: one entry per shipped template, labelled by
