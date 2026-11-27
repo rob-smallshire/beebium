@@ -64,6 +64,8 @@ class DiscErrorKind(Enum):
     NO_CONTROLLER = "no_controller"
     INVALID_DRIVE = "invalid_drive"
     DRIVE_OCCUPIED = "drive_occupied"
+    UNKNOWN_LIBRARY_DISC = "unknown_library_disc"
+    LIBRARY_DISC_IN_OTHER_DRIVE = "library_disc_in_other_drive"
     # Disc.create_disc
     UNKNOWN_LABEL = "unknown_label"
     DESTINATION_EXISTS = "destination_exists"
@@ -81,6 +83,8 @@ _DISC_ERROR_KIND_FROM_PROTO = {
     disc_pb2.DISC_ERROR_KIND_NO_CONTROLLER: DiscErrorKind.NO_CONTROLLER,
     disc_pb2.DISC_ERROR_KIND_INVALID_DRIVE: DiscErrorKind.INVALID_DRIVE,
     disc_pb2.DISC_ERROR_KIND_DRIVE_OCCUPIED: DiscErrorKind.DRIVE_OCCUPIED,
+    disc_pb2.DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC: DiscErrorKind.UNKNOWN_LIBRARY_DISC,
+    disc_pb2.DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE: DiscErrorKind.LIBRARY_DISC_IN_OTHER_DRIVE,
 }
 
 
@@ -131,6 +135,10 @@ class DriveStatus:
     current_track: int
     write_protected: bool
     disc: DiscMetadata | None
+    # A borrowed library disc's id and title (#321); empty for a disc from
+    # the user's own file.
+    library_id: str = ""
+    library_title: str = ""
 
 
 @dataclass(frozen=True)
@@ -369,6 +377,36 @@ class Drive:
                             kind=_disc_error_kind(response.kind))
         return _proto_metadata_to_disc_metadata(response.disc)
 
+    def insert_from_library(self, library_id: str, write_protect: bool = False) -> DiscMetadata:
+        """Borrow a library disc (#321): insert this user's working copy of it.
+
+        The copy is made from the library's read-only master the first time
+        and kept, as the guest leaves it, across eject and relaunch. See
+        :attr:`beebium.client.Beebium.library` for the ids.
+
+        Args:
+            library_id: The disc's library id, e.g. ``"hybrid-music-5000-system-4"``.
+            write_protect: Force write-protect.
+
+        Returns:
+            Metadata of inserted disc; its name is the disc's title.
+
+        Raises:
+            DiscError: If the library has no such disc
+                (:attr:`DiscErrorKind.UNKNOWN_LIBRARY_DISC`), it is already
+                in the other drive, or the drive already holds a disc.
+        """
+        request = disc_pb2.InsertDiscRequest(
+            drive=self._drive_num,
+            url=library_id,
+            write_protect_override=write_protect,
+        )
+        response = self._disc._stub.InsertDisc(request)
+        if not response.success:
+            raise DiscError(f"Failed to insert disc: {response.error}",
+                            kind=_disc_error_kind(response.kind))
+        return _proto_metadata_to_disc_metadata(response.disc)
+
     def eject(
         self,
         immediate: bool = False,
@@ -533,6 +571,8 @@ class Disc:
                     current_track=proto_drive.current_track,
                     write_protected=proto_drive.write_protected,
                     disc=disc_metadata,
+                    library_id=proto_drive.library_id,
+                    library_title=proto_drive.library_title,
                 )
             )
 

@@ -52,6 +52,7 @@ from beebium.client.indicators import Indicators
 from beebium.client.installation import ServerInstallation
 from beebium.client.keyboard import Keyboard
 from beebium.client.latch import AddressableLatch
+from beebium.client.library import Library
 from beebium.client.memory import Memory
 from beebium.client.real_time_clock import RealTimeClock
 from beebium.client.serial import Serial
@@ -125,6 +126,7 @@ class Beebium:
         self._system: System | None = None
         self._disc: Disc | None = None
         self._cassette: Cassette | None = None
+        self._library: Library | None = None
         self._econet: Econet | None = None
         self._serial: Serial | None = None
         self._econet_transport: EconetTransport | None = None
@@ -488,6 +490,13 @@ class Beebium:
         if self._cassette is None:
             self._cassette = Cassette(self._connection.cassette_stub)
         return self._cassette
+
+    @property
+    def library(self) -> Library:
+        """The library of shipped images, judged against this machine (#321)."""
+        if self._library is None:
+            self._library = Library(self._connection.library_stub)
+        return self._library
 
     @property
     def disc(self) -> Disc:

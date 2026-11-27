@@ -28,6 +28,7 @@ from beebium.client._proto import (
     extension_ui_pb2_grpc,
     indicator_pb2_grpc,
     keyboard_pb2_grpc,
+    library_pb2_grpc,
     peripheral_extension_pb2_grpc,
     serial_pb2_grpc,
     sideways_pb2_grpc,
@@ -74,6 +75,7 @@ class Connection:
         self._device_inspection_stub: debugger_pb2_grpc.DeviceInspectionStub | None = None
         self._disc_stub: disc_pb2_grpc.DiscServiceStub | None = None
         self._cassette_stub: cassette_pb2_grpc.CassetteServiceStub | None = None
+        self._library_stub: library_pb2_grpc.LibraryServiceStub | None = None
         self._econet_stub: econet_pb2_grpc.EconetServiceStub | None = None
         self._serial_stub: serial_pb2_grpc.SerialServiceStub | None = None
         self._extension_rpc_stub: extension_rpc_pb2_grpc.ExtensionRpcStub | None = None
@@ -114,6 +116,7 @@ class Connection:
         self._device_inspection_stub = debugger_pb2_grpc.DeviceInspectionStub(self._channel)
         self._disc_stub = disc_pb2_grpc.DiscServiceStub(self._channel)
         self._cassette_stub = cassette_pb2_grpc.CassetteServiceStub(self._channel)
+        self._library_stub = library_pb2_grpc.LibraryServiceStub(self._channel)
         self._econet_stub = econet_pb2_grpc.EconetServiceStub(self._channel)
         self._serial_stub = serial_pb2_grpc.SerialServiceStub(self._channel)
         self._extension_rpc_stub = extension_rpc_pb2_grpc.ExtensionRpcStub(self._channel)
@@ -187,6 +190,13 @@ class Connection:
         if self._cassette_stub is None:
             raise ConnectionError("Not connected")
         return self._cassette_stub
+
+    @property
+    def library_stub(self) -> library_pb2_grpc.LibraryServiceStub:
+        """The LibraryService stub."""
+        if self._library_stub is None:
+            raise ConnectionError("Not connected")
+        return self._library_stub
 
     @property
     def disc_stub(self) -> disc_pb2_grpc.DiscServiceStub:
@@ -284,6 +294,7 @@ class Connection:
             self._device_inspection_stub = None
             self._disc_stub = None
             self._cassette_stub = None
+            self._library_stub = None
             self._econet_stub = None
             self._econet_transport_stub = None
             self._extension_ui_stub = None
