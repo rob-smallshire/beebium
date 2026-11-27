@@ -278,8 +278,9 @@ private host or path. A payload without a manifest is not checked and not
 a failure; its count is printed. The model-against-ROM matrix is printed
 so an empty column is seen.
 
-A `tools/` script renders the sidecars as one review table for the
-curator, so thirty JSON files can be checked by eye in one page.
+The checker is `tools/library/validate_sidecars.py`; with `--review` it
+renders the sidecars as one review table for the curator, so thirty JSON
+files can be checked by eye in one page.
 
 ## Curation
 

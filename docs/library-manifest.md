@@ -267,11 +267,19 @@ For every manifest: it parses; `schema` is 1; `kind` matches the directory;
 exists; `sha1` matches the file; every required field is present and
 non-empty; `models` holds only known model ids and, for a ROM, is
 non-empty; `requires` holds only the keys allowed for the kind, with
-allowed values; `source` and `licence` name no private host or path. A
-payload without a manifest is not checked and not reported: the library is
-built out progressively, and a file that has no sidecar yet is simply not in
-it. CI does print the count of files in each library directory that have no
-sidecar, so the remaining curation is visible without being a failure.
+allowed values, as does `provides`; `source` and `licence` name no private
+host or path. A payload without a manifest is not checked and not reported:
+the library is built out progressively, and a file that has no sidecar yet
+is simply not in it. CI does print the count of files in each library
+directory that have no sidecar, and the matrix of models against the ROMs
+each is offered, so the remaining curation is visible without being a
+failure.
+
+The checker is `tools/library/validate_sidecars.py`, standard library only,
+reading the source tree (it opens the `.tar.xz` masters itself, so it runs
+before anything is built). CI's preflight job runs it. Run it locally while
+curating; with `--review` it prints every sidecar as one Markdown table (id,
+kind, title, models, requires, provides, date, licence) for reading by eye.
 
 ## Open questions
 
