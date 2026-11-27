@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package beebium;
+
+// The library: the curated images the server ships for a user to pick from,
+// each a payload file with a sidecar manifest beside it (see
+// docs/library-manifest.md and docs/discussion/library-design.md).
+//
+// The server reads the manifests, evaluates each item against the running
+// machine, and lists it with whether it is usable here and, when it is not,
+// why. A client builds its Library menus from this listing and knows no file
+// names or formats; it shows only the usable items.
+service LibraryService {
+    // The library's items of one kind, or of every kind, sorted by title.
+    rpc ListLibrary(ListLibraryRequest) returns (ListLibraryResponse);
+}
+
+// The kinds of library item, by the directory the item lives in.
+enum LibraryItemKind {
+    LIBRARY_ITEM_KIND_UNSPECIFIED = 0;  // In a request: every kind.
+    LIBRARY_ITEM_KIND_ROM = 1;          // A ROM image ("rom").
+    LIBRARY_ITEM_KIND_FLOPPY_DISC = 2;  // A floppy disc image ("floppy-disc").
+    LIBRARY_ITEM_KIND_TAPE = 3;         // A tape image ("tape").
+}
+
+message ListLibraryRequest {
+    LibraryItemKind kind = 1;           // UNSPECIFIED lists every kind.
+}
+
+message ListLibraryResponse {
+    repeated LibraryItem items = 1;     // Sorted by title.
+}
+
+// One library item: its manifest's fields, then the server's verdict on it
+// for the running machine.
+message LibraryItem {
+    string id = 1;                      // The payload's file stem; what InsertDisc takes as its url.
+    LibraryItemKind kind = 2;
+    string filename = 3;                // The payload's file name, the id plus its extension.
+    string sha1 = 4;                    // Forty lower-case hex digits of the payload.
+    string title = 5;                   // What a user sees, with the version: "Hybrid Music 5000 System Disc 4".
+    string publisher = 6;
+    string version = 7;                 // Empty when the item has none.
+    string date = 8;                    // An ISO date prefix ("1986", "1986-08"); empty when unknown.
+    string description = 9;             // One or two sentences, for a tooltip or a detail pane.
+    repeated string keywords = 10;      // Words a search should match that the title does not contain.
+    string source = 11;                 // Where the image came from, as a sentence.
+    string licence = 12;                // The terms it is shipped under, as a sentence.
+    repeated string models = 13;        // Model ids it is known to work on; empty means any model.
+
+    bool usable = 14;                   // The running machine can use this item.
+    string reason = 15;                 // Why it cannot, as a sentence; empty when usable.
+    bool writable = 16;                 // Inserting it gives this user a working copy the guest may write.
+}

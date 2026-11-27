@@ -76,13 +76,17 @@ enum DiscErrorKind {
     DISC_ERROR_KIND_NO_CONTROLLER = 6;  // The machine has no disc controller fitted.
     DISC_ERROR_KIND_INVALID_DRIVE = 7;  // The drive number is out of range.
     DISC_ERROR_KIND_DRIVE_OCCUPIED = 8; // The target drive already holds a disc.
+    DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC = 9;  // The url is a bare name the disc library does not hold.
+    DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE = 10;  // That library disc is already in the other drive.
 }
 
 // --- Insert ---
 
 message InsertDiscRequest {
     uint32 drive = 1;                  // Drive number (0 or 1)
-    string url = 2;                    // Disc image URL (file:// for local)
+    string url = 2;                    // Disc image URL (file:// for local), a path, or a library
+                                       // id: a bare name with no scheme and no directory, which
+                                       // inserts this user's working copy of that library disc
     bool write_protect_override = 3;   // If true, force write-protect regardless of file perms
 }
 
@@ -145,6 +149,10 @@ message DriveStatus {
     uint32 current_track = 6;          // Head position (0-79)
     bool write_protected = 7;          // Disc write protection
     DiscMetadata disc = 8;             // Full disc metadata (if loaded)
+    string library_id = 9;             // The library id of a borrowed disc; empty for a disc
+                                       // opened from the user's own file
+    string library_title = 10;         // The library manifest's title of a borrowed disc; empty
+                                       // otherwise. disc_name carries it too
 }
 
 // --- Disc Metadata ---

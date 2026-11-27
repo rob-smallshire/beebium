@@ -83,6 +83,10 @@ class _DiscErrorKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_DiscErr
     """The drive number is out of range."""
     DISC_ERROR_KIND_DRIVE_OCCUPIED: _DiscErrorKind.ValueType  # 8
     """The target drive already holds a disc."""
+    DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC: _DiscErrorKind.ValueType  # 9
+    """The url is a bare name the disc library does not hold."""
+    DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE: _DiscErrorKind.ValueType  # 10
+    """That library disc is already in the other drive."""
 
 class DiscErrorKind(_DiscErrorKind, metaclass=_DiscErrorKindEnumTypeWrapper):
     """--- Error Classification ---
@@ -111,6 +115,10 @@ DISC_ERROR_KIND_INVALID_DRIVE: DiscErrorKind.ValueType  # 7
 """The drive number is out of range."""
 DISC_ERROR_KIND_DRIVE_OCCUPIED: DiscErrorKind.ValueType  # 8
 """The target drive already holds a disc."""
+DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC: DiscErrorKind.ValueType  # 9
+"""The url is a bare name the disc library does not hold."""
+DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE: DiscErrorKind.ValueType  # 10
+"""That library disc is already in the other drive."""
 Global___DiscErrorKind: _TypeAlias = DiscErrorKind  # noqa: Y015
 
 class _DiscEventType:
@@ -198,9 +206,12 @@ class InsertDiscRequest(_message.Message):
     drive: _builtins.int
     """Drive number (0 or 1)"""
     url: _builtins.str
-    """Disc image URL (file:// for local)"""
+    """Disc image URL (file:// for local), a path, or a library"""
     write_protect_override: _builtins.bool
-    """If true, force write-protect regardless of file perms"""
+    """id: a bare name with no scheme and no directory, which
+    inserts this user's working copy of that library disc
+    If true, force write-protect regardless of file perms
+    """
     def __init__(
         self,
         *,
@@ -427,6 +438,8 @@ class DriveStatus(_message.Message):
     CURRENT_TRACK_FIELD_NUMBER: _builtins.int
     WRITE_PROTECTED_FIELD_NUMBER: _builtins.int
     DISC_FIELD_NUMBER: _builtins.int
+    LIBRARY_ID_FIELD_NUMBER: _builtins.int
+    LIBRARY_TITLE_FIELD_NUMBER: _builtins.int
     drive: _builtins.int
     """Drive number (0 or 1)"""
     state: Global___DiscDriveState.ValueType
@@ -441,6 +454,12 @@ class DriveStatus(_message.Message):
     """Head position (0-79)"""
     write_protected: _builtins.bool
     """Disc write protection"""
+    library_id: _builtins.str
+    """The library id of a borrowed disc; empty for a disc"""
+    library_title: _builtins.str
+    """opened from the user's own file
+    The library manifest's title of a borrowed disc; empty
+    """
     @_builtins.property
     def disc(self) -> Global___DiscMetadata:
         """Full disc metadata (if loaded)"""
@@ -456,10 +475,12 @@ class DriveStatus(_message.Message):
         current_track: _builtins.int = ...,
         write_protected: _builtins.bool = ...,
         disc: Global___DiscMetadata | None = ...,
+        library_id: _builtins.str = ...,
+        library_title: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["disc", b"disc"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["current_track", b"current_track", "disc", b"disc", "disc_name", b"disc_name", "disc_url", b"disc_url", "drive", b"drive", "motor_on", b"motor_on", "state", b"state", "write_protected", b"write_protected"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["current_track", b"current_track", "disc", b"disc", "disc_name", b"disc_name", "disc_url", b"disc_url", "drive", b"drive", "library_id", b"library_id", "library_title", b"library_title", "motor_on", b"motor_on", "state", b"state", "write_protected", b"write_protected"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
