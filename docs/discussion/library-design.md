@@ -255,7 +255,7 @@ its PHROMs, a coprocessor plugin its language discs), and the server merges
 them into the one listing.
 
 **Where things live** is in the schema document: `roms/`, `discs/library/`
-(the present `discs/bundled/`, renamed), `tapes/library/`, and the plugin
+(renamed from `discs/bundled/`), `tapes/library/`, and the plugin
 directories. The compressed `.tar.xz` masters are a build-time storage
 form; the build extracts each tarball that has a sidecar, with its
 sidecar, into the library directory beside the server, and that directory

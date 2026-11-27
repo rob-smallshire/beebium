@@ -243,7 +243,7 @@ A tape:
 | Kind | Payload and manifest | Installed |
 |---|---|---|
 | `rom` | `roms/` | `share/beebium/roms/` |
-| `floppy-disc` | `discs/library/` (today `discs/bundled/`, to be renamed) | `share/beebium/discs/library/` |
+| `floppy-disc` | `discs/library/` | `share/beebium/discs/library/` |
 | `tape` | `tapes/library/` | `share/beebium/tapes/library/` |
 | any, from a plugin | `src/extensions/<plugin>/roms/`, `.../library/` | beside the plugin |
 
@@ -255,7 +255,7 @@ one listing. Note that a plugin manifest's `library` key already means the
 plugin's shared library; the library directory is a directory, not a key,
 so the two do not collide.
 
-The compressed masters in `discs/bundled/*.tar.xz` are a build-time storage
+The compressed masters in `discs/library/*.tar.xz` are a build-time storage
 form; the decompressed image and its sidecar are what the library sees. A
 tarball that holds several files (`hybrid-music-5000-system-4.tar.xz` holds
 a disc and two ROMs) is three items with three sidecars.
