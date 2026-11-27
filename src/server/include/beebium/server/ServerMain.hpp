@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -23,6 +23,7 @@
 #include "beebium/server/AunMapSubcommands.hpp"
 #include "beebium/server/ExtensionSubcommands.hpp"
 #include "beebium/server/LaunchSubcommands.hpp"
+#include "beebium/server/LibrarySubcommands.hpp"
 #include "beebium/server/ListingSubcommands.hpp"
 #include "beebium/server/MachineSubcommands.hpp"
 #include "beebium/server/PresetSubcommands.hpp"
@@ -65,6 +66,7 @@ const std::vector<std::unique_ptr<Subcommand<MachineType>>>& get_subcommands() {
         v.push_back(std::make_unique<ListDiscFormatsSubcommand<MachineType>>());
         v.push_back(std::make_unique<ListBlankDiscsSubcommand<MachineType>>());
         v.push_back(std::make_unique<CreateDiscSubcommand<MachineType>>());
+        v.push_back(std::make_unique<ListLibrarySubcommand<MachineType>>());
         v.push_back(std::make_unique<ListBlankTapesSubcommand<MachineType>>());
         v.push_back(std::make_unique<CreateTapeSubcommand<MachineType>>());
         v.push_back(std::make_unique<ListExtensionsSubcommand<MachineType>>());
