@@ -270,3 +270,36 @@ def test_save_copy_refuses_your_own_file(bbc_b_plus: Beebium, tmp_path: Path) ->
     with pytest.raises(DiscError) as excinfo:
         drive.restore_original()
     assert excinfo.value.kind is DiscErrorKind.NOT_BORROWED
+
+
+# ---------------------------------------------------------------------------
+# copy-from-library
+# ---------------------------------------------------------------------------
+
+
+def test_copy_from_library_copies_the_master(run, tmp_path: Path) -> None:
+    listed = run("--format", "jsonl", "list-library", "floppy-disc")
+    if AMPLINEX not in listed.stdout:
+        pytest.skip(f"the server's library has no {AMPLINEX}")
+    result = run("copy-from-library", AMPLINEX, tmp_path / "mine")
+    assert result.returncode == 0, result.stderr
+    copy = Path(result.stdout.strip())
+    assert copy == tmp_path / "mine.dsd"
+    sha1 = hashlib.sha1(copy.read_bytes()).hexdigest()
+    assert sha1 == "dce7728f3ce3b411e7c60291e905c1b1d4b853ee"  # the master, as its sidecar says
+    assert os.access(copy, os.W_OK)
+
+    again = run("copy-from-library", AMPLINEX, copy)
+    assert again.returncode != 0
+    assert "Amplinex 001 and 002 cannot be copied: destination already exists" in again.stderr
+    assert run("copy-from-library", AMPLINEX, copy, "--overwrite").returncode == 0
+
+    wrong = run("copy-from-library", AMPLINEX, tmp_path / "mine.ssd")
+    assert wrong.returncode != 0
+    assert "destination must end in .dsd" in wrong.stderr
+
+
+def test_copy_from_library_refuses_an_unknown_id(run, tmp_path: Path) -> None:
+    result = run("copy-from-library", "no-such-item", tmp_path / "x")
+    assert result.returncode != 0
+    assert "there is no library item called 'no-such-item'" in result.stderr

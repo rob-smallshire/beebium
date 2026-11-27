@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "beebium/disc/BlankDiscs.hpp"
 #include "beebium/library/Library.hpp"
 #include "beebium/server/LaunchSubcommands.hpp"
 #include "beebium/server/LibraryLoader.hpp"
@@ -178,6 +179,97 @@ private:
             case OutputFormat::Auto:
                 break;
         }
+    }
+};
+
+// copy-from-library: a library item's master, copied to a file of the
+// user's own. The master, never a working copy: this is how a ROM file or a
+// read-only tape comes out of the library.
+template<typename MachineType>
+class CopyFromLibrarySubcommand : public Subcommand<MachineType> {
+public:
+    std::string_view name() const override { return "copy-from-library"; }
+    std::string_view description() const override {
+        return "Copy a library item's original to a file of your own";
+    }
+
+    void help(const char* program_name) const override {
+        std::cerr << "Usage: " << program_name
+                  << " copy-from-library <id> <destination> [--overwrite]\n"
+                  << "\n"
+                  << "Copies the library item <id> (see list-library), as it was shipped, to\n"
+                  << "<destination>: the original, not your working copy of a disc or tape\n"
+                  << "you have borrowed. A destination without an extension gets the item's;\n"
+                  << "one with another extension is refused. An existing file is refused\n"
+                  << "unless --overwrite is given. Prints the path of the copy.\n";
+    }
+
+    int invoke(int argc, char* argv[], const GlobalConfig& global) const override {
+        if (global.help_requested) {
+            help(argv[0]);
+            return ExitCode::OK;
+        }
+        std::vector<std::string> positional;
+        bool overwrite = false;
+        for (int i = global.subcommand_argv_start; i < argc; ++i) {
+            std::string_view arg = argv[i];
+            if (arg == "--help" || arg == "-h") {
+                help(argv[0]);
+                return ExitCode::OK;
+            }
+            if (arg == "--overwrite") {
+                overwrite = true;
+                continue;
+            }
+            if (arg.starts_with("-")) {
+                std::cerr << "Unknown argument: " << arg << "\n";
+                help(argv[0]);
+                return ExitCode::USAGE;
+            }
+            positional.emplace_back(arg);
+        }
+        if (positional.size() != 2) {
+            help(argv[0]);
+            return ExitCode::USAGE;
+        }
+        const std::string& id = positional[0];
+
+        ServerConfig<MachineType> resolver_config;
+        if (auto err = populate_extension_resolver(argv[0], {}, resolver_config)) return *err;
+        std::vector<std::filesystem::path> plugin_dirpaths;
+        for (const auto& entry : resolver_config.launch.extension_resolver.entries()) {
+            if (entry.manifest && !entry.manifest->manifest_dirpath.empty()) {
+                plugin_dirpaths.push_back(entry.manifest->manifest_dirpath);
+            }
+        }
+        const auto floppies = load_floppy_library();
+        const auto tapes = load_tape_library();
+        const auto roms = load_rom_library(plugin_dirpaths);
+        const library::Item* item = nullptr;
+        for (const auto* library : {&floppies, &tapes, &roms}) {
+            if ((item = library->find(id))) break;
+        }
+        if (!item) {
+            std::cerr << "Error: there is no library item called '" << id
+                      << "'; list-library lists them.\n";
+            return ExitCode::NOINPUT;
+        }
+        std::error_code ec;
+        const auto size = std::filesystem::file_size(item->payload_filepath, ec);
+        const auto result = beebium::copy_blank_template(
+            item->payload_filepath, ec ? 0 : size, std::filesystem::path(positional[1]), overwrite,
+            std::string(library::kind_name(item->kind)));
+        if (!result) {
+            std::cerr << "Error: " << item->title << " cannot be copied: " << result.error << ".\n";
+            return result.kind == beebium::CreateBlankDiscErrorKind::WriteFailed
+                       ? ExitCode::CANTCREAT
+                       : ExitCode::USAGE;
+        }
+        // The copy is the user's, to write, whatever the master's permissions.
+        std::filesystem::permissions(result.created_filepath, std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::add, ec);
+        std::cout << result.created_filepath.string() << "\n";
+        return ExitCode::OK;
     }
 };
 

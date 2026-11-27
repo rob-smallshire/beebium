@@ -899,6 +899,11 @@ manifest fields and `usable`, `reason` and `writable`, sorted by title.
 `list-library [kind] [machine options]` prints the same for the machine the
 start options describe, in the three output formats, with the columns id,
 title, usable, reason and writable.
+`copy-from-library <id> <destination> [--overwrite]` copies an item's master,
+never a working copy, to a file of the user's own. It works for every kind:
+it is how a ROM file or a read-only tape comes out of the library. CreateDisc's
+extension and overwrite rules apply, the copy is made writable, and its path
+is printed.
 
 ## Write-Back and Durability
 

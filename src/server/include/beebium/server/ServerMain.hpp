@@ -67,6 +67,7 @@ const std::vector<std::unique_ptr<Subcommand<MachineType>>>& get_subcommands() {
         v.push_back(std::make_unique<ListBlankDiscsSubcommand<MachineType>>());
         v.push_back(std::make_unique<CreateDiscSubcommand<MachineType>>());
         v.push_back(std::make_unique<ListLibrarySubcommand<MachineType>>());
+        v.push_back(std::make_unique<CopyFromLibrarySubcommand<MachineType>>());
         v.push_back(std::make_unique<ListBlankTapesSubcommand<MachineType>>());
         v.push_back(std::make_unique<CreateTapeSubcommand<MachineType>>());
         v.push_back(std::make_unique<ListExtensionsSubcommand<MachineType>>());
