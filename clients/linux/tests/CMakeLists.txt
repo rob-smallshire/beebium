@@ -302,6 +302,14 @@ beebium_linux_add_test(test_cartridge_launch QT
 target_compile_definitions(test_cartridge_launch PRIVATE
     BEEBIUM_TEST_SERVER_FILEPATH="${BEEBIUM_TEST_SERVER_FILEPATH}")
 
+# The disc library against the beebium-model-b-plus-128k beside that server,
+# gated further on BEEBIUM_LIBRARY_INTEGRATION, since it spawns a server.
+beebium_linux_add_test(test_library_launch QT
+    SOURCES test_library_launch.cpp
+    LIBRARIES beebium_linux_app)
+target_compile_definitions(test_library_launch PRIVATE
+    BEEBIUM_TEST_SERVER_FILEPATH="${BEEBIUM_TEST_SERVER_FILEPATH}")
+
 beebium_linux_add_test(test_dialog_locations QT
     SOURCES test_dialog_locations.cpp
     LIBRARIES beebium_linux_app)
