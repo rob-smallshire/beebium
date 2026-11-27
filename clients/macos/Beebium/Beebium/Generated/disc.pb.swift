@@ -105,6 +105,24 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
 
   /// That library disc is already in the other drive.
   case libraryDiscInOtherDrive // = 10
+
+  /// The drive holds no disc.
+  case noDisc // = 11
+
+  /// The drive's disc is the user's own file, not a library disc.
+  case notBorrowed // = 12
+
+  /// The library item is read-only: it has no working copy.
+  case readOnlyItem // = 13
+
+  /// The destination exists (or is a directory) and overwrite was not set.
+  case destinationExists // = 14
+
+  /// The destination ends in another extension than the disc's.
+  case wrongExtension // = 15
+
+  /// The copy could not be read or written.
+  case writeFailed // = 16
   case UNRECOGNIZED(Int)
 
   init() {
@@ -124,6 +142,12 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 8: self = .driveOccupied
     case 9: self = .unknownLibraryDisc
     case 10: self = .libraryDiscInOtherDrive
+    case 11: self = .noDisc
+    case 12: self = .notBorrowed
+    case 13: self = .readOnlyItem
+    case 14: self = .destinationExists
+    case 15: self = .wrongExtension
+    case 16: self = .writeFailed
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -141,6 +165,12 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .driveOccupied: return 8
     case .unknownLibraryDisc: return 9
     case .libraryDiscInOtherDrive: return 10
+    case .noDisc: return 11
+    case .notBorrowed: return 12
+    case .readOnlyItem: return 13
+    case .destinationExists: return 14
+    case .wrongExtension: return 15
+    case .writeFailed: return 16
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -158,6 +188,12 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     .driveOccupied,
     .unknownLibraryDisc,
     .libraryDiscInOtherDrive,
+    .noDisc,
+    .notBorrowed,
+    .readOnlyItem,
+    .destinationExists,
+    .wrongExtension,
+    .writeFailed,
   ]
 
 }
@@ -779,6 +815,89 @@ struct Beebium_CreateDiscResponse: Sendable {
   init() {}
 }
 
+struct Beebium_SaveDiscCopyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Drive number (0 or 1)
+  var drive: UInt32 = 0
+
+  /// Path on the server's host; without an extension, the disc's is added
+  var destinationPath: String = String()
+
+  /// Replace an existing file at destination_path
+  var overwrite: Bool = false
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_SaveDiscCopyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var success: Bool = false
+
+  /// A sentence if !success
+  var error: String = String()
+
+  /// Absolute path of the copy (if success)
+  var createdPath: String = String()
+
+  /// Failure classification if !success
+  var kind: Beebium_DiscErrorKind = .unspecified
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_RestoreOriginalDiscRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Drive number (0 or 1)
+  var drive: UInt32 = 0
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_RestoreOriginalDiscResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var success: Bool = false
+
+  /// A sentence if !success
+  var error: String = String()
+
+  /// Metadata of the restored disc (if success)
+  var disc: Beebium_DiscMetadata {
+    get {return _disc ?? Beebium_DiscMetadata()}
+    set {_disc = newValue}
+  }
+  /// Returns true if `disc` has been explicitly set.
+  var hasDisc: Bool {return self._disc != nil}
+  /// Clears the value of `disc`. Subsequent reads from it will return its default value.
+  mutating func clearDisc() {self._disc = nil}
+
+  /// Failure classification if !success
+  var kind: Beebium_DiscErrorKind = .unspecified
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _disc: Beebium_DiscMetadata? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate let _protobuf_package = "beebium"
@@ -788,7 +907,7 @@ extension Beebium_DiscDriveState: SwiftProtobuf._ProtoNameProviding {
 }
 
 extension Beebium_DiscErrorKind: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISC_ERROR_KIND_UNSPECIFIED\0\u{1}DISC_ERROR_KIND_CANNOT_OPEN\0\u{1}DISC_ERROR_KIND_EMPTY\0\u{1}DISC_ERROR_KIND_READ_ERROR\0\u{1}DISC_ERROR_KIND_UNRECOGNISED\0\u{1}DISC_ERROR_KIND_LOAD_FAILED\0\u{1}DISC_ERROR_KIND_NO_CONTROLLER\0\u{1}DISC_ERROR_KIND_INVALID_DRIVE\0\u{1}DISC_ERROR_KIND_DRIVE_OCCUPIED\0\u{1}DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC\0\u{1}DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISC_ERROR_KIND_UNSPECIFIED\0\u{1}DISC_ERROR_KIND_CANNOT_OPEN\0\u{1}DISC_ERROR_KIND_EMPTY\0\u{1}DISC_ERROR_KIND_READ_ERROR\0\u{1}DISC_ERROR_KIND_UNRECOGNISED\0\u{1}DISC_ERROR_KIND_LOAD_FAILED\0\u{1}DISC_ERROR_KIND_NO_CONTROLLER\0\u{1}DISC_ERROR_KIND_INVALID_DRIVE\0\u{1}DISC_ERROR_KIND_DRIVE_OCCUPIED\0\u{1}DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC\0\u{1}DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE\0\u{1}DISC_ERROR_KIND_NO_DISC\0\u{1}DISC_ERROR_KIND_NOT_BORROWED\0\u{1}DISC_ERROR_KIND_READ_ONLY_ITEM\0\u{1}DISC_ERROR_KIND_DESTINATION_EXISTS\0\u{1}DISC_ERROR_KIND_WRONG_EXTENSION\0\u{1}DISC_ERROR_KIND_WRITE_FAILED\0")
 }
 
 extension Beebium_DiscEventType: SwiftProtobuf._ProtoNameProviding {
@@ -1755,6 +1874,170 @@ extension Beebium_CreateDiscResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.success != rhs.success {return false}
     if lhs.error != rhs.error {return false}
     if lhs.createdPath != rhs.createdPath {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_SaveDiscCopyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".SaveDiscCopyRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}drive\0\u{3}destination_path\0\u{1}overwrite\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.drive) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.destinationPath) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.overwrite) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.drive != 0 {
+      try visitor.visitSingularUInt32Field(value: self.drive, fieldNumber: 1)
+    }
+    if !self.destinationPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.destinationPath, fieldNumber: 2)
+    }
+    if self.overwrite != false {
+      try visitor.visitSingularBoolField(value: self.overwrite, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_SaveDiscCopyRequest, rhs: Beebium_SaveDiscCopyRequest) -> Bool {
+    if lhs.drive != rhs.drive {return false}
+    if lhs.destinationPath != rhs.destinationPath {return false}
+    if lhs.overwrite != rhs.overwrite {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_SaveDiscCopyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".SaveDiscCopyResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{3}created_path\0\u{1}kind\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.success) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.createdPath) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.success != false {
+      try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    if !self.createdPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.createdPath, fieldNumber: 3)
+    }
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_SaveDiscCopyResponse, rhs: Beebium_SaveDiscCopyResponse) -> Bool {
+    if lhs.success != rhs.success {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.createdPath != rhs.createdPath {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_RestoreOriginalDiscRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".RestoreOriginalDiscRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}drive\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.drive) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.drive != 0 {
+      try visitor.visitSingularUInt32Field(value: self.drive, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_RestoreOriginalDiscRequest, rhs: Beebium_RestoreOriginalDiscRequest) -> Bool {
+    if lhs.drive != rhs.drive {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_RestoreOriginalDiscResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".RestoreOriginalDiscResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}disc\0\u{1}kind\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.success) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._disc) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.success != false {
+      try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    try { if let v = self._disc {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_RestoreOriginalDiscResponse, rhs: Beebium_RestoreOriginalDiscResponse) -> Bool {
+    if lhs.success != rhs.success {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs._disc != rhs._disc {return false}
     if lhs.kind != rhs.kind {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true

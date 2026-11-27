@@ -76,6 +76,16 @@ internal protocol Beebium_DiscServiceClientProtocol: GRPCClient {
     _ request: Beebium_CreateDiscRequest,
     callOptions: CallOptions?
   ) -> UnaryCall<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>
+
+  func saveDiscCopy(
+    _ request: Beebium_SaveDiscCopyRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse>
+
+  func restoreOriginalDisc(
+    _ request: Beebium_RestoreOriginalDiscRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_RestoreOriginalDiscRequest, Beebium_RestoreOriginalDiscResponse>
 }
 
 extension Beebium_DiscServiceClientProtocol {
@@ -292,6 +302,49 @@ extension Beebium_DiscServiceClientProtocol {
       interceptors: self.interceptors?.makeCreateDiscInterceptors() ?? []
     )
   }
+
+  /// Save a Copy (#321): write the borrowed library disc in a drive, as it
+  /// now stands, to a path on the server's host. The working copy is
+  /// flushed first and stays in the drive. The extension rule is
+  /// CreateDisc's. Refused for a disc from the user's own file and for a
+  /// read-only library item.
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to SaveDiscCopy.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func saveDiscCopy(
+    _ request: Beebium_SaveDiscCopyRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse> {
+    return self.makeUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.saveDiscCopy.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeSaveDiscCopyInterceptors() ?? []
+    )
+  }
+
+  /// Restore Original (#321): discard the working copy of the borrowed
+  /// library disc in a drive and insert a fresh copy of the master in the
+  /// same drive, with the same write protection. Refused for a disc from the
+  /// user's own file.
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to RestoreOriginalDisc.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func restoreOriginalDisc(
+    _ request: Beebium_RestoreOriginalDiscRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_RestoreOriginalDiscRequest, Beebium_RestoreOriginalDiscResponse> {
+    return self.makeUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.restoreOriginalDisc.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeRestoreOriginalDiscInterceptors() ?? []
+    )
+  }
 }
 
 @available(*, deprecated)
@@ -414,6 +467,16 @@ internal protocol Beebium_DiscServiceAsyncClientProtocol: GRPCClient {
     _ request: Beebium_CreateDiscRequest,
     callOptions: CallOptions?
   ) -> GRPCAsyncUnaryCall<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>
+
+  func makeSaveDiscCopyCall(
+    _ request: Beebium_SaveDiscCopyRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse>
+
+  func makeRestoreOriginalDiscCall(
+    _ request: Beebium_RestoreOriginalDiscRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_RestoreOriginalDiscRequest, Beebium_RestoreOriginalDiscResponse>
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -557,6 +620,30 @@ extension Beebium_DiscServiceAsyncClientProtocol {
       interceptors: self.interceptors?.makeCreateDiscInterceptors() ?? []
     )
   }
+
+  internal func makeSaveDiscCopyCall(
+    _ request: Beebium_SaveDiscCopyRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.saveDiscCopy.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeSaveDiscCopyInterceptors() ?? []
+    )
+  }
+
+  internal func makeRestoreOriginalDiscCall(
+    _ request: Beebium_RestoreOriginalDiscRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_RestoreOriginalDiscRequest, Beebium_RestoreOriginalDiscResponse> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.restoreOriginalDisc.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeRestoreOriginalDiscInterceptors() ?? []
+    )
+  }
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -692,6 +779,30 @@ extension Beebium_DiscServiceAsyncClientProtocol {
       interceptors: self.interceptors?.makeCreateDiscInterceptors() ?? []
     )
   }
+
+  internal func saveDiscCopy(
+    _ request: Beebium_SaveDiscCopyRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_SaveDiscCopyResponse {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.saveDiscCopy.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeSaveDiscCopyInterceptors() ?? []
+    )
+  }
+
+  internal func restoreOriginalDisc(
+    _ request: Beebium_RestoreOriginalDiscRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_RestoreOriginalDiscResponse {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.restoreOriginalDisc.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeRestoreOriginalDiscInterceptors() ?? []
+    )
+  }
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -745,6 +856,12 @@ internal protocol Beebium_DiscServiceClientInterceptorFactoryProtocol: Sendable 
 
   /// - Returns: Interceptors to use when invoking 'createDisc'.
   func makeCreateDiscInterceptors() -> [ClientInterceptor<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>]
+
+  /// - Returns: Interceptors to use when invoking 'saveDiscCopy'.
+  func makeSaveDiscCopyInterceptors() -> [ClientInterceptor<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse>]
+
+  /// - Returns: Interceptors to use when invoking 'restoreOriginalDisc'.
+  func makeRestoreOriginalDiscInterceptors() -> [ClientInterceptor<Beebium_RestoreOriginalDiscRequest, Beebium_RestoreOriginalDiscResponse>]
 }
 
 internal enum Beebium_DiscServiceClientMetadata {
@@ -763,6 +880,8 @@ internal enum Beebium_DiscServiceClientMetadata {
       Beebium_DiscServiceClientMetadata.Methods.installDiscController,
       Beebium_DiscServiceClientMetadata.Methods.listBlankDiscs,
       Beebium_DiscServiceClientMetadata.Methods.createDisc,
+      Beebium_DiscServiceClientMetadata.Methods.saveDiscCopy,
+      Beebium_DiscServiceClientMetadata.Methods.restoreOriginalDisc,
     ]
   )
 
@@ -832,6 +951,18 @@ internal enum Beebium_DiscServiceClientMetadata {
       path: "/beebium.DiscService/CreateDisc",
       type: GRPCCallType.unary
     )
+
+    internal static let saveDiscCopy = GRPCMethodDescriptor(
+      name: "SaveDiscCopy",
+      path: "/beebium.DiscService/SaveDiscCopy",
+      type: GRPCCallType.unary
+    )
+
+    internal static let restoreOriginalDisc = GRPCMethodDescriptor(
+      name: "RestoreOriginalDisc",
+      path: "/beebium.DiscService/RestoreOriginalDisc",
+      type: GRPCCallType.unary
+    )
   }
 }
 
@@ -885,6 +1016,19 @@ internal protocol Beebium_DiscServiceProvider: CallHandlerProvider {
   /// server knows its format: a destination without one gets it, and one
   /// with another is refused. Inserting the new disc is a separate InsertDisc.
   func createDisc(request: Beebium_CreateDiscRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_CreateDiscResponse>
+
+  /// Save a Copy (#321): write the borrowed library disc in a drive, as it
+  /// now stands, to a path on the server's host. The working copy is
+  /// flushed first and stays in the drive. The extension rule is
+  /// CreateDisc's. Refused for a disc from the user's own file and for a
+  /// read-only library item.
+  func saveDiscCopy(request: Beebium_SaveDiscCopyRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_SaveDiscCopyResponse>
+
+  /// Restore Original (#321): discard the working copy of the borrowed
+  /// library disc in a drive and insert a fresh copy of the master in the
+  /// same drive, with the same write protection. Refused for a disc from the
+  /// user's own file.
+  func restoreOriginalDisc(request: Beebium_RestoreOriginalDiscRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_RestoreOriginalDiscResponse>
 }
 
 extension Beebium_DiscServiceProvider {
@@ -998,6 +1142,24 @@ extension Beebium_DiscServiceProvider {
         userFunction: self.createDisc(request:context:)
       )
 
+    case "SaveDiscCopy":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_SaveDiscCopyRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_SaveDiscCopyResponse>(),
+        interceptors: self.interceptors?.makeSaveDiscCopyInterceptors() ?? [],
+        userFunction: self.saveDiscCopy(request:context:)
+      )
+
+    case "RestoreOriginalDisc":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_RestoreOriginalDiscRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_RestoreOriginalDiscResponse>(),
+        interceptors: self.interceptors?.makeRestoreOriginalDiscInterceptors() ?? [],
+        userFunction: self.restoreOriginalDisc(request:context:)
+      )
+
     default:
       return nil
     }
@@ -1090,6 +1252,25 @@ internal protocol Beebium_DiscServiceAsyncProvider: CallHandlerProvider, Sendabl
     request: Beebium_CreateDiscRequest,
     context: GRPCAsyncServerCallContext
   ) async throws -> Beebium_CreateDiscResponse
+
+  /// Save a Copy (#321): write the borrowed library disc in a drive, as it
+  /// now stands, to a path on the server's host. The working copy is
+  /// flushed first and stays in the drive. The extension rule is
+  /// CreateDisc's. Refused for a disc from the user's own file and for a
+  /// read-only library item.
+  func saveDiscCopy(
+    request: Beebium_SaveDiscCopyRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_SaveDiscCopyResponse
+
+  /// Restore Original (#321): discard the working copy of the borrowed
+  /// library disc in a drive and insert a fresh copy of the master in the
+  /// same drive, with the same write protection. Refused for a disc from the
+  /// user's own file.
+  func restoreOriginalDisc(
+    request: Beebium_RestoreOriginalDiscRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_RestoreOriginalDiscResponse
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -1210,6 +1391,24 @@ extension Beebium_DiscServiceAsyncProvider {
         wrapping: { try await self.createDisc(request: $0, context: $1) }
       )
 
+    case "SaveDiscCopy":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_SaveDiscCopyRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_SaveDiscCopyResponse>(),
+        interceptors: self.interceptors?.makeSaveDiscCopyInterceptors() ?? [],
+        wrapping: { try await self.saveDiscCopy(request: $0, context: $1) }
+      )
+
+    case "RestoreOriginalDisc":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_RestoreOriginalDiscRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_RestoreOriginalDiscResponse>(),
+        interceptors: self.interceptors?.makeRestoreOriginalDiscInterceptors() ?? [],
+        wrapping: { try await self.restoreOriginalDisc(request: $0, context: $1) }
+      )
+
     default:
       return nil
     }
@@ -1261,6 +1460,14 @@ internal protocol Beebium_DiscServiceServerInterceptorFactoryProtocol: Sendable 
   /// - Returns: Interceptors to use when handling 'createDisc'.
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeCreateDiscInterceptors() -> [ServerInterceptor<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>]
+
+  /// - Returns: Interceptors to use when handling 'saveDiscCopy'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeSaveDiscCopyInterceptors() -> [ServerInterceptor<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse>]
+
+  /// - Returns: Interceptors to use when handling 'restoreOriginalDisc'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeRestoreOriginalDiscInterceptors() -> [ServerInterceptor<Beebium_RestoreOriginalDiscRequest, Beebium_RestoreOriginalDiscResponse>]
 }
 
 internal enum Beebium_DiscServiceServerMetadata {
@@ -1279,6 +1486,8 @@ internal enum Beebium_DiscServiceServerMetadata {
       Beebium_DiscServiceServerMetadata.Methods.installDiscController,
       Beebium_DiscServiceServerMetadata.Methods.listBlankDiscs,
       Beebium_DiscServiceServerMetadata.Methods.createDisc,
+      Beebium_DiscServiceServerMetadata.Methods.saveDiscCopy,
+      Beebium_DiscServiceServerMetadata.Methods.restoreOriginalDisc,
     ]
   )
 
@@ -1346,6 +1555,18 @@ internal enum Beebium_DiscServiceServerMetadata {
     internal static let createDisc = GRPCMethodDescriptor(
       name: "CreateDisc",
       path: "/beebium.DiscService/CreateDisc",
+      type: GRPCCallType.unary
+    )
+
+    internal static let saveDiscCopy = GRPCMethodDescriptor(
+      name: "SaveDiscCopy",
+      path: "/beebium.DiscService/SaveDiscCopy",
+      type: GRPCCallType.unary
+    )
+
+    internal static let restoreOriginalDisc = GRPCMethodDescriptor(
+      name: "RestoreOriginalDisc",
+      path: "/beebium.DiscService/RestoreOriginalDisc",
       type: GRPCCallType.unary
     )
   }

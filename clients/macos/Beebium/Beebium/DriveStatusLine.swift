@@ -30,6 +30,12 @@ extension Beebium_DiscErrorKind {
         case .driveOccupied: return "Drive occupied"
         case .unknownLibraryDisc: return "Not in library"
         case .libraryDiscInOtherDrive: return "Already in other drive"
+        case .noDisc: return "No disc"
+        case .notBorrowed: return "Not a library disc"
+        case .readOnlyItem: return "Read-only"
+        case .destinationExists: return "File exists"
+        case .wrongExtension: return "Wrong extension"
+        case .writeFailed: return "Couldn't write disc"
         case .unspecified, .UNRECOGNIZED: return nil
         }
     }
