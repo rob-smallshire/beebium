@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "hybrid-music-5000-system-4.ssd",
+  "sha1": "610adb59b970db94105bf303921bbb61d2eee97f",
+  "title": "Hybrid Music 5000 System Disc 4",
+  "publisher": "Hybrid Technology",
+  "version": "4",
+  "date": "1986",
+  "description": "The AMPLE Studio 5000 system disc for the Music 5000. Needs the Music 5000 fitted and the AMPLE ROM in a sideways slot.",
+  "keywords": ["AMPLE", "Music 5000", "Music 3000", "Studio 5000"],
+  "source": "Colin Fraser's Hybrid Music System page (M5000-4.ssd), adapted to boot without the Music 4000 keyboard, as packaging/discs/music5000-parts/PROVENANCE.md records.",
+  "licence": "Redistributed by the decision of Beebium's owner (2026-10-26); the source page offers its images for educational use only. To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "hybrid-music-5000",
+    "rom": "hybrid-ample_1_00"
+  },
+  "notes": "Provisional sidecar written for the first slice; to be curated."
+}

@@ -1,0 +1,222 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+// The library (#321): the curated images the server ships, each a payload
+// with a sidecar manifest beside it (docs/library-manifest.md). This header
+// holds what the manifests say, once read, and the server's verdict on an
+// item for a machine; reading the manifests is the server's (LibraryLoader).
+
+#ifndef BEEBIUM_LIBRARY_LIBRARY_HPP
+#define BEEBIUM_LIBRARY_LIBRARY_HPP
+
+#include <algorithm>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+namespace beebium::library {
+
+// The kinds of library item, by the directory an item lives in.
+enum class Kind { Rom, FloppyDisc, Tape };
+
+// The manifest's name for `kind`: "rom", "floppy-disc", "tape".
+inline std::string_view kind_name(Kind kind) {
+    switch (kind) {
+        case Kind::Rom: return "rom";
+        case Kind::FloppyDisc: return "floppy-disc";
+        case Kind::Tape: return "tape";
+    }
+    return "rom";
+}
+
+inline std::optional<Kind> parse_kind(std::string_view name) {
+    for (Kind kind : {Kind::Rom, Kind::FloppyDisc, Kind::Tape}) {
+        if (kind_name(kind) == name) return kind;
+    }
+    return std::nullopt;
+}
+
+// What an item needs from a machine, in the owning subsystem's vocabulary.
+// Every field is optional; an empty one asks for nothing.
+struct Requires {
+    // Common to every kind.
+    std::vector<std::string> extensions;  // plugin manifest names, all needed
+    std::vector<std::string> roms;        // library ROM ids, all needed
+    bool econet = false;
+    // A floppy disc's.
+    std::string recording;      // "fm" or "mfm"
+    std::string filing_system;  // "dfs" or "adfs"
+    // A ROM's.
+    std::string socket;    // "mos", "sideways", "phrom", "cartridge"
+    std::string fdc_chip;  // "8271" or "WD1770"
+    std::string mos;       // a MOS ROM id
+};
+
+// One library item: its manifest, and where its payload is.
+struct Item {
+    std::string id;  // the payload's file stem
+    Kind kind = Kind::FloppyDisc;
+    std::string filename;
+    std::string sha1;
+    std::string title;
+    std::string publisher;
+    std::string version;
+    std::string date;
+    std::string description;
+    std::vector<std::string> keywords;
+    std::string source;
+    std::string licence;
+    Requires requires_;
+    std::vector<std::string> models;  // empty: any model
+    std::string notes;
+    std::filesystem::path payload_filepath;  // the read-only master
+
+    // Whether the guest may write it, so that borrowing it gives a working
+    // copy: a floppy disc yes, a ROM no. Tapes come later, by format.
+    bool writable() const { return kind == Kind::FloppyDisc; }
+};
+
+// A ROM a `requires.rom` names, as the server knows it.
+struct KnownRom {
+    std::string sha1;
+    std::string title;
+};
+
+// What the server knows of a machine, for judging items against it.
+struct MachineFacts {
+    std::string model_id;           // "model-b", "master-128", ...
+    std::string model_display_name; // "BBC Master 128"
+    bool has_disc_controller = false;
+    std::string fdc_chip;           // "8271", "WD1770", or empty
+    std::set<std::string> fitted_rom_sha1s;
+    std::set<std::string> filing_systems;  // "dfs", "adfs": those the fitted ROMs provide
+    std::set<std::string> attached_extensions;  // plugin manifest names
+    std::map<std::string, std::string> extension_display_names;  // name -> display name
+    std::map<std::string, KnownRom> known_roms;  // library ROM id -> its SHA-1 and title
+    bool econet_enabled = false;
+};
+
+struct Verdict {
+    bool usable = true;
+    std::string reason;  // a sentence; empty when usable
+};
+
+namespace detail {
+inline std::string filing_system_article_name(std::string_view filing_system) {
+    if (filing_system == "adfs") return "an ADFS";
+    if (filing_system == "dfs") return "a DFS";
+    return "a " + std::string(filing_system);
+}
+}  // namespace detail
+
+// Whether `item` is usable on the machine `facts` describes and, when it is
+// not, why: the first requirement it fails, as a sentence.
+inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
+    const Requires& needs = item.requires_;
+    auto refuse = [](std::string reason) { return Verdict{false, std::move(reason)}; };
+
+    if (item.kind == Kind::FloppyDisc) {
+        if (!facts.has_disc_controller) {
+            return refuse("This machine has no disc controller.");
+        }
+        if (needs.recording == "mfm" && facts.fdc_chip == "8271") {
+            return refuse("Needs a double-density controller; this machine has the 8271.");
+        }
+        if (!needs.filing_system.empty() &&
+            !facts.filing_systems.contains(needs.filing_system)) {
+            return refuse("Needs " + detail::filing_system_article_name(needs.filing_system) +
+                          " ROM; this machine has none.");
+        }
+    }
+    if (!item.models.empty() &&
+        std::find(item.models.begin(), item.models.end(), facts.model_id) == item.models.end()) {
+        const std::string& model =
+            facts.model_display_name.empty() ? facts.model_id : facts.model_display_name;
+        return refuse("Not known to work on the " + model + ".");
+    }
+    for (const auto& extension : needs.extensions) {
+        if (facts.attached_extensions.contains(extension)) continue;
+        const auto named = facts.extension_display_names.find(extension);
+        const std::string& display =
+            named != facts.extension_display_names.end() ? named->second : extension;
+        return refuse("Needs the " + display + " fitted.");
+    }
+    for (const auto& rom_id : needs.roms) {
+        const auto known = facts.known_roms.find(rom_id);
+        if (known != facts.known_roms.end() &&
+            facts.fitted_rom_sha1s.contains(known->second.sha1)) {
+            continue;
+        }
+        const std::string title = known != facts.known_roms.end() && !known->second.title.empty()
+                                      ? known->second.title
+                                      : rom_id;
+        return refuse("Needs the " + title + " ROM.");
+    }
+    if (needs.econet && !facts.econet_enabled) {
+        return refuse("Needs Econet enabled.");
+    }
+    return {};
+}
+
+// The library as read: its items, sorted by title, and where a user's
+// working copies of the writable ones are kept.
+class Library {
+public:
+    Library() = default;
+    Library(std::vector<Item> items, std::filesystem::path working_copies_dirpath)
+        : items_(std::move(items)), working_copies_dirpath_(std::move(working_copies_dirpath)) {
+        std::stable_sort(items_.begin(), items_.end(),
+                         [](const Item& a, const Item& b) { return a.title < b.title; });
+    }
+
+    const std::vector<Item>& items() const { return items_; }
+
+    const Item* find(std::string_view id, std::optional<Kind> kind = std::nullopt) const {
+        for (const auto& item : items_) {
+            if (item.id == id && (!kind || item.kind == *kind)) return &item;
+        }
+        return nullptr;
+    }
+
+    const std::filesystem::path& working_copies_dirpath() const {
+        return working_copies_dirpath_;
+    }
+
+    // This user's working copy of the writable `item`: copied from the
+    // master on first use and made writable, then kept, across eject and
+    // relaunch, until the user discards it. The master is only ever read.
+    // Throws std::filesystem::filesystem_error when the copy cannot be made.
+    std::filesystem::path working_copy(const Item& item) const {
+        const auto copy_filepath = working_copies_dirpath_ / item.filename;
+        std::error_code ec;
+        if (!std::filesystem::exists(copy_filepath, ec)) {
+            std::filesystem::create_directories(working_copies_dirpath_);
+            std::filesystem::copy_file(item.payload_filepath, copy_filepath);
+            std::filesystem::permissions(copy_filepath, std::filesystem::perms::owner_write,
+                                         std::filesystem::perm_options::add);
+        }
+        return copy_filepath;
+    }
+
+private:
+    std::vector<Item> items_;
+    std::filesystem::path working_copies_dirpath_;
+};
+
+}  // namespace beebium::library
+
+#endif  // BEEBIUM_LIBRARY_LIBRARY_HPP

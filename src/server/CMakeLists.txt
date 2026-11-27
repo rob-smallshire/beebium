@@ -446,7 +446,45 @@ if(server_output_dirpath)
         "beebium-server sets RUNTIME_OUTPUT_DIRECTORY (${server_output_dirpath}); "
         "beebium-blank-templates stages into ${CMAKE_CURRENT_BINARY_DIR} and must follow it.")
 endif()
-add_dependencies(beebium-server beebium-blank-templates beebium-bundled-roms)
+# The floppy disc library (#321): each bundled disc that has a sidecar
+# manifest (discs/bundled/<id>.json beside <id>.tar.xz), extracted with its
+# sidecar into discs/bundled/ beside the servers, where LibraryService finds
+# it, and installed read-only to share/beebium/discs/bundled. A bundled disc
+# without a sidecar is not a library item and is not staged. The directory is
+# emptied first, so an item whose sidecar is removed does not linger.
+set(FLOPPY_LIBRARY_STAGE_DIRPATH "${CMAKE_CURRENT_BINARY_DIR}/discs/bundled")
+set(floppy_library_commands "")
+set(floppy_library_sidecar_filepaths "")
+foreach(disc_id ${BUNDLED_DISC_IDS})
+    set(sidecar_filepath "${BUNDLED_DISCS_SRC_DIR}/${disc_id}.json")
+    if(EXISTS "${sidecar_filepath}")
+        list(APPEND floppy_library_sidecar_filepaths "${sidecar_filepath}")
+        list(APPEND floppy_library_commands
+            COMMAND ${CMAKE_COMMAND}
+                -DTARBALL=${BUNDLED_DISCS_SRC_DIR}/${disc_id}.tar.xz
+                -DOUTDIR=${FLOPPY_LIBRARY_STAGE_DIRPATH}
+                -P ${CMAKE_SOURCE_DIR}/cmake/DecompressBundledDisc.cmake
+            COMMAND ${CMAKE_COMMAND} -E copy "${sidecar_filepath}" "${FLOPPY_LIBRARY_STAGE_DIRPATH}/")
+    endif()
+endforeach()
+set(floppy_library_config_copy "")
+if(beebium_multi_config)
+    # The servers run from $<CONFIG>/, so the library goes beside them there.
+    set(floppy_library_config_copy
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/discs/bundled"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${FLOPPY_LIBRARY_STAGE_DIRPATH}"
+            "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/discs/bundled")
+endif()
+add_custom_target(beebium-floppy-library
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${FLOPPY_LIBRARY_STAGE_DIRPATH}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${FLOPPY_LIBRARY_STAGE_DIRPATH}"
+    ${floppy_library_commands}
+    ${floppy_library_config_copy}
+    COMMENT "Staging the floppy disc library"
+    VERBATIM
+)
+add_dependencies(beebium-server beebium-blank-templates beebium-bundled-roms
+                 beebium-floppy-library)
 
 # Generate the shipped system presets (and their thumbnails). Model B serves
 # two presets: a bare cassette machine and a disc-equipped variant. A filing
@@ -735,6 +773,12 @@ install(DIRECTORY ${PRESETS_OUTPUT_DIR}/
 )
 install(DIRECTORY ${BLANK_DISCS_SRC_DIR}/
     DESTINATION share/beebium/blank-discs
+)
+# The floppy disc library, its masters read-only (a user's writes go to their
+# own working copy, never here).
+install(DIRECTORY ${FLOPPY_LIBRARY_STAGE_DIRPATH}/
+    DESTINATION share/beebium/discs/bundled
+    FILE_PERMISSIONS OWNER_READ GROUP_READ WORLD_READ
 )
 install(DIRECTORY ${BLANK_TAPES_SRC_DIR}/
     DESTINATION share/beebium/blank-tapes

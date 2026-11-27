@@ -1,0 +1,315 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+// Reading the library's sidecar manifests (#321, docs/library-manifest.md),
+// and what the server knows of a machine for judging items against it.
+//
+// A library directory holds payloads with a sidecar `<id>.json` beside each
+// `<id>.<ext>`. A payload with no sidecar is not an item and is passed over
+// in silence. A sidecar that cannot be an item -- it does not parse, a
+// required field is missing, its `requires` names a key the kind does not
+// have, or its `sha1` is not its payload's -- is not listed, and is reported
+// once, as a sentence, on the stream given.
+
+#ifndef BEEBIUM_SERVER_LIBRARY_LOADER_HPP
+#define BEEBIUM_SERVER_LIBRARY_LOADER_HPP
+
+#include "beebium/MachineModels.hpp"
+#include "beebium/PlatformUtils.hpp"
+#include "beebium/Sha1.hpp"
+#include "beebium/library/Library.hpp"
+#include "beebium/server/DfsRomManifest.hpp"
+#include "beebium/server/RomPaths.hpp"
+#include "beebium/server/SystemDirectories.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace beebium::server {
+
+// The floppy disc library: the bundled discs' directory beside the servers
+// (discs/bundled/, to be renamed discs/library/ in a later round).
+inline constexpr std::string_view FLOPPY_LIBRARY_DIRNAME = "discs/bundled";
+
+inline std::optional<std::filesystem::path> find_floppy_library_dirpath() {
+    return find_system_dirpath(FLOPPY_LIBRARY_DIRNAME);
+}
+
+// Where this user's working copies of borrowed floppy discs are kept: beside
+// the user's presets, in the per-user Beebium directory.
+inline std::filesystem::path floppy_library_working_copies_dirpath() {
+    return beebium::platform::user_state_base_dirpath() / "library" / "discs";
+}
+
+namespace library_detail {
+
+inline std::vector<uint8_t> read_bytes(const std::filesystem::path& filepath) {
+    std::ifstream in(filepath, std::ios::binary);
+    if (!in) throw std::runtime_error("its payload " + filepath.filename().string() +
+                                      " cannot be read");
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+inline std::string required_string(const nlohmann::json& j, const char* key) {
+    const auto it = j.find(key);
+    if (it == j.end() || !it->is_string() || it->get<std::string>().empty()) {
+        throw std::runtime_error(std::string("it has no '") + key + "'");
+    }
+    return it->get<std::string>();
+}
+
+inline std::string optional_string(const nlohmann::json& j, const char* key) {
+    const auto it = j.find(key);
+    if (it == j.end()) return {};
+    if (!it->is_string()) throw std::runtime_error(std::string("its '") + key +
+                                                   "' is not a string");
+    return it->get<std::string>();
+}
+
+// A string or a list of strings, as `requires.extension` and `.rom` take.
+inline std::vector<std::string> one_or_many(const nlohmann::json& value, const char* key) {
+    std::vector<std::string> out;
+    if (value.is_string()) {
+        out.push_back(value.get<std::string>());
+    } else if (value.is_array()) {
+        for (const auto& element : value) {
+            if (!element.is_string()) {
+                throw std::runtime_error(std::string("its requires.") + key +
+                                         " holds something other than names");
+            }
+            out.push_back(element.get<std::string>());
+        }
+    } else {
+        throw std::runtime_error(std::string("its requires.") + key +
+                                 " is neither a name nor a list of names");
+    }
+    return out;
+}
+
+inline std::string one_of(const nlohmann::json& value, const char* key,
+                          std::initializer_list<std::string_view> allowed) {
+    if (value.is_string()) {
+        const auto text = value.get<std::string>();
+        for (auto a : allowed) {
+            if (a == text) return text;
+        }
+    }
+    std::string list;
+    for (auto a : allowed) list += (list.empty() ? "'" : ", '") + std::string(a) + "'";
+    throw std::runtime_error(std::string("its requires.") + key + " is not one of " + list);
+}
+
+inline library::Requires parse_requires(const nlohmann::json& j, library::Kind kind) {
+    if (!j.is_object()) throw std::runtime_error("its 'requires' is not an object");
+    library::Requires needs;
+    for (const auto& [key, value] : j.items()) {
+        if (key == "extension") {
+            needs.extensions = one_or_many(value, "extension");
+        } else if (key == "rom") {
+            needs.roms = one_or_many(value, "rom");
+        } else if (key == "econet") {
+            if (!value.is_boolean() || !value.get<bool>()) {
+                throw std::runtime_error("its requires.econet is not true");
+            }
+            needs.econet = true;
+        } else if (kind == library::Kind::FloppyDisc && key == "recording") {
+            needs.recording = one_of(value, "recording", {"fm", "mfm"});
+        } else if (kind == library::Kind::FloppyDisc && key == "filing_system") {
+            needs.filing_system = one_of(value, "filing_system", {"dfs", "adfs"});
+        } else if (kind == library::Kind::Rom && key == "socket") {
+            needs.socket = one_of(value, "socket", {"mos", "sideways", "phrom", "cartridge"});
+        } else if (kind == library::Kind::Rom && key == "fdc_chip") {
+            needs.fdc_chip = one_of(value, "fdc_chip", {"8271", "WD1770"});
+        } else if (kind == library::Kind::Rom && key == "mos") {
+            if (!value.is_string()) throw std::runtime_error("its requires.mos is not a name");
+            needs.mos = value.get<std::string>();
+        } else {
+            throw std::runtime_error("its requires has the key '" + key + "', which a " +
+                                     std::string(library::kind_name(kind)) +
+                                     " does not take");
+        }
+    }
+    return needs;
+}
+
+}  // namespace library_detail
+
+// The item the sidecar at `sidecar_filepath` describes, in a directory of
+// `kind`. Throws std::runtime_error with a clause saying what is wrong ("its
+// sha1 is not its payload's"), for read_library_dirpath to report.
+inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_filepath,
+                                          library::Kind kind) {
+    using namespace library_detail;
+    nlohmann::json j;
+    {
+        std::ifstream in(sidecar_filepath);
+        if (!in) throw std::runtime_error("it cannot be read");
+        try {
+            j = nlohmann::json::parse(in);
+        } catch (const nlohmann::json::parse_error&) {
+            throw std::runtime_error("it is not valid JSON");
+        }
+    }
+    if (!j.is_object()) throw std::runtime_error("it is not a JSON object");
+    const auto schema = j.find("schema");
+    if (schema == j.end() || !schema->is_number_integer() || schema->get<int>() != 1) {
+        throw std::runtime_error("its 'schema' is not 1");
+    }
+    library::Item item;
+    item.id = sidecar_filepath.stem().string();
+    const auto kind_text = required_string(j, "kind");
+    if (library::parse_kind(kind_text) != kind) {
+        throw std::runtime_error("its kind is '" + kind_text + "', not '" +
+                                 std::string(library::kind_name(kind)) + "'");
+    }
+    item.kind = kind;
+    item.filename = required_string(j, "filename");
+    if (std::filesystem::path(item.filename).stem().string() != item.id ||
+        std::filesystem::path(item.filename).has_parent_path()) {
+        throw std::runtime_error("its filename '" + item.filename + "' is not " + item.id +
+                                 " with an extension");
+    }
+    item.sha1 = required_string(j, "sha1");
+    item.title = required_string(j, "title");
+    item.publisher = required_string(j, "publisher");
+    item.version = optional_string(j, "version");
+    item.date = optional_string(j, "date");
+    item.description = required_string(j, "description");
+    if (const auto keywords = j.find("keywords"); keywords != j.end()) {
+        item.keywords = one_or_many(*keywords, "keywords");
+    }
+    item.source = required_string(j, "source");
+    item.licence = required_string(j, "licence");
+    const auto needs = j.find("requires");
+    if (needs == j.end()) throw std::runtime_error("it has no 'requires'");
+    item.requires_ = parse_requires(*needs, kind);
+    if (const auto models = j.find("models"); models != j.end()) {
+        if (!models->is_array()) throw std::runtime_error("its 'models' is not a list");
+        for (const auto& model : *models) {
+            if (!model.is_string() || !beebium::machine_models::find(model.get<std::string>())) {
+                throw std::runtime_error("its 'models' names " + model.dump() +
+                                         ", which is not a model");
+            }
+            item.models.push_back(model.get<std::string>());
+        }
+    }
+    item.notes = optional_string(j, "notes");
+    item.payload_filepath = sidecar_filepath.parent_path() / item.filename;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(item.payload_filepath, ec)) {
+        throw std::runtime_error("its payload " + item.filename + " is not there");
+    }
+    if (beebium::sha1_hex(read_bytes(item.payload_filepath)) != item.sha1) {
+        throw std::runtime_error("its sha1 is not its payload's");
+    }
+    return item;
+}
+
+// Every item of `kind` the sidecars in `dirpath` describe, in file name
+// order. A sidecar that cannot be an item is reported on `complaints`, once,
+// and left out.
+inline std::vector<library::Item> read_library_dirpath(const std::filesystem::path& dirpath,
+                                                       library::Kind kind,
+                                                       std::ostream& complaints = std::cerr) {
+    std::vector<std::filesystem::path> sidecar_filepaths;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dirpath, ec)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".json") {
+            sidecar_filepaths.push_back(entry.path());
+        }
+    }
+    std::sort(sidecar_filepaths.begin(), sidecar_filepaths.end());
+    std::vector<library::Item> items;
+    for (const auto& filepath : sidecar_filepaths) {
+        try {
+            items.push_back(read_library_sidecar(filepath, kind));
+        } catch (const std::exception& e) {
+            complaints << "Warning: the library item " << filepath.stem().string()
+                       << " is not listed, because " << e.what() << ".\n";
+        }
+    }
+    return items;
+}
+
+// The floppy disc library this server ships, with this user's working copies.
+inline library::Library load_floppy_library(std::ostream& complaints = std::cerr) {
+    std::vector<library::Item> items;
+    if (const auto dirpath = find_floppy_library_dirpath()) {
+        items = read_library_dirpath(*dirpath, library::Kind::FloppyDisc, complaints);
+    }
+    return library::Library(std::move(items), floppy_library_working_copies_dirpath());
+}
+
+// The filing systems a ROM image provides, by its SHA-1: the DFS releases
+// DfsRomManifest knows and those the Master fits, and the ADFS releases the
+// server ships. This stands until the ROM sidecars say it.
+inline std::string filing_system_of_rom(std::string_view sha1) {
+    for (const auto& rom : DFS_ROMS) {
+        if (rom.sha1 == sha1) return "dfs";
+    }
+    static constexpr std::string_view MORE_DFS[] = {
+        "cff80460954b3b9f75c83bd6a301c45d24d118a6",  // Acorn DFS 2.24 (Master MOS 3.20)
+        "0a1cc8747e49390ae0d80458649ab1df0fbd8372",  // Acorn DFS 2.45 (Master MOS 3.50)
+    };
+    static constexpr std::string_view ADFS[] = {
+        "301fd05c475a629c4bec70510d4507256a5b00d8",  // Acorn ADFS 1.30
+        "7557e99be10d81c0395df2dc6c2f8e2f95896c29",  // Acorn ADFS 1.50
+        "c81cf13f11d9783efbebebc63f5525f4373f7cd7",  // Acorn ADFS 2.03
+    };
+    for (auto s : MORE_DFS) {
+        if (s == sha1) return "dfs";
+    }
+    for (auto s : ADFS) {
+        if (s == sha1) return "adfs";
+    }
+    return {};
+}
+
+// The ROMs the items' `requires.rom` name, by SHA-1 and title. No ROM has a
+// sidecar yet, so a ROM is known by its file `<id>.rom` in `extra_dirpaths`
+// (the floppy library, where a bundled disc's ROMs are extracted beside it)
+// or the server's ROM directory, and titled by its id.
+inline std::map<std::string, library::KnownRom> known_library_roms(
+    const library::Library& library, const std::vector<std::filesystem::path>& extra_dirpaths) {
+    std::vector<std::filesystem::path> dirpaths = extra_dirpaths;
+    if (auto rom_dirpath = RomPaths::find_rom_directory()) dirpaths.push_back(*rom_dirpath);
+    std::map<std::string, library::KnownRom> known;
+    for (const auto& item : library.items()) {
+        for (const auto& rom_id : item.requires_.roms) {
+            if (known.contains(rom_id)) continue;
+            for (const auto& dirpath : dirpaths) {
+                const auto filepath = dirpath / (rom_id + ".rom");
+                std::error_code ec;
+                if (!std::filesystem::is_regular_file(filepath, ec)) continue;
+                try {
+                    known[rom_id] = {beebium::sha1_hex(library_detail::read_bytes(filepath)),
+                                     rom_id};
+                } catch (const std::exception&) {
+                }
+                break;
+            }
+        }
+    }
+    return known;
+}
+
+}  // namespace beebium::server
+
+#endif  // BEEBIUM_SERVER_LIBRARY_LOADER_HPP

@@ -112,6 +112,20 @@ target_link_libraries(test_cli_arg_parsers PRIVATE
 )
 catch_discover_tests(test_cli_arg_parsers)
 
+# The library (#321): sidecar manifests, usability, working copies.
+add_executable(test_library test_library.cpp)
+target_link_libraries(test_library PRIVATE
+    beebium_server_headers
+    beebium_core
+    nlohmann_json::nlohmann_json
+    Catch2::Catch2WithMain
+)
+target_compile_definitions(test_library PRIVATE
+    BEEBIUM_FLOPPY_LIBRARY_DIR="${CMAKE_BINARY_DIR}/src/server/discs/bundled"
+)
+add_dependencies(test_library beebium-floppy-library)
+catch_discover_tests(test_library)
+
 # DiscPaths: what a machine opens for a disc a launch names, and what it copies.
 add_executable(test_disc_paths test_disc_paths.cpp)
 target_link_libraries(test_disc_paths PRIVATE
