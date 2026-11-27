@@ -36,6 +36,7 @@ final class DialogLocations {
         case insertTape
         case newBlankDisc
         case newBlankTape
+        case saveDiscCopy
         case openMachine
         case saveMachine
         case importPresets
@@ -52,7 +53,8 @@ final class DialogLocations {
         /// must still be writable to be reused.
         var isSave: Bool {
             switch self {
-            case .newBlankDisc, .newBlankTape, .saveMachine, .exportPreset, .extensionFileSave:
+            case .newBlankDisc, .newBlankTape, .saveDiscCopy, .saveMachine, .exportPreset,
+                 .extensionFileSave:
                 return true
             case .insertDisc, .insertTape, .openMachine, .importPresets, .chooseRom, .chooseTape,
                  .chooseHardDisc, .chooseFloppy, .chooseMapping, .extensionFileOpen:

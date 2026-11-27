@@ -420,8 +420,12 @@ private struct DriveRowView: View {
                         .fontWeight(.medium)
                         .lineLimit(1)
                     LibraryBadge()
+                        .help("Borrowed from the library")
+                    if showsBorrowedActions {
+                        Spacer(minLength: 4)
+                        borrowedActionsMenu
+                    }
                 }
-                .help("Borrowed from the library")
             } else if !drive.discName.isEmpty {
                 // Disc name with path tooltip and context menu
                 Text(drive.discName)
@@ -763,6 +767,92 @@ private struct DriveRowView: View {
                     // falling back to "Insert failed" for an unclassified kind.
                     // The popover shows the server's verbatim message in full.
                     driveError.showFailure(error.kind.markerLabel ?? "Insert failed",
+                                           detail: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    /// Whether this drive's borrowed disc offers Save a Copy... and Restore
+    /// Original: only a disc borrowed from the library whose item the server
+    /// lists as writable. A file-backed disc and a read-only borrowed item show
+    /// neither.
+    private var showsBorrowedActions: Bool {
+        BorrowedDiscActions.showsSaveAndRestore(
+            libraryID: drive.libraryID, in: discClient.libraryDiscs)
+    }
+
+    /// The occupied borrowed-disc row's actions. Save a Copy... writes the
+    /// working copy, as it now stands, to a path the user picks, and so is gated
+    /// on a local server; Restore Original discards the user's changes and needs
+    /// no path, so it works against a remote server too.
+    @ViewBuilder
+    private var borrowedActionsMenu: some View {
+        Menu {
+            Button("Save a Copy...") { saveDiscCopy() }
+                .disabled(!isServerLocal)
+            Button("Restore Original") { confirmRestoreOriginal() }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 14))
+                .foregroundColor(.primary.opacity(0.6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .disabled(isProcessing)
+        .help("Save a copy of this disc, or restore it to its original contents")
+    }
+
+    /// Save the working copy, as it now stands, to a path the user picks. The
+    /// drive keeps the working copy. The server adds the disc's extension to a
+    /// bare name; the Save panel has confirmed any replacement, so overwrite.
+    private func saveDiscCopy() {
+        Task { @MainActor in
+            let panel = NSSavePanel()
+            panel.title = "Save a Copy"
+            // The library id is a clean file-name stem; the server adds the
+            // disc's own extension.
+            panel.nameFieldStringValue = drive.libraryID
+            panel.directoryURL = DialogLocations.shared.startDirectory(for: .saveDiscCopy)
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            DialogLocations.shared.remember(url, for: .saveDiscCopy)
+
+            dropRefusal = nil
+            driveError.clear()
+            isProcessing = true
+            let result = await discClient.saveDiscCopy(
+                drive: Int(drive.drive), destinationPath: url.path, overwrite: true)
+            isProcessing = false
+            if case .failure(let error) = result {
+                NSLog("[StorageModeView] Save a Copy failed: \(error.localizedDescription)")
+                driveError.showFailure(error.kind.markerLabel ?? "Couldn't save copy",
+                                       detail: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Confirm, naming the disc, then discard the working copy and reinsert a
+    /// fresh master. Destructive, so it always asks first.
+    private func confirmRestoreOriginal() {
+        let alert = NSAlert()
+        alert.messageText = "Restore '\(drive.borrowedDiscTitle)' to its original contents?"
+        alert.informativeText = "Your changes to it will be lost."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        dropRefusal = nil
+        driveError.clear()
+        isProcessing = true
+        Task {
+            let result = await discClient.restoreOriginalDisc(drive: Int(drive.drive))
+            await MainActor.run {
+                isProcessing = false
+                if case .failure(let error) = result {
+                    NSLog("[StorageModeView] Restore Original failed: \(error.localizedDescription)")
+                    driveError.showFailure(error.kind.markerLabel ?? "Couldn't restore disc",
                                            detail: error.localizedDescription)
                 }
             }

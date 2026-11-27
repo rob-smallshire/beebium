@@ -36,11 +36,41 @@ struct LibraryDisc: Equatable {
     /// when the listing carried none.
     let description: String
 
-    init(id: String, title: String, usable: Bool, description: String = "") {
+    /// Whether inserting the item gives this user a working copy the guest may
+    /// write. Only a borrowed writable disc offers Save a Copy... and Restore
+    /// Original; a read-only borrowed item shows the badge and no actions.
+    let writable: Bool
+
+    init(id: String, title: String, usable: Bool, description: String = "",
+         writable: Bool = true) {
         self.id = id
         self.title = title
         self.usable = usable
         self.description = description
+        self.writable = writable
+    }
+}
+
+/// Which actions a borrowed disc's occupied row offers, derived from the drive's
+/// library id and the server's listing. Kept pure so the visibility rule is
+/// testable without the view: Save a Copy... and Restore Original appear only
+/// for a disc borrowed from the library whose item is writable; a file-backed
+/// disc and a read-only borrowed item offer neither.
+enum BorrowedDiscActions {
+    /// True when the drive holds a writable borrowed disc. `libraryID` is the
+    /// drive's library id (empty for a file-backed disc); `libraryDiscs` is the
+    /// server's current listing, in which the borrowed disc's writable flag is
+    /// found by id.
+    static func showsSaveAndRestore(libraryID: String,
+                                    in libraryDiscs: [LibraryDisc]) -> Bool {
+        guard !libraryID.isEmpty else { return false }
+        guard let disc = libraryDiscs.first(where: { $0.id == libraryID }) else {
+            // The listing should hold every borrowed disc; if it somehow does
+            // not, offer nothing rather than a writable action on an unknown
+            // item. The server refuses a read-only item regardless.
+            return false
+        }
+        return disc.writable
     }
 }
 

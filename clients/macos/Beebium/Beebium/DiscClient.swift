@@ -264,6 +264,59 @@ final class DiscClient: ObservableObject, Disconnectable {
         }
     }
 
+    /// Save a copy of a borrowed disc's working copy to a path on the server's
+    /// host, leaving the working copy in the drive. The server flushes the
+    /// working copy first and adds the disc's extension to a bare destination.
+    /// Gated by the caller on a local server, since a path crosses.
+    /// - Returns: the absolute path of the created copy on success.
+    func saveDiscCopy(drive: Int, destinationPath: String, overwrite: Bool)
+        async -> Result<String, DiscError> {
+        guard let client = client else {
+            return .failure(.notConnected)
+        }
+
+        var request = Beebium_SaveDiscCopyRequest()
+        request.drive = UInt32(drive)
+        request.destinationPath = destinationPath
+        request.overwrite = overwrite
+
+        do {
+            let response = try await client.saveDiscCopy(request).response.get()
+            if response.success {
+                return .success(response.createdPath)
+            } else {
+                return .failure(.operationFailed(response.error, kind: response.kind))
+            }
+        } catch {
+            return .failure(.operationFailed(error.localizedDescription, kind: .unspecified))
+        }
+    }
+
+    /// Discard a borrowed disc's working copy and reinsert a fresh copy of the
+    /// master into the same drive. The server ejects then reinserts, so the
+    /// drive row updates through the event stream; this also refetches drive
+    /// status so the borrowed fields (which the eject event clears) come back.
+    func restoreOriginalDisc(drive: Int) async -> Result<Void, DiscError> {
+        guard let client = client else {
+            return .failure(.notConnected)
+        }
+
+        var request = Beebium_RestoreOriginalDiscRequest()
+        request.drive = UInt32(drive)
+
+        do {
+            let response = try await client.restoreOriginalDisc(request).response.get()
+            if response.success {
+                await refreshDriveStatus()
+                return .success(())
+            } else {
+                return .failure(.operationFailed(response.error, kind: response.kind))
+            }
+        } catch {
+            return .failure(.operationFailed(error.localizedDescription, kind: .unspecified))
+        }
+    }
+
     /// Create a blank disc from a shipped template, copying it to a path on the
     /// server's host. `overwrite` is for when the chosen path already exists;
     /// the caller passes it true once a save panel has confirmed replacement.
@@ -336,7 +389,8 @@ final class DiscClient: ObservableObject, Disconnectable {
                 let response = try await libraryClient.listLibrary(request).response.get()
                 let discs = response.items.map {
                     LibraryDisc(id: $0.id, title: $0.title,
-                                usable: $0.usable, description: $0.description_p)
+                                usable: $0.usable, description: $0.description_p,
+                                writable: $0.writable)
                 }
                 await MainActor.run { self.libraryDiscs = discs }
             } catch {

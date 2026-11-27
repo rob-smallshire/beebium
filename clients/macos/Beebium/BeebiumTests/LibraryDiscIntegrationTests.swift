@@ -137,6 +137,10 @@ final class LibraryDiscIntegrationTests: XCTestCase {
         XCTAssertEqual(drive.discURL, amplinexID)
         XCTAssertFalse(drive.discURL.hasPrefix("file:"), "a borrowed disc has no file URL")
 
+        // Amplinex is writable, so the row offers Save a Copy / Restore Original.
+        XCTAssertTrue(BorrowedDiscActions.showsSaveAndRestore(
+            libraryID: amplinexID, in: discClient.libraryDiscs))
+
         // --- The same library disc in the other drive is refused ---
 
         switch await discClient.insertLibraryDisc(drive: 1, id: amplinexID) {
@@ -144,6 +148,47 @@ final class LibraryDiscIntegrationTests: XCTestCase {
             XCTFail("the same library disc should not insert into both drives")
         case .failure(let error):
             XCTAssertEqual(error.kind, .libraryDiscInOtherDrive)
+        }
+
+        // --- Save a Copy writes the working copy out, keeping it in the drive ---
+
+        let outDir = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("beebium-library-it-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outDir) }
+        // A bare destination name; the server adds the disc's own extension.
+        let destination = outDir.appendingPathComponent("my-copy").path
+        switch await discClient.saveDiscCopy(drive: 0, destinationPath: destination, overwrite: true) {
+        case .success(let createdPath):
+            XCTAssertTrue(FileManager.default.fileExists(atPath: createdPath),
+                          "the saved copy should exist")
+            XCTAssertTrue(createdPath.hasPrefix(outDir.path),
+                          "the copy is written where the user asked")
+        case .failure(let error):
+            return XCTFail("saveDiscCopy failed: \(error.localizedDescription)")
+        }
+        XCTAssertTrue(discClient.drives[0].isBorrowedFromLibrary,
+                      "the drive keeps the working copy after Save a Copy")
+
+        // --- Restore Original discards the working copy and reinserts the master ---
+
+        switch await discClient.restoreOriginalDisc(drive: 0) {
+        case .success: break
+        case .failure(let error):
+            return XCTFail("restoreOriginalDisc failed: \(error.localizedDescription)")
+        }
+        await assertEventually(10, "the drive is the same borrowed disc after restore") {
+            guard discClient.drives.indices.contains(0) else { return false }
+            let drive = discClient.drives[0]
+            return drive.state == .loaded
+                && drive.libraryID == amplinexID
+                && drive.libraryTitle == amplinexTitle
+        }
+
+        // Restore refuses a file-backed disc: drive 1 is still empty, so NO_DISC.
+        switch await discClient.restoreOriginalDisc(drive: 1) {
+        case .success: XCTFail("restoring an empty drive should fail")
+        case .failure(let error): XCTAssertEqual(error.kind, .noDisc)
         }
 
         // --- A library insert is not the user's own file: Recent is untouched ---

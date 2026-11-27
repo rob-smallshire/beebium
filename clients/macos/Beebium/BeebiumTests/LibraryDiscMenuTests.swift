@@ -76,3 +76,34 @@ final class LibraryDiscMenuTests: XCTestCase {
         XCTAssertTrue(LibraryDiscMenu.visibleDiscs(from: discs).isEmpty)
     }
 }
+
+/// Tests for which occupied-row actions a borrowed disc offers.
+final class BorrowedDiscActionsTests: XCTestCase {
+    private let listing = [
+        LibraryDisc(id: "welcome", title: "Acorn Welcome Disc", usable: true, writable: true),
+        LibraryDisc(id: "readonly-item", title: "A Read-only Disc", usable: true, writable: false),
+    ]
+
+    func testBorrowedWritableDiscShowsSaveAndRestore() {
+        XCTAssertTrue(BorrowedDiscActions.showsSaveAndRestore(
+            libraryID: "welcome", in: listing))
+    }
+
+    func testBorrowedReadOnlyItemShowsNoActions() {
+        XCTAssertFalse(BorrowedDiscActions.showsSaveAndRestore(
+            libraryID: "readonly-item", in: listing))
+    }
+
+    func testFileBackedDiscShowsNoActions() {
+        // A file-backed disc has no library id.
+        XCTAssertFalse(BorrowedDiscActions.showsSaveAndRestore(
+            libraryID: "", in: listing))
+    }
+
+    func testBorrowedDiscMissingFromTheListingShowsNoActions() {
+        // Defensive: offer nothing rather than a writable action on an unknown
+        // item; the server refuses a read-only item anyway.
+        XCTAssertFalse(BorrowedDiscActions.showsSaveAndRestore(
+            libraryID: "vanished", in: listing))
+    }
+}
