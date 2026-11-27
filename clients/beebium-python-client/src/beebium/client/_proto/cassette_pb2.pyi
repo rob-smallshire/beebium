@@ -62,6 +62,18 @@ class _CassetteErrorKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Cas
     """a live stream's or a WAV channel's format refused"""
     CASSETTE_ERROR_KIND_NOT_READY: _CassetteErrorKind.ValueType  # 12
     """the tape's signal map is not computed yet (SeekToAppendPoint)"""
+    CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE: _CassetteErrorKind.ValueType  # 13
+    """InsertTape's url is a bare name the tape library does not hold"""
+    CASSETTE_ERROR_KIND_NOT_BORROWED: _CassetteErrorKind.ValueType  # 14
+    """the deck's tape is the user's own file, not a library tape"""
+    CASSETTE_ERROR_KIND_READ_ONLY_ITEM: _CassetteErrorKind.ValueType  # 15
+    """the library tape is read-only: it has no working copy"""
+    CASSETTE_ERROR_KIND_DESTINATION_EXISTS: _CassetteErrorKind.ValueType  # 16
+    """SaveTapeCopy's destination exists and overwrite was not set"""
+    CASSETTE_ERROR_KIND_WRONG_EXTENSION: _CassetteErrorKind.ValueType  # 17
+    """SaveTapeCopy's destination ends in another extension than the tape's"""
+    CASSETTE_ERROR_KIND_WRITE_FAILED: _CassetteErrorKind.ValueType  # 18
+    """the copy could not be read or written"""
 
 class CassetteErrorKind(_CassetteErrorKind, metaclass=_CassetteErrorKindEnumTypeWrapper): ...
 
@@ -90,6 +102,18 @@ CASSETTE_ERROR_KIND_INVALID_FORMAT: CassetteErrorKind.ValueType  # 11
 """a live stream's or a WAV channel's format refused"""
 CASSETTE_ERROR_KIND_NOT_READY: CassetteErrorKind.ValueType  # 12
 """the tape's signal map is not computed yet (SeekToAppendPoint)"""
+CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE: CassetteErrorKind.ValueType  # 13
+"""InsertTape's url is a bare name the tape library does not hold"""
+CASSETTE_ERROR_KIND_NOT_BORROWED: CassetteErrorKind.ValueType  # 14
+"""the deck's tape is the user's own file, not a library tape"""
+CASSETTE_ERROR_KIND_READ_ONLY_ITEM: CassetteErrorKind.ValueType  # 15
+"""the library tape is read-only: it has no working copy"""
+CASSETTE_ERROR_KIND_DESTINATION_EXISTS: CassetteErrorKind.ValueType  # 16
+"""SaveTapeCopy's destination exists and overwrite was not set"""
+CASSETTE_ERROR_KIND_WRONG_EXTENSION: CassetteErrorKind.ValueType  # 17
+"""SaveTapeCopy's destination ends in another extension than the tape's"""
+CASSETTE_ERROR_KIND_WRITE_FAILED: CassetteErrorKind.ValueType  # 18
+"""the copy could not be read or written"""
 Global___CassetteErrorKind: _TypeAlias = CassetteErrorKind  # noqa: Y015
 
 class _TapeTransport:
@@ -241,6 +265,8 @@ class DeckStatus(_message.Message):
     SIGNAL_MAP_READY_FIELD_NUMBER: _builtins.int
     SIGNAL_MAP_GENERATION_FIELD_NUMBER: _builtins.int
     APPEND_REFUSAL_FIELD_NUMBER: _builtins.int
+    LIBRARY_ID_FIELD_NUMBER: _builtins.int
+    LIBRARY_TITLE_FIELD_NUMBER: _builtins.int
     has_cassette_interface: _builtins.bool
     """false on a model without one"""
     tape_inserted: _builtins.bool
@@ -267,6 +293,11 @@ class DeckStatus(_message.Message):
     """Empty when SeekToAppendPoint would be accepted now, else the sentence it
     would refuse with (no tape, a live input, the map not ready yet).
     """
+    library_id: _builtins.str
+    """A borrowed library tape's id and title (#321); empty for a tape from
+    the user's own file. tape.name carries the title too.
+    """
+    library_title: _builtins.str
     @_builtins.property
     def tape(self) -> Global___TapeMetadata:
         """set when tape_inserted"""
@@ -287,10 +318,12 @@ class DeckStatus(_message.Message):
         signal_map_ready: _builtins.bool = ...,
         signal_map_generation: _builtins.int = ...,
         append_refusal: _builtins.str = ...,
+        library_id: _builtins.str = ...,
+        library_title: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["tape", b"tape"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["append_refusal", b"append_refusal", "has_cassette_interface", b"has_cassette_interface", "live_overruns", b"live_overruns", "live_ring_fill", b"live_ring_fill", "live_underruns", b"live_underruns", "motor_on", b"motor_on", "position_seconds", b"position_seconds", "signal_map_generation", b"signal_map_generation", "signal_map_ready", b"signal_map_ready", "tape", b"tape", "tape_inserted", b"tape_inserted", "transport", b"transport", "ula_part", b"ula_part"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["append_refusal", b"append_refusal", "has_cassette_interface", b"has_cassette_interface", "library_id", b"library_id", "library_title", b"library_title", "live_overruns", b"live_overruns", "live_ring_fill", b"live_ring_fill", "live_underruns", b"live_underruns", "motor_on", b"motor_on", "position_seconds", b"position_seconds", "signal_map_generation", b"signal_map_generation", "signal_map_ready", b"signal_map_ready", "tape", b"tape", "tape_inserted", b"tape_inserted", "transport", b"transport", "ula_part", b"ula_part"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -303,9 +336,12 @@ class InsertTapeRequest(_message.Message):
     URL_FIELD_NUMBER: _builtins.int
     CHANNEL_FIELD_NUMBER: _builtins.int
     url: _builtins.str
-    """a file:// URI or an absolute path"""
+    """a file:// URI, an absolute path, or a library id (a bare"""
     channel: _builtins.str
-    """a stereo WAV's channel, "left" or "right"; absent, the louder"""
+    """name), which inserts this user's working copy of a writable
+    library tape or the read-only master of any other
+    a stereo WAV's channel, "left" or "right"; absent, the louder
+    """
     def __init__(
         self,
         *,
@@ -861,3 +897,106 @@ class TapeSignalMap(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___TapeSignalMap: _TypeAlias = TapeSignalMap  # noqa: Y015
+
+@_typing.final
+class SaveTapeCopyRequest(_message.Message):
+    """--- Save a Copy / Restore Original (#321) ---"""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    DESTINATION_PATH_FIELD_NUMBER: _builtins.int
+    OVERWRITE_FIELD_NUMBER: _builtins.int
+    destination_path: _builtins.str
+    """a path on the server's host; without an extension, the tape's is added"""
+    overwrite: _builtins.bool
+    """replace an existing file at destination_path"""
+    def __init__(
+        self,
+        *,
+        destination_path: _builtins.str = ...,
+        overwrite: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["destination_path", b"destination_path", "overwrite", b"overwrite"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SaveTapeCopyRequest: _TypeAlias = SaveTapeCopyRequest  # noqa: Y015
+
+@_typing.final
+class SaveTapeCopyResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    CREATED_PATH_FIELD_NUMBER: _builtins.int
+    KIND_FIELD_NUMBER: _builtins.int
+    success: _builtins.bool
+    error: _builtins.str
+    """a sentence when !success"""
+    created_path: _builtins.str
+    """the copy's absolute path, on success"""
+    kind: Global___CassetteErrorKind.ValueType
+    def __init__(
+        self,
+        *,
+        success: _builtins.bool = ...,
+        error: _builtins.str = ...,
+        created_path: _builtins.str = ...,
+        kind: Global___CassetteErrorKind.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["created_path", b"created_path", "error", b"error", "kind", b"kind", "success", b"success"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SaveTapeCopyResponse: _TypeAlias = SaveTapeCopyResponse  # noqa: Y015
+
+@_typing.final
+class RestoreOriginalTapeRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RestoreOriginalTapeRequest: _TypeAlias = RestoreOriginalTapeRequest  # noqa: Y015
+
+@_typing.final
+class RestoreOriginalTapeResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    KIND_FIELD_NUMBER: _builtins.int
+    TAPE_FIELD_NUMBER: _builtins.int
+    success: _builtins.bool
+    error: _builtins.str
+    """a sentence when !success"""
+    kind: Global___CassetteErrorKind.ValueType
+    @_builtins.property
+    def tape(self) -> Global___TapeMetadata:
+        """set on success"""
+
+    def __init__(
+        self,
+        *,
+        success: _builtins.bool = ...,
+        error: _builtins.str = ...,
+        kind: Global___CassetteErrorKind.ValueType = ...,
+        tape: Global___TapeMetadata | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["tape", b"tape"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["error", b"error", "kind", b"kind", "success", b"success", "tape", b"tape"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RestoreOriginalTapeResponse: _TypeAlias = RestoreOriginalTapeResponse  # noqa: Y015

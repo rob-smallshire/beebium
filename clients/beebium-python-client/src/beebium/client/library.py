@@ -99,3 +99,7 @@ class Library:
     def floppy_discs(self) -> tuple[LibraryItem, ...]:
         """The library's floppy discs, usable or not."""
         return self.items(LibraryItemKind.FLOPPY_DISC)
+
+    def tapes(self) -> tuple[LibraryItem, ...]:
+        """The library's tapes; none on a machine with no cassette interface."""
+        return self.items(LibraryItemKind.TAPE)

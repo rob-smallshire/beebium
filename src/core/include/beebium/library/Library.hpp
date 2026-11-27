@@ -84,10 +84,13 @@ struct Item {
     std::vector<std::string> models;  // empty: any model
     std::string notes;
     std::filesystem::path payload_filepath;  // the read-only master
-
     // Whether the guest may write it, so that borrowing it gives a working
-    // copy: a floppy disc yes, a ROM no. Tapes come later, by format.
-    bool writable() const { return kind == Kind::FloppyDisc; }
+    // copy, as the loader judges the payload: a floppy disc yes, a ROM no, a
+    // tape when the deck can record on its format (a plain UEF, not a CSW, a
+    // WAV or a UEF whose base frequency changes).
+    bool payload_writable = false;
+
+    bool writable() const { return payload_writable; }
 };
 
 // A ROM a `requires.rom` names, as the server knows it.

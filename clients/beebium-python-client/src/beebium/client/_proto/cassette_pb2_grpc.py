@@ -113,6 +113,16 @@ class CassetteServiceStub(object):
                 request_serializer=cassette__pb2.GetDeckStatusRequest.SerializeToString,
                 response_deserializer=cassette__pb2.DeckStatus.FromString,
                 _registered_method=True)
+        self.SaveTapeCopy = channel.unary_unary(
+                '/beebium.CassetteService/SaveTapeCopy',
+                request_serializer=cassette__pb2.SaveTapeCopyRequest.SerializeToString,
+                response_deserializer=cassette__pb2.SaveTapeCopyResponse.FromString,
+                _registered_method=True)
+        self.RestoreOriginalTape = channel.unary_unary(
+                '/beebium.CassetteService/RestoreOriginalTape',
+                request_serializer=cassette__pb2.RestoreOriginalTapeRequest.SerializeToString,
+                response_deserializer=cassette__pb2.RestoreOriginalTapeResponse.FromString,
+                _registered_method=True)
         self.SubscribeDeckStatus = channel.unary_stream(
                 '/beebium.CassetteService/SubscribeDeckStatus',
                 request_serializer=cassette__pb2.SubscribeDeckStatusRequest.SerializeToString,
@@ -240,6 +250,27 @@ class CassetteServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def SaveTapeCopy(self, request, context):
+        """Save a Copy (#321): write the borrowed library tape in the deck, as it
+        now stands, to a path on the server's host, by CreateTape's extension
+        and overwrite rules. A recording is written back to the working copy
+        first, and the deck keeps it. Refused for a tape from the user's own
+        file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+        frequency changes), which has no copy of the user's.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RestoreOriginalTape(self, request, context):
+        """Restore Original (#321): discard the working copy of the borrowed
+        library tape in the deck and insert a fresh copy of the master, stopped
+        at the start. Refused as SaveTapeCopy is.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def SubscribeDeckStatus(self, request, context):
         """The current status at once, then a status on every change of presence,
         transport, relay or tape, and while the deck plays the position no more
@@ -334,6 +365,16 @@ def add_CassetteServiceServicer_to_server(servicer, server):
                     servicer.GetDeckStatus,
                     request_deserializer=cassette__pb2.GetDeckStatusRequest.FromString,
                     response_serializer=cassette__pb2.DeckStatus.SerializeToString,
+            ),
+            'SaveTapeCopy': grpc.unary_unary_rpc_method_handler(
+                    servicer.SaveTapeCopy,
+                    request_deserializer=cassette__pb2.SaveTapeCopyRequest.FromString,
+                    response_serializer=cassette__pb2.SaveTapeCopyResponse.SerializeToString,
+            ),
+            'RestoreOriginalTape': grpc.unary_unary_rpc_method_handler(
+                    servicer.RestoreOriginalTape,
+                    request_deserializer=cassette__pb2.RestoreOriginalTapeRequest.FromString,
+                    response_serializer=cassette__pb2.RestoreOriginalTapeResponse.SerializeToString,
             ),
             'SubscribeDeckStatus': grpc.unary_stream_rpc_method_handler(
                     servicer.SubscribeDeckStatus,
@@ -682,6 +723,60 @@ class CassetteService(object):
             '/beebium.CassetteService/GetDeckStatus',
             cassette__pb2.GetDeckStatusRequest.SerializeToString,
             cassette__pb2.DeckStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SaveTapeCopy(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/beebium.CassetteService/SaveTapeCopy',
+            cassette__pb2.SaveTapeCopyRequest.SerializeToString,
+            cassette__pb2.SaveTapeCopyResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RestoreOriginalTape(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/beebium.CassetteService/RestoreOriginalTape',
+            cassette__pb2.RestoreOriginalTapeRequest.SerializeToString,
+            cassette__pb2.RestoreOriginalTapeResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -15,6 +15,7 @@
 
 #include "library.grpc.pb.h"
 #include "beebium/MachineModels.hpp"
+#include "beebium/cassette/CassetteDeck.hpp"
 #include "beebium/disc/DiscConcepts.hpp"
 #include "beebium/econet/EconetConcepts.hpp"
 #include "beebium/econet/EconetSocket.hpp"
@@ -70,20 +71,32 @@ template<typename MachineType>
 class LibraryServiceImpl final : public LibraryService::Service {
 public:
     LibraryServiceImpl(MachineType& machine, const library::Library* floppy_library,
-                       library::MachineFacts launch_facts)
+                       library::MachineFacts launch_facts,
+                       const library::Library* tape_library = nullptr)
         : machine_(machine), floppy_library_(floppy_library),
-          launch_facts_(std::move(launch_facts)) {}
+          launch_facts_(std::move(launch_facts)), tape_library_(tape_library) {}
 
     grpc::Status ListLibrary(grpc::ServerContext* context, const ListLibraryRequest* request,
                              ListLibraryResponse* response) override {
         (void)context;
         const auto wanted = request->kind();
-        if (!floppy_library_) return grpc::Status::OK;
         const auto facts = current_library_facts(machine_, launch_facts_);
-        for (const auto& item : floppy_library_->items()) {
-            const auto kind = to_wire_kind(item.kind);
+        std::vector<const library::Item*> items;
+        if (floppy_library_) {
+            for (const auto& item : floppy_library_->items()) items.push_back(&item);
+        }
+        // A machine with no cassette interface has no deck, so no tape is
+        // listed for it.
+        if (tape_library_ && HasCassette<typename MachineType::Memory>) {
+            for (const auto& item : tape_library_->items()) items.push_back(&item);
+        }
+        std::stable_sort(items.begin(), items.end(), [](const auto* a, const auto* b) {
+            return a->title < b->title;
+        });
+        for (const auto* item : items) {
+            const auto kind = to_wire_kind(item->kind);
             if (wanted != LIBRARY_ITEM_KIND_UNSPECIFIED && wanted != kind) continue;
-            fill_item(*response->add_items(), item, kind, library::evaluate(item, facts));
+            fill_item(*response->add_items(), *item, kind, library::evaluate(*item, facts));
         }
         return grpc::Status::OK;
     }
@@ -112,6 +125,7 @@ private:
     MachineType& machine_;
     const library::Library* floppy_library_;
     library::MachineFacts launch_facts_;
+    const library::Library* tape_library_;
 };
 
 }  // namespace beebium::service

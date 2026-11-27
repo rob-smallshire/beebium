@@ -19,6 +19,7 @@
 #include "beebium/cassette/LiveSource.hpp"
 #include "beebium/cassette/TapeImage.hpp"
 #include "beebium/disc/DiscUrl.hpp"
+#include "beebium/library/Library.hpp"
 
 #include <grpcpp/grpcpp.h>
 #include <atomic>
@@ -85,6 +86,10 @@ public:
     explicit CassetteServiceImpl(MachineType& machine) : machine_(machine) {}
 
     // Where the blank tape templates are; none means no templates.
+    // The tape library, whose ids InsertTape takes as its url (#321). None
+    // means no library. It must outlive the service.
+    void set_tape_library(const library::Library* library) { tape_library_ = library; }
+
     void set_blank_tapes_dirpath(std::optional<std::filesystem::path> dirpath) {
         blank_tapes_dirpath_ = std::move(dirpath);
     }
@@ -99,8 +104,25 @@ public:
             return grpc::Status::OK;
         } else {
             std::lock_guard<std::mutex> lock(mutex_);
-            const std::filesystem::path filepath = filepath_of(request->url());
-            const std::string name = filepath.filename().string();
+            // A bare name is a library id: a writable tape is this user's
+            // working copy of it, a read-only one its master, which the deck
+            // never records on. The deck records the id as the tape's url.
+            const library::Item* borrowed = nullptr;
+            if (is_library_reference(request->url())) {
+                borrowed = tape_library_ ? tape_library_->find(request->url(), library::Kind::Tape)
+                                         : nullptr;
+                if (!borrowed) {
+                    fail(response, beebium::CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE,
+                         "There is no library tape called '" + request->url() + "'.");
+                    return grpc::Status::OK;
+                }
+            }
+            std::filesystem::path filepath = filepath_of(request->url());
+            std::string name = filepath.filename().string();
+            if (borrowed) {
+                name = borrowed->title;
+                filepath = borrowed->payload_filepath;
+            }
             auto& deck = machine_.state().memory.cassette_deck;
 
             if (deck.published().has_tape) {
@@ -133,6 +155,16 @@ public:
                 }
             }
 
+            if (borrowed && borrowed->writable()) {
+                try {
+                    filepath = tape_library_->working_copy(*borrowed);
+                } catch (const std::exception& e) {
+                    fail(response, beebium::CASSETTE_ERROR_KIND_WRITE_FAILED,
+                         "Your copy of " + borrowed->title + " cannot be made: " + e.what() + ".");
+                    return grpc::Status::OK;
+                }
+            }
+
             // Open and parse off the emulation thread; only the swap pauses it.
             std::unique_ptr<TapeSignal> tape;
             try {
@@ -147,6 +179,80 @@ public:
 
             // A recording is written back to the file the tape came from.
             machine_.with_emulation_paused([&] { deck.insert(std::move(tape), name, request->url(), filepath); });
+            refresh_tape_locked();
+            response->set_success(true);
+            *response->mutable_tape() = tape_metadata_;
+            return grpc::Status::OK;
+        }
+    }
+
+    grpc::Status SaveTapeCopy(grpc::ServerContext*, const SaveTapeCopyRequest* request,
+                              SaveTapeCopyResponse* response) override {
+        if constexpr (!HasCassette<Memory>) {
+            (void)request;
+            no_interface(response);
+            return grpc::Status::OK;
+        } else {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const library::Item* borrowed = nullptr;
+            if (!borrowed_for_action(response, borrowed)) return grpc::Status::OK;
+            auto& deck = machine_.state().memory.cassette_deck;
+            beebium::CreateBlankDiscResult result;
+            // A recording is written back to the working copy before it is
+            // copied, with the emulation parked, since the deck records on it.
+            machine_.with_emulation_paused([&] {
+                deck.flush();
+                const auto copy_filepath = deck.filepath();
+                std::error_code ec;
+                const auto size = std::filesystem::file_size(copy_filepath, ec);
+                result = beebium::copy_blank_template(
+                    copy_filepath, ec ? 0 : size, std::filesystem::path(request->destination_path()),
+                    request->overwrite(), "tape");
+            });
+            if (!result) {
+                const auto kind =
+                    result.kind == beebium::CreateBlankDiscErrorKind::DestinationExists
+                        ? beebium::CASSETTE_ERROR_KIND_DESTINATION_EXISTS
+                    : result.kind == beebium::CreateBlankDiscErrorKind::WrongExtension
+                        ? beebium::CASSETTE_ERROR_KIND_WRONG_EXTENSION
+                        : beebium::CASSETTE_ERROR_KIND_WRITE_FAILED;
+                fail(response, kind,
+                     "The copy of " + borrowed->title + " cannot be saved: " + result.error + ".");
+                return grpc::Status::OK;
+            }
+            response->set_success(true);
+            response->set_created_path(result.created_filepath.string());
+            return grpc::Status::OK;
+        }
+    }
+
+    grpc::Status RestoreOriginalTape(grpc::ServerContext*, const RestoreOriginalTapeRequest*,
+                                     RestoreOriginalTapeResponse* response) override {
+        if constexpr (!HasCassette<Memory>) {
+            no_interface(response);
+            return grpc::Status::OK;
+        } else {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const library::Item* borrowed = nullptr;
+            if (!borrowed_for_action(response, borrowed)) return grpc::Status::OK;
+            auto& deck = machine_.state().memory.cassette_deck;
+            std::string error;
+            machine_.with_emulation_paused([&] {
+                deck.eject();
+                try {
+                    tape_library_->discard_working_copy(*borrowed);
+                    const auto copy_filepath = tape_library_->working_copy(*borrowed);
+                    deck.insert(open_tape_file(copy_filepath), borrowed->title, borrowed->id,
+                                copy_filepath);
+                } catch (const std::exception& e) {
+                    error = "The original of " + borrowed->title + " cannot be restored: " +
+                            e.what() + ".";
+                }
+            });
+            if (!error.empty()) {
+                fail(response, beebium::CASSETTE_ERROR_KIND_WRITE_FAILED, error);
+                return grpc::Status::OK;
+            }
             refresh_tape_locked();
             response->set_success(true);
             *response->mutable_tape() = tape_metadata_;
@@ -462,6 +568,51 @@ private:
         return canonical_filepath.parent_path() == templates_dirpath;
     }
 
+    // A url with no scheme and no directory component: a library id.
+    static bool is_library_reference(const std::string& url) {
+        return !url.empty() && url.find("://") == std::string::npos &&
+               url.find('/') == std::string::npos && url.find('\\') == std::string::npos &&
+               url.find(':') == std::string::npos;
+    }
+
+    // The library tape the deck holds, by the url it records, or nullptr.
+    const library::Item* borrowed_tape(const std::string& url) const {
+        if (!tape_library_ || !is_library_reference(url)) return nullptr;
+        return tape_library_->find(url, library::Kind::Tape);
+    }
+
+    // The borrowed, writable library tape in the deck, for Save a Copy and
+    // Restore Original; false, having failed `response`, when there is none.
+    // Called with mutex_ held.
+    template <typename Response>
+    bool borrowed_for_action(Response* response, const library::Item*& borrowed) {
+        if constexpr (HasCassette<Memory>) {
+            auto& deck = machine_.state().memory.cassette_deck;
+            if (!deck.published().has_tape) {
+                fail(response, beebium::CASSETTE_ERROR_KIND_DECK_EMPTY, "There is no tape in the deck.");
+                return false;
+            }
+            std::string url;
+            machine_.with_emulation_paused([&] { url = deck.url(); });
+            borrowed = borrowed_tape(url);
+            if (!borrowed) {
+                fail(response, beebium::CASSETTE_ERROR_KIND_NOT_BORROWED,
+                     "The deck holds your own tape file, not a library tape; copy it yourself.");
+                return false;
+            }
+            if (!borrowed->writable()) {
+                fail(response, beebium::CASSETTE_ERROR_KIND_READ_ONLY_ITEM,
+                     borrowed->title + " is read-only: it has no copy of yours to save or restore.");
+                return false;
+            }
+            return true;
+        } else {
+            (void)response;
+            (void)borrowed;
+            return false;
+        }
+    }
+
     // A file:// URI or a path.
     static std::filesystem::path filepath_of(const std::string& url) {
         if (url.find("://") != std::string::npos) {
@@ -574,7 +725,13 @@ private:
         if constexpr (HasCassette<Memory>) {
             refresh_tape_locked();
             status.set_tape_inserted(published.has_tape);
-            if (published.has_tape) *status.mutable_tape() = tape_metadata_;
+            if (published.has_tape) {
+                *status.mutable_tape() = tape_metadata_;
+                if (const auto* borrowed = borrowed_tape(tape_metadata_.url())) {
+                    status.set_library_id(borrowed->id);
+                    status.set_library_title(borrowed->title);
+                }
+            }
             status.set_transport(proto_transport(published.transport));
             status.set_position_seconds(static_cast<double>(published.position) / ULA_CLOCK_HZ);
             status.set_motor_on(published.relay_closed);
@@ -599,6 +756,7 @@ private:
     TapeMetadata tape_metadata_;
     std::optional<uint64_t> tape_generation_;
     std::optional<std::filesystem::path> blank_tapes_dirpath_;
+    const library::Library* tape_library_ = nullptr;
     // The live tape's source while a stream plays one (under mutex_), and
     // whether one does (for the status stream's pacing, without the lock).
     std::shared_ptr<LiveSource> live_source_;

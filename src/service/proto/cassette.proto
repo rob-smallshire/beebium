@@ -58,6 +58,19 @@ service CassetteService {
     // The deck's state, read without stopping the machine.
     rpc GetDeckStatus(GetDeckStatusRequest) returns (DeckStatus);
 
+    // Save a Copy (#321): write the borrowed library tape in the deck, as it
+    // now stands, to a path on the server's host, by CreateTape's extension
+    // and overwrite rules. A recording is written back to the working copy
+    // first, and the deck keeps it. Refused for a tape from the user's own
+    // file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+    // frequency changes), which has no copy of the user's.
+    rpc SaveTapeCopy(SaveTapeCopyRequest) returns (SaveTapeCopyResponse);
+
+    // Restore Original (#321): discard the working copy of the borrowed
+    // library tape in the deck and insert a fresh copy of the master, stopped
+    // at the start. Refused as SaveTapeCopy is.
+    rpc RestoreOriginalTape(RestoreOriginalTapeRequest) returns (RestoreOriginalTapeResponse);
+
     // The current status at once, then a status on every change of presence,
     // transport, relay or tape, and while the deck plays the position no more
     // often than min_interval_ms of emulated time.
@@ -93,6 +106,12 @@ enum CassetteErrorKind {
     CASSETTE_ERROR_KIND_LIVE_SOURCE = 10;           // seek, wind or record on a live tape
     CASSETTE_ERROR_KIND_INVALID_FORMAT = 11;        // a live stream's or a WAV channel's format refused
     CASSETTE_ERROR_KIND_NOT_READY = 12;             // the tape's signal map is not computed yet (SeekToAppendPoint)
+    CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE = 13;  // InsertTape's url is a bare name the tape library does not hold
+    CASSETTE_ERROR_KIND_NOT_BORROWED = 14;          // the deck's tape is the user's own file, not a library tape
+    CASSETTE_ERROR_KIND_READ_ONLY_ITEM = 15;        // the library tape is read-only: it has no working copy
+    CASSETTE_ERROR_KIND_DESTINATION_EXISTS = 16;    // SaveTapeCopy's destination exists and overwrite was not set
+    CASSETTE_ERROR_KIND_WRONG_EXTENSION = 17;       // SaveTapeCopy's destination ends in another extension than the tape's
+    CASSETTE_ERROR_KIND_WRITE_FAILED = 18;          // the copy could not be read or written
 }
 
 enum TapeTransport {
@@ -137,10 +156,16 @@ message DeckStatus {
     // Empty when SeekToAppendPoint would be accepted now, else the sentence it
     // would refuse with (no tape, a live input, the map not ready yet).
     string append_refusal = 13;
+    // A borrowed library tape's id and title (#321); empty for a tape from
+    // the user's own file. tape.name carries the title too.
+    string library_id = 14;
+    string library_title = 15;
 }
 
 message InsertTapeRequest {
-    string url = 1;                   // a file:// URI or an absolute path
+    string url = 1;                   // a file:// URI, an absolute path, or a library id (a bare
+                                      // name), which inserts this user's working copy of a writable
+                                      // library tape or the read-only master of any other
     optional string channel = 2;      // a stereo WAV's channel, "left" or "right"; absent, the louder
 }
 
@@ -262,4 +287,27 @@ message TapeSignalMap {
     bool ready = 4;                   // false while the map is being computed, or for a live tape
     uint32 seconds = 5;               // the number of levels, the tape's duration rounded up
     bytes levels = 6;                 // one byte a second, 0 (silent) to 255 (signal throughout)
+}
+
+// --- Save a Copy / Restore Original (#321) ---
+
+message SaveTapeCopyRequest {
+    string destination_path = 1;      // a path on the server's host; without an extension, the tape's is added
+    bool overwrite = 2;               // replace an existing file at destination_path
+}
+
+message SaveTapeCopyResponse {
+    bool success = 1;
+    string error = 2;                 // a sentence when !success
+    string created_path = 3;          // the copy's absolute path, on success
+    CassetteErrorKind kind = 4;
+}
+
+message RestoreOriginalTapeRequest {}
+
+message RestoreOriginalTapeResponse {
+    bool success = 1;
+    string error = 2;                 // a sentence when !success
+    CassetteErrorKind kind = 3;
+    TapeMetadata tape = 4;            // set on success
 }

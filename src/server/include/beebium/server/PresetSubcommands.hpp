@@ -1082,6 +1082,10 @@ public:
             std::cerr << "Error: " << *err << "\n";
             return ExitCode::USAGE;
         }
+        if (auto err = preset_library_tape_error(config.machine.tape_filepath)) {
+            std::cerr << "Error: " << *err << "\n";
+            return ExitCode::USAGE;
+        }
 
         // Determine output path
         std::filesystem::path target_filepath;
@@ -1732,6 +1736,16 @@ public:
                 }
             }
             if (auto err = preset_library_disc_error(references)) {
+                std::cerr << "Error: " << *err << "\n";
+                return ExitCode::DATAERR;
+            }
+        }
+        if (preset.contains("storage") && preset["storage"].is_object() &&
+            preset["storage"].contains("cassette") && preset["storage"]["cassette"].is_object() &&
+            preset["storage"]["cassette"].contains("image_uri") &&
+            preset["storage"]["cassette"]["image_uri"].is_string()) {
+            if (auto err = preset_library_tape_error(
+                    preset["storage"]["cassette"]["image_uri"].get<std::string>())) {
                 std::cerr << "Error: " << *err << "\n";
                 return ExitCode::DATAERR;
             }

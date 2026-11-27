@@ -26,6 +26,7 @@
 #include "beebium/MachineModels.hpp"
 #include "beebium/PlatformUtils.hpp"
 #include "beebium/Sha1.hpp"
+#include "beebium/cassette/TapeImage.hpp"
 #include "beebium/library/Library.hpp"
 #include "beebium/server/DfsRomManifest.hpp"
 #include "beebium/server/ResourcePaths.hpp"
@@ -59,13 +60,36 @@ inline std::filesystem::path floppy_library_working_copies_dirpath() {
     return beebium::platform::user_state_base_dirpath() / "library" / "discs";
 }
 
+// The tape library: tapes/library/ beside the servers.
+inline constexpr std::string_view TAPE_LIBRARY_DIRNAME = "tapes/library";
+
+inline std::optional<std::filesystem::path> find_tape_library_dirpath() {
+    return find_system_dirpath(TAPE_LIBRARY_DIRNAME);
+}
+
+// Where this user's working copies of borrowed tapes are kept.
+inline std::filesystem::path tape_library_working_copies_dirpath() {
+    return beebium::platform::user_state_base_dirpath() / "library" / "tapes";
+}
+
+namespace library_detail {
+inline bool has_sidecar(const std::optional<std::filesystem::path>& dirpath,
+                        const std::string& reference) {
+    if (!dirpath || !is_bare_reference(reference)) return false;
+    std::error_code ec;
+    return std::filesystem::is_regular_file(*dirpath / (reference + ".json"), ec);
+}
+}  // namespace library_detail
+
 // True when `reference` is a bare name the floppy library has a sidecar for:
 // a library id, not a file name.
 inline bool is_floppy_library_id(const std::string& reference) {
-    if (!is_bare_reference(reference)) return false;
-    const auto dirpath = find_floppy_library_dirpath();
-    std::error_code ec;
-    return dirpath && std::filesystem::is_regular_file(*dirpath / (reference + ".json"), ec);
+    return library_detail::has_sidecar(find_floppy_library_dirpath(), reference);
+}
+
+// The same for the tape library.
+inline bool is_tape_library_id(const std::string& reference) {
+    return library_detail::has_sidecar(find_tape_library_dirpath(), reference);
 }
 
 // Why a preset may not name the floppy references `references`, or nullopt
@@ -78,6 +102,14 @@ inline std::optional<std::string> preset_library_disc_error(
         if (is_floppy_library_id(reference)) {
             return "A preset names its disc file; '" + reference + "' is a library id.";
         }
+    }
+    return std::nullopt;
+}
+
+// The same rule for a preset's tape.
+inline std::optional<std::string> preset_library_tape_error(const std::string& reference) {
+    if (is_tape_library_id(reference)) {
+        return "A preset names its tape file; '" + reference + "' is a library id.";
     }
     return std::nullopt;
 }
@@ -243,6 +275,23 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
     if (beebium::sha1_hex(read_bytes(item.payload_filepath)) != item.sha1) {
         throw std::runtime_error("its sha1 is not its payload's");
     }
+    switch (kind) {
+        case library::Kind::FloppyDisc:
+            item.payload_writable = true;
+            break;
+        case library::Kind::Tape:
+            // The deck's judgement: it records on a plain UEF only.
+            try {
+                item.payload_writable = beebium::open_tape_file(item.payload_filepath)->recordable();
+            } catch (const std::exception&) {
+                throw std::runtime_error("its payload " + item.filename +
+                                         " is not a tape Beebium can read");
+            }
+            break;
+        case library::Kind::Rom:
+            item.payload_writable = false;
+            break;
+    }
     return item;
 }
 
@@ -279,6 +328,15 @@ inline library::Library load_floppy_library(std::ostream& complaints = std::cerr
         items = read_library_dirpath(*dirpath, library::Kind::FloppyDisc, complaints);
     }
     return library::Library(std::move(items), floppy_library_working_copies_dirpath());
+}
+
+// The tape library this server ships, with this user's working copies.
+inline library::Library load_tape_library(std::ostream& complaints = std::cerr) {
+    std::vector<library::Item> items;
+    if (const auto dirpath = find_tape_library_dirpath()) {
+        items = read_library_dirpath(*dirpath, library::Kind::Tape, complaints);
+    }
+    return library::Library(std::move(items), tape_library_working_copies_dirpath());
 }
 
 // The filing systems a ROM image provides, by its SHA-1: the DFS releases

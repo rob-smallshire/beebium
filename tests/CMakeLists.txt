@@ -118,6 +118,7 @@ target_link_libraries(test_library PRIVATE
     beebium_server_headers
     beebium_core
     nlohmann_json::nlohmann_json
+    ZLIB::ZLIB
     Catch2::Catch2WithMain
 )
 target_compile_definitions(test_library PRIVATE
@@ -1902,6 +1903,9 @@ if(BEEBIUM_BUILD_SERVICE)
     add_executable(test_grpc_library test_grpc_library.cpp)
     target_link_libraries(test_grpc_library PRIVATE
         beebium_service
+        beebium_server_headers
+        nlohmann_json::nlohmann_json
+        ZLIB::ZLIB
         Catch2::Catch2WithMain
     )
     target_compile_definitions(test_grpc_library PRIVATE

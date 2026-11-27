@@ -557,7 +557,8 @@ inline std::optional<int> load_single_disc(DiscDrive& drive, int drive_num,
 template<typename MachineType>
 std::optional<int> load_tape_image(MachineType& machine, const ServerConfig<MachineType>& config,
                                    const DiscPaths::CopyDestination& destination,
-                                   std::optional<double> position_seconds = std::nullopt) {
+                                   std::optional<double> position_seconds = std::nullopt,
+                                   const library::Library* tape_library = nullptr) {
     using Memory = std::remove_cvref_t<decltype(machine.state().memory)>;
     if constexpr (HasCassette<Memory>) {
         const std::string& reference = config.machine.tape_filepath;
@@ -570,20 +571,40 @@ std::optional<int> load_tape_image(MachineType& machine, const ServerConfig<Mach
             std::cerr << "Error: the tape image " << reference << " is not a local file.\n";
             return ExitCode::CONFIG;
         }
+        // A bare name the tape library holds is that library tape (#321): a
+        // writable one is this user's working copy, a read-only one its
+        // master, and the deck records the id, as InsertTape by id does.
+        const library::Item* borrowed =
+            tape_library && is_bare_reference(reference)
+                ? tape_library->find(reference, library::Kind::Tape)
+                : nullptr;
         std::filesystem::path filepath;
-        try {
-            filepath = DiscPaths::resolve_tape_image(
-                local_url ? local_url->to_filepath().string() : reference,
-                config.launch.reference_container(), destination);
-        } catch (const std::runtime_error& e) {
-            std::cerr << "Error: " << e.what() << "\n";
-            return ExitCode::NOINPUT;
+        if (borrowed) {
+            try {
+                filepath = borrowed->writable() ? tape_library->working_copy(*borrowed)
+                                                : borrowed->payload_filepath;
+            } catch (const std::exception& e) {
+                std::cerr << "Error: your copy of " << borrowed->title << " cannot be made: "
+                          << e.what() << "\n";
+                return ExitCode::CANTCREAT;
+            }
+        } else {
+            try {
+                filepath = DiscPaths::resolve_tape_image(
+                    local_url ? local_url->to_filepath().string() : reference,
+                    config.launch.reference_container(), destination);
+            } catch (const std::runtime_error& e) {
+                std::cerr << "Error: " << e.what() << "\n";
+                return ExitCode::NOINPUT;
+            }
         }
         try {
             auto tape = open_tape_file(filepath);
             auto& deck = machine.state().memory.cassette_deck;
-            deck.insert(std::move(tape), filepath.filename().string(),
-                        beebium::DiscUrl::from_filepath(filepath).url(), filepath);
+            deck.insert(std::move(tape),
+                        borrowed ? borrowed->title : filepath.filename().string(),
+                        borrowed ? borrowed->id : beebium::DiscUrl::from_filepath(filepath).url(),
+                        filepath);
             deck.set_configured(true);
             if (config.machine.tape_play) {
                 deck.play();
@@ -1084,6 +1105,8 @@ struct AssembledMachine {
     // The floppy disc library, read once, for a launch disc named by its id
     // and for LibraryService (#321).
     beebium::library::Library floppy_library;
+    // The tape library, likewise.
+    beebium::library::Library tape_library;
 
     AssembledMachine() = default;
     AssembledMachine(const AssembledMachine&) = delete;
@@ -1309,13 +1332,15 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
 
     // Load disc images, a library disc among them by its id.
     am->floppy_library = load_floppy_library();
+    am->tape_library = load_tape_library();
     if (auto exit_code = load_disc_images(machine, config, disc_destination,
                                           &am->floppy_library)) {
         return {nullptr, *exit_code};
     }
 
     // Load a tape
-    if (auto exit_code = load_tape_image(machine, config, disc_destination, saved_tape_position_seconds)) {
+    if (auto exit_code = load_tape_image(machine, config, disc_destination, saved_tape_position_seconds,
+                                         &am->tape_library)) {
         return {nullptr, *exit_code};
     }
 

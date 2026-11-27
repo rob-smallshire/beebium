@@ -73,6 +73,12 @@ class CassetteErrorKind(Enum):
     LIVE_SOURCE = "live_source"
     INVALID_FORMAT = "invalid_format"
     NOT_READY = "not_ready"
+    UNKNOWN_LIBRARY_TAPE = "unknown_library_tape"
+    NOT_BORROWED = "not_borrowed"
+    READ_ONLY_ITEM = "read_only_item"
+    DESTINATION_EXISTS = "destination_exists"
+    WRONG_EXTENSION = "wrong_extension"
+    WRITE_FAILED = "write_failed"
 
 
 class CreateTapeErrorKind(Enum):
@@ -109,6 +115,12 @@ _ERROR_KIND_FROM_PROTO = {
     cassette_pb2.CASSETTE_ERROR_KIND_LIVE_SOURCE: CassetteErrorKind.LIVE_SOURCE,
     cassette_pb2.CASSETTE_ERROR_KIND_INVALID_FORMAT: CassetteErrorKind.INVALID_FORMAT,
     cassette_pb2.CASSETTE_ERROR_KIND_NOT_READY: CassetteErrorKind.NOT_READY,
+    cassette_pb2.CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE: CassetteErrorKind.UNKNOWN_LIBRARY_TAPE,
+    cassette_pb2.CASSETTE_ERROR_KIND_NOT_BORROWED: CassetteErrorKind.NOT_BORROWED,
+    cassette_pb2.CASSETTE_ERROR_KIND_READ_ONLY_ITEM: CassetteErrorKind.READ_ONLY_ITEM,
+    cassette_pb2.CASSETTE_ERROR_KIND_DESTINATION_EXISTS: CassetteErrorKind.DESTINATION_EXISTS,
+    cassette_pb2.CASSETTE_ERROR_KIND_WRONG_EXTENSION: CassetteErrorKind.WRONG_EXTENSION,
+    cassette_pb2.CASSETTE_ERROR_KIND_WRITE_FAILED: CassetteErrorKind.WRITE_FAILED,
 }
 
 
@@ -157,6 +169,8 @@ class DeckStatus:
     signal_map_ready: bool = False  # whether the tape's signal map is ready (see Cassette.signal_map)
     signal_map_generation: int = 0  # how many signal maps the server has published; fetch again when it changes
     append_refusal: str = ""  # why seek_to_append_point() would be refused now, as its sentence; empty if it would not
+    library_id: str = ""  # a borrowed library tape's id (#321); empty for the user's own file
+    library_title: str = ""  # a borrowed library tape's title
 
 
 @dataclass(frozen=True)
@@ -217,6 +231,8 @@ def _deck_status(proto: cassette_pb2.DeckStatus) -> DeckStatus:
         signal_map_ready=proto.signal_map_ready,
         signal_map_generation=proto.signal_map_generation,
         append_refusal=proto.append_refusal,
+        library_id=proto.library_id,
+        library_title=proto.library_title,
     )
 
 
@@ -264,6 +280,31 @@ class Cassette:
         if channel is not None:
             request.channel = channel
         response = self._stub.InsertTape(request)
+        _check(response)
+        return _tape_metadata(response.tape)
+
+    def insert_from_library(self, library_id: str) -> TapeMetadata:
+        """Borrow a library tape (#321). A writable one (a plain UEF) is this
+        user's working copy, made from the master the first time and kept; a
+        read-only one (a CSW, a WAV) plays from the master. See
+        :attr:`beebium.client.Beebium.library` for the ids."""
+        response = self._stub.InsertTape(cassette_pb2.InsertTapeRequest(url=library_id))
+        _check(response)
+        return _tape_metadata(response.tape)
+
+    def save_copy(self, destination: str | Path, *, overwrite: bool = False) -> Path:
+        """Save a Copy (#321): write the borrowed library tape, as it now
+        stands, to `destination` on the server's host; the deck keeps the
+        working copy. A destination without an extension gets the tape's."""
+        response = self._stub.SaveTapeCopy(cassette_pb2.SaveTapeCopyRequest(
+            destination_path=str(destination), overwrite=overwrite))
+        _check(response)
+        return Path(response.created_path)
+
+    def restore_original(self) -> TapeMetadata:
+        """Restore Original (#321): discard this user's working copy of the
+        borrowed library tape and insert a fresh copy of the master."""
+        response = self._stub.RestoreOriginalTape(cassette_pb2.RestoreOriginalTapeRequest())
         _check(response)
         return _tape_metadata(response.tape)
 

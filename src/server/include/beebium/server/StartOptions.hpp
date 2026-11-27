@@ -671,6 +671,13 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
                 std::cerr << "Error: " << *err << "\n";
                 return ExitCode::CONFIG;
             }
+            const auto& tape = result.config->storage->cassette_image_uri;
+            if (tape && *tape) {
+                if (auto err = preset_library_tape_error(**tape)) {
+                    std::cerr << "Error: " << *err << "\n";
+                    return ExitCode::CONFIG;
+                }
+            }
         }
         if (auto err = preset_model_error<Memory>(*result.config)) {
             std::cerr << "Error: " << *err << "\n";

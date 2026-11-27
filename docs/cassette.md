@@ -465,6 +465,38 @@ directory, compared as canonical paths, with `INVALID_IMAGE` and a sentence poin
 source tree's `tapes/blank/` is not the server's business; a client keeps the user from saving
 over a template (client specification 9.0.1).
 
+## The tape library
+
+The tape library (#321; `docs/discussion/library-design.md`) is the curated
+set of tapes the server ships, each a payload with a sidecar manifest
+beside it in `tapes/library/`. The build stages that directory beside the
+servers, and it is installed read-only as `share/beebium/tapes/library/`.
+Nothing is in it yet; it fills as the tapes are curated. A tape sidecar
+takes only the common `requires` keys. The loader judges a tape's
+writability as the deck does: a plain UEF can be recorded on, while a CSW,
+a WAV and a UEF whose base frequency changes (chunk &0113) cannot. A
+payload the tape readers refuse is not listed.
+
+`ListLibrary(kind=TAPE)` lists the tapes, but only on a machine with a
+cassette interface, so a machine without a deck lists none. `InsertTape`
+and `--tape` take a library id (a bare name). A writable tape is this user's
+working copy, `<per-user directory>/library/tapes/<filename>`, made from the
+master on first use and kept. A read-only tape plays from the master, which
+the deck cannot record on. The deck records the id as the tape's url, and
+`DeckStatus.library_id` and `library_title` name a borrowed tape, whose
+`tape.name` is the title. An unknown id is refused with
+`UNKNOWN_LIBRARY_TAPE`, "There is no library tape called 'x'."
+
+For a borrowed writable tape, `SaveTapeCopy(destination_path, overwrite)`
+writes any recording back to the working copy and copies it to a path on
+the server's host, by CreateTape's extension and overwrite rules.
+`RestoreOriginalTape` ejects the tape, discards the working copy and inserts
+a fresh copy of the master, stopped at the start. Both refuse an empty deck
+(`DECK_EMPTY`), the user's own file (`NOT_BORROWED`) and a read-only tape
+(`READ_ONLY_ITEM`). A preset never names a library tape: create-preset,
+import-preset and `--preset` refuse one with "A preset names its tape file;
+'x' is a library id." A saved machine may borrow one.
+
 ## CassetteService
 
 `CassetteService` (`src/service/proto/cassette.proto`, implemented in

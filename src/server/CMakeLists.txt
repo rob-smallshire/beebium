@@ -483,8 +483,34 @@ add_custom_target(beebium-floppy-library
     COMMENT "Staging the floppy disc library"
     VERBATIM
 )
+# The tape library (#321): tapes/library/, each payload beside its sidecar,
+# staged beside the servers and installed read-only to
+# share/beebium/tapes/library. Emptied first, as the floppy library is.
+set(TAPE_LIBRARY_SRC_DIRPATH "${CMAKE_SOURCE_DIR}/tapes/library")
+set(TAPE_LIBRARY_STAGE_DIRPATH "${CMAKE_CURRENT_BINARY_DIR}/tapes/library")
+file(GLOB TAPE_LIBRARY_FILEPATHS CONFIGURE_DEPENDS "${TAPE_LIBRARY_SRC_DIRPATH}/*")
+set(tape_library_copy "")
+if(TAPE_LIBRARY_FILEPATHS)
+    set(tape_library_copy
+        COMMAND ${CMAKE_COMMAND} -E copy ${TAPE_LIBRARY_FILEPATHS} "${TAPE_LIBRARY_STAGE_DIRPATH}/")
+endif()
+set(tape_library_config_copy "")
+if(beebium_multi_config)
+    set(tape_library_config_copy
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/tapes/library"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${TAPE_LIBRARY_STAGE_DIRPATH}"
+            "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/tapes/library")
+endif()
+add_custom_target(beebium-tape-library
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${TAPE_LIBRARY_STAGE_DIRPATH}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${TAPE_LIBRARY_STAGE_DIRPATH}"
+    ${tape_library_copy}
+    ${tape_library_config_copy}
+    COMMENT "Staging the tape library"
+    VERBATIM
+)
 add_dependencies(beebium-server beebium-blank-templates beebium-bundled-roms
-                 beebium-floppy-library)
+                 beebium-floppy-library beebium-tape-library)
 
 # Generate the shipped system presets (and their thumbnails). Model B serves
 # two presets: a bare cassette machine and a disc-equipped variant. A filing
@@ -778,6 +804,10 @@ install(DIRECTORY ${BLANK_DISCS_SRC_DIR}/
 # own working copy, never here).
 install(DIRECTORY ${FLOPPY_LIBRARY_STAGE_DIRPATH}/
     DESTINATION share/beebium/discs/bundled
+    FILE_PERMISSIONS OWNER_READ GROUP_READ WORLD_READ
+)
+install(DIRECTORY ${TAPE_LIBRARY_STAGE_DIRPATH}/
+    DESTINATION share/beebium/tapes/library
     FILE_PERMISSIONS OWNER_READ GROUP_READ WORLD_READ
 )
 install(DIRECTORY ${BLANK_TAPES_SRC_DIR}/

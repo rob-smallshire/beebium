@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "support/tape_builder.hpp"
 #include "test_temp_paths.hpp"
 
 #include "beebium/Sha1.hpp"
@@ -379,4 +380,37 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
 #else
     SKIP("BEEBIUM_FLOPPY_LIBRARY_DIR is not defined");
 #endif
+}
+
+TEST_CASE("A tape's writability is the deck's judgement of its payload", "[library][tape]") {
+    beebium::test::ScopedTempDir dir("beebium_library_tapes_");
+    beebium::test::TapeBuilder uef_builder;
+    uef_builder.file("TONE", 0xFFFF3000, 0xFFFF3000, std::vector<uint8_t>(64, 0x41), {});
+    beebium::test::TapeBuilder csw_builder;
+    csw_builder.carrier(2400);
+    auto add = [&](const std::string& id, const std::string& extension,
+                   const std::vector<uint8_t>& bytes, const std::string& requires_json) {
+        write_bytes(dir.path() / (id + extension), bytes);
+        write_text(dir.path() / (id + ".json"),
+                   "{\"schema\": 1, \"kind\": \"tape\", \"filename\": \"" + id + extension +
+                       "\", \"sha1\": \"" + beebium::sha1_hex(bytes) +
+                       "\", \"title\": \"" + id + "\", \"publisher\": \"Acorn\", "
+                       "\"description\": \"A tape.\", \"source\": \"The test.\", "
+                       "\"licence\": \"The test's.\", \"requires\": " + requires_json + "}\n");
+    };
+    add("plain", ".uef", uef_builder.uef(), "{}");
+    add("sampled", ".csw", csw_builder.csw(), "{}");
+    add("dense", ".uef", uef_builder.uef(), R"({"recording": "fm"})");
+    add("broken", ".uef", std::vector<uint8_t>(32, 0x00), "{}");
+    std::ostringstream complaints;
+    const auto items = read_library_dirpath(dir.path(), Kind::Tape, complaints);
+    REQUIRE(items.size() == 2);
+    CHECK(items[0].id == "plain");
+    CHECK(items[0].writable());
+    CHECK(items[1].id == "sampled");
+    CHECK_FALSE(items[1].writable());
+    CHECK(complaints.str().find("item dense is not listed, because its requires has the key "
+                                "'recording', which a tape does not take.") != std::string::npos);
+    CHECK(complaints.str().find("item broken is not listed, because its payload broken.uef is "
+                                "not a tape Beebium can read.") != std::string::npos);
 }

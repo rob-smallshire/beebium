@@ -15,14 +15,17 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "support/tape_builder.hpp"
 #include "test_temp_paths.hpp"
 
 #include "beebium/Machines.hpp"
 #include "beebium/Sha1.hpp"
 #include "beebium/disc/DiscControllerRegistry.hpp"
 #include "beebium/library/Library.hpp"
+#include "beebium/server/LibraryLoader.hpp"
 #include "beebium/service/Server.hpp"
 
+#include "cassette.grpc.pb.h"
 #include "disc.grpc.pb.h"
 #include "library.grpc.pb.h"
 #include <grpcpp/grpcpp.h>
@@ -31,6 +34,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -59,6 +63,7 @@ beebium::library::Library make_library(const std::filesystem::path& dirpath) {
         item.kind = Kind::FloppyDisc;
         item.filename = id + ".ssd";
         item.payload_filepath = masters_dirpath / item.filename;
+        item.payload_writable = true;
         std::filesystem::copy_file(blank_filepath, item.payload_filepath);
         std::filesystem::permissions(item.payload_filepath,
                                      std::filesystem::perms::owner_read |
@@ -398,4 +403,247 @@ TEST_CASE("RestoreOriginalDisc keeps the drive's write protection",
     REQUIRE(fixture.drive_status(0).write_protected());
     REQUIRE(fixture.restore(0).success());
     CHECK(fixture.drive_status(0).write_protected());
+}
+
+// =============================================================================
+// Tapes (#321)
+// =============================================================================
+
+namespace {
+
+using beebium::test::TapeBuilder;
+
+std::vector<uint8_t> plain_uef() {
+    TapeBuilder builder;
+    builder.file("TONE", 0xFFFF3000, 0xFFFF3000, std::vector<uint8_t>(200, 0x41), {});
+    return builder.uef();
+}
+
+std::vector<uint8_t> plain_csw() {
+    TapeBuilder builder;
+    builder.carrier(2400);
+    return builder.csw();
+}
+
+void write_file(const std::filesystem::path& filepath, const std::vector<uint8_t>& bytes) {
+    std::ofstream out(filepath, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+}
+
+// A tape library of a plain UEF (writable) and a CSW (read-only), read by
+// the server's loader from sidecars.
+beebium::library::Library make_tape_library(const std::filesystem::path& dirpath) {
+    const auto masters_dirpath = dirpath / "tape-masters";
+    std::filesystem::create_directories(masters_dirpath);
+    auto add = [&](const std::string& id, const std::string& extension, const std::string& title,
+                   const std::vector<uint8_t>& bytes) {
+        write_file(masters_dirpath / (id + extension), bytes);
+        std::ofstream(masters_dirpath / (id + ".json"))
+            << "{\"schema\": 1, \"kind\": \"tape\", \"filename\": \"" << id << extension
+            << "\", \"sha1\": \"" << beebium::sha1_hex(bytes) << "\", \"title\": \"" << title
+            << "\", \"publisher\": \"Acorn\", \"description\": \"A tape for testing.\", "
+               "\"source\": \"The test.\", \"licence\": \"The test's.\", \"requires\": {}}\n";
+    };
+    add("welcome-tape", ".uef", "Welcome Tape", plain_uef());
+    add("tone-csw", ".csw", "Tone Recording", plain_csw());
+    for (const auto& entry : std::filesystem::directory_iterator(masters_dirpath)) {
+        std::filesystem::permissions(entry.path(),
+                                     std::filesystem::perms::owner_read |
+                                         std::filesystem::perms::group_read |
+                                         std::filesystem::perms::others_read);
+    }
+    std::ostringstream complaints;
+    auto items = beebium::server::read_library_dirpath(masters_dirpath, Kind::Tape, complaints);
+    REQUIRE(complaints.str().empty());
+    return beebium::library::Library(std::move(items), dirpath / "tape-copies");
+}
+
+// A Model B server with a tape library and no floppy library.
+class TapeLibraryFixture {
+public:
+    TapeLibraryFixture() : dir_("beebium_grpc_tape_library_"), library_(make_tape_library(dir_.path())) {
+        machine_.reset();
+        server_ = std::make_unique<beebium::service::Server<beebium::ModelB>>(machine_, "127.0.0.1", 0);
+        server_->set_tape_library(&library_);
+        server_->start({}, {});
+        channel_ = grpc::CreateChannel("127.0.0.1:" + std::to_string(server_->port()),
+                                       grpc::InsecureChannelCredentials());
+        library_stub_ = beebium::LibraryService::NewStub(channel_);
+        cassette_stub_ = beebium::CassetteService::NewStub(channel_);
+    }
+
+    ~TapeLibraryFixture() {
+        server_->stop();
+        restore_writable(library_);
+    }
+
+    std::vector<beebium::LibraryItem> list(beebium::LibraryItemKind kind) {
+        grpc::ClientContext context;
+        beebium::ListLibraryRequest request;
+        request.set_kind(kind);
+        beebium::ListLibraryResponse response;
+        REQUIRE(library_stub_->ListLibrary(&context, request, &response).ok());
+        return {response.items().begin(), response.items().end()};
+    }
+
+    beebium::InsertTapeResponse insert(const std::string& url) {
+        grpc::ClientContext context;
+        beebium::InsertTapeRequest request;
+        request.set_url(url);
+        beebium::InsertTapeResponse response;
+        REQUIRE(cassette_stub_->InsertTape(&context, request, &response).ok());
+        return response;
+    }
+
+    void eject() {
+        grpc::ClientContext context;
+        beebium::CassetteResponse response;
+        REQUIRE(cassette_stub_->EjectTape(&context, beebium::EjectTapeRequest{}, &response).ok());
+        REQUIRE(response.success());
+    }
+
+    beebium::DeckStatus status() {
+        grpc::ClientContext context;
+        beebium::DeckStatus response;
+        REQUIRE(cassette_stub_->GetDeckStatus(&context, beebium::GetDeckStatusRequest{}, &response).ok());
+        return response;
+    }
+
+    beebium::SaveTapeCopyResponse save_copy(const std::filesystem::path& destination) {
+        grpc::ClientContext context;
+        beebium::SaveTapeCopyRequest request;
+        request.set_destination_path(destination.string());
+        beebium::SaveTapeCopyResponse response;
+        REQUIRE(cassette_stub_->SaveTapeCopy(&context, request, &response).ok());
+        return response;
+    }
+
+    beebium::RestoreOriginalTapeResponse restore() {
+        grpc::ClientContext context;
+        beebium::RestoreOriginalTapeResponse response;
+        REQUIRE(cassette_stub_->RestoreOriginalTape(&context, beebium::RestoreOriginalTapeRequest{},
+                                                    &response).ok());
+        return response;
+    }
+
+    const std::filesystem::path& dirpath() const { return dir_.path(); }
+    const beebium::library::Library& library() const { return library_; }
+
+private:
+    beebium::test::ScopedTempDir dir_;
+    beebium::library::Library library_;
+    beebium::ModelB machine_;
+    std::unique_ptr<beebium::service::Server<beebium::ModelB>> server_;
+    std::shared_ptr<grpc::Channel> channel_;
+    std::unique_ptr<beebium::LibraryService::Stub> library_stub_;
+    std::unique_ptr<beebium::CassetteService::Stub> cassette_stub_;
+};
+
+}  // namespace
+
+TEST_CASE("ListLibrary lists the library's tapes, a plain UEF writable and a CSW not",
+          "[grpc][library][tape]") {
+    TapeLibraryFixture fixture;
+    const auto tapes = fixture.list(beebium::LIBRARY_ITEM_KIND_TAPE);
+    REQUIRE(tapes.size() == 2);
+    CHECK(tapes[0].title() == "Tone Recording");
+    CHECK_FALSE(tapes[0].writable());
+    CHECK(tapes[1].title() == "Welcome Tape");
+    CHECK(tapes[1].writable());
+    CHECK(tapes[1].kind() == beebium::LIBRARY_ITEM_KIND_TAPE);
+    CHECK(tapes[1].usable());
+    CHECK(fixture.list(beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC).empty());
+}
+
+TEST_CASE("InsertTape by library id borrows a plain UEF as this user's working copy",
+          "[grpc][library][tape]") {
+    TapeLibraryFixture fixture;
+    const auto* item = fixture.library().find("welcome-tape");
+    const auto master_bytes = read_bytes(item->payload_filepath);
+    const auto response = fixture.insert("welcome-tape");
+    REQUIRE(response.success());
+    CHECK(response.tape().name() == "Welcome Tape");
+    CHECK(response.tape().url() == "welcome-tape");
+    CHECK(response.tape().recordable());
+    const auto copy_filepath = fixture.dirpath() / "tape-copies" / "welcome-tape.uef";
+    CHECK(read_bytes(copy_filepath) == master_bytes);
+    const auto status = fixture.status();
+    CHECK(status.library_id() == "welcome-tape");
+    CHECK(status.library_title() == "Welcome Tape");
+}
+
+TEST_CASE("InsertTape by library id plays a read-only tape from its master",
+          "[grpc][library][tape]") {
+    TapeLibraryFixture fixture;
+    const auto response = fixture.insert("tone-csw");
+    REQUIRE(response.success());
+    CHECK_FALSE(response.tape().recordable());
+    CHECK(fixture.status().library_id() == "tone-csw");
+    CHECK_FALSE(std::filesystem::exists(fixture.dirpath() / "tape-copies" / "tone-csw.csw"));
+    const auto save = fixture.save_copy(fixture.dirpath() / "mine.csw");
+    CHECK(save.kind() == beebium::CASSETTE_ERROR_KIND_READ_ONLY_ITEM);
+    CHECK(save.error() == "Tone Recording is read-only: it has no copy of yours to save or restore.");
+    CHECK(fixture.restore().kind() == beebium::CASSETTE_ERROR_KIND_READ_ONLY_ITEM);
+}
+
+TEST_CASE("InsertTape refuses a library id the tape library does not hold",
+          "[grpc][library][tape]") {
+    TapeLibraryFixture fixture;
+    const auto response = fixture.insert("no-such-tape");
+    CHECK_FALSE(response.success());
+    CHECK(response.kind() == beebium::CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE);
+    CHECK(response.error() == "There is no library tape called 'no-such-tape'.");
+}
+
+TEST_CASE("SaveTapeCopy and RestoreOriginalTape act on a borrowed writable tape",
+          "[grpc][library][tape]") {
+    TapeLibraryFixture fixture;
+    const auto* item = fixture.library().find("welcome-tape");
+    const auto master_bytes = read_bytes(item->payload_filepath);
+    REQUIRE(fixture.insert("welcome-tape").success());
+    const auto copy_filepath = fixture.dirpath() / "tape-copies" / "welcome-tape.uef";
+    {
+        std::fstream out(copy_filepath, std::ios::binary | std::ios::in | std::ios::out);
+        out.seekp(-1, std::ios::end);
+        out.put('Z');
+    }
+
+    const auto save = fixture.save_copy(fixture.dirpath() / "mine");
+    REQUIRE(save.success());
+    CHECK(save.created_path() == (fixture.dirpath() / "mine.uef").string());
+    CHECK(read_bytes(save.created_path()) == read_bytes(copy_filepath));
+    CHECK(fixture.save_copy(fixture.dirpath() / "mine.csw").kind() ==
+          beebium::CASSETTE_ERROR_KIND_WRONG_EXTENSION);
+    CHECK(fixture.save_copy(fixture.dirpath() / "mine.uef").kind() ==
+          beebium::CASSETTE_ERROR_KIND_DESTINATION_EXISTS);
+
+    const auto restored = fixture.restore();
+    REQUIRE(restored.success());
+    CHECK(restored.tape().name() == "Welcome Tape");
+    CHECK(read_bytes(copy_filepath) == master_bytes);
+    CHECK(read_bytes(item->payload_filepath) == master_bytes);
+    CHECK(fixture.status().library_id() == "welcome-tape");
+}
+
+TEST_CASE("SaveTapeCopy and RestoreOriginalTape refuse an empty deck and the user's own tape",
+          "[grpc][library][tape]") {
+    TapeLibraryFixture fixture;
+    CHECK(fixture.save_copy(fixture.dirpath() / "x.uef").kind() ==
+          beebium::CASSETTE_ERROR_KIND_DECK_EMPTY);
+    const auto own_filepath = fixture.dirpath() / "own.uef";
+    write_file(own_filepath, plain_uef());
+    REQUIRE(fixture.insert(own_filepath.string()).success());
+    CHECK(fixture.status().library_id().empty());
+    const auto save = fixture.save_copy(fixture.dirpath() / "x.uef");
+    CHECK(save.kind() == beebium::CASSETTE_ERROR_KIND_NOT_BORROWED);
+    CHECK(save.error() == "The deck holds your own tape file, not a library tape; copy it yourself.");
+    CHECK(fixture.restore().kind() == beebium::CASSETTE_ERROR_KIND_NOT_BORROWED);
+}
+
+TEST_CASE("A machine with no cassette interface lists no library tapes", "[grpc][library][tape]") {
+    // Every modelled machine has a deck; the rule is that LibraryService
+    // lists tapes only where HasCassette holds, which the Master Compact
+    // will not.
+    STATIC_REQUIRE(beebium::HasCassette<beebium::ModelB::Memory>);
+    STATIC_REQUIRE(beebium::HasCassette<beebium::Master128::Memory>);
 }

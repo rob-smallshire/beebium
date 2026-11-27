@@ -98,6 +98,19 @@ class CassetteServiceStub:
     """
     GetDeckStatus: _grpc.UnaryUnaryMultiCallable[_cassette_pb2.GetDeckStatusRequest, _cassette_pb2.DeckStatus]
     """The deck's state, read without stopping the machine."""
+    SaveTapeCopy: _grpc.UnaryUnaryMultiCallable[_cassette_pb2.SaveTapeCopyRequest, _cassette_pb2.SaveTapeCopyResponse]
+    """Save a Copy (#321): write the borrowed library tape in the deck, as it
+    now stands, to a path on the server's host, by CreateTape's extension
+    and overwrite rules. A recording is written back to the working copy
+    first, and the deck keeps it. Refused for a tape from the user's own
+    file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+    frequency changes), which has no copy of the user's.
+    """
+    RestoreOriginalTape: _grpc.UnaryUnaryMultiCallable[_cassette_pb2.RestoreOriginalTapeRequest, _cassette_pb2.RestoreOriginalTapeResponse]
+    """Restore Original (#321): discard the working copy of the borrowed
+    library tape in the deck and insert a fresh copy of the master, stopped
+    at the start. Refused as SaveTapeCopy is.
+    """
     SubscribeDeckStatus: _grpc.UnaryStreamMultiCallable[_cassette_pb2.SubscribeDeckStatusRequest, _cassette_pb2.DeckStatus]
     """The current status at once, then a status on every change of presence,
     transport, relay or tape, and while the deck plays the position no more
@@ -177,6 +190,19 @@ class CassetteServiceAsyncStub(CassetteServiceStub):
     """
     GetDeckStatus: _aio.UnaryUnaryMultiCallable[_cassette_pb2.GetDeckStatusRequest, _cassette_pb2.DeckStatus]  # type: ignore[assignment]
     """The deck's state, read without stopping the machine."""
+    SaveTapeCopy: _aio.UnaryUnaryMultiCallable[_cassette_pb2.SaveTapeCopyRequest, _cassette_pb2.SaveTapeCopyResponse]  # type: ignore[assignment]
+    """Save a Copy (#321): write the borrowed library tape in the deck, as it
+    now stands, to a path on the server's host, by CreateTape's extension
+    and overwrite rules. A recording is written back to the working copy
+    first, and the deck keeps it. Refused for a tape from the user's own
+    file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+    frequency changes), which has no copy of the user's.
+    """
+    RestoreOriginalTape: _aio.UnaryUnaryMultiCallable[_cassette_pb2.RestoreOriginalTapeRequest, _cassette_pb2.RestoreOriginalTapeResponse]  # type: ignore[assignment]
+    """Restore Original (#321): discard the working copy of the borrowed
+    library tape in the deck and insert a fresh copy of the master, stopped
+    at the start. Refused as SaveTapeCopy is.
+    """
     SubscribeDeckStatus: _aio.UnaryStreamMultiCallable[_cassette_pb2.SubscribeDeckStatusRequest, _cassette_pb2.DeckStatus]  # type: ignore[assignment]
     """The current status at once, then a status on every change of presence,
     transport, relay or tape, and while the deck plays the position no more
@@ -325,6 +351,31 @@ class CassetteServiceServicer(metaclass=_abc_1.ABCMeta):
         context: _ServicerContext,
     ) -> _typing.Union[_cassette_pb2.DeckStatus, _abc.Awaitable[_cassette_pb2.DeckStatus]]:
         """The deck's state, read without stopping the machine."""
+
+    @_abc_1.abstractmethod
+    def SaveTapeCopy(
+        self,
+        request: _cassette_pb2.SaveTapeCopyRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_cassette_pb2.SaveTapeCopyResponse, _abc.Awaitable[_cassette_pb2.SaveTapeCopyResponse]]:
+        """Save a Copy (#321): write the borrowed library tape in the deck, as it
+        now stands, to a path on the server's host, by CreateTape's extension
+        and overwrite rules. A recording is written back to the working copy
+        first, and the deck keeps it. Refused for a tape from the user's own
+        file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+        frequency changes), which has no copy of the user's.
+        """
+
+    @_abc_1.abstractmethod
+    def RestoreOriginalTape(
+        self,
+        request: _cassette_pb2.RestoreOriginalTapeRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_cassette_pb2.RestoreOriginalTapeResponse, _abc.Awaitable[_cassette_pb2.RestoreOriginalTapeResponse]]:
+        """Restore Original (#321): discard the working copy of the borrowed
+        library tape in the deck and insert a fresh copy of the master, stopped
+        at the start. Refused as SaveTapeCopy is.
+        """
 
     @_abc_1.abstractmethod
     def SubscribeDeckStatus(
