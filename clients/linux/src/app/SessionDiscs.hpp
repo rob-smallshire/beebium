@@ -79,6 +79,7 @@ struct LibraryDisc {
     QString id;           // the bare name InsertDisc takes; never a path
     QString title;        // "Acorn Welcome Disc 1.22"
     QString description;  // a sentence or two, for a tooltip
+    QString filename;     // the id with its extension: a copy's name
     bool usable = false;
     bool writable = false;
 };
@@ -111,11 +112,19 @@ public:
     // Every floppy disc the library lists, usable or not; read once on
     // connect, since a running machine's hardware does not change.
     const std::vector<LibraryDisc>& library_discs() const { return library_discs_; }
+    const LibraryDisc* library_disc(const QString& id) const;
 
     void insert(int drive, const QString& path);
     // Borrow a library disc by its id: this user's working copy of it, by
     // name, so no path crosses and a remote server lends its own.
     void insert_from_library(int drive, const QString& id, const QString& title);
+    // A borrowed disc's working copy, as it now stands, to `path` on the
+    // server's host; the drive keeps the working copy. The caller has asked
+    // about replacing a file there.
+    void save_disc_copy(int drive, const QString& title, const QString& path);
+    // Discard a borrowed disc's working copy for a fresh one from the
+    // master: an eject, then an insert.
+    void restore_original(int drive, const QString& title);
     // Safe unless immediate: the server waits as long as the drive is busy,
     // and never gives up by itself (9.5).
     void eject(int drive, bool immediate);
@@ -135,6 +144,10 @@ Q_SIGNALS:
     void library_discs_changed();
     void library_insert_finished(int drive, const QString& title,
                                  const beebium::linux_client::DiscOutcome& outcome);
+    void save_copy_finished(int drive, const QString& title,
+                            const beebium::linux_client::DiscOutcome& outcome);
+    void restore_finished(int drive, const QString& title,
+                          const beebium::linux_client::DiscOutcome& outcome);
 
 private:
     void on_status(unsigned generation, const beebium::GetDriveStatusResponse& status);

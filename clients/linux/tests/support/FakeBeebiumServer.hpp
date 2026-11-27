@@ -447,6 +447,8 @@ public:
         {"acorn-econet-utilities", "Acorn Econet Utilities"}};
     int immediate_ejects = 0;
     int cancels = 0;
+    int restores = 0;
+    std::optional<bool> last_save_overwrite;
     std::atomic<int> subscriptions{0};
 
     void push(std::optional<beebium::DiscEvent> event) {
@@ -647,6 +649,81 @@ public:
         std::fclose(file);
         response->set_success(true);
         response->set_created_path(path);
+        return grpc::Status::OK;
+    }
+
+    // The working copy out to a file, by CreateDisc's rules: a bare name
+    // gains the disc's extension, another extension is refused.
+    grpc::Status SaveDiscCopy(grpc::ServerContext*, const beebium::SaveDiscCopyRequest* request,
+                              beebium::SaveDiscCopyResponse* response) override {
+        std::lock_guard lock(calls_mutex);
+        last_save_overwrite = request->overwrite();
+        if (request->drive() >= drives.size() ||
+            drives[request->drive()].state == beebium::DISC_DRIVE_STATE_EMPTY) {
+            response->set_kind(beebium::DISC_ERROR_KIND_NO_DISC);
+            response->set_error("drive " + std::to_string(request->drive()) + " holds no disc");
+            return grpc::Status::OK;
+        }
+        if (drives[request->drive()].library_id.empty()) {
+            response->set_kind(beebium::DISC_ERROR_KIND_NOT_BORROWED);
+            response->set_error("the disc in drive " + std::to_string(request->drive()) +
+                                " is not borrowed from the library");
+            return grpc::Status::OK;
+        }
+        std::string path = request->destination_path();
+        const auto dot = path.find_last_of('.');
+        const auto slash = path.find_last_of('/');
+        if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) {
+            path += ".ssd";
+        } else if (path.substr(dot) != ".ssd") {
+            response->set_kind(beebium::DISC_ERROR_KIND_WRONG_EXTENSION);
+            response->set_error("a copy of this disc must end in .ssd");
+            return grpc::Status::OK;
+        }
+        if (std::FILE* existing = std::fopen(path.c_str(), "rb")) {
+            std::fclose(existing);
+            if (!request->overwrite()) {
+                response->set_kind(beebium::DISC_ERROR_KIND_DESTINATION_EXISTS);
+                response->set_error(path + " already exists");
+                return grpc::Status::OK;
+            }
+        }
+        std::FILE* file = std::fopen(path.c_str(), "wb");
+        if (!file) {
+            response->set_kind(beebium::DISC_ERROR_KIND_WRITE_FAILED);
+            response->set_error("cannot write " + path);
+            return grpc::Status::OK;
+        }
+        std::fclose(file);
+        response->set_success(true);
+        response->set_created_path(path);
+        return grpc::Status::OK;
+    }
+
+    // As the server's: the borrowed disc goes out and a fresh copy comes in.
+    grpc::Status RestoreOriginalDisc(grpc::ServerContext*,
+                                     const beebium::RestoreOriginalDiscRequest* request,
+                                     beebium::RestoreOriginalDiscResponse* response) override {
+        Drive restored;
+        {
+            std::lock_guard lock(calls_mutex);
+            if (request->drive() >= drives.size() || drives[request->drive()].library_id.empty()) {
+                response->set_kind(beebium::DISC_ERROR_KIND_NOT_BORROWED);
+                response->set_error("that drive holds no borrowed disc");
+                return grpc::Status::OK;
+            }
+            ++restores;
+            restored = drives[request->drive()];
+            drives[request->drive()] = Drive{};
+        }
+        announce(beebium::DISC_EVENT_EJECTED, request->drive());
+        {
+            std::lock_guard lock(calls_mutex);
+            drives[request->drive()] = restored;
+            response->set_success(true);
+            response->mutable_disc()->set_name(restored.name);
+        }
+        announce(beebium::DISC_EVENT_INSERTED, request->drive());
         return grpc::Status::OK;
     }
 

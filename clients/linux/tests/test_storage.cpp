@@ -199,10 +199,10 @@ TEST_CASE("The library's floppy discs are listed once on connect, usable or not"
 TEST_CASE("The Library menu holds the usable discs only, sorted by title as read",
           "[storage][library]") {
     const std::vector<LibraryDisc> listed{
-        {QStringLiteral("b"), QStringLiteral("welcome"), {}, true, true},
-        {QStringLiteral("c"), QStringLiteral("Music"), {}, false, true},
-        {QStringLiteral("z"), QStringLiteral("Econet"), {}, true, true},
-        {QStringLiteral("a"), QStringLiteral("Econet"), {}, true, true},
+        {QStringLiteral("b"), QStringLiteral("welcome"), {}, {}, true, true},
+        {QStringLiteral("c"), QStringLiteral("Music"), {}, {}, false, true},
+        {QStringLiteral("z"), QStringLiteral("Econet"), {}, {}, true, true},
+        {QStringLiteral("a"), QStringLiteral("Econet"), {}, {}, true, true},
     };
     QStringList order;
     for (const LibraryDisc& disc : visible_library_discs(listed)) {
@@ -273,6 +273,49 @@ TEST_CASE("A disc borrowed before the window connected is known from the first s
     CHECK(discs.drive(1)->library_title == QStringLiteral("Acorn Econet Utilities"));
     CHECK_FALSE(discs.drive(0)->borrowed());
     discs.stop();
+}
+
+TEST_CASE("A borrowed disc's working copy is saved to a path, or restored from the master",
+          "[storage][library][actions]") {
+    Connected c;
+    REQUIRE(wait_until([&] { return !c.discs.library_discs().empty(); }));
+    CHECK(c.discs.library_disc(QStringLiteral("acorn-welcome-disc_1_22"))->filename ==
+          QStringLiteral("acorn-welcome-disc_1_22.ssd"));
+    CHECK(c.discs.library_disc(QStringLiteral("no-such-disc")) == nullptr);
+    c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return c.discs.drive(0)->borrowed(); }));
+
+    QTemporaryDir directory;
+    std::optional<DiscOutcome> saved;
+    QObject::connect(&c.discs, &SessionDiscs::save_copy_finished,
+                     [&](int, const QString&, const DiscOutcome& o) { saved = o; });
+    c.discs.save_disc_copy(0, QStringLiteral("Acorn Welcome Disc 1.22"),
+                           directory.filePath(QStringLiteral("Mine")));
+    REQUIRE(wait_until([&] { return saved.has_value(); }));
+    CHECK(saved->ok);
+    CHECK(saved->created_path == directory.filePath(QStringLiteral("Mine.ssd")));
+    CHECK(QFileInfo::exists(saved->created_path));
+    {
+        std::lock_guard lock(c.server.disc.calls_mutex);
+        // The file dialog has already asked about replacing it.
+        CHECK(c.server.disc.last_save_overwrite == true);
+    }
+
+    std::optional<DiscOutcome> restored;
+    QObject::connect(&c.discs, &SessionDiscs::restore_finished,
+                     [&](int, const QString&, const DiscOutcome& o) { restored = o; });
+    c.discs.restore_original(0, QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return restored.has_value(); }));
+    CHECK(restored->ok);
+    {
+        std::lock_guard lock(c.server.disc.calls_mutex);
+        CHECK(c.server.disc.restores == 1);
+    }
+    // Out and in again, and still borrowed once the status is read.
+    REQUIRE(wait_until([&] {
+        return c.state(0) == DriveInfo::State::loaded && c.discs.drive(0)->borrowed();
+    }));
 }
 
 // --- the Storage mode -----------------------------------------------------------------
@@ -402,6 +445,139 @@ TEST_CASE("A borrowed disc's row shows its title and a Library badge, and no pat
     CHECK(std::unique_ptr<QMenu>(s.row(1)->make_path_menu()) != nullptr);
     s.c.discs.eject(0, false);
     REQUIRE(wait_until([&] { return !s.row(0)->shows_library_badge(); }));
+}
+
+namespace {
+
+QStringList action_texts(QMenu* menu) {
+    QStringList texts;
+    for (QAction* action : menu->actions()) {
+        texts << action->text();
+    }
+    return texts;
+}
+
+}  // namespace
+
+TEST_CASE("A borrowed writable disc's row offers Save a Copy and Restore Original, and no other",
+          "[storage][sidebar][library][actions]") {
+    Shown s;
+    REQUIRE(wait_until([&] { return !s.c.discs.library_discs().empty(); }));
+    const QString path = s.touch(QStringLiteral("Elite.ssd"));
+    s.c.discs.insert(1, path);
+    s.c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                  QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
+    REQUIRE(wait_until([&] { return s.row(1)->state_text() == QStringLiteral("Elite.ssd"); }));
+
+    // The user's own file: its path menu, no library actions.
+    CHECK_FALSE(s.row(1)->offers_library_actions());
+    CHECK_FALSE(s.row(1)->actions_button()->isVisibleTo(s.row(1)));
+    CHECK(std::unique_ptr<QMenu>(s.row(1)->make_library_menu()) == nullptr);
+
+    CHECK(s.row(0)->offers_library_actions());
+    QToolButton* actions = s.row(0)->actions_button();
+    CHECK(actions->isVisibleTo(s.row(0)));
+    CHECK(actions->autoRaise());
+    CHECK(actions->popupMode() == QToolButton::InstantPopup);
+    CHECK_FALSE(actions->toolTip().isEmpty());
+    std::unique_ptr<QMenu> menu(s.row(0)->make_library_menu());
+    REQUIRE(menu);
+    CHECK(action_texts(menu.get()) ==
+          QStringList{QStringLiteral("Save a Copy..."), QStringLiteral("Restore Original")});
+    CHECK(menu_action(menu.get(), QStringLiteral("Save a Copy..."))->isEnabled());
+    CHECK(menu_action(menu.get(), QStringLiteral("Restore Original"))->isEnabled());
+    // Its file dialog starts from the library's own file name.
+    CHECK(s.row(0)->save_copy_name() == QStringLiteral("acorn-welcome-disc_1_22.ssd"));
+
+    // A remote server: Save a Copy hands it a path, so it cannot; Restore
+    // Original hands it none.
+    s.local = false;
+    menu.reset(s.row(0)->make_library_menu());
+    QAction* save = menu_action(menu.get(), QStringLiteral("Save a Copy..."));
+    CHECK_FALSE(save->isEnabled());
+    CHECK(save->toolTip() == QStringLiteral("The server is on another host, so it cannot save files here"));
+    CHECK(menu_action(menu.get(), QStringLiteral("Restore Original"))->isEnabled());
+}
+
+TEST_CASE("A borrowed read-only disc offers neither action", "[storage][sidebar][library][actions]") {
+    Shown s;
+    {
+        std::lock_guard lock(s.c.server.library.mutex);
+        s.c.server.library.floppy_discs[0].writable = false;
+    }
+    s.c.discs.start(channel_to(s.c.server));
+    REQUIRE(wait_until([&] { return s.c.server.library.list_requests == 2; }));
+    REQUIRE(wait_until([&] { return !s.sidebar.rows().empty() && !s.c.discs.library_discs().empty(); }));
+    s.c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                  QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
+    CHECK_FALSE(s.row(0)->offers_library_actions());
+    CHECK_FALSE(s.row(0)->actions_button()->isVisibleTo(s.row(0)));
+}
+
+TEST_CASE("Restore Original asks first, naming the disc, and keeps the disc if declined",
+          "[storage][sidebar][library][actions]") {
+    Shown s;
+    s.c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                  QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
+    QStringList asked;
+    bool answer = false;
+    s.row(0)->set_confirm_restore([&](const QString& title) {
+        asked << title;
+        return answer;
+    });
+    s.row(0)->restore_original();
+    CHECK(asked == QStringList{QStringLiteral("Acorn Welcome Disc 1.22")});
+    wait_until([] { return false; }, std::chrono::milliseconds(100));
+    {
+        std::lock_guard lock(s.c.server.disc.calls_mutex);
+        CHECK(s.c.server.disc.restores == 0);
+    }
+    answer = true;
+    s.row(0)->restore_original();
+    REQUIRE(wait_until([&] {
+        std::lock_guard lock(s.c.server.disc.calls_mutex);
+        return s.c.server.disc.restores == 1;
+    }));
+    REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
+    CHECK(s.row(0)->message().kind == DriveMessage::Kind::none);
+}
+
+TEST_CASE("Save a Copy adds the disc's extension, and a refusal stays on the row by its kind",
+          "[storage][sidebar][library][actions][errors]") {
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_NO_DISC) == QStringLiteral("No disc"));
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_NOT_BORROWED) ==
+          QStringLiteral("Not a library disc"));
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_READ_ONLY_ITEM) == QStringLiteral("Read-only"));
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_DESTINATION_EXISTS) ==
+          QStringLiteral("File exists"));
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_WRONG_EXTENSION) ==
+          QStringLiteral("Wrong extension"));
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_WRITE_FAILED) ==
+          QStringLiteral("Couldn't write disc"));
+    Shown s;
+    REQUIRE(wait_until([&] { return !s.c.discs.library_discs().empty(); }));
+    s.c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                  QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
+    // As the file dialog hands back a name typed without its extension.
+    s.row(0)->save_copy_to(s.directory.filePath(QStringLiteral("Welcome")));
+    REQUIRE(wait_until([&] {
+        return QFileInfo::exists(s.directory.filePath(QStringLiteral("Welcome.ssd")));
+    }));
+    REQUIRE(wait_until([&] { return s.row(0)->message().kind == DriveMessage::Kind::notice; }));
+    CHECK(s.row(0)->message().marker == QStringLiteral("Saved a copy as Welcome.ssd"));
+    // Not recent: the copy is the user's now, but nothing was inserted.
+    CHECK(s.settings.recent_discs().isEmpty());
+
+    s.row(0)->save_copy_to(s.directory.filePath(QStringLiteral("Welcome.dsd")));
+    REQUIRE(wait_until([&] { return s.row(0)->message().kind == DriveMessage::Kind::failure; }));
+    CHECK(s.row(0)->message().marker == QStringLiteral("Wrong extension"));
+    CHECK(s.row(0)->message().sentence ==
+          QStringLiteral("Beebium could not save a copy of Acorn Welcome Disc 1.22."));
+    CHECK(s.row(0)->message().detail == QStringLiteral("a copy of this disc must end in .ssd"));
 }
 
 TEST_CASE("With no usable library disc the Library menu says so in one greyed line",

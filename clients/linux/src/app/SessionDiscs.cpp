@@ -91,6 +91,15 @@ SessionDiscs::~SessionDiscs() {
     stop();
 }
 
+const LibraryDisc* SessionDiscs::library_disc(const QString& id) const {
+    for (const auto& disc : library_discs_) {
+        if (disc.id == id) {
+            return &disc;
+        }
+    }
+    return nullptr;
+}
+
 const DriveInfo* SessionDiscs::drive(int number) const {
     for (const auto& drive : drives_) {
         if (drive.number == number) {
@@ -154,7 +163,8 @@ void SessionDiscs::start(std::shared_ptr<grpc::Channel> channel) {
                 for (const auto& item : response.items()) {
                     discs.push_back({QString::fromStdString(item.id()),
                                      QString::fromStdString(item.title()),
-                                     QString::fromStdString(item.description()), item.usable(),
+                                     QString::fromStdString(item.description()),
+                                     QString::fromStdString(item.filename()), item.usable(),
                                      item.writable()});
                 }
             }
@@ -367,6 +377,46 @@ void SessionDiscs::insert_from_library(int drive, const QString& id, const QStri
         },
         [this, drive, title](const DiscOutcome& outcome) {
             Q_EMIT library_insert_finished(drive, title, outcome);
+        });
+}
+
+void SessionDiscs::save_disc_copy(int drive, const QString& title, const QString& path) {
+    const std::string destination = path.toStdString();
+    post<DiscOutcome>(
+        [stub = stub_, drive, destination](grpc::ClientContext& context) {
+            beebium::SaveDiscCopyRequest request;
+            request.set_drive(static_cast<std::uint32_t>(drive));
+            request.set_destination_path(destination);
+            request.set_overwrite(true);  // the file dialog has asked
+            beebium::SaveDiscCopyResponse response;
+            const grpc::Status status = stub->SaveDiscCopy(&context, request, &response);
+            if (!status.ok()) {
+                return failed_call(status);
+            }
+            return DiscOutcome{response.success(), static_cast<int>(response.kind()),
+                               QString::fromStdString(response.error()),
+                               QString::fromStdString(response.created_path())};
+        },
+        [this, drive, title](const DiscOutcome& outcome) {
+            Q_EMIT save_copy_finished(drive, title, outcome);
+        });
+}
+
+void SessionDiscs::restore_original(int drive, const QString& title) {
+    post<DiscOutcome>(
+        [stub = stub_, drive](grpc::ClientContext& context) {
+            beebium::RestoreOriginalDiscRequest request;
+            request.set_drive(static_cast<std::uint32_t>(drive));
+            beebium::RestoreOriginalDiscResponse response;
+            const grpc::Status status = stub->RestoreOriginalDisc(&context, request, &response);
+            if (!status.ok()) {
+                return failed_call(status);
+            }
+            return DiscOutcome{response.success(), static_cast<int>(response.kind()),
+                               QString::fromStdString(response.error()), {}};
+        },
+        [this, drive, title](const DiscOutcome& outcome) {
+            Q_EMIT restore_finished(drive, title, outcome);
         });
 }
 

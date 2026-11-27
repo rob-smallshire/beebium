@@ -38,6 +38,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
 #include <QPointer>
@@ -65,6 +66,12 @@ QString disc_error_marker(int kind) {
     case beebium::DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC: return QObject::tr("Not in library");
     case beebium::DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE:
         return QObject::tr("Already in other drive");
+    case beebium::DISC_ERROR_KIND_NO_DISC: return QObject::tr("No disc");
+    case beebium::DISC_ERROR_KIND_NOT_BORROWED: return QObject::tr("Not a library disc");
+    case beebium::DISC_ERROR_KIND_READ_ONLY_ITEM: return QObject::tr("Read-only");
+    case beebium::DISC_ERROR_KIND_DESTINATION_EXISTS: return QObject::tr("File exists");
+    case beebium::DISC_ERROR_KIND_WRONG_EXTENSION: return QObject::tr("Wrong extension");
+    case beebium::DISC_ERROR_KIND_WRITE_FAILED: return QObject::tr("Couldn't write disc");
     default: return {};
     }
 }
@@ -221,13 +228,28 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     browse_->setPopupMode(QToolButton::MenuButtonPopup);
     menu_ = new QMenu(browse_);
     browse_->setMenu(menu_);
+    // A borrowed writable disc's own actions, a click away beside Eject;
+    // the same menu as a right-click on the row.
+    actions_ = new QToolButton(this);
+    actions_->setObjectName(QStringLiteral("libraryActions"));
+    actions_->setText(tr("Library Disc Actions"));
+    actions_->setToolTip(tr("Save a copy of this disc, or restore it to its original contents"));
+    actions_->setIcon(QIcon::fromTheme(
+        QStringLiteral("view-more"),
+        QIcon::fromTheme(QStringLiteral("view-more-symbolic"),
+                         style()->standardIcon(QStyle::SP_ToolBarHorizontalExtensionButton))));
+    actions_->setPopupMode(QToolButton::InstantPopup);
+    actions_menu_ = new QMenu(actions_);
+    actions_menu_->setToolTipsVisible(true);
+    actions_->setMenu(actions_menu_);
+    actions_->hide();
     eject_ = new QToolButton(this);
     eject_->setObjectName(QStringLiteral("eject"));
     eject_->setText(tr("Eject"));
     eject_->setToolTip(tr("Eject disc"));
     eject_->setIcon(QIcon::fromTheme(QStringLiteral("media-eject"),
                                      style()->standardIcon(QStyle::SP_ArrowUp)));
-    for (QToolButton* button : {browse_, eject_}) {
+    for (QToolButton* button : {browse_, eject_, actions_}) {
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setAutoRaise(true);
         button->setIconSize(QSize(20, 20));
@@ -237,18 +259,30 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     force_ = new QPushButton(tr("Force Eject"), this);
     force_->setToolTip(tr("Remove the disc now, without waiting for the drive to stop"));
     for (QWidget* widget : {static_cast<QWidget*>(browse_), static_cast<QWidget*>(eject_),
-                            static_cast<QWidget*>(cancel_), static_cast<QWidget*>(force_)}) {
+                            static_cast<QWidget*>(actions_), static_cast<QWidget*>(cancel_),
+                            static_cast<QWidget*>(force_)}) {
         widget->setFocusPolicy(Qt::NoFocus);  // the keys stay the machine's
     }
     actions->addWidget(browse_);
     actions->addStretch(1);
     actions->addWidget(cancel_);
     actions->addWidget(force_);
+    actions->addWidget(actions_);
     actions->addWidget(eject_);
     layout->addLayout(actions);
 
     connect(browse_, &QToolButton::clicked, this, &DriveRow::browse);
     connect(menu_, &QMenu::aboutToShow, this, &DriveRow::rebuild_menu);
+    connect(actions_menu_, &QMenu::aboutToShow, this, [this] {
+        actions_menu_->clear();
+        std::unique_ptr<QMenu> built(make_library_menu());
+        if (built) {
+            for (QAction* action : built->actions()) {
+                action->setParent(actions_menu_);
+                actions_menu_->addAction(action);
+            }
+        }
+    });
     connect(eject_, &QToolButton::clicked, this, [this] { discs_.eject(number_, false); });
     connect(cancel_, &QPushButton::clicked, this, [this] { discs_.cancel_eject(number_); });
     connect(force_, &QPushButton::clicked, this, [this] { discs_.eject(number_, true); });
@@ -369,6 +403,7 @@ void DriveRow::present() {
                                    "and library discs")
                               : tr("The server is on another host, so it cannot open files here; "
                                    "the arrow offers its library discs"));
+    actions_->setVisible(state == DriveInfo::State::loaded && offers_library_actions());
     eject_->setVisible(state != DriveInfo::State::ejecting);
     eject_->setEnabled(state == DriveInfo::State::loaded);
     cancel_->setVisible(state == DriveInfo::State::ejecting);
@@ -595,7 +630,96 @@ QMenu* DriveRow::make_path_menu() {
     return menu;
 }
 
+bool DriveRow::offers_library_actions() const {
+    const DriveInfo* info = drive();
+    if (!info || info->state != DriveInfo::State::loaded || !info->borrowed()) {
+        return false;
+    }
+    // An item the listing does not hold is offered nothing; the server
+    // would refuse a read-only one regardless.
+    const LibraryDisc* item = discs_.library_disc(info->library_id);
+    return item && item->writable;
+}
+
+QString DriveRow::borrowed_title() const {
+    const DriveInfo* info = drive();
+    if (!info) {
+        return {};
+    }
+    return info->library_title.isEmpty() ? info->disc_name : info->library_title;
+}
+
+QString DriveRow::save_copy_name() const {
+    const DriveInfo* info = drive();
+    if (!info) {
+        return {};
+    }
+    const LibraryDisc* item = discs_.library_disc(info->library_id);
+    return item && !item->filename.isEmpty() ? item->filename : info->library_id;
+}
+
+QMenu* DriveRow::make_library_menu() {
+    if (!offers_library_actions()) {
+        return nullptr;
+    }
+    const bool local = shares_ && shares_();
+    auto* menu = new QMenu(this);
+    menu->setToolTipsVisible(true);
+    // Save a Copy hands the server a path, so needs one that is this host's.
+    QAction* save = menu->addAction(tr("Save a Copy..."), this, &DriveRow::save_copy);
+    save->setEnabled(local);
+    save->setToolTip(local ? QString()
+                           : tr("The server is on another host, so it cannot save files here"));
+    menu->addAction(tr("Restore Original"), this, &DriveRow::restore_original);
+    return menu;
+}
+
+void DriveRow::save_copy() {
+    const QString name = save_copy_name();
+    const int dot = name.lastIndexOf(QLatin1Char('.'));
+    const QString extension = dot < 0 ? QString() : name.mid(dot).toLower();
+    const QString filter = extension.isEmpty()
+                               ? tr("All files (*)")
+                               : tr("%1 disc image (*%2)").arg(extension.mid(1).toUpper(), extension);
+    // Where Save a Copy last saved, else Documents (3.6).
+    const QString path = save_file(this, DialogLocations(settings_), QStringLiteral("save-disc-copy"),
+                                   tr("Save a Copy"), name, filter);
+    if (!path.isEmpty()) {
+        save_copy_to(path);
+    }
+}
+
+void DriveRow::save_copy_to(const QString& path) {
+    clear_message();
+    // A bare name gains the disc's own extension at the server.
+    discs_.save_disc_copy(number_, borrowed_title(), path);
+}
+
+void DriveRow::restore_original() {
+    const QString title = borrowed_title();
+    const bool confirmed = confirm_restore_ ? confirm_restore_(title) : [&] {
+        QMessageBox box(QMessageBox::Warning, tr("Restore Original"),
+                        tr("Restore \"%1\" to its original contents?").arg(title),
+                        QMessageBox::Cancel, window());
+        box.setInformativeText(tr("Your changes to it will be lost."));
+        QPushButton* restore = box.addButton(tr("Restore"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.exec();
+        return box.clickedButton() == restore;
+    }();
+    if (!confirmed) {
+        return;
+    }
+    clear_message();
+    discs_.restore_original(number_, title);
+}
+
 void DriveRow::contextMenuEvent(QContextMenuEvent* event) {
+    std::unique_ptr<QMenu> library(make_library_menu());
+    if (library) {
+        library->exec(event->globalPos());
+        return;
+    }
     std::unique_ptr<QMenu> menu(make_path_menu());
     if (menu) {
         menu->exec(event->globalPos());
@@ -749,6 +873,33 @@ StorageSidebar::StorageSidebar(SessionDiscs& discs, ClientSettings* settings,
                                          tr("Beebium could not insert %1 in drive %2.")
                                              .arg(title)
                                              .arg(drive),
+                                         outcome.message);
+                }
+            });
+    connect(&discs_, &SessionDiscs::save_copy_finished, this,
+            [this](int drive, const QString& title, const DiscOutcome& outcome) {
+                DriveRow* target = row(drive);
+                if (!target) {
+                    return;
+                }
+                if (outcome.ok) {
+                    target->show_notice(tr("Saved a copy as %1")
+                                            .arg(QFileInfo(outcome.created_path).fileName()));
+                    return;
+                }
+                const QString marker = disc_error_marker(outcome.kind);
+                target->show_failure(marker.isEmpty() ? tr("Couldn't save copy") : marker,
+                                     tr("Beebium could not save a copy of %1.").arg(title),
+                                     outcome.message);
+            });
+    connect(&discs_, &SessionDiscs::restore_finished, this,
+            [this](int drive, const QString& title, const DiscOutcome& outcome) {
+                if (DriveRow* target = row(drive); target && !outcome.ok) {
+                    const QString marker = disc_error_marker(outcome.kind);
+                    target->show_failure(marker.isEmpty() ? tr("Couldn't restore disc") : marker,
+                                         tr("Beebium could not restore %1 to its original "
+                                            "contents.")
+                                             .arg(title),
                                          outcome.message);
                 }
             });

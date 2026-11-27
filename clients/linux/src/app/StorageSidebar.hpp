@@ -79,6 +79,9 @@ public:
 
     using Shares = std::function<bool()>;
     using Extensions = std::function<QStringList()>;
+    // Whether to restore the borrowed disc of this title; by default a
+    // dialog, replaced in tests.
+    using ConfirmRestore = std::function<bool(const QString& title)>;
 
     DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Shares shares,
              Extensions extensions, QWidget* parent = nullptr);
@@ -101,6 +104,8 @@ public:
     bool eject_stalled() const { return eject_stalled_; }
     QToolButton* browse_button() const { return browse_; }
     QToolButton* eject_button() const { return eject_; }
+    // A borrowed writable disc's Save a Copy... and Restore Original.
+    QToolButton* actions_button() const { return actions_; }
     QPushButton* details_button() const { return details_; }
     QToolButton* dismiss_button() const { return dismiss_; }
     QPushButton* cancel_button() const { return cancel_; }
@@ -120,6 +125,19 @@ public:
     // the path is this host's. The caller owns it; none for an empty drive,
     // nor for a borrowed disc, which is no file of the user's.
     QMenu* make_path_menu();
+    // Only a disc borrowed from the library whose item the library lists
+    // as writable: the working copy is the user's to save or discard.
+    bool offers_library_actions() const;
+    // Save a Copy... and Restore Original, or none where not offered. The
+    // caller owns it.
+    QMenu* make_library_menu();
+    // The name Save a Copy's dialog starts from: the library's own file name.
+    QString save_copy_name() const;
+    // As Save a Copy does once its dialog has a path.
+    void save_copy_to(const QString& path);
+    // Ask, naming the disc, then restore it.
+    void restore_original();
+    void set_confirm_restore(ConfirmRestore confirm) { confirm_restore_ = std::move(confirm); }
 
 Q_SIGNALS:
     // New Blank Disc has a name: make the disc and insert it here (9.3).
@@ -135,6 +153,8 @@ private:
     const DriveInfo* drive() const { return discs_.drive(number_); }
     void browse();
     void rebuild_menu();
+    void save_copy();
+    QString borrowed_title() const;
     void new_blank_disc(const BlankDiscTemplate& blank);
     void show_details();
     void set_highlighted(bool highlighted);
@@ -157,6 +177,9 @@ private:
     QToolButton* browse_;
     QMenu* menu_;
     QToolButton* eject_;
+    QToolButton* actions_;
+    QMenu* actions_menu_;
+    ConfirmRestore confirm_restore_;
     QPushButton* cancel_;
     QPushButton* force_;
     QTimer notice_timer_;
