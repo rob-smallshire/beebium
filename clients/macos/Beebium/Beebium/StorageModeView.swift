@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -261,6 +261,36 @@ private struct StorageDeviceRowView: View {
     }
 }
 
+extension Beebium_DriveStatus {
+    /// Whether this drive holds a disc borrowed from the library, as opposed to
+    /// one opened from the user's own file. The server marks a borrowed disc
+    /// with a library id.
+    var isBorrowedFromLibrary: Bool {
+        !libraryID.isEmpty
+    }
+
+    /// The title to show for a borrowed disc: the manifest title, falling back
+    /// to the disc name, which the server fills with the title too.
+    var borrowedDiscTitle: String {
+        libraryTitle.isEmpty ? discName : libraryTitle
+    }
+}
+
+/// A small capsule marking an occupied row as holding a disc borrowed from the
+/// library, so it is distinguishable at a glance from the user's own file.
+private struct LibraryBadge: View {
+    var body: some View {
+        Text("Library")
+            .font(.caption2)
+            .fontWeight(.medium)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(Color.secondary.opacity(0.18)))
+            .foregroundColor(.secondary)
+            .help("Borrowed from the library")
+    }
+}
+
 /// Row view for a single floppy drive
 private struct DriveRowView: View {
     let drive: Beebium_DriveStatus
@@ -379,8 +409,21 @@ private struct DriveRowView: View {
 
     private var loadedContent: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // Disc name with path tooltip and context menu
-            if !drive.discName.isEmpty {
+            if drive.isBorrowedFromLibrary {
+                // A borrowed disc shows its library title and a small Library
+                // badge where a file-backed disc shows its path. The path
+                // affordances (Copy Path, Reveal in Finder) do not apply: the
+                // working copy is the library's, not a file the user chose.
+                HStack(spacing: 6) {
+                    Text(drive.borrowedDiscTitle)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                    LibraryBadge()
+                }
+                .help("Borrowed from the library")
+            } else if !drive.discName.isEmpty {
+                // Disc name with path tooltip and context menu
                 Text(drive.discName)
                     .font(.subheadline)
                     .fontWeight(.medium)
@@ -475,22 +518,35 @@ private struct DriveRowView: View {
         // The .button menu style with a borderless button is what renders the
         // primary action and a visible, clickable chevron together; the legacy
         // borderless-button style draws no usable affordance for the menu.
-        let isEnabled = isEmpty && !isProcessing && isServerLocal
+        // The chevron menu is reachable whenever the drive is empty and idle,
+        // even against a remote server: the Library submenu inserts by id with
+        // no path crossing the connection, so a remote server offers its own
+        // library. The items that do hand the server a local path -- Browse...,
+        // Recent and New Blank Disc -- stay gated on the server being local;
+        // Library is not.
+        let menuReachable = isEmpty && !isProcessing
         return Menu {
             Button("Browse...") { browseForDisc() }
+                .disabled(!isServerLocal)
             recentMenu
+                .disabled(!isServerLocal)
             newBlankDiscMenu
+                .disabled(!isServerLocal)
+            libraryMenu
         } label: {
             Image(systemName: "folder")
                 .font(.system(size: 16))
-                .foregroundColor(isEnabled ? .primary.opacity(0.6) : .secondary.opacity(0.3))
+                .foregroundColor(menuReachable ? .primary.opacity(0.6) : .secondary.opacity(0.3))
         } primaryAction: {
-            browseForDisc()
+            // A plain click keeps its old meaning -- Browse -- where that is
+            // possible; against a remote server the chevron still opens the menu
+            // for Library.
+            if isServerLocal { browseForDisc() }
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .fixedSize()
-        .disabled(!isEnabled)
+        .disabled(!menuReachable)
         .help(browseHelp)
     }
 
@@ -528,6 +584,28 @@ private struct DriveRowView: View {
             }
         }
         .disabled(blanks.isEmpty)
+    }
+
+    /// The Library submenu: the server's floppy-disc library, usable items only,
+    /// flat and sorted by title, each inserting by its bare id. Unusable items
+    /// are hidden (the server has already decided); when nothing is usable the
+    /// submenu holds the single greyed "No library discs for this machine" line,
+    /// so the menu still opens and explains itself. It is not gated on a local
+    /// server: the insert is by id, with no path crossing the connection.
+    @ViewBuilder
+    private var libraryMenu: some View {
+        let discs = LibraryDiscMenu.visibleDiscs(from: discClient.libraryDiscs)
+        Menu("Library") {
+            if discs.isEmpty {
+                Button("No library discs for this machine") { }
+                    .disabled(true)
+            } else {
+                ForEach(discs, id: \.id) { disc in
+                    Button(disc.title) { insertLibraryDisc(id: disc.id) }
+                        .help(disc.description)
+                }
+            }
+        }
     }
 
     private var browseHelp: String {
@@ -678,6 +756,35 @@ private struct DriveRowView: View {
                     // failure kind ("Cannot open", "Empty disc image", ...),
                     // falling back to "Insert failed" for an unclassified kind.
                     // The popover shows the server's verbatim message in full.
+                    driveError.showFailure(error.kind.markerLabel ?? "Insert failed",
+                                           detail: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    /// Insert a library disc by its bare id. Like Browse, it refuses when the
+    /// drive is not empty and surfaces a server refusal inline. Unlike Browse,
+    /// it is not recorded in Recent (Recent is for the user's own files) and it
+    /// does not need a local server.
+    private func insertLibraryDisc(id: String) {
+        guard isEmpty else {
+            driveError.show("Eject disc first")
+            return
+        }
+
+        dropRefusal = nil
+        driveError.clear()
+        isProcessing = true
+        Task {
+            let result = await discClient.insertLibraryDisc(drive: Int(drive.drive), id: id)
+            await MainActor.run {
+                isProcessing = false
+                switch result {
+                case .success:
+                    break  // Not recorded in Recent: a library disc is not the user's own file.
+                case .failure(let error):
+                    NSLog("[StorageModeView] Library insert failed: \(error.localizedDescription)")
                     driveError.showFailure(error.kind.markerLabel ?? "Insert failed",
                                            detail: error.localizedDescription)
                 }

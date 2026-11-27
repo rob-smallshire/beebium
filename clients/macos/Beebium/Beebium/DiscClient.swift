@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -91,12 +91,22 @@ final class DiscClient: ObservableObject, Disconnectable {
     /// the server has none or the call fails.
     @Published private(set) var blankDiscs: [Beebium_BlankDisc] = []
 
+    /// The floppy discs the server's library offers, mapped from LibraryService
+    /// for the Browse icon's Library submenu. Every floppy item the server lists
+    /// is carried here, usable or not; the menu hides the unusable ones (see
+    /// LibraryDiscMenu). Fetched once on connect, like blankDiscs: a running
+    /// machine's hardware does not change, so its usability verdicts do not
+    /// either. Empty when the server offers none or the call fails.
+    @Published private(set) var libraryDiscs: [LibraryDisc] = []
+
     private var client: Beebium_DiscServiceNIOClient?
+    private var libraryClient: Beebium_LibraryServiceNIOClient?
     private var subscriptionTask: Task<Void, Never>?
 
     /// Connect to the server using an existing gRPC channel
     func connect(channel: GRPCChannel) {
         client = Beebium_DiscServiceNIOClient(channel: channel)
+        libraryClient = Beebium_LibraryServiceNIOClient(channel: channel)
 
         subscriptionTask = Task { [weak self] in
             await self?.fetchStatusAndSubscribe()
@@ -108,12 +118,14 @@ final class DiscClient: ObservableObject, Disconnectable {
         subscriptionTask?.cancel()
         subscriptionTask = nil
         client = nil
+        libraryClient = nil
         isLoaded = false
         drives = []
         hasDiscController = false
         controllerType = ""
         errorMessage = nil
         blankDiscs = []
+        libraryDiscs = []
     }
 
     /// Insert a disc image into the specified drive
@@ -141,6 +153,59 @@ final class DiscClient: ObservableObject, Disconnectable {
             }
         } catch {
             return .failure(.operationFailed(error.localizedDescription, kind: .unspecified))
+        }
+    }
+
+    /// Insert a disc from the server's library by its bare id.
+    ///
+    /// A library id is a bare name (no scheme, no directory); InsertDisc takes
+    /// it in the same `url` field a path would go in, and the server inserts
+    /// this user's working copy. Nothing on this host is touched, so unlike
+    /// Browse this works against a remote server too. A library insert is not
+    /// recorded in Recent, which is for the user's own files.
+    /// - Parameters:
+    ///   - drive: Drive number (0 or 1)
+    ///   - id: The library item's id, from the listing
+    /// - Returns: Result with disc metadata on success or error on failure
+    func insertLibraryDisc(drive: Int, id: String)
+        async -> Result<Beebium_DiscMetadata, DiscError> {
+        guard let client = client else {
+            return .failure(.notConnected)
+        }
+
+        var request = Beebium_InsertDiscRequest()
+        request.drive = UInt32(drive)
+        request.url = id
+
+        do {
+            let response = try await client.insertDisc(request).response.get()
+            if response.success {
+                // The streaming insert event does not carry the borrowed-disc
+                // fields (library_id, library_title) the badge needs, so pull
+                // authoritative drive status once now. A one-shot after a user
+                // action, not a poll.
+                await refreshDriveStatus()
+                return .success(response.disc)
+            } else {
+                return .failure(.operationFailed(response.error, kind: response.kind))
+            }
+        } catch {
+            return .failure(.operationFailed(error.localizedDescription, kind: .unspecified))
+        }
+    }
+
+    /// Re-fetch authoritative drive status in one shot. The subscription events
+    /// keep the drive rows current for ordinary inserts and ejects, but they do
+    /// not carry a borrowed disc's library_id / library_title; a library insert
+    /// calls this so the occupied row can show its Library badge.
+    func refreshDriveStatus() async {
+        guard let client = client else { return }
+        do {
+            let response = try await client.getDriveStatus(
+                Beebium_GetDriveStatusRequest()).response.get()
+            self.drives = response.drives
+        } catch {
+            NSLog("[DiscClient] refreshDriveStatus failed: \(error.localizedDescription)")
         }
     }
 
@@ -261,6 +326,25 @@ final class DiscClient: ObservableObject, Disconnectable {
             await MainActor.run { self.blankDiscs = [] }
         }
 
+        // Fetch the server's floppy-disc library for the Library submenu. Like
+        // the blank templates, a failure here is not fatal: the submenu is
+        // simply empty, which it renders as "No library discs for this machine".
+        if let libraryClient = libraryClient {
+            do {
+                var request = Beebium_ListLibraryRequest()
+                request.kind = .floppyDisc
+                let response = try await libraryClient.listLibrary(request).response.get()
+                let discs = response.items.map {
+                    LibraryDisc(id: $0.id, title: $0.title,
+                                usable: $0.usable, description: $0.description_p)
+                }
+                await MainActor.run { self.libraryDiscs = discs }
+            } catch {
+                NSLog("[DiscClient] ListLibrary failed: \(error.localizedDescription)")
+                await MainActor.run { self.libraryDiscs = [] }
+            }
+        }
+
         // Then subscribe to streaming events
         let request = Beebium_SubscribeDiscEventsRequest()
 
@@ -306,6 +390,8 @@ final class DiscClient: ObservableObject, Disconnectable {
                 drives[driveIndex].discName = ""
                 drives[driveIndex].discURL = ""
                 drives[driveIndex].writeProtected = false
+                drives[driveIndex].libraryID = ""
+                drives[driveIndex].libraryTitle = ""
                 drives[driveIndex].clearDisc()
             }
 
