@@ -110,6 +110,7 @@ Section 3 states cross-cutting foundations that every later section assumes.
 | 9.5 | Write-back and eject | Core |
 | 9.6 | Disc error reporting | Core |
 | 9.7 | Drive status indication | Core |
+| 9.8 | The library: borrowing shipped discs and tapes | Core |
 | 10 | Indicators (real LEDs only) | Core |
 | 11 | Sideways ROM/RAM slots | Peripheral management |
 | 12.1 | Extension-supplied sidebar views | Peripheral management |
@@ -2120,7 +2121,8 @@ Profile: Core.
 Behaviour. A shared, cross-drive list of recently inserted images, newest first,
 capped and persisted. Only inserts the user made through the client are recorded,
 and only on the server's insert success; discs a preset mounts at launch are not
-recorded. Entries are de-duplicated by path; an entry whose file no longer exists
+recorded, and neither are discs borrowed from the library (section 9.8), which
+are the server's files, not the user's. Entries are de-duplicated by path; an entry whose file no longer exists
 is shown but disabled; a clear command empties the list. This is client state; no
 RPC. Re-inserting a recent disc goes back through the normal insert.
 
@@ -2128,8 +2130,11 @@ Conformance:
 
 - MANDATORY (where a recent-discs feature is implemented): only inserts the user
   made through the client are recorded, and only on the server's insert success;
-  discs a preset mounts at launch are never recorded. A client need not offer a
-  recents feature at all, but one that does must follow this policy.
+  discs a preset mounts at launch and discs borrowed from the library are never
+  recorded. A client need not offer a recents feature at all, but one that does
+  must follow this policy. An empty list is shown as a single greyed line ("No
+  Recent Discs"), never as a disabled submenu, so that nothing in the drive's
+  menu invites the question of how to enable it.
 - LATITUDE: the list presentation, the cap, de-dup by path, stale entries
   disabled.
 - MACOS-ONLY: the storage and the menu placement.
@@ -2270,7 +2275,9 @@ Behaviour. The drive identity, state and motor status come from the server. The 
 title carries the server's drive number; a running motor is shown from the motor
 events; a loaded disc shows its name and, where the server shares the filesystem, a
 reveal affordance (Copy Path is always available). A write-protected disc shows a
-read-only mark. Peripheral storage devices (hard discs) show activity from the
+read-only mark. A disc borrowed from the library (section 9.8) shows its library
+title and a Library badge in place of a path, and no path affordances. Peripheral
+storage devices (hard discs) show activity from the
 indicator stream (section 10). All of this is mirrored from the disc event stream,
 never sampled.
 
@@ -2292,6 +2299,63 @@ Scenarios: a catalogue command spins the motor -> a motor indication appears the
 clears. A quick eject-then-reinsert -> the row shows the swap, not a stale disc. A
 write-protected file -> a read-only mark. A remote server -> no reveal, Copy Path
 still present.
+
+### 9.8 The library: borrowing shipped discs and tapes
+
+Profile: Core. Binding document: `discussion/library-design.md`; the manifest
+schema is `library-manifest.md`.
+
+Behaviour. The server ships a curated library of disc and tape images, each with a
+sidecar manifest, and lists them with `LibraryService.ListLibrary`, filtered by
+kind: for each item its id, title, description and the other manifest fields, and
+the server's verdict for the running machine, `usable` with a `reason` sentence
+when not, and `writable`. The client fetches the listing once on connect, as it
+does blank templates; hardware never changes on a running machine, so there is no
+poll. On an empty drive (and an empty deck) the client offers the usable items in
+a Library menu beside Browse, Recent and New Blank, flat and sorted by title;
+unusable items are hidden, not disabled, and an empty result is one greyed line,
+"No library discs for this machine" (tapes likewise). Choosing an item inserts it
+by its bare id through the ordinary insert RPC; no path crosses, so the library
+works against a remote server and is not gated on a shared filesystem.
+
+A borrowed writable item (a floppy image, a plain UEF) is the user's own
+persistent working copy on the server, created from the read-only master on first
+use and kept across eject and relaunch; a borrowed read-only item (a CSW, a WAV, a
+UEF whose base frequency changes) is the master itself. The occupied row shows the
+library title with a Library badge in place of a path. For a borrowed writable
+item, and only then, the row offers Save a Copy... (the working copy as it now
+stands, flushed, to a path the user chooses; gated on a shared filesystem because
+a path crosses) and Restore Original (discard the working copy and reinsert a
+fresh one, after a confirmation naming the item). A file-backed item offers
+neither. Library inserts are not recorded in Recent. Presets never borrow: a
+preset carries its own disc, copied per machine, and shows as file-backed.
+
+Rests on: `library.proto LibraryService.ListLibrary`; `disc.proto
+DiscService.InsertDisc` with a bare id, `DriveStatus.library_id` and
+`library_title`, and the copy-out and restore RPCs; `cassette.proto` likewise for
+the deck.
+
+Conformance:
+
+- MANDATORY: items come from the server's listing, never from the client's
+  knowledge of files; only usable items are offered, hidden not disabled; the
+  empty state is a greyed line; insert is by bare id; the borrowed row is
+  distinguishable from a file-backed one and never treats the id as a path;
+  Save a Copy and Restore Original appear only for a borrowed writable item;
+  library inserts are not recorded in Recent; Library is not gated on a shared
+  filesystem, Save a Copy is.
+- LATITUDE: the badge's form; whether the description is shown (a tooltip, a
+  detail pane, or not at all); the Save flow and the confirmation's wording.
+- MACOS-ONLY: the Save panel, the menu placement, the capsule badge.
+
+Scenarios: a Model B with a DFS -> Library offers the discs whose requirements it
+meets, sorted by title. A Model B with no disc controller -> the single greyed
+line. Insert a library disc -> the row shows its title and the badge, Recent is
+unchanged. Write to it, eject, relaunch, insert again -> the write is still there.
+Restore Original -> a confirmation names the disc, then the pristine image is in
+the drive. Save a Copy... on a remote server -> not offered. A preset's own disc
+-> file-backed, no badge. The same library id in both drives -> refused by the
+server with its sentence.
 
 
 ## 10. Indicators (real LEDs only)
@@ -2861,7 +2925,8 @@ AND 1` in BBC BASIC reads 1. Attach the Delta 14B/1 adapter -> one controller,
 | controller.proto | ControllerService: ListControllers, GetControls, SetControls | 14 |
 | audio.proto | AudioService: GetAudioFormat, SubscribeAudio | 8.1-8.3 |
 | cassette.proto | CassetteService: InsertTape, EjectTape, Play, Record, Stop, Rewind, FastForward, Seek, GetDeckStatus, SubscribeDeckStatus, GetTapeSignalMap, SeekToAppendPoint, ListBlankTapes, CreateTape | 5.3, 9.0, 9.0.1 |
-| disc.proto | DiscService: InsertDisc, EjectDisc, CancelEject, GetDriveStatus, SubscribeDiscEvents, ListBlankDiscs, CreateDisc | 9.1-9.7 |
+| disc.proto | DiscService: InsertDisc, EjectDisc, CancelEject, GetDriveStatus, SubscribeDiscEvents, ListBlankDiscs, CreateDisc | 9.1-9.8 |
+| library.proto | LibraryService: ListLibrary | 9.8 |
 | indicator.proto | IndicatorService: ListIndicators, Subscribe | 10 |
 | sideways.proto | SidewaysService: GetSlotStatus, SubscribeEvents, SetSlotProtection, GetOsRom | 11 |
 | extension_ui.proto | ExtensionUiService: SubscribeView, Dispatch | 12.1, 12.2 |
