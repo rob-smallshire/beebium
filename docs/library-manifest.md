@@ -30,9 +30,13 @@ The blank disc and tape templates in `discs/blank/` and `tapes/blank/` are
 not library items and carry no manifest. A blank is something a disc is
 created from; a library item is something that is inserted or fitted.
 
-An image without a manifest is not a library item. It may still be named on
-the command line or in a preset by path, as any file may, but it is not
-listed and not offered.
+An image without a manifest is not a library item and is ignored by the
+listing: not an error, not a warning, just absent. This is deliberate, so
+that the library is built out progressively, one sidecar at a time, while
+the files it does not yet describe stay where they are. Such a file may
+still be named on the command line or in a preset, by bare name for a ROM
+or SCSI master as today and by path for anything, but it is not listed and
+not offered.
 
 ## The item's name
 
@@ -249,8 +253,11 @@ For every manifest: it parses; `schema` is 1; `kind` matches the directory;
 exists; `sha1` matches the file; every required field is present and
 non-empty; `models` holds only known model ids and, for a ROM, is
 non-empty; `requires` holds only the keys allowed for the kind, with
-allowed values; `source` and `licence` name no private host or path. For
-every payload in a library directory: a manifest exists.
+allowed values; `source` and `licence` name no private host or path. A
+payload without a manifest is not checked and not reported: the library is
+built out progressively, and a file that has no sidecar yet is simply not in
+it. CI does print the count of files in each library directory that have no
+sidecar, so the remaining curation is visible without being a failure.
 
 ## Open questions
 
@@ -295,3 +302,8 @@ rulings are kept here as the record of why.
    every model. If a disc needs a different sentence on a Master than on a
    Model B, that is a sign it should be two items or that the sentence
    belongs in `notes`.
+8. **Files without a sidecar.** Settled: ignored. The library is curated
+   progressively; a ROM or image that has no manifest yet is not an item,
+   not an error and not a warning. Everything that works by bare name or
+   by path today keeps working, so nothing has to be described before the
+   feature ships, and the curation can proceed at its own pace.
