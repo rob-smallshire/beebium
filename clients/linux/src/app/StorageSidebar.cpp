@@ -509,8 +509,8 @@ void DriveRow::rebuild_menu() {
     // the server's host. Not recorded in Recent, which is the user's files.
     QMenu* library = menu_->addMenu(tr("Library"));
     library->setToolTipsVisible(true);
-    const std::vector<LibraryDisc> lendable = visible_library_discs(discs_.library_discs());
-    for (const LibraryDisc& disc : lendable) {
+    const std::vector<LibraryEntry> lendable = visible_library_entries(discs_.library_discs());
+    for (const LibraryEntry& disc : lendable) {
         QAction* action = library->addAction(disc.title, this, [this, disc] {
             clear_message();
             discs_.insert_from_library(number_, disc.id, disc.title);
@@ -637,7 +637,7 @@ bool DriveRow::offers_library_actions() const {
     }
     // An item the listing does not hold is offered nothing; the server
     // would refuse a read-only one regardless.
-    const LibraryDisc* item = discs_.library_disc(info->library_id);
+    const LibraryEntry* item = discs_.library_disc(info->library_id);
     return item && item->writable;
 }
 
@@ -654,7 +654,7 @@ QString DriveRow::save_copy_name() const {
     if (!info) {
         return {};
     }
-    const LibraryDisc* item = discs_.library_disc(info->library_id);
+    const LibraryEntry* item = discs_.library_disc(info->library_id);
     return item && !item->filename.isEmpty() ? item->filename : info->library_id;
 }
 

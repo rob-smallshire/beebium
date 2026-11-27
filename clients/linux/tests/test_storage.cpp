@@ -187,7 +187,7 @@ TEST_CASE("The library's floppy discs are listed once on connect, usable or not"
     REQUIRE(wait_until([&] { return c.discs.library_discs().size() == 3; }));
     CHECK(c.server.library.list_requests == 1);
     CHECK(c.server.library.last_kind == beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
-    const LibraryDisc& welcome = c.discs.library_discs()[0];
+    const LibraryEntry& welcome = c.discs.library_discs()[0];
     CHECK(welcome.id == QStringLiteral("acorn-welcome-disc_1_22"));
     CHECK(welcome.title == QStringLiteral("Acorn Welcome Disc 1.22"));
     CHECK(welcome.description == QStringLiteral("The disc that came with the BBC Micro."));
@@ -198,19 +198,19 @@ TEST_CASE("The library's floppy discs are listed once on connect, usable or not"
 
 TEST_CASE("The Library menu holds the usable discs only, sorted by title as read",
           "[storage][library]") {
-    const std::vector<LibraryDisc> listed{
+    const std::vector<LibraryEntry> listed{
         {QStringLiteral("b"), QStringLiteral("welcome"), {}, {}, true, true},
         {QStringLiteral("c"), QStringLiteral("Music"), {}, {}, false, true},
         {QStringLiteral("z"), QStringLiteral("Econet"), {}, {}, true, true},
         {QStringLiteral("a"), QStringLiteral("Econet"), {}, {}, true, true},
     };
     QStringList order;
-    for (const LibraryDisc& disc : visible_library_discs(listed)) {
+    for (const LibraryEntry& disc : visible_library_entries(listed)) {
         order << disc.id;
     }
     // Case aside, by title; the id keeps equal titles in a steady order.
     CHECK(order == QStringList{QStringLiteral("a"), QStringLiteral("z"), QStringLiteral("b")});
-    CHECK(visible_library_discs({}).empty());
+    CHECK(visible_library_entries({}).empty());
 }
 
 TEST_CASE("A library disc is inserted by its bare id, never as a file URL",

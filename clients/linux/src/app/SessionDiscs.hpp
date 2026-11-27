@@ -13,6 +13,8 @@
 #ifndef BEEBIUM_LINUX_APP_SESSION_DISCS_HPP
 #define BEEBIUM_LINUX_APP_SESSION_DISCS_HPP
 
+#include "app/LibraryListing.hpp"
+
 #include "disc.grpc.pb.h"
 #include "library.grpc.pb.h"
 
@@ -73,21 +75,6 @@ struct BlankDiscTemplate {
     QString extension() const;  // ".ssd"
 };
 
-// One floppy disc in the server's library, as its listing gives it: the
-// server has judged it against the running machine (library-design.md).
-struct LibraryDisc {
-    QString id;           // the bare name InsertDisc takes; never a path
-    QString title;        // "Acorn Welcome Disc 1.22"
-    QString description;  // a sentence or two, for a tooltip
-    QString filename;     // the id with its extension: a copy's name
-    bool usable = false;
-    bool writable = false;
-};
-
-// The discs the Library menu offers, in its order: the usable ones only,
-// by title as a person reads it, case aside, the id settling equal titles.
-std::vector<LibraryDisc> visible_library_discs(const std::vector<LibraryDisc>& discs);
-
 // A machine window's floppy drives (client specification 9): one
 // GetDriveStatus, then the event stream, set up and torn down with the
 // connection; inserts, ejects and blank discs as calls whose outcomes come
@@ -111,8 +98,10 @@ public:
     const std::vector<BlankDiscTemplate>& blank_discs() const { return blank_discs_; }
     // Every floppy disc the library lists, usable or not; read once on
     // connect, since a running machine's hardware does not change.
-    const std::vector<LibraryDisc>& library_discs() const { return library_discs_; }
-    const LibraryDisc* library_disc(const QString& id) const;
+    const std::vector<LibraryEntry>& library_discs() const { return library_discs_; }
+    const LibraryEntry* library_disc(const QString& id) const {
+        return find_library_entry(library_discs_, id);
+    }
 
     void insert(int drive, const QString& path);
     // Borrow a library disc by its id: this user's working copy of it, by
@@ -169,7 +158,7 @@ private:
     QString controller_type_;
     std::vector<DriveInfo> drives_;
     std::vector<BlankDiscTemplate> blank_discs_;
-    std::vector<LibraryDisc> library_discs_;
+    std::vector<LibraryEntry> library_discs_;
     unsigned generation_ = 0;
 };
 

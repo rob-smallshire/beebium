@@ -22,10 +22,8 @@
 #include <QPointer>
 #include <QUrl>
 
-#include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <iterator>
 #include <optional>
 
 namespace beebium::linux_client {
@@ -69,17 +67,6 @@ QString path_for_disc_url(const QString& url) {
     return url;  // a bare path, as a preset or the command line mounts one
 }
 
-std::vector<LibraryDisc> visible_library_discs(const std::vector<LibraryDisc>& discs) {
-    std::vector<LibraryDisc> visible;
-    std::copy_if(discs.begin(), discs.end(), std::back_inserter(visible),
-                 [](const LibraryDisc& disc) { return disc.usable; });
-    std::stable_sort(visible.begin(), visible.end(), [](const LibraryDisc& a, const LibraryDisc& b) {
-        const int order = QString::compare(a.title, b.title, Qt::CaseInsensitive);
-        return order != 0 ? order < 0 : a.id < b.id;
-    });
-    return visible;
-}
-
 QString BlankDiscTemplate::extension() const {
     const int dot = filename.lastIndexOf(QLatin1Char('.'));
     return dot < 0 ? QString() : filename.mid(dot).toLower();
@@ -89,15 +76,6 @@ SessionDiscs::SessionDiscs(QObject* parent) : QObject(parent) {}
 
 SessionDiscs::~SessionDiscs() {
     stop();
-}
-
-const LibraryDisc* SessionDiscs::library_disc(const QString& id) const {
-    for (const auto& disc : library_discs_) {
-        if (disc.id == id) {
-            return &disc;
-        }
-    }
-    return nullptr;
 }
 
 const DriveInfo* SessionDiscs::drive(int number) const {
@@ -153,24 +131,11 @@ void SessionDiscs::start(std::shared_ptr<grpc::Channel> channel) {
             Q_EMIT blank_discs_changed();
         });
     // The library once too; a server without one leaves its menu saying so.
-    post<std::vector<LibraryDisc>>(
+    post<std::vector<LibraryEntry>>(
         [stub = library_stub_](grpc::ClientContext& context) {
-            beebium::ListLibraryRequest request;
-            request.set_kind(beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
-            beebium::ListLibraryResponse response;
-            std::vector<LibraryDisc> discs;
-            if (stub->ListLibrary(&context, request, &response).ok()) {
-                for (const auto& item : response.items()) {
-                    discs.push_back({QString::fromStdString(item.id()),
-                                     QString::fromStdString(item.title()),
-                                     QString::fromStdString(item.description()),
-                                     QString::fromStdString(item.filename()), item.usable(),
-                                     item.writable()});
-                }
-            }
-            return discs;
+            return list_library(*stub, context, beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
         },
-        [this](const std::vector<LibraryDisc>& discs) {
+        [this](const std::vector<LibraryEntry>& discs) {
             library_discs_ = discs;
             Q_EMIT library_discs_changed();
         });
