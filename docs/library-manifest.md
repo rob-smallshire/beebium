@@ -1,0 +1,297 @@
+# The Library Manifest
+
+Draft for discussion (#321). Nothing reads these files yet; the schema is
+being settled by writing real entries against it before any code exists.
+
+## What the library is
+
+The library is the curated set of images Beebium ships for a user to pick
+from: ROM images (the MOS, sideways ROMs, and later PHROMs), floppy disc
+images, and tape images, with other kinds (video discs) to follow. Every
+item is a payload file with a sidecar manifest beside it, named for the
+same stem:
+
+```
+roms/acorn-adfs_1_30.rom
+roms/acorn-adfs_1_30.json
+discs/library/hybrid-music-5000-system-4.ssd
+discs/library/hybrid-music-5000-system-4.json
+tapes/library/acorn-welcome-cassette.uef
+tapes/library/acorn-welcome-cassette.json
+```
+
+The manifest says what the item is, where it came from, what it needs from
+a machine, and which machines it is known to work on. The server reads the
+manifests, compares them with the running or proposed machine, and lists
+the items a client may offer. Nothing about an image's contents is learned
+from the image; only the manifest speaks.
+
+The blank disc and tape templates in `discs/blank/` and `tapes/blank/` are
+not library items and carry no manifest. A blank is something a disc is
+created from; a library item is something that is inserted or fitted.
+
+An image without a manifest is not a library item. It may still be named on
+the command line or in a preset by path, as any file may, but it is not
+listed and not offered.
+
+## The item's name
+
+An item is referred to by its stem, the file name without its extension:
+`acorn-adfs_1_30`, `hybrid-music-5000-system-4`. The stem is the item's id.
+It appears in presets, on the command line and in a saved machine, so it
+never changes once shipped; a corrected or different image is a new item
+with a new id (`l3fs-v1_26b`, not a changed `l3fs-v1_26`). A bare name,
+one with no directory component, is a library reference; a path is the
+user's own file.
+
+Stems are lower-case ASCII letters, digits, `-` and `_`, by the convention
+the ROM directory already follows: publisher, hyphen, product, underscore,
+version with `_` for the point.
+
+## The schema
+
+One JSON object per file. Field order is as below by convention.
+
+| Field | Kind | Required | Meaning |
+|---|---|---|---|
+| `schema` | all | yes | `1`. Bumped only when a field changes meaning. |
+| `kind` | all | yes | `rom`, `floppy-disc` or `tape`. Must agree with the directory the file is in. |
+| `filename` | all | yes | The payload's file name, so a manifest is readable on its own. Must be the stem plus the payload's extension. |
+| `sha1` | all | yes | Forty lower-case hex digits of the payload. Binds the manifest to one image; CI checks it, and the server reports a mismatch rather than listing the item. The existing ROM manifests already identify a ROM this way. |
+| `title` | all | yes | What a user sees: "Acorn ADFS 1.30", "Hybrid Music 5000 System Disc 4". Includes the version, because two versions sit side by side in a menu. |
+| `publisher` | all | yes | "Acorn", "Acornsoft", "Hybrid Technology", "Computech". |
+| `version` | all | no | "1.30". Omitted where the item has none. |
+| `date` | all | no | ISO prefix, as precise as is known: "1985", "1986-08", "1986-08-14". Presets already use this form for their release date. Never read out of the image; a curator copies it in. |
+| `description` | all | yes | One or two sentences, for a tooltip or a detail pane. What it is, what it is for, anything a user must know ("needs the Music 5000 fitted"). |
+| `keywords` | all | no | Words a search should match that the title does not contain, as plugin manifests have. |
+| `source` | all | yes | Where the image came from, as a sentence: the archive, the person, the dump. Never a private host or path. |
+| `licence` | all | yes | The terms under which it is shipped, as a sentence, on the precedent of the ROMs already shipped. |
+| `requires` | all | yes (may be `{}`) | What the item needs from the machine, in the owning subsystem's vocabulary; see below. The server evaluates it and reports a reason when it fails. |
+| `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is known to work on. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. |
+| `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
+
+Model ids are the server's own: `model-b`, `model-b-plus`,
+`model-b-plus-128k`, `model-b-romram`, `model-b-atpl-sidewise`,
+`model-b-watford-rom-ram`, `model-b-integra-b`, `master-128`. CI rejects
+any other string, so a misspelt model cannot silently hide an item.
+
+Writability is not declared. The server knows which formats it can write
+(a floppy image and a plain UEF; not a ROM, a CSW, a WAV, or a UEF whose
+base frequency changes) and reports it in the listing; the clients offer
+Save a Copy and Restore Original only for a writable item.
+
+### `requires` keys common to every kind
+
+| Key | Values | Meaning |
+|---|---|---|
+| `extension` | a plugin's manifest `name`, or a list of them | The item needs that extension attached: the Music 5000 system disc and the AMPLE ROM both need `hybrid-music-5000`. Fails with "needs the Hybrid Music 5000 fitted", using the plugin's display name. |
+| `rom` | a library ROM id, or a list of them | The item needs that ROM fitted, in any sideways slot or the MOS socket as its own `socket` says: the Music 5000 system disc needs `hybrid-ample_1_00`. Matched by the ROM's SHA-1, so a renamed image still counts. Fails with "needs the Hybrid AMPLE 1.00 ROM", using the ROM's title. A client may offer to fit it. |
+
+| `econet` | `true` | The item needs the Econet interface enabled, with whichever transport is attached: the Econet utilities disc, the L3FS discs. Fails with "needs Econet enabled". The interface is built in and only the transport is a plugin, so this is a machine key, not an `extension`. |
+
+A list means all of them. There is no way to say "any one of these"; a disc
+that works with any DFS says `filing_system`, below, not a list of DFS ids,
+and a disc that needs Econet says `econet`, not a list of transports. When a
+new "any of" case appears, the answer is a new key naming what the item
+actually needs, in the machine's vocabulary.
+
+Coprocessor software is the plain `extension` case: the ARM Evaluation
+System discs require `acorn-aes-coprocessor`, and the 32016 language discs
+will require that coprocessor's plugin when it exists. Offering them on a
+machine without the coprocessor would be pointless, so they are hidden
+there.
+
+### `requires` for a ROM
+
+| Key | Values | Meaning |
+|---|---|---|
+| `socket` | `mos`, `sideways`, `phrom`, `cartridge` | Which socket the image is for. Decides which picker offers it: the MOS field never shows a sideways ROM and a slot never shows a MOS. Required. |
+| `fdc_chip` | `8271`, `WD1770` | For a disc filing system: the controller it drives, as `DiscControllerInterface::fdc_chip()` names it. Replaces `DfsRomManifest`. A machine with the other controller, or none, fails with "needs the WD1770 disc controller; this machine has the 8271". |
+| `mos` | a MOS ROM id | For a ROM tied to one MOS release, as the two Terminal ROMs are. Fails unless that MOS is fitted. |
+
+The two existing manifests fold in: `OsRomManifest` becomes the MOS
+entries' `sha1` and `title`; `DfsRomManifest` becomes the DFS entries'
+`fdc_chip`.
+
+### `requires` for a floppy disc
+
+| Key | Values | Meaning |
+|---|---|---|
+| `recording` | `fm`, `mfm` | Single or double density. An 8271 machine fails `mfm` with "needs a double-density controller". |
+| `filing_system` | `dfs`, `adfs` | The filing system ROM that must be fitted to read it. Fails with "needs an ADFS ROM; this machine has none". |
+
+Sides and track count are not declared; they are in the image format, which
+the disc subsystem already reads.
+
+### `requires` for a tape
+
+No keys today. Whether a machine can take a tape at all is the machine's
+property, not any tape's: a machine with no cassette interface (the Master
+Compact, when it comes) has no deck, so there is nothing to insert into and
+the tape listing is empty for it, as a machine with no disc controller has
+no drives. The block is present and empty so that every manifest has the
+same shape, and so that a key can be added when tapes start to differ in
+what they need.
+
+## Examples
+
+A MOS ROM, converted from `OsRomManifest`:
+
+```json
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-mos_1_20.rom",
+  "sha1": "0d9bcaf6a393c9ce2359ed700ddb53c232c2c45d",
+  "title": "Acorn MOS 1.20",
+  "publisher": "Acorn",
+  "version": "1.20",
+  "date": "1983",
+  "description": "The operating system of the production Model B. The MOS every Model B preset uses.",
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "mos" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b"
+  ]
+}
+```
+
+A disc filing system, converted from `DfsRomManifest`:
+
+```json
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-dfs_2_26.rom",
+  "sha1": "cf2ebc422a8d24ec6f1a0320520c38a0e704109a",
+  "title": "Acorn DFS 2.26",
+  "publisher": "Acorn",
+  "version": "2.26",
+  "description": "Acorn's disc filing system for the WD1770 controller. The DFS of the Model B 1770 presets.",
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
+  "models": ["model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram", "model-b-integra-b"],
+  "notes": "The 2.xx releases drive the 1770 only (J.G. Harston's release table). Model list to be confirmed in curation; the B+ and B+ 128K have their own DFS built in."
+}
+```
+
+A floppy disc. The model list here is illustrative; curation decides it:
+
+```json
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "hybrid-music-5000-system-4.ssd",
+  "sha1": "(the image's digest)",
+  "title": "Hybrid Music 5000 System Disc 4",
+  "publisher": "Hybrid Technology",
+  "version": "4",
+  "description": "The AMPLE Nucleus system disc for the Music 5000.",
+  "keywords": ["AMPLE", "Music 5000", "Music 3000"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "hybrid-music-5000",
+    "rom": "hybrid-ample_1_00"
+  }
+}
+```
+
+A tape:
+
+```json
+{
+  "schema": 1,
+  "kind": "tape",
+  "filename": "acorn-welcome-cassette.uef",
+  "sha1": "(the image's digest)",
+  "title": "Acorn Welcome Cassette",
+  "publisher": "Acorn",
+  "date": "1982",
+  "description": "The Welcome programs supplied with the Model B, as a tape.",
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {}
+}
+```
+
+## Where manifests live
+
+| Kind | Payload and manifest | Installed |
+|---|---|---|
+| `rom` | `roms/` | `share/beebium/roms/` |
+| `floppy-disc` | `discs/library/` (today `discs/bundled/`, to be renamed) | `share/beebium/discs/library/` |
+| `tape` | `tapes/library/` | `share/beebium/tapes/library/` |
+| any, from a plugin | `src/extensions/<plugin>/roms/`, `.../library/` | beside the plugin |
+
+A plugin's `manifest.json` already has a `roms` array naming the firmware
+the plugin itself loads (the AES Executive). That is not the library: a
+user does not pick firmware. A ROM a user chooses, a PHROM for a speech
+plugin, is a library item with a sidecar, beside the plugin, merged into the
+one listing. Note that a plugin manifest's `library` key already means the
+plugin's shared library; the library directory is a directory, not a key,
+so the two do not collide.
+
+The compressed masters in `discs/bundled/*.tar.xz` are a build-time storage
+form; the decompressed image and its sidecar are what the library sees. A
+tarball that holds several files (`hybrid-music-5000-system-4.tar.xz` holds
+a disc and two ROMs) is three items with three sidecars.
+
+## What CI checks
+
+For every manifest: it parses; `schema` is 1; `kind` matches the directory;
+`filename` is the stem plus a known extension for the kind and the file
+exists; `sha1` matches the file; every required field is present and
+non-empty; `models` holds only known model ids and, for a ROM, is
+non-empty; `requires` holds only the keys allowed for the kind, with
+allowed values; `source` and `licence` name no private host or path. For
+every payload in a library directory: a manifest exists.
+
+## Open questions
+
+All settled on 2026-11-27, before the first sidecars are written; the
+rulings are kept here as the record of why.
+
+1. **`models` governs ROMs.** Settled. A ROM that loads may still be the
+   wrong one, and only the curator knows which is right: some ANFS
+   releases are for the Model B and B+ and others for the Master, and
+   nothing in the version number says which; today you just have to know.
+   `requires` still states the hardware need and supplies the reason, but
+   a ROM is offered only on the models its manifest names. The cost is
+   that a new model variant offers no ROMs until its sidecars are
+   curated, which is the honest state; so that the gap is seen and not
+   silent, CI prints a matrix of models against the ROMs each offers.
+2. **A disc that needs a particular ROM or extension says so.** Settled:
+   the common `requires.rom` and `requires.extension` keys, above, so the
+   server can say "needs the Hybrid AMPLE 1.00 ROM" and a client may offer
+   to fit it. A client hides the disc, as it hides every item the machine
+   cannot use; it does not offer to fit the ROM. Combinations of parts
+   that work together are the province of presets, which supply known
+   compatible sets, so the library needs no dependency resolution.
+3. **Items that belong together.** Settled: no sets. The Music 5000
+   tarball is a disc and two ROMs that are used together, and nothing in
+   the manifest says so; a preset that names all three is the existing way
+   to say "these together", for the same reason as question 2.
+4. **`date` for ROMs with a build date in the image.** Settled: `date` is
+   optional and is never read out of the image. Nothing inspects an item's
+   content to fill a field; if a curator wants the build date a ROM carries
+   in the sidecar, copying it there is a deliberate act. Give it when a
+   source gives it; never guess. The MOS 1.20 example says "1983" because
+   that is the release year.
+5. **Does the id need to be in the file?** Settled: no. It is the stem;
+   CI enforces `filename` = stem + extension. Writing it twice invites the
+   two to disagree.
+6. **Vocabulary for `fdc_chip`.** Settled: chip names. The DFS manifest
+   uses `8271` and `WD1770`, the registry's chip names; the CLI uses
+   `acorn-8271` and `acorn-1770`, which are socket fittings. The chip name
+   is right here, because the B+ family's built-in 1770 is not a fitting
+   but is a WD1770.
+7. **Several machines' worth of `description`.** Settled: one string for
+   every model. If a disc needs a different sentence on a Master than on a
+   Model B, that is a sign it should be two items or that the sentence
+   belongs in `notes`.
