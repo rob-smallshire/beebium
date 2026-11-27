@@ -28,6 +28,8 @@ extension Beebium_DiscErrorKind {
         case .noController: return "No disc controller"
         case .invalidDrive: return "Invalid drive"
         case .driveOccupied: return "Drive occupied"
+        case .unknownLibraryDisc: return "Not in library"
+        case .libraryDiscInOtherDrive: return "Already in other drive"
         case .unspecified, .UNRECOGNIZED: return nil
         }
     }

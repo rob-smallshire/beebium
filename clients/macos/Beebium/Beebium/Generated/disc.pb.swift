@@ -99,6 +99,12 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
 
   /// The target drive already holds a disc.
   case driveOccupied // = 8
+
+  /// The url is a bare name the disc library does not hold.
+  case unknownLibraryDisc // = 9
+
+  /// That library disc is already in the other drive.
+  case libraryDiscInOtherDrive // = 10
   case UNRECOGNIZED(Int)
 
   init() {
@@ -116,6 +122,8 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 6: self = .noController
     case 7: self = .invalidDrive
     case 8: self = .driveOccupied
+    case 9: self = .unknownLibraryDisc
+    case 10: self = .libraryDiscInOtherDrive
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -131,6 +139,8 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .noController: return 6
     case .invalidDrive: return 7
     case .driveOccupied: return 8
+    case .unknownLibraryDisc: return 9
+    case .libraryDiscInOtherDrive: return 10
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -146,6 +156,8 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     .noController,
     .invalidDrive,
     .driveOccupied,
+    .unknownLibraryDisc,
+    .libraryDiscInOtherDrive,
   ]
 
 }
@@ -287,10 +299,11 @@ struct Beebium_InsertDiscRequest: Sendable {
   /// Drive number (0 or 1)
   var drive: UInt32 = 0
 
-  /// Disc image URL (file:// for local)
+  /// Disc image URL (file:// for local), a path, or a library
   var url: String = String()
 
-  /// If true, force write-protect regardless of file perms
+  /// id: a bare name with no scheme and no directory, which
+  /// inserts this user's working copy of that library disc
   var writeProtectOverride: Bool = false
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -469,6 +482,12 @@ struct Beebium_DriveStatus: Sendable {
   var hasDisc: Bool {return self._disc != nil}
   /// Clears the value of `disc`. Subsequent reads from it will return its default value.
   mutating func clearDisc() {self._disc = nil}
+
+  /// The library id of a borrowed disc; empty for a disc
+  var libraryID: String = String()
+
+  /// opened from the user's own file
+  var libraryTitle: String = String()
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -769,7 +788,7 @@ extension Beebium_DiscDriveState: SwiftProtobuf._ProtoNameProviding {
 }
 
 extension Beebium_DiscErrorKind: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISC_ERROR_KIND_UNSPECIFIED\0\u{1}DISC_ERROR_KIND_CANNOT_OPEN\0\u{1}DISC_ERROR_KIND_EMPTY\0\u{1}DISC_ERROR_KIND_READ_ERROR\0\u{1}DISC_ERROR_KIND_UNRECOGNISED\0\u{1}DISC_ERROR_KIND_LOAD_FAILED\0\u{1}DISC_ERROR_KIND_NO_CONTROLLER\0\u{1}DISC_ERROR_KIND_INVALID_DRIVE\0\u{1}DISC_ERROR_KIND_DRIVE_OCCUPIED\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISC_ERROR_KIND_UNSPECIFIED\0\u{1}DISC_ERROR_KIND_CANNOT_OPEN\0\u{1}DISC_ERROR_KIND_EMPTY\0\u{1}DISC_ERROR_KIND_READ_ERROR\0\u{1}DISC_ERROR_KIND_UNRECOGNISED\0\u{1}DISC_ERROR_KIND_LOAD_FAILED\0\u{1}DISC_ERROR_KIND_NO_CONTROLLER\0\u{1}DISC_ERROR_KIND_INVALID_DRIVE\0\u{1}DISC_ERROR_KIND_DRIVE_OCCUPIED\0\u{1}DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC\0\u{1}DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE\0")
 }
 
 extension Beebium_DiscEventType: SwiftProtobuf._ProtoNameProviding {
@@ -1090,7 +1109,7 @@ extension Beebium_GetDriveStatusResponse: SwiftProtobuf.Message, SwiftProtobuf._
 
 extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DriveStatus"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}drive\0\u{1}state\0\u{3}disc_name\0\u{3}disc_url\0\u{3}motor_on\0\u{3}current_track\0\u{3}write_protected\0\u{1}disc\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}drive\0\u{1}state\0\u{3}disc_name\0\u{3}disc_url\0\u{3}motor_on\0\u{3}current_track\0\u{3}write_protected\0\u{1}disc\0\u{3}library_id\0\u{3}library_title\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1106,6 +1125,8 @@ extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       case 6: try { try decoder.decodeSingularUInt32Field(value: &self.currentTrack) }()
       case 7: try { try decoder.decodeSingularBoolField(value: &self.writeProtected) }()
       case 8: try { try decoder.decodeSingularMessageField(value: &self._disc) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self.libraryID) }()
+      case 10: try { try decoder.decodeSingularStringField(value: &self.libraryTitle) }()
       default: break
       }
     }
@@ -1140,6 +1161,12 @@ extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     try { if let v = self._disc {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
     } }()
+    if !self.libraryID.isEmpty {
+      try visitor.visitSingularStringField(value: self.libraryID, fieldNumber: 9)
+    }
+    if !self.libraryTitle.isEmpty {
+      try visitor.visitSingularStringField(value: self.libraryTitle, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1152,6 +1179,8 @@ extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if lhs.currentTrack != rhs.currentTrack {return false}
     if lhs.writeProtected != rhs.writeProtected {return false}
     if lhs._disc != rhs._disc {return false}
+    if lhs.libraryID != rhs.libraryID {return false}
+    if lhs.libraryTitle != rhs.libraryTitle {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
