@@ -37,6 +37,14 @@ jobs:
         run: pip install grpcio-tools
       - name: Verify protocol fingerprint constants are in sync
         run: python scripts/sync_protocol_fingerprint.py --check
+      - name: Validate the library's sidecar manifests
+        # #321: every sidecar parses and describes its payload (the checks in
+        # docs/library-manifest.md "What CI checks"); prints the files with no
+        # sidecar and the models-against-ROMs matrix.
+        run: |
+          pip install pytest
+          python tools/library/validate_sidecars.py
+          python -m pytest -q -p no:cacheprovider tools/library/tests
       - name: Verify the build-env tag ignores release-only version bumps
         # Sub-second bash test; guards the cache invariant (a version bump must
         # not rotate the build-env image tag) on every push.

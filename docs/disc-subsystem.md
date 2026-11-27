@@ -899,6 +899,13 @@ manifest fields and `usable`, `reason` and `writable`, sorted by title.
 `list-library [kind] [machine options]` prints the same for the machine the
 start options describe, in the three output formats, with the columns id,
 title, usable, reason and writable.
+`tools/library/validate_sidecars.py` checks every sidecar in the source
+tree, as `docs/library-manifest.md` "What CI checks" lists, and CI's
+preflight job runs it. It reads a disc's payload from inside its `.tar.xz`
+master, prints the count of files with no sidecar in each directory and the
+models-against-ROMs matrix, and exits 1 on a fault. With `--review` it prints
+every sidecar as one Markdown table for the curator instead.
+
 `copy-from-library <id> <destination> [--overwrite]` copies an item's master,
 never a working copy, to a file of the user's own. It works for every kind:
 it is how a ROM file or a read-only tape comes out of the library. CreateDisc's

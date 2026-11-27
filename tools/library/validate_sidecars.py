@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+#
+# This file is part of Beebium.
+#
+# Beebium is free software: you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version. Beebium is distributed in the hope that it will
+# be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+# FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+# You should have received a copy of the GNU General Public License along with Beebium.
+# If not, see <https://www.gnu.org/licenses/>.
+
+"""Check the library's sidecar manifests (#321), as docs/library-manifest.md
+"What CI checks" lists, or render them as one review table for the curator.
+
+    python tools/library/validate_sidecars.py            # check; exit 1 on a fault
+    python tools/library/validate_sidecars.py --review   # the Markdown review table
+
+Every sidecar in a library directory is checked: it parses; `schema` is 1;
+`kind` is the directory's; `filename` is the stem plus an extension the kind
+takes, and the payload exists (loose in the directory, or a member of one of
+its .tar.xz masters); `sha1` is the payload's; the required fields are present
+and non-empty; `models` holds only known model ids and, for a ROM, is not
+empty; `requires` and `provides` hold only the keys and values the kind takes;
+`source` and `licence` name no private path or host. A payload without a
+sidecar is not a fault: the count of them in each directory is printed, as is
+the matrix of models against the ROMs each is offered.
+
+The script reads the source tree, standard library only, so it runs before
+anything is built. Run it from anywhere; --root names another tree.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import tarfile
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+FLOPPY = "floppy-disc"
+TAPE = "tape"
+ROM = "rom"
+
+EXTENSIONS = {
+    FLOPPY: {".ssd", ".dsd", ".adf", ".adl", ".adm", ".ads", ".hfe"},
+    TAPE: {".uef", ".csw", ".wav"},
+    ROM: {".rom"},
+}
+
+REQUIRED_FIELDS = ("kind", "filename", "sha1", "title", "publisher", "description",
+                   "source", "licence")
+
+COMMON_REQUIRES = {"extension", "rom", "econet"}
+REQUIRES_BY_KIND = {
+    FLOPPY: COMMON_REQUIRES | {"recording", "filing_system"},
+    TAPE: COMMON_REQUIRES,
+    ROM: COMMON_REQUIRES | {"socket", "fdc_chip", "mos"},
+}
+ENUMERATED_VALUES = {
+    "recording": {"fm", "mfm"},
+    "filing_system": {"dfs", "adfs"},
+    "socket": {"mos", "sideways", "phrom", "cartridge"},
+    "fdc_chip": {"8271", "WD1770"},
+}
+PROVIDES = {"filing_system": {"dfs", "adfs"}}
+
+# A private location: a home directory, a Windows user profile, a file URL, or
+# a host on a local network.
+PRIVATE_PATTERN = re.compile(
+    r"(/Users/|/home/|[A-Za-z]:\\\\|\\\\Users\\\\|~/|file://|\b[\w-]+\.(local|lan|internal)\b)")
+
+
+@dataclass
+class Directory:
+    """A library directory, relative to the root, and the kind it holds
+    (None for a plugin's directory, which may hold any)."""
+
+    relpath: str
+    kind: str | None
+
+
+@dataclass
+class Sidecar:
+    path: Path
+    directory: Directory
+    data: dict
+    kind: str
+
+
+@dataclass
+class Report:
+    faults: list[str] = field(default_factory=list)
+    sidecars: list[Sidecar] = field(default_factory=list)
+    undescribed: dict[str, int] = field(default_factory=dict)
+
+    def fault(self, path: Path, root: Path, message: str) -> None:
+        self.faults.append(f"{path.relative_to(root).as_posix()}: {message}")
+
+
+def library_directories(root: Path) -> Iterator[Directory]:
+    yield Directory("discs/library", FLOPPY)
+    yield Directory("tapes/library", TAPE)
+    yield Directory("roms", ROM)
+    extensions = root / "src" / "extensions"
+    if extensions.is_dir():
+        for plugin in sorted(p for p in extensions.iterdir() if p.is_dir()):
+            yield Directory(f"src/extensions/{plugin.name}/roms", ROM)
+            yield Directory(f"src/extensions/{plugin.name}/library", None)
+
+
+def known_model_ids(root: Path) -> set[str]:
+    """The model ids MachineModels.hpp defines: the first string of each
+    MachineModel."""
+    header = (root / "src" / "core" / "include" / "beebium" / "MachineModels.hpp").read_text()
+    return set(re.findall(r"MachineModel\s+k\w+\s*\{\s*\"([a-z0-9-]+)\"", header))
+
+
+def payloads(dirpath: Path) -> dict[str, bytes | None]:
+    """Every payload in `dirpath` by file name: the loose files (read when
+    asked) and the members of its .tar.xz masters, read now."""
+    found: dict[str, bytes | None] = {}
+    for path in sorted(dirpath.iterdir()):
+        if not path.is_file() or path.suffix == ".json":
+            continue
+        if path.name.endswith(".tar.xz"):
+            with tarfile.open(path, "r:xz") as tar:
+                for member in tar.getmembers():
+                    if member.isfile():
+                        extracted = tar.extractfile(member)
+                        if extracted is not None:
+                            found[Path(member.name).name] = extracted.read()
+        else:
+            found[path.name] = None
+    return found
+
+
+def check_requires(sidecar: Sidecar, root: Path, report: Report) -> None:
+    requires = sidecar.data.get("requires")
+    if not isinstance(requires, dict):
+        report.fault(sidecar.path, root, "'requires' is missing or not an object")
+        return
+    allowed = REQUIRES_BY_KIND[sidecar.kind]
+    for key, value in requires.items():
+        if key not in allowed:
+            report.fault(sidecar.path, root, f"requires.{key} is not a key a {sidecar.kind} takes")
+        elif key in ENUMERATED_VALUES and value not in ENUMERATED_VALUES[key]:
+            report.fault(sidecar.path, root, f"requires.{key} is {value!r}, not one of "
+                         + ", ".join(sorted(ENUMERATED_VALUES[key])))
+        elif key == "econet" and value is not True:
+            report.fault(sidecar.path, root, "requires.econet is not true")
+        elif key in ("extension", "rom"):
+            names = [value] if isinstance(value, str) else value
+            if not isinstance(names, list) or not names or \
+                    not all(isinstance(n, str) and n for n in names):
+                report.fault(sidecar.path, root, f"requires.{key} is not a name or a list of names")
+        elif key == "mos" and (not isinstance(value, str) or not value):
+            report.fault(sidecar.path, root, "requires.mos is not a MOS ROM id")
+    if sidecar.kind == ROM and "socket" not in requires:
+        report.fault(sidecar.path, root, "requires.socket is missing, which a rom must give")
+
+
+def check_provides(sidecar: Sidecar, root: Path, report: Report) -> None:
+    if "provides" not in sidecar.data:
+        return
+    provides = sidecar.data["provides"]
+    if sidecar.kind != ROM:
+        report.fault(sidecar.path, root, "'provides' is given, which only a rom takes")
+        return
+    if not isinstance(provides, dict):
+        report.fault(sidecar.path, root, "'provides' is not an object")
+        return
+    for key, value in provides.items():
+        if key not in PROVIDES:
+            report.fault(sidecar.path, root, f"provides.{key} is not a key a rom takes")
+        elif value not in PROVIDES[key]:
+            report.fault(sidecar.path, root, f"provides.{key} is {value!r}, not one of "
+                         + ", ".join(sorted(PROVIDES[key])))
+
+
+def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | None],
+                  models: set[str], root: Path, report: Report) -> None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        report.fault(path, root, f"does not parse: {e}")
+        return
+    if not isinstance(data, dict):
+        report.fault(path, root, "is not a JSON object")
+        return
+    if data.get("schema") != 1:
+        report.fault(path, root, "'schema' is not 1")
+    kind = data.get("kind")
+    if kind not in EXTENSIONS:
+        report.fault(path, root, f"'kind' is {kind!r}, not rom, floppy-disc or tape")
+        return
+    if directory.kind is not None and kind != directory.kind:
+        report.fault(path, root, f"'kind' is {kind!r}, but {directory.relpath} holds {directory.kind}")
+    sidecar = Sidecar(path, directory, data, kind)
+    for name in REQUIRED_FIELDS:
+        if not isinstance(data.get(name), str) or not data[name].strip():
+            report.fault(path, root, f"'{name}' is missing or empty")
+    filename = data.get("filename")
+    if isinstance(filename, str) and filename:
+        stem, dot, extension = filename.rpartition(".")
+        if not dot or stem != path.stem or "/" in filename or "\\" in filename:
+            report.fault(path, root, f"'filename' {filename!r} is not {path.stem} with an extension")
+        elif f".{extension.lower()}" not in EXTENSIONS[kind]:
+            report.fault(path, root, f"'filename' {filename!r} has an extension a {kind} does not take")
+        elif filename not in found:
+            report.fault(path, root, f"its payload {filename} is not there")
+        else:
+            payload = found[filename]
+            if payload is None:
+                payload = (path.parent / filename).read_bytes()
+            if hashlib.sha1(payload).hexdigest() != data.get("sha1"):
+                report.fault(path, root, "'sha1' is not its payload's")
+    listed = data.get("models")
+    if listed is None:
+        if kind == ROM:
+            report.fault(path, root, "'models' is missing, which a rom must give")
+    elif not isinstance(listed, list) or not all(isinstance(m, str) for m in listed):
+        report.fault(path, root, "'models' is not a list of model ids")
+    else:
+        for model in listed:
+            if model not in models:
+                report.fault(path, root, f"'models' names {model!r}, which is not a model")
+        if kind == ROM and not listed:
+            report.fault(path, root, "'models' is empty, which a rom's may not be")
+    check_requires(sidecar, root, report)
+    check_provides(sidecar, root, report)
+    for name in ("source", "licence"):
+        value = data.get(name)
+        if isinstance(value, str) and PRIVATE_PATTERN.search(value):
+            report.fault(path, root, f"'{name}' names a private path or host")
+    report.sidecars.append(sidecar)
+
+
+def validate(root: Path) -> Report:
+    report = Report()
+    models = known_model_ids(root)
+    for directory in library_directories(root):
+        dirpath = root / directory.relpath
+        if not dirpath.is_dir():
+            continue
+        found = payloads(dirpath)
+        sidecar_paths = sorted(dirpath.glob("*.json"))
+        for path in sidecar_paths:
+            check_sidecar(path, directory, found, models, root, report)
+        described = {p.stem for p in sidecar_paths}
+        kinds = EXTENSIONS[directory.kind] if directory.kind else set().union(*EXTENSIONS.values())
+        undescribed = [name for name in found
+                       if Path(name).suffix.lower() in kinds and Path(name).stem not in described]
+        if found:
+            report.undescribed[directory.relpath] = len(undescribed)
+    return report
+
+
+def rom_matrix(report: Report, models: list[str]) -> list[str]:
+    """One line per model: the ROMs a picker would offer on it."""
+    roms = [s for s in report.sidecars if s.kind == ROM]
+    lines = []
+    for model in models:
+        offered = sorted(s.path.stem for s in roms if model in (s.data.get("models") or []))
+        lines.append(f"  {model}: {len(offered)}" + (f" ({', '.join(offered)})" if offered else ""))
+    return lines
+
+
+def _summarise(value) -> str:
+    if value is None or value == {} or value == []:
+        return ""
+    if isinstance(value, dict):
+        return "; ".join(f"{k}={_summarise(v)}" for k, v in value.items())
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value)
+    return str(value)
+
+
+def _cell(text: str, limit: int | None = None) -> str:
+    text = " ".join(str(text).split()).replace("|", "\\|")
+    if limit and len(text) > limit:
+        text = text[: limit - 1].rstrip() + "..."
+    return text
+
+
+def review_table(report: Report) -> str:
+    lines = ["| id | kind | title | models | requires | provides | date | licence |",
+             "|---|---|---|---|---|---|---|---|"]
+    for s in sorted(report.sidecars, key=lambda s: (s.kind, s.data.get("title", ""))):
+        d = s.data
+        lines.append("| " + " | ".join([
+            _cell(s.path.stem), _cell(s.kind), _cell(d.get("title", "")),
+            _cell(_summarise(d.get("models"))) or "any",
+            _cell(_summarise(d.get("requires"))), _cell(_summarise(d.get("provides"))),
+            _cell(d.get("date", "")), _cell(d.get("licence", ""), limit=60),
+        ]) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--review", action="store_true",
+                        help="print every sidecar as one Markdown review table, and check nothing")
+    parser.add_argument("--root", type=Path, default=REPO_ROOT,
+                        help="the source tree (default: this repository)")
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
+    report = validate(root)
+    if args.review:
+        sys.stdout.write(review_table(report))
+        return 0
+    print(f"Library sidecars: {len(report.sidecars)} read.")
+    print("Files with no sidecar, by directory:")
+    for relpath, count in report.undescribed.items():
+        print(f"  {relpath}: {count}")
+    models = sorted(known_model_ids(root))
+    print("ROMs offered, by model:")
+    for line in rom_matrix(report, models):
+        print(line)
+    if report.faults:
+        print(f"{len(report.faults)} fault(s):", file=sys.stderr)
+        for fault in report.faults:
+            print(f"  {fault}", file=sys.stderr)
+        return 1
+    print("No faults.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
