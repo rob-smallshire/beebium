@@ -375,7 +375,23 @@ struct CassetteDeckView: View {
 
     private var loadedContent: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let tape = cassetteClient.tape, !tape.name.isEmpty {
+            if cassetteClient.isBorrowedFromLibrary {
+                // A borrowed tape shows its library title and a Library badge
+                // where a file-backed tape shows its name and path affordances.
+                HStack(spacing: 6) {
+                    Text(cassetteClient.borrowedTapeTitle)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    LibraryBadge()
+                        .help("Borrowed from the library")
+                    if showsBorrowedActions {
+                        Spacer(minLength: 4)
+                        borrowedActionsMenu
+                    }
+                }
+            } else if let tape = cassetteClient.tape, !tape.name.isEmpty {
                 Text(tape.name)
                     .font(.subheadline)
                     .fontWeight(.medium)
@@ -549,6 +565,10 @@ struct CassetteDeckView: View {
                 recentMenu
                 newBlankTapeMenu
             }
+            // The library inserts by id, with no path crossing the connection,
+            // so it is offered whenever the menu opens, not only on a local
+            // server.
+            libraryMenu
             inputDeviceMenu
         } label: {
             Image(systemName: "folder")
@@ -605,6 +625,57 @@ struct CassetteDeckView: View {
                 Button("Clear Recent Tapes") { recentTapes.clear() }
             }
         }
+    }
+
+    /// The Library submenu: the server's tape library, usable items only, flat
+    /// and sorted by title, each inserting by its bare id. Unusable items are
+    /// hidden; when nothing is usable the submenu holds the single greyed
+    /// "No library tapes for this machine" line. Not gated on a local server:
+    /// the insert is by id, with no path crossing the connection.
+    @ViewBuilder
+    private var libraryMenu: some View {
+        let tapes = LibraryItemMenu.visibleItems(from: cassetteClient.libraryTapes)
+        Menu("Library") {
+            if tapes.isEmpty {
+                Button("No library tapes for this machine") { }
+                    .disabled(true)
+            } else {
+                ForEach(tapes, id: \.id) { tape in
+                    Button(tape.title) { insertLibraryTape(id: tape.id) }
+                        .help(tape.description)
+                }
+            }
+        }
+    }
+
+    /// Whether the borrowed tape offers Save a Copy... and Restore Original:
+    /// only a tape borrowed from the library whose item the server lists as
+    /// writable (a plain UEF). A CSW, a WAV or a file-backed tape shows neither.
+    private var showsBorrowedActions: Bool {
+        BorrowedItemActions.showsSaveAndRestore(
+            libraryID: cassetteClient.libraryID, in: cassetteClient.libraryTapes)
+    }
+
+    /// The occupied borrowed-tape row's actions, mirroring the floppy drive.
+    /// Save a Copy... writes the working copy to a path the user picks and is
+    /// gated on a local server; Restore Original discards the user's changes and
+    /// works against a remote server too.
+    @ViewBuilder
+    private var borrowedActionsMenu: some View {
+        Menu {
+            Button("Save a Copy...") { saveTapeCopy() }
+                .disabled(!isServerLocal)
+            Button("Restore Original") { confirmRestoreOriginal() }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 14))
+                .foregroundColor(.primary.opacity(0.6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .disabled(isProcessing)
+        .help("Save a copy of this tape, or restore it to its original contents")
     }
 
     /// The New Blank Tape submenu: one entry per shipped template, labelled by
@@ -846,6 +917,80 @@ struct CassetteDeckView: View {
                         recentTapes.remove(filepath: url.path)
                     }
                     deckError.showFailure(error.kind.markerLabel ?? "Insert failed",
+                                          detail: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    /// Insert a library tape by its bare id. Not recorded in Recent Tapes
+    /// (Recent is for the user's own files) and no local server is needed.
+    private func insertLibraryTape(id: String) {
+        guard !tapeInserted else {
+            deckError.show("Eject tape first")
+            return
+        }
+        dropRefusal = nil
+        deckError.clear()
+        isProcessing = true
+        Task {
+            let result = await cassetteClient.insertLibraryTape(id: id)
+            await MainActor.run {
+                isProcessing = false
+                if case .failure(let error) = result {
+                    NSLog("[CassetteDeckView] Library insert failed: \(error.localizedDescription)")
+                    deckError.showFailure(error.kind.markerLabel ?? "Insert failed",
+                                          detail: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    /// Save the working copy, as it now stands, to a path the user picks. The
+    /// deck keeps the working copy. The server adds the tape's extension to a
+    /// bare name; the Save panel has confirmed any replacement, so overwrite.
+    private func saveTapeCopy() {
+        Task { @MainActor in
+            let panel = NSSavePanel()
+            panel.title = "Save a Copy"
+            panel.nameFieldStringValue = cassetteClient.libraryID
+            panel.directoryURL = DialogLocations.shared.startDirectory(for: .saveTapeCopy)
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            DialogLocations.shared.remember(url, for: .saveTapeCopy)
+
+            deckError.clear()
+            isProcessing = true
+            let result = await cassetteClient.saveTapeCopy(
+                destinationPath: url.path, overwrite: true)
+            isProcessing = false
+            if case .failure(let error) = result {
+                NSLog("[CassetteDeckView] Save a Copy failed: \(error.localizedDescription)")
+                deckError.showFailure(error.kind.markerLabel ?? "Couldn't save copy",
+                                      detail: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Confirm, naming the tape, then discard the working copy and reinsert a
+    /// fresh master, stopped at the start. Destructive, so it always asks first.
+    private func confirmRestoreOriginal() {
+        let alert = NSAlert()
+        alert.messageText = "Restore '\(cassetteClient.borrowedTapeTitle)' to its original contents?"
+        alert.informativeText = "Your changes to it will be lost."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        deckError.clear()
+        isProcessing = true
+        Task {
+            let result = await cassetteClient.restoreOriginalTape()
+            await MainActor.run {
+                isProcessing = false
+                if case .failure(let error) = result {
+                    NSLog("[CassetteDeckView] Restore Original failed: \(error.localizedDescription)")
+                    deckError.showFailure(error.kind.markerLabel ?? "Couldn't restore tape",
                                           detail: error.localizedDescription)
                 }
             }

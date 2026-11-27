@@ -99,6 +99,23 @@ final class CassetteClient: ObservableObject, Disconnectable {
     /// duration, recordable), or nil when the deck is empty.
     @Published private(set) var tape: Beebium_TapeMetadata?
 
+    /// The library id of a borrowed tape, empty for the user's own file. The
+    /// occupied-deck row shows a Library badge when this is set.
+    @Published private(set) var libraryID: String = ""
+
+    /// The library manifest title of a borrowed tape, empty otherwise.
+    @Published private(set) var libraryTitle: String = ""
+
+    /// Whether the loaded tape was borrowed from the library, as opposed to
+    /// opened from the user's own file.
+    var isBorrowedFromLibrary: Bool { !libraryID.isEmpty }
+
+    /// The title to show for a borrowed tape: the manifest title, falling back
+    /// to the tape name, which the server fills with the title too.
+    var borrowedTapeTitle: String {
+        libraryTitle.isEmpty ? (tape?.name ?? "") : libraryTitle
+    }
+
     /// The transport the deck is in (stopped, playing, recording, winding).
     @Published private(set) var transport: Beebium_TapeTransport = .stopped
 
@@ -202,6 +219,13 @@ final class CassetteClient: ObservableObject, Disconnectable {
     /// has none or the call fails.
     @Published private(set) var blankTapes: [Beebium_BlankTape] = []
 
+    /// The tapes the server's library offers, mapped from LibraryService for the
+    /// Browse icon's Library submenu. Every tape item is carried here, usable or
+    /// not; the menu hides the unusable ones (see LibraryItemMenu). Fetched once
+    /// on connect, like blankTapes. Empty when the server offers none, the call
+    /// fails, or the machine has no cassette interface.
+    @Published private(set) var libraryTapes: [LibraryEntry] = []
+
     /// The loaded tape's signal map: its total length in seconds and one level
     /// byte per second (0 silent .. 255 signal throughout), for colouring the
     /// position timeline. Empty until the server reports the map ready and it has
@@ -229,6 +253,7 @@ final class CassetteClient: ObservableObject, Disconnectable {
     }
 
     private var client: Beebium_CassetteServiceNIOClient?
+    private var libraryClient: Beebium_LibraryServiceNIOClient?
 
     /// The live audio capture while a host input is streaming, else nil. Held
     /// until the stream ends (its completion clears it), so a graceful close can
@@ -249,8 +274,10 @@ final class CassetteClient: ObservableObject, Disconnectable {
 
     func connect(channel: GRPCChannel) {
         client = Beebium_CassetteServiceNIOClient(channel: channel)
+        libraryClient = Beebium_LibraryServiceNIOClient(channel: channel)
         startStatusStream()
         fetchBlankTapes()
+        fetchLibraryTapes()
     }
 
     func disconnect() {
@@ -260,11 +287,15 @@ final class CassetteClient: ObservableObject, Disconnectable {
         statusStreamCall?.cancel(promise: nil)
         statusStreamCall = nil
         client = nil
+        libraryClient = nil
         isLoaded = false
         isStale = false
         hasCassetteInterface = false
         tapeInserted = false
         tape = nil
+        libraryID = ""
+        libraryTitle = ""
+        libraryTapes = []
         transport = .stopped
         positionSeconds = 0
         motorOn = false
@@ -406,6 +437,63 @@ final class CassetteClient: ObservableObject, Disconnectable {
         }
     }
 
+    /// Insert a tape from the server's library by its bare id. A library id is a
+    /// bare name (no scheme, no directory); the server inserts this user's
+    /// working copy of a writable tape, or plays a read-only one from the master.
+    /// Nothing on this host is touched, so unlike Browse it works against a
+    /// remote server; a library insert is not recorded in Recent Tapes.
+    func insertLibraryTape(id: String) async -> Result<Beebium_TapeMetadata, CassetteError> {
+        guard let client = client else { return .failure(.notConnected) }
+        var request = Beebium_InsertTapeRequest()
+        request.url = id
+        do {
+            let response = try await client.insertTape(request).response.get()
+            if response.success {
+                return .success(response.tape)
+            }
+            return .failure(.operationFailed(response.error, kind: response.kind))
+        } catch {
+            return .failure(.operationFailed(error.localizedDescription, kind: .unspecified))
+        }
+    }
+
+    /// Save a copy of a borrowed tape's working copy to a path on the server's
+    /// host, leaving the working copy in the deck. The server writes any pending
+    /// recording back first and adds the tape's extension to a bare destination.
+    /// Gated by the caller on a local server, since a path crosses.
+    func saveTapeCopy(destinationPath: String, overwrite: Bool)
+        async -> Result<String, CassetteError> {
+        guard let client = client else { return .failure(.notConnected) }
+        var request = Beebium_SaveTapeCopyRequest()
+        request.destinationPath = destinationPath
+        request.overwrite = overwrite
+        do {
+            let response = try await client.saveTapeCopy(request).response.get()
+            if response.success {
+                return .success(response.createdPath)
+            }
+            return .failure(.operationFailed(response.error, kind: response.kind))
+        } catch {
+            return .failure(.operationFailed(error.localizedDescription, kind: .unspecified))
+        }
+    }
+
+    /// Discard a borrowed tape's working copy and reinsert a fresh master,
+    /// stopped at the start. The new deck state arrives through the status stream.
+    func restoreOriginalTape() async -> Result<Void, CassetteError> {
+        guard let client = client else { return .failure(.notConnected) }
+        do {
+            let response = try await client.restoreOriginalTape(
+                Beebium_RestoreOriginalTapeRequest()).response.get()
+            if response.success {
+                return .success(())
+            }
+            return .failure(.operationFailed(response.error, kind: response.kind))
+        } catch {
+            return .failure(.operationFailed(error.localizedDescription, kind: .unspecified))
+        }
+    }
+
     func ejectTape() async -> Result<Void, CassetteError> {
         await call { try await $0.ejectTape(Beebium_EjectTapeRequest()).response.get() }
     }
@@ -511,6 +599,29 @@ final class CassetteClient: ObservableObject, Disconnectable {
         }
     }
 
+    /// Fetch the server's tape library for the Library submenu. Like the blank
+    /// templates, a failure (or a machine with no cassette interface, which
+    /// lists none) is not fatal: the submenu is simply empty.
+    private func fetchLibraryTapes() {
+        guard let libraryClient = libraryClient else { return }
+        Task { [weak self] in
+            do {
+                var request = Beebium_ListLibraryRequest()
+                request.kind = .tape
+                let response = try await libraryClient.listLibrary(request).response.get()
+                let tapes = response.items.map {
+                    LibraryEntry(id: $0.id, title: $0.title,
+                                 usable: $0.usable, description: $0.description_p,
+                                 writable: $0.writable)
+                }
+                await MainActor.run { self?.libraryTapes = tapes }
+            } catch {
+                NSLog("[CassetteClient] ListLibrary(tape) failed: \(error.localizedDescription)")
+                await MainActor.run { self?.libraryTapes = [] }
+            }
+        }
+    }
+
     // MARK: - Status stream
 
     /// Subscribe to the deck's status: a snapshot at once, then on every change
@@ -563,6 +674,8 @@ final class CassetteClient: ObservableObject, Disconnectable {
         hasCassetteInterface = status.hasCassetteInterface_p
         tapeInserted = status.tapeInserted
         tape = status.tapeInserted ? status.tape : nil
+        libraryID = status.tapeInserted ? status.libraryID : ""
+        libraryTitle = status.tapeInserted ? status.libraryTitle : ""
         transport = status.transport
         positionSeconds = status.positionSeconds
         motorOn = status.motorOn
