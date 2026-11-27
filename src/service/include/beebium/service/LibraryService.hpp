@@ -72,9 +72,11 @@ class LibraryServiceImpl final : public LibraryService::Service {
 public:
     LibraryServiceImpl(MachineType& machine, const library::Library* floppy_library,
                        library::MachineFacts launch_facts,
-                       const library::Library* tape_library = nullptr)
+                       const library::Library* tape_library = nullptr,
+                       const library::Library* rom_library = nullptr)
         : machine_(machine), floppy_library_(floppy_library),
-          launch_facts_(std::move(launch_facts)), tape_library_(tape_library) {}
+          launch_facts_(std::move(launch_facts)), tape_library_(tape_library),
+          rom_library_(rom_library) {}
 
     grpc::Status ListLibrary(grpc::ServerContext* context, const ListLibraryRequest* request,
                              ListLibraryResponse* response) override {
@@ -89,6 +91,9 @@ public:
         // listed for it.
         if (tape_library_ && HasCassette<typename MachineType::Memory>) {
             for (const auto& item : tape_library_->items()) items.push_back(&item);
+        }
+        if (rom_library_) {
+            for (const auto& item : rom_library_->items()) items.push_back(&item);
         }
         std::stable_sort(items.begin(), items.end(), [](const auto* a, const auto* b) {
             return a->title < b->title;
@@ -126,6 +131,7 @@ private:
     const library::Library* floppy_library_;
     library::MachineFacts launch_facts_;
     const library::Library* tape_library_;
+    const library::Library* rom_library_;
 };
 
 }  // namespace beebium::service

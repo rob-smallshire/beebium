@@ -414,3 +414,125 @@ TEST_CASE("A tape's writability is the deck's judgement of its payload", "[libra
     CHECK(complaints.str().find("item broken is not listed, because its payload broken.uef is "
                                 "not a tape Beebium can read.") != std::string::npos);
 }
+
+namespace {
+
+// A ROM sidecar for `id`.rom, its payload `fill` bytes, in `dirpath`.
+void add_rom(const std::filesystem::path& dirpath, const std::string& id, char fill,
+             const std::string& title, const std::string& requires_json,
+             const std::string& extra = "  \"models\": [\"model-b\"],\n") {
+    const std::vector<uint8_t> bytes(16384, uint8_t(fill));
+    write_bytes(dirpath / (id + ".rom"), bytes);
+    write_text(dirpath / (id + ".json"),
+               "{\n  \"schema\": 1,\n  \"kind\": \"rom\",\n  \"filename\": \"" + id +
+                   ".rom\",\n  \"sha1\": \"" + beebium::sha1_hex(bytes) + "\",\n  \"title\": \"" +
+                   title + "\",\n  \"publisher\": \"Acorn\",\n  \"description\": \"A ROM.\",\n"
+                   "  \"source\": \"The test.\",\n  \"licence\": \"The test's.\",\n" + extra +
+                   "  \"requires\": " + requires_json + "\n}\n");
+}
+
+}  // namespace
+
+TEST_CASE("A ROM sidecar needs a socket and models, and may say what it provides",
+          "[library][rom]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "dfs", 'd', "Acorn DFS 2.26", R"({"socket": "sideways", "fdc_chip": "WD1770"})",
+            "  \"models\": [\"model-b\"],\n  \"provides\": {\"filing_system\": \"dfs\"},\n");
+    add_rom(dir.path(), "nosocket", 'n', "No Socket", "{}");
+    add_rom(dir.path(), "nomodels", 'm', "No Models", R"({"socket": "sideways"})", "");
+    add_rom(dir.path(), "odd", 'o', "Odd", R"({"socket": "sideways"})",
+            "  \"models\": [\"model-b\"],\n  \"provides\": {\"language\": \"basic\"},\n");
+    std::ostringstream complaints;
+    const auto items = read_library_dirpath(dir.path(), Kind::Rom, complaints);
+    REQUIRE(items.size() == 1);
+    CHECK(items[0].provides_filing_system == "dfs");
+    CHECK(items[0].requires_.fdc_chip == "WD1770");
+    CHECK_FALSE(items[0].writable());
+    const auto text = complaints.str();
+    CHECK(text.find("item nosocket is not listed, because its requires has no 'socket'.") !=
+          std::string::npos);
+    CHECK(text.find("item nomodels is not listed, because it names no 'models', which a rom "
+                    "must.") != std::string::npos);
+    CHECK(text.find("item odd is not listed, because its provides has the key 'language', "
+                    "which a rom does not take.") != std::string::npos);
+}
+
+TEST_CASE("Only a ROM takes a provides block", "[library][rom]") {
+    beebium::test::ScopedTempDir dir("beebium_library_");
+    add_floppy(dir.path(), "disc", 'a', "{}", "  \"provides\": {\"filing_system\": \"dfs\"},\n");
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::FloppyDisc, complaints).empty());
+    CHECK(complaints.str().find("it has a 'provides' block, which only a rom takes") !=
+          std::string::npos);
+}
+
+TEST_CASE("A ROM's models are decisive", "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "adfs", 'a', "Acorn ADFS 1.50", R"({"socket": "sideways"})",
+            "  \"models\": [\"master-128\"],\n");
+    const auto items = read_library_dirpath(dir.path(), Kind::Rom);
+    REQUIRE(items.size() == 1);
+    CHECK(evaluate(items[0], master_128()).usable);
+    CHECK(evaluate(items[0], model_b_with_1770()).reason == "Not known to work on the BBC Model B.");
+}
+
+TEST_CASE("A filing system ROM needs the controller it drives", "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "dfs", 'd', "Acorn DFS 2.26",
+            R"({"socket": "sideways", "fdc_chip": "WD1770"})");
+    const auto items = read_library_dirpath(dir.path(), Kind::Rom);
+    REQUIRE(items.size() == 1);
+    CHECK(evaluate(items[0], model_b_with_1770()).usable);
+    CHECK(evaluate(items[0], model_b_with_8271()).reason ==
+          "Needs the WD1770 disc controller; this machine has the 8271.");
+    MachineFacts no_controller = model_b_with_8271();
+    no_controller.has_disc_controller = false;
+    no_controller.fdc_chip.clear();
+    CHECK(evaluate(items[0], no_controller).reason ==
+          "Needs the WD1770 disc controller; this machine has none.");
+}
+
+TEST_CASE("A ROM tied to one MOS needs that MOS fitted", "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "mos", 'm', "Acorn MOS 3.20", R"({"socket": "mos"})",
+            "  \"models\": [\"master-128\"],\n");
+    add_rom(dir.path(), "terminal", 't', "Acorn Terminal 1.20",
+            R"({"socket": "sideways", "mos": "mos"})", "  \"models\": [\"master-128\"],\n");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    const auto* terminal = roms.find("terminal");
+    REQUIRE(terminal != nullptr);
+    MachineFacts facts = master_128();
+    facts.known_roms = beebium::server::known_library_roms(roms, {}, &roms);
+    CHECK(evaluate(*terminal, facts).reason == "Needs Acorn MOS 3.20 as the MOS.");
+    facts.mos_sha1 = roms.find("mos")->sha1;
+    CHECK(evaluate(*terminal, facts).usable);
+}
+
+TEST_CASE("A ROM a disc requires is known by its sidecar's SHA-1 and title",
+          "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "hybrid-ample_1_00", 'h', "Hybrid AMPLE 1.00", R"({"socket": "sideways"})");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    const auto disc = floppy_item(R"({"rom": "hybrid-ample_1_00"})");
+    const beebium::library::Library discs({disc}, {});
+    MachineFacts facts = model_b_with_1770();
+    facts.known_roms = beebium::server::known_library_roms(discs, {}, &roms);
+    CHECK(evaluate(disc, facts).reason == "Needs the Hybrid AMPLE 1.00 ROM.");
+    facts.fitted_rom_sha1s.insert(roms.find("hybrid-ample_1_00")->sha1);
+    CHECK(evaluate(disc, facts).usable);
+}
+
+TEST_CASE("A fitted ROM's filing system is its sidecar's, else the SHA-1 list's",
+          "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "adfs", 'a', "Some ADFS", R"({"socket": "sideways"})",
+            "  \"models\": [\"model-b\"],\n  \"provides\": {\"filing_system\": \"adfs\"},\n");
+    add_rom(dir.path(), "anfs", 'n', "Some ANFS", R"({"socket": "sideways"})");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    using beebium::server::fitted_filing_systems;
+    CHECK(fitted_filing_systems({roms.find("adfs")->sha1}, roms) == std::set<std::string>{"adfs"});
+    CHECK(fitted_filing_systems({roms.find("anfs")->sha1}, roms).empty());
+    // DFS 2.26 has no sidecar here, so the SHA-1 list says what it is.
+    CHECK(fitted_filing_systems({"cf2ebc422a8d24ec6f1a0320520c38a0e704109a"}, roms) ==
+          std::set<std::string>{"dfs"});
+}

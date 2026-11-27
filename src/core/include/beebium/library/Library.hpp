@@ -81,7 +81,10 @@ struct Item {
     std::string source;
     std::string licence;
     Requires requires_;
-    std::vector<std::string> models;  // empty: any model
+    // What a ROM offers a machine (its "provides" block): the filing system
+    // it provides, "dfs" or "adfs", or empty (an ANFS, a language).
+    std::string provides_filing_system;
+    std::vector<std::string> models;  // empty: any model (a ROM's is never empty)
     std::string notes;
     std::filesystem::path payload_filepath;  // the read-only master
     // Whether the guest may write it, so that borrowing it gives a working
@@ -106,6 +109,7 @@ struct MachineFacts {
     bool has_disc_controller = false;
     std::string fdc_chip;           // "8271", "WD1770", or empty
     std::set<std::string> fitted_rom_sha1s;
+    std::string mos_sha1;           // the fitted MOS's
     std::set<std::string> filing_systems;  // "dfs", "adfs": those the fitted ROMs provide
     std::set<std::string> attached_extensions;  // plugin manifest names
     std::map<std::string, std::string> extension_display_names;  // name -> display name
@@ -143,6 +147,26 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
             !facts.filing_systems.contains(needs.filing_system)) {
             return refuse("Needs " + detail::filing_system_article_name(needs.filing_system) +
                           " ROM; this machine has none.");
+        }
+    }
+    if (item.kind == Kind::Rom) {
+        if (!needs.fdc_chip.empty() && needs.fdc_chip != facts.fdc_chip) {
+            return refuse("Needs the " + needs.fdc_chip + " disc controller; this machine has " +
+                          (facts.fdc_chip.empty() ? std::string("none")
+                                                  : "the " + facts.fdc_chip) +
+                          ".");
+        }
+        if (!needs.mos.empty()) {
+            const auto known = facts.known_roms.find(needs.mos);
+            const bool fitted =
+                known != facts.known_roms.end() && known->second.sha1 == facts.mos_sha1;
+            if (!fitted) {
+                const std::string title =
+                    known != facts.known_roms.end() && !known->second.title.empty()
+                        ? known->second.title
+                        : needs.mos;
+                return refuse("Needs " + title + " as the MOS.");
+            }
         }
     }
     if (!item.models.empty() &&

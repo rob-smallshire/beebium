@@ -51,7 +51,7 @@ public:
                   << "working copy the machine may write. The machine is the one the start\n"
                   << "options describe (--fdc, --sideways, --preset, an extension, ...).\n"
                   << "\n"
-                  << "kind is floppy-disc or tape; without it every kind is listed.\n";
+                  << "kind is rom, floppy-disc or tape; without it every kind is listed.\n";
     }
 
     int invoke(int argc, char* argv[], const GlobalConfig& global) const override {
@@ -119,6 +119,10 @@ public:
                     if (kind && item.kind != *kind) continue;
                     rows.push_back({&item, library::evaluate(item, facts)});
                 }
+            }
+            for (const auto& item : am.rom_library.items()) {
+                if (kind && item.kind != *kind) continue;
+                rows.push_back({&item, library::evaluate(item, facts)});
             }
             std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
                 return a.item->title < b.item->title;

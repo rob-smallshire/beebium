@@ -842,11 +842,26 @@ Econet is enabled. The first requirement that fails gives the reason:
 | `rom` | Needs the hybrid-ample_1_00 ROM. (the ROM's title once ROMs have sidecars) |
 | `econet` | Needs Econet enabled. |
 
-Until the ROMs have sidecars, a filing system is recognised by the ROM's
-SHA-1: the DFS releases `DfsRomManifest` knows, DFS 2.24 and 2.45, and ADFS
-1.30, 1.50 and 2.03 (`filing_system_of_rom`). A `requires.rom` id is known by
-its file `<id>.rom` in the library directory or the ROM directory, and is
-titled by its id.
+A fitted ROM's filing system is what its sidecar's `provides.filing_system`
+says (`fitted_filing_systems`). A sidecar with no `provides` (an ANFS)
+provides none. Only a ROM with no sidecar falls back to the SHA-1 list in
+`filing_system_of_rom`: the DFS releases `DfsRomManifest` knows, DFS 2.24
+and 2.45, and ADFS 1.30, 1.50 and 2.03. A `requires.rom` or `requires.mos`
+id is known by its ROM sidecar, its SHA-1 and title. A ROM with no sidecar
+is known by its file `<id>.rom` in the library directory or the ROM
+directory, and is titled by its id.
+
+**ROMs.** The ROM library is the rom sidecars in the server's ROM directory
+and in each plugin's `roms/` directory, read at assembly
+(`load_rom_library`). A rom sidecar must give `requires.socket` and a
+non-empty `models`, and may give `provides`. `models` is decisive. The
+reasons a ROM is not usable are "Not known to work on the BBC Model B.",
+"Needs the WD1770 disc controller; this machine has the 8271." (or "has
+none."), and "Needs Acorn MOS 3.20 as the MOS." for `requires.mos`, matched
+against the fitted MOS's SHA-1. A ROM is never writable and has no working
+copy. `ListLibrary(kind=ROM)` and `list-library rom` list them.
+`OsRomManifest` and `DfsRomManifest` stay until every MOS and DFS has a
+sidecar.
 
 **Borrowing.** A bare name (no scheme, no directory) in `InsertDisc` or
 `--floppy` is a library id. A preset never borrows: it creates machines,

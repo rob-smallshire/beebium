@@ -146,6 +146,10 @@ public:
     /// library id. Call before start(); it must outlive the server.
     void set_tape_library(const library::Library* library) { impl_->tape_library = library; }
 
+    /// The ROM library, for LibraryService. Call before start(); it must
+    /// outlive the server.
+    void set_rom_library(const library::Library* library) { impl_->rom_library = library; }
+
     /// The frame the machine last presented, as clients are sent it.
     const FrameBuffer& frame_buffer() const { return impl_->frame_buffer; }
 
@@ -260,6 +264,7 @@ private:
         std::optional<std::filesystem::path> blank_tapes_dirpath;
         const library::Library* floppy_library = nullptr;
         const library::Library* tape_library = nullptr;
+        const library::Library* rom_library = nullptr;
         library::MachineFacts library_launch_facts;
         std::unique_ptr<AudioServiceImpl<MachineType>> audio_service;
         std::unique_ptr<SidewaysServiceImpl<MachineType>> sideways_service;
@@ -416,7 +421,8 @@ void Server<MachineType>::start(Provenance provenance, MachineIdentity identity,
     impl_->disc_service->set_blank_discs_dirpath(impl_->blank_discs_dirpath);
     impl_->disc_service->set_floppy_library(impl_->floppy_library);
     impl_->library_service = std::make_unique<LibraryServiceImpl<MachineType>>(
-        impl_->machine, impl_->floppy_library, impl_->library_launch_facts, impl_->tape_library);
+        impl_->machine, impl_->floppy_library, impl_->library_launch_facts, impl_->tape_library,
+        impl_->rom_library);
 
     impl_->cassette_service = std::make_unique<CassetteServiceImpl<MachineType>>(impl_->machine);
     impl_->cassette_service->set_blank_tapes_dirpath(impl_->blank_tapes_dirpath);

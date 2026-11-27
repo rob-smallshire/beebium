@@ -1107,6 +1107,8 @@ struct AssembledMachine {
     beebium::library::Library floppy_library;
     // The tape library, likewise.
     beebium::library::Library tape_library;
+    // The ROM library: the ROM directory's sidecars and the plugins'.
+    beebium::library::Library rom_library;
 
     AssembledMachine() = default;
     AssembledMachine(const AssembledMachine&) = delete;
@@ -1123,9 +1125,12 @@ beebium::library::MachineFacts launch_library_facts(const AssembledMachine<Machi
                                                     const ServerConfig<MachineType>& config) {
     beebium::library::MachineFacts facts;
     facts.fitted_rom_sha1s = am.fitted_rom_sha1s;
-    for (const auto& sha1 : am.fitted_rom_sha1s) {
-        if (auto filing_system = filing_system_of_rom(sha1); !filing_system.empty()) {
-            facts.filing_systems.insert(filing_system);
+    facts.filing_systems = fitted_filing_systems(am.fitted_rom_sha1s, am.rom_library);
+    if (!am.os_rom.image_uri.empty()) {
+        try {
+            facts.mos_sha1 =
+                beebium::sha1_hex(library_detail::read_bytes(am.os_rom.image_uri));
+        } catch (const std::exception&) {
         }
     }
     for (auto* ext : am.extension_registry.extensions()) {
@@ -1141,7 +1146,11 @@ beebium::library::MachineFacts launch_library_facts(const AssembledMachine<Machi
     }
     std::vector<std::filesystem::path> rom_dirpaths;
     if (auto dirpath = find_floppy_library_dirpath()) rom_dirpaths.push_back(*dirpath);
-    facts.known_roms = known_library_roms(am.floppy_library, rom_dirpaths);
+    for (const auto* library : {&am.floppy_library, &am.tape_library, &am.rom_library}) {
+        for (auto& [id, rom] : known_library_roms(*library, rom_dirpaths, &am.rom_library)) {
+            facts.known_roms.emplace(id, std::move(rom));
+        }
+    }
     return facts;
 }
 
@@ -1333,6 +1342,15 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
     // Load disc images, a library disc among them by its id.
     am->floppy_library = load_floppy_library();
     am->tape_library = load_tape_library();
+    {
+        std::vector<std::filesystem::path> plugin_dirpaths;
+        for (const auto& entry : config.launch.extension_resolver.entries()) {
+            if (entry.manifest && !entry.manifest->manifest_dirpath.empty()) {
+                plugin_dirpaths.push_back(entry.manifest->manifest_dirpath);
+            }
+        }
+        am->rom_library = load_rom_library(plugin_dirpaths);
+    }
     if (auto exit_code = load_disc_images(machine, config, disc_destination,
                                           &am->floppy_library)) {
         return {nullptr, *exit_code};

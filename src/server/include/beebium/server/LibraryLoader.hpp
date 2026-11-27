@@ -266,6 +266,31 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
             item.models.push_back(model.get<std::string>());
         }
     }
+    if (const auto provides = j.find("provides"); provides != j.end()) {
+        if (kind != library::Kind::Rom) {
+            throw std::runtime_error("it has a 'provides' block, which only a rom takes");
+        }
+        if (!provides->is_object()) throw std::runtime_error("its 'provides' is not an object");
+        for (const auto& [key, value] : provides->items()) {
+            if (key != "filing_system") {
+                throw std::runtime_error("its provides has the key '" + key +
+                                         "', which a rom does not take");
+            }
+            if (!value.is_string() ||
+                (value.get<std::string>() != "dfs" && value.get<std::string>() != "adfs")) {
+                throw std::runtime_error("its provides.filing_system is not one of 'dfs', 'adfs'");
+            }
+            item.provides_filing_system = value.get<std::string>();
+        }
+    }
+    if (kind == library::Kind::Rom) {
+        if (item.requires_.socket.empty()) {
+            throw std::runtime_error("its requires has no 'socket'");
+        }
+        if (item.models.empty()) {
+            throw std::runtime_error("it names no 'models', which a rom must");
+        }
+    }
     item.notes = optional_string(j, "notes");
     item.payload_filepath = sidecar_filepath.parent_path() / item.filename;
     std::error_code ec;
@@ -339,6 +364,27 @@ inline library::Library load_tape_library(std::ostream& complaints = std::cerr) 
     return library::Library(std::move(items), tape_library_working_copies_dirpath());
 }
 
+// The ROM library: the rom sidecars in the server's ROM directory and in
+// each plugin's roms/ directory (`plugin_dirpaths`, the directories their
+// manifests are in). The first item of an id wins. A ROM has no working
+// copy: it is fitted from where it is.
+inline library::Library load_rom_library(const std::vector<std::filesystem::path>& plugin_dirpaths,
+                                         std::ostream& complaints = std::cerr) {
+    std::vector<std::filesystem::path> dirpaths;
+    if (auto rom_dirpath = RomPaths::find_rom_directory()) dirpaths.push_back(*rom_dirpath);
+    for (const auto& dirpath : plugin_dirpaths) dirpaths.push_back(dirpath / "roms");
+    std::vector<library::Item> items;
+    std::set<std::string> ids;
+    for (const auto& dirpath : dirpaths) {
+        std::error_code ec;
+        if (!std::filesystem::is_directory(dirpath, ec)) continue;
+        for (auto& item : read_library_dirpath(dirpath, library::Kind::Rom, complaints)) {
+            if (ids.insert(item.id).second) items.push_back(std::move(item));
+        }
+    }
+    return library::Library(std::move(items), {});
+}
+
 // The filing systems a ROM image provides, by its SHA-1: the DFS releases
 // DfsRomManifest knows and those the Master fits, and the ADFS releases the
 // server ships. This stands until the ROM sidecars say it.
@@ -364,17 +410,46 @@ inline std::string filing_system_of_rom(std::string_view sha1) {
     return {};
 }
 
-// The ROMs the items' `requires.rom` name, by SHA-1 and title. No ROM has a
-// sidecar yet, so a ROM is known by its file `<id>.rom` in `extra_dirpaths`
-// (the floppy library, where a bundled disc's ROMs are extracted beside it)
-// or the server's ROM directory, and titled by its id.
+// The filing systems the fitted ROMs (by SHA-1) provide: a ROM with a
+// sidecar in `rom_library` provides what its "provides" says, and only a
+// ROM with no sidecar falls back to the SHA-1 list (filing_system_of_rom).
+inline std::set<std::string> fitted_filing_systems(const std::set<std::string>& fitted_rom_sha1s,
+                                                   const library::Library& rom_library) {
+    std::set<std::string> filing_systems;
+    for (const auto& sha1 : fitted_rom_sha1s) {
+        const library::Item* described = nullptr;
+        for (const auto& rom : rom_library.items()) {
+            if (rom.sha1 == sha1) {
+                described = &rom;
+                break;
+            }
+        }
+        const auto filing_system =
+            described ? described->provides_filing_system : filing_system_of_rom(sha1);
+        if (!filing_system.empty()) filing_systems.insert(filing_system);
+    }
+    return filing_systems;
+}
+
+// The ROMs the items' `requires.rom` and `requires.mos` name, by SHA-1 and
+// title. A ROM with a sidecar in `rom_library` is known by its sidecar; a ROM
+// without one by its file `<id>.rom` in `extra_dirpaths` (the floppy library,
+// where a bundled disc's ROMs are extracted beside it) or the server's ROM
+// directory, titled by its id.
 inline std::map<std::string, library::KnownRom> known_library_roms(
-    const library::Library& library, const std::vector<std::filesystem::path>& extra_dirpaths) {
+    const library::Library& library, const std::vector<std::filesystem::path>& extra_dirpaths,
+    const library::Library* rom_library = nullptr) {
     std::vector<std::filesystem::path> dirpaths = extra_dirpaths;
     if (auto rom_dirpath = RomPaths::find_rom_directory()) dirpaths.push_back(*rom_dirpath);
     std::map<std::string, library::KnownRom> known;
+    // A ROM with a sidecar is known by its sidecar: its SHA-1 and title.
+    if (rom_library) {
+        for (const auto& rom : rom_library->items()) known[rom.id] = {rom.sha1, rom.title};
+    }
     for (const auto& item : library.items()) {
-        for (const auto& rom_id : item.requires_.roms) {
+        auto named = item.requires_.roms;
+        if (!item.requires_.mos.empty()) named.push_back(item.requires_.mos);
+        for (const auto& rom_id : named) {
             if (known.contains(rom_id)) continue;
             for (const auto& dirpath : dirpaths) {
                 const auto filepath = dirpath / (rom_id + ".rom");
