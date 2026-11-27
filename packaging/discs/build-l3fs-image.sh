@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Rebuild the bundled Level 3 File Server master disc image from component
-# parts, producing discs/bundled/l3fs-v1_26b.tar.xz -- the committed artifact
+# parts, producing discs/library/l3fs-v1_26b.tar.xz -- the committed artifact
 # that the CMake build decompresses and ships (see DiscPaths / deployment.md).
 #
 #   build-l3fs-image.sh [OUT_TARBALL]   build (default: the committed path)
@@ -44,7 +44,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PARTS="$HERE/l3fs-parts"
-COMMITTED_TARBALL="$HERE/../../discs/bundled/l3fs-v1_26b.tar.xz"
+COMMITTED_TARBALL="$HERE/../../discs/library/l3fs-v1_26b.tar.xz"
 IMAGE_ID="l3fs-v1_26b"          # disc-image revision (FS software stays v1.26)
 EPOCH="1987-01-01T00:00:00"     # FIXED file datestamp -- L3FS v1.26 era; see note above
 EPOCH_SECONDS=536457600         # the same instant, as a Unix time (UTC)

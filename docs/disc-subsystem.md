@@ -815,10 +815,10 @@ machine.memory().disc_drive_0.insert(std::move(disc));
 The library (#321; the design is `docs/discussion/library-design.md`, the
 schema `docs/library-manifest.md`) is the curated set of floppy discs the
 server ships. Each is a payload with a sidecar manifest beside it,
-`<id>.json` next to `<id>.<ext>`, in `discs/bundled/` beside the servers
-(installed read-only as `share/beebium/discs/bundled/`; the build extracts
+`<id>.json` next to `<id>.<ext>`, in `discs/library/` beside the servers
+(installed read-only as `share/beebium/discs/library/`; the build extracts
 each bundled tarball that has a sidecar in the source tree's
-`discs/bundled/`). A payload with no sidecar is not an item and is passed
+`discs/library/`). A payload with no sidecar is not an item and is passed
 over in silence. A sidecar that cannot be an item is reported once on stderr
 and left out: one that does not parse, lacks a required field, names a
 `requires` key its kind does not take or a model that does not exist, or

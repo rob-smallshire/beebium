@@ -326,7 +326,7 @@ SCSI disc, and the B+ 128K Music 5000 preset its AMPLE system disc, the AMPLE
 ROMs taken from it, and an Amplinex disc. Such a preset **carries** its discs: the image is
 inside the preset's archive, beside `preset.json`, and the server ships no disc
 images anywhere else. The disc is committed compressed
-(`discs/bundled/<id>.tar.xz`, tiny because the image is almost entirely empty)
+(`discs/library/<id>.tar.xz`, tiny because the image is almost entirely empty)
 and extracted into the preset as the build puts it together. A user who wants
 the Level 3 machine again duplicates its preset (`create-preset --from
 model-b-l3fs-aun --name ...`, which takes the disc with it); one who wants the
@@ -391,7 +391,7 @@ prints the map file path in effect. For the map file and the hint file, see
 revised image ships under a NEW name, so nobody can accidentally ship a
 same-named image with different contents.
 
-**Regenerating a bundled disc**: the committed `.tar.xz` under `discs/bundled/`
+**Regenerating a bundled disc**: the committed `.tar.xz` under `discs/library/`
 is the build input, but it is regenerable from parts, not a hand-made blob. For
 the Level 3 File Server image, `packaging/discs/build-l3fs-image.sh` rebuilds it
 from `packaging/discs/l3fs-parts/` (just the file-server binary and our

@@ -506,7 +506,7 @@ output, and a client's gain, mute and sub-master are the user's amplifier.
 | Resampler | `Music5000Resampler.{hpp,cpp}` | `tests/test_music5000_resampler.cpp`: exactly 128 outputs per 125 inputs without drift, unity DC gain, group delay, a clean 1 kHz tone |
 | Extension | `HybridMusic5000.{hpp,cpp}`, `plugin_entry.cpp`, `manifest.json`, `CMakeLists.txt` | `tests/test_music5000_extension.cpp`: writes through pages `&30`-`&3F`, 46875 samples per emulated second, reset on power-on and BREAK, the two units and the SCSI adapter sharing the bus, an unknown unit rejected, the level mapping, 48000 samples per second without repeats, a 1 kHz tone end to end |
 | Machine, from BASIC | | `clients/beebium-python-client/tests/test_music5000.py`: the format describes the board, 440 Hz written through JIM plays in field 2, a Music 3000 plays in field 3 |
-| Machine, from AMPLE | preset `model-b-plus-128k-music-5000`, `discs/bundled/*.tar.xz`, `packaging/discs/build-music5000-discs.sh` | `clients/beebium-python-client/tests/test_music5000_ample.py`: boots to Studio 5000, plays Pavane, measures field 2 |
+| Machine, from AMPLE | preset `model-b-plus-128k-music-5000`, `discs/library/*.tar.xz`, `packaging/discs/build-music5000-discs.sh` | `clients/beebium-python-client/tests/test_music5000_ample.py`: boots to Studio 5000, plays Pavane, measures field 2 |
 | macOS client | `clients/macos/Beebium/Beebium/Audio*.swift` | `clients/macos/Beebium/BeebiumTests/AudioRendererTests.swift`: lockstep rings, bipolar mix, sub-masters |
 | Installed tree | `cmake/InstallSmokeTest.cmake`, `scripts/smoke-installed-tree.sh`, `packaging/homebrew/test-formula.sh`, `.github/workflows/windows-package.yml` | each expects the `hybrid-music-5000` plugin to be present and loadable |
 

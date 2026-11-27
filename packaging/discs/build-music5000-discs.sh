@@ -4,15 +4,15 @@
 # producing the committed artifacts that the CMake build decompresses into the
 # model-b-plus-128k-music-5000 preset (see DiscPaths / deployment.md):
 #
-#   discs/bundled/hybrid-music-5000-system-4.tar.xz
+#   discs/library/hybrid-music-5000-system-4.tar.xz
 #       hybrid-music-5000-system-4.ssd   the Music 5000 System Disk, adapted
 #       hybrid-ample_1_00.rom            the AMPLE Nucleus 1.00 ROM, from it
 #       hybrid-anhf.rom                  the AMPLE Nucleus Help File ROM, from it,
 #                                        padded to 16 KiB
-#   discs/bundled/amplinex-001-002.tar.xz
+#   discs/library/amplinex-001-002.tar.xz
 #       amplinex-001-002.dsd             Amplinex 001 and 002, unchanged
 #
-#   build-music5000-discs.sh [OUT_DIRPATH]   build (default: discs/bundled/)
+#   build-music5000-discs.sh [OUT_DIRPATH]   build (default: discs/library/)
 #   build-music5000-discs.sh --check         build twice; fail unless both
 #                                            builds are byte-identical and
 #                                            match the committed tarballs
@@ -43,7 +43,7 @@ set -euo pipefail
 
 HERE_DIRPATH="$(cd "$(dirname "$0")" && pwd)"
 PARTS_DIRPATH="$HERE_DIRPATH/music5000-parts"
-COMMITTED_DIRPATH="$HERE_DIRPATH/../../discs/bundled"
+COMMITTED_DIRPATH="$HERE_DIRPATH/../../discs/library"
 SYSTEM_ID="hybrid-music-5000-system-4"
 AMPLINEX_ID="amplinex-001-002"
 AMPLE_ROM_FILENAME="hybrid-ample_1_00.rom"

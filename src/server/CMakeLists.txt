@@ -21,11 +21,11 @@ set(PRESETS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/presets")
 file(MAKE_DIRECTORY ${PRESETS_OUTPUT_DIR})
 
 # Bundled discs: a disc a system preset carries, committed compressed
-# (discs/bundled/<id>.tar.xz, ~55 KB for the 99%-sparse L3FS image, carrying
+# (discs/library/<id>.tar.xz, ~55 KB for the 99%-sparse L3FS image, carrying
 # <id>.dat + <id>.dsc) and extracted into the preset as it is put together,
 # so it ships inside the preset's archive and nowhere else.
 # l3fs-v1_26b is the auto-starting revision (see packaging/discs/build-l3fs-image.sh).
-set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/bundled")
+set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # hybrid-music-5000-system-4 (the Music 5000 System Disk, adapted, with the
 # AMPLE ROMs extracted from it) and amplinex-001-002 are built by
 # packaging/discs/build-music5000-discs.sh.
@@ -447,12 +447,12 @@ if(server_output_dirpath)
         "beebium-blank-templates stages into ${CMAKE_CURRENT_BINARY_DIR} and must follow it.")
 endif()
 # The floppy disc library (#321): each bundled disc that has a sidecar
-# manifest (discs/bundled/<id>.json beside <id>.tar.xz), extracted with its
-# sidecar into discs/bundled/ beside the servers, where LibraryService finds
-# it, and installed read-only to share/beebium/discs/bundled. A bundled disc
+# manifest (discs/library/<id>.json beside <id>.tar.xz), extracted with its
+# sidecar into discs/library/ beside the servers, where LibraryService finds
+# it, and installed read-only to share/beebium/discs/library. A bundled disc
 # without a sidecar is not a library item and is not staged. The directory is
 # emptied first, so an item whose sidecar is removed does not linger.
-set(FLOPPY_LIBRARY_STAGE_DIRPATH "${CMAKE_CURRENT_BINARY_DIR}/discs/bundled")
+set(FLOPPY_LIBRARY_STAGE_DIRPATH "${CMAKE_CURRENT_BINARY_DIR}/discs/library")
 set(floppy_library_commands "")
 set(floppy_library_sidecar_filepaths "")
 foreach(disc_id ${BUNDLED_DISC_IDS})
@@ -471,9 +471,9 @@ set(floppy_library_config_copy "")
 if(beebium_multi_config)
     # The servers run from $<CONFIG>/, so the library goes beside them there.
     set(floppy_library_config_copy
-        COMMAND ${CMAKE_COMMAND} -E rm -rf "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/discs/bundled"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/discs/library"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${FLOPPY_LIBRARY_STAGE_DIRPATH}"
-            "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/discs/bundled")
+            "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/discs/library")
 endif()
 add_custom_target(beebium-floppy-library
     COMMAND ${CMAKE_COMMAND} -E rm -rf "${FLOPPY_LIBRARY_STAGE_DIRPATH}"
@@ -803,7 +803,7 @@ install(DIRECTORY ${BLANK_DISCS_SRC_DIR}/
 # The floppy disc library, its masters read-only (a user's writes go to their
 # own working copy, never here).
 install(DIRECTORY ${FLOPPY_LIBRARY_STAGE_DIRPATH}/
-    DESTINATION share/beebium/discs/bundled
+    DESTINATION share/beebium/discs/library
     FILE_PERMISSIONS OWNER_READ GROUP_READ WORLD_READ
 )
 install(DIRECTORY ${TAPE_LIBRARY_STAGE_DIRPATH}/

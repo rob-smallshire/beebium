@@ -2,8 +2,8 @@
 
 The two disc images here are the originals, committed byte for byte as
 downloaded. `../build-music5000-discs.sh` builds the bundled masters from them
-(`discs/bundled/hybrid-music-5000-system-4.tar.xz` and
-`discs/bundled/amplinex-001-002.tar.xz`), which ship inside the
+(`discs/library/hybrid-music-5000-system-4.tar.xz` and
+`discs/library/amplinex-001-002.tar.xz`), which ship inside the
 `model-b-plus-128k-music-5000` preset.
 
 They are redistributed here by the decision of Beebium's owner, Robert

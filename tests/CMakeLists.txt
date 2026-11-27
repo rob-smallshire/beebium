@@ -122,7 +122,7 @@ target_link_libraries(test_library PRIVATE
     Catch2::Catch2WithMain
 )
 target_compile_definitions(test_library PRIVATE
-    BEEBIUM_FLOPPY_LIBRARY_DIR="${CMAKE_BINARY_DIR}/src/server/discs/bundled"
+    BEEBIUM_FLOPPY_LIBRARY_DIR="${CMAKE_BINARY_DIR}/src/server/discs/library"
 )
 add_dependencies(test_library beebium-floppy-library)
 catch_discover_tests(test_library)

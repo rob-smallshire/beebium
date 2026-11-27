@@ -47,8 +47,8 @@
 namespace beebium::server {
 
 // The floppy disc library: the bundled discs' directory beside the servers
-// (discs/bundled/, to be renamed discs/library/ in a later round).
-inline constexpr std::string_view FLOPPY_LIBRARY_DIRNAME = "discs/bundled";
+// (discs/library/).
+inline constexpr std::string_view FLOPPY_LIBRARY_DIRNAME = "discs/library";
 
 inline std::optional<std::filesystem::path> find_floppy_library_dirpath() {
     return find_system_dirpath(FLOPPY_LIBRARY_DIRNAME);
