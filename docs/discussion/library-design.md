@@ -110,15 +110,19 @@ offers so the gap is seen. The details and the settled questions are in
 ## Borrowing a writable item: the working copy
 
 Inserting a writable library item resolves to **this user's persistent
-working copy**, created from the read-only master on first use, exactly as
-the SCSI masters work today through `DiscPaths`: the copy lives in the
-per-user Beebium directory beside the user's presets, is made writable, and
-persists across eject, relaunch and reboot, so saved games on the Welcome
-Disc survive. The master is never opened for writing. A saved machine
-records the bare library name and reopens on any host with that user's own
-copy there. The same library disc in both drives is refused, as the same
-image is today. Library inserts are not added to Recent, which is for the
-user's own files.
+working copy**, created from the read-only master on first use, on the
+model the SCSI masters established: the copy lives in the per-user Beebium
+state directory, under `library/<kind>/`, is made writable, and persists
+across eject, relaunch and reboot, so saved games on the Welcome Disc
+survive. (A SCSI master a preset names is today copied into the machine's
+own directory instead; the library's copy is per user, not per machine,
+because the same borrowed disc is expected in many machines.) The master
+is never opened for writing. A saved machine records the bare library name
+and reopens on any host with that user's own copy there. The same library
+id in both drives is refused, since both would be the one working copy;
+nothing refuses the same file-backed image twice today, and that is left
+alone. Library inserts are not added to Recent, which is for the user's
+own files.
 
 Two actions appear on the occupied row's chevron menu for a borrowed,
 writable item and nowhere else:
@@ -242,8 +246,11 @@ them into the one listing.
 **Where things live** is in the schema document: `roms/`, `discs/library/`
 (the present `discs/bundled/`, renamed), `tapes/library/`, and the plugin
 directories. The compressed `.tar.xz` masters are a build-time storage
-form; a tarball holding a disc and two ROMs is three items with three
-sidecars.
+form; the build extracts each tarball that has a sidecar, with its
+sidecar, into the library directory beside the server, and that directory
+is installed. A tarball holding a disc and two ROMs is three items with
+three sidecars. The L3FS image is a SCSI hard disc, not a floppy, and
+waits for a hard-disc kind.
 
 **Protocol.** New service and new fields, so the fingerprint changes and
 this is a minor-release item. #319 (remove `InstallDiscController`) rides
