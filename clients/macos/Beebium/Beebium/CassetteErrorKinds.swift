@@ -32,6 +32,12 @@ extension Beebium_CassetteErrorKind {
         case .liveSource: return "Not on a live tape"
         case .invalidFormat: return "Invalid audio format"
         case .notReady: return "Signal map not ready"
+        case .unknownLibraryTape: return "Not in library"
+        case .notBorrowed: return "Not a library tape"
+        case .readOnlyItem: return "Read-only"
+        case .destinationExists: return "File exists"
+        case .wrongExtension: return "Wrong extension"
+        case .writeFailed: return "Couldn't write tape"
         case .unspecified, .UNRECOGNIZED: return nil
         }
     }

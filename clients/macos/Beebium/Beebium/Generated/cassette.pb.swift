@@ -21,8 +21,8 @@ fileprivate struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobuf.ProtobufAP
   typealias Version = _2
 }
 
-public enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
-  public typealias RawValue = Int
+enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
   case unspecified // = 0
 
   /// the model has no cassette interface
@@ -34,7 +34,7 @@ public enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   /// opened, but could not be read to the end
   case unreadable // = 3
 
-  /// not a UEF or CSW
+  /// not a UEF, CSW or WAV
   case unsupportedFormat // = 4
 
   /// recognised, but refused (a disc chunk, a version, a value out of range, a blank tape template)
@@ -49,7 +49,7 @@ public enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   /// a seek to a negative position
   case invalidPosition // = 8
 
-  /// record on a tape that cannot be recorded on (a CSW or WAV, or a file the server cannot write)
+  /// record on a tape that cannot be recorded on (a CSW or WAV, a UEF with chunk &0113 or held only in memory, or one whose file or folder the server cannot write)
   case readOnly // = 9
 
   /// seek, wind or record on a live tape
@@ -60,13 +60,31 @@ public enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
 
   /// the tape's signal map is not computed yet (SeekToAppendPoint)
   case notReady // = 12
+
+  /// InsertTape's url is a bare name the tape library does not hold
+  case unknownLibraryTape // = 13
+
+  /// the deck's tape is the user's own file, not a library tape
+  case notBorrowed // = 14
+
+  /// the library tape is read-only: it has no working copy
+  case readOnlyItem // = 15
+
+  /// SaveTapeCopy's destination exists and overwrite was not set
+  case destinationExists // = 16
+
+  /// SaveTapeCopy's destination ends in another extension than the tape's
+  case wrongExtension // = 17
+
+  /// the copy could not be read or written
+  case writeFailed // = 18
   case UNRECOGNIZED(Int)
 
-  public init() {
+  init() {
     self = .unspecified
   }
 
-  public init?(rawValue: Int) {
+  init?(rawValue: Int) {
     switch rawValue {
     case 0: self = .unspecified
     case 1: self = .noCassetteInterface
@@ -81,11 +99,17 @@ public enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 10: self = .liveSource
     case 11: self = .invalidFormat
     case 12: self = .notReady
+    case 13: self = .unknownLibraryTape
+    case 14: self = .notBorrowed
+    case 15: self = .readOnlyItem
+    case 16: self = .destinationExists
+    case 17: self = .wrongExtension
+    case 18: self = .writeFailed
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
 
-  public var rawValue: Int {
+  var rawValue: Int {
     switch self {
     case .unspecified: return 0
     case .noCassetteInterface: return 1
@@ -100,12 +124,18 @@ public enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .liveSource: return 10
     case .invalidFormat: return 11
     case .notReady: return 12
+    case .unknownLibraryTape: return 13
+    case .notBorrowed: return 14
+    case .readOnlyItem: return 15
+    case .destinationExists: return 16
+    case .wrongExtension: return 17
+    case .writeFailed: return 18
     case .UNRECOGNIZED(let i): return i
     }
   }
 
   // The compiler won't synthesize support with the UNRECOGNIZED case.
-  public static let allCases: [Beebium_CassetteErrorKind] = [
+  static let allCases: [Beebium_CassetteErrorKind] = [
     .unspecified,
     .noCassetteInterface,
     .cannotOpen,
@@ -119,12 +149,18 @@ public enum Beebium_CassetteErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
     .liveSource,
     .invalidFormat,
     .notReady,
+    .unknownLibraryTape,
+    .notBorrowed,
+    .readOnlyItem,
+    .destinationExists,
+    .wrongExtension,
+    .writeFailed,
   ]
 
 }
 
-public enum Beebium_TapeTransport: SwiftProtobuf.Enum, Swift.CaseIterable {
-  public typealias RawValue = Int
+enum Beebium_TapeTransport: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
   case stopped // = 0
   case playing // = 1
   case recording // = 2
@@ -132,11 +168,11 @@ public enum Beebium_TapeTransport: SwiftProtobuf.Enum, Swift.CaseIterable {
   case fastForwarding // = 4
   case UNRECOGNIZED(Int)
 
-  public init() {
+  init() {
     self = .stopped
   }
 
-  public init?(rawValue: Int) {
+  init?(rawValue: Int) {
     switch rawValue {
     case 0: self = .stopped
     case 1: self = .playing
@@ -147,7 +183,7 @@ public enum Beebium_TapeTransport: SwiftProtobuf.Enum, Swift.CaseIterable {
     }
   }
 
-  public var rawValue: Int {
+  var rawValue: Int {
     switch self {
     case .stopped: return 0
     case .playing: return 1
@@ -159,7 +195,7 @@ public enum Beebium_TapeTransport: SwiftProtobuf.Enum, Swift.CaseIterable {
   }
 
   // The compiler won't synthesize support with the UNRECOGNIZED case.
-  public static let allCases: [Beebium_TapeTransport] = [
+  static let allCases: [Beebium_TapeTransport] = [
     .stopped,
     .playing,
     .recording,
@@ -169,8 +205,8 @@ public enum Beebium_TapeTransport: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
-public enum Beebium_AudioSampleFormat: SwiftProtobuf.Enum, Swift.CaseIterable {
-  public typealias RawValue = Int
+enum Beebium_AudioSampleFormat: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
   case unspecified // = 0
 
   /// signed 16-bit
@@ -180,11 +216,11 @@ public enum Beebium_AudioSampleFormat: SwiftProtobuf.Enum, Swift.CaseIterable {
   case f32 // = 2
   case UNRECOGNIZED(Int)
 
-  public init() {
+  init() {
     self = .unspecified
   }
 
-  public init?(rawValue: Int) {
+  init?(rawValue: Int) {
     switch rawValue {
     case 0: self = .unspecified
     case 1: self = .s16
@@ -193,7 +229,7 @@ public enum Beebium_AudioSampleFormat: SwiftProtobuf.Enum, Swift.CaseIterable {
     }
   }
 
-  public var rawValue: Int {
+  var rawValue: Int {
     switch self {
     case .unspecified: return 0
     case .s16: return 1
@@ -203,7 +239,7 @@ public enum Beebium_AudioSampleFormat: SwiftProtobuf.Enum, Swift.CaseIterable {
   }
 
   // The compiler won't synthesize support with the UNRECOGNIZED case.
-  public static let allCases: [Beebium_AudioSampleFormat] = [
+  static let allCases: [Beebium_AudioSampleFormat] = [
     .unspecified,
     .s16,
     .f32,
@@ -212,8 +248,8 @@ public enum Beebium_AudioSampleFormat: SwiftProtobuf.Enum, Swift.CaseIterable {
 }
 
 /// Why a CreateTape failed, so a client can react without parsing `error`.
-public enum Beebium_CreateTapeErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
-  public typealias RawValue = Int
+enum Beebium_CreateTapeErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
   case unspecified // = 0
 
   /// no template has that label
@@ -229,11 +265,11 @@ public enum Beebium_CreateTapeErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable 
   case wrongExtension // = 4
   case UNRECOGNIZED(Int)
 
-  public init() {
+  init() {
     self = .unspecified
   }
 
-  public init?(rawValue: Int) {
+  init?(rawValue: Int) {
     switch rawValue {
     case 0: self = .unspecified
     case 1: self = .unknownLabel
@@ -244,7 +280,7 @@ public enum Beebium_CreateTapeErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable 
     }
   }
 
-  public var rawValue: Int {
+  var rawValue: Int {
     switch self {
     case .unspecified: return 0
     case .unknownLabel: return 1
@@ -256,7 +292,7 @@ public enum Beebium_CreateTapeErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable 
   }
 
   // The compiler won't synthesize support with the UNRECOGNIZED case.
-  public static let allCases: [Beebium_CreateTapeErrorKind] = [
+  static let allCases: [Beebium_CreateTapeErrorKind] = [
     .unspecified,
     .unknownLabel,
     .destinationExists,
@@ -266,282 +302,295 @@ public enum Beebium_CreateTapeErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable 
 
 }
 
-public struct Beebium_TapeMetadata: Sendable {
+struct Beebium_TapeMetadata: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// the file's name
-  public var name: String = String()
+  var name: String = String()
 
   /// the source, as given
-  public var url: String = String()
+  var url: String = String()
 
   /// "UEF", "CSW", "WAV" or "LIVE"
-  public var format: String = String()
+  var format: String = String()
 
   /// the image's own title (UEF &0009), else empty
-  public var title: String = String()
+  var title: String = String()
 
   /// the tool that made the image (UEF &0000, the CSW's application), else empty
-  public var origin: String = String()
+  var origin: String = String()
 
   /// the machine the image says it is for (UEF &0005), else empty
-  public var targetMachine: String = String()
+  var targetMachine: String = String()
 
   /// the tape's length; 0 when unknown
-  public var durationSeconds: Double = 0
+  var durationSeconds: Double = 0
 
   /// whether Record can record on it: a UEF whose file the server can write
-  public var recordable: Bool = false
+  var recordable: Bool = false
 
   /// a WAV's or live stream's rate in Hz; 0 for UEF and CSW
-  public var sampleRate: UInt32 = 0
+  var sampleRate: UInt32 = 0
 
   /// a stereo WAV's or live stream's channel, "left" or "right"; empty for a mono source, UEF and CSW
-  public var channel: String = String()
+  var channel: String = String()
 
   /// when !recordable, why, as a sentence (the one Record refuses with)
-  public var recordRefusal: String = String()
+  var recordRefusal: String = String()
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_DeckStatus: @unchecked Sendable {
+struct Beebium_DeckStatus: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// false on a model without one
-  public var hasCassetteInterface_p: Bool {
+  var hasCassetteInterface_p: Bool {
     get {return _storage._hasCassetteInterface_p}
     set {_uniqueStorage()._hasCassetteInterface_p = newValue}
   }
 
   /// (not has_tape: protobuf derives has_tape() from field 3)
-  public var tapeInserted: Bool {
+  var tapeInserted: Bool {
     get {return _storage._tapeInserted}
     set {_uniqueStorage()._tapeInserted = newValue}
   }
 
   /// set when tape_inserted
-  public var tape: Beebium_TapeMetadata {
+  var tape: Beebium_TapeMetadata {
     get {return _storage._tape ?? Beebium_TapeMetadata()}
     set {_uniqueStorage()._tape = newValue}
   }
   /// Returns true if `tape` has been explicitly set.
-  public var hasTape: Bool {return _storage._tape != nil}
+  var hasTape: Bool {return _storage._tape != nil}
   /// Clears the value of `tape`. Subsequent reads from it will return its default value.
-  public mutating func clearTape() {_uniqueStorage()._tape = nil}
+  mutating func clearTape() {_uniqueStorage()._tape = nil}
 
-  public var transport: Beebium_TapeTransport {
+  var transport: Beebium_TapeTransport {
     get {return _storage._transport}
     set {_uniqueStorage()._transport = newValue}
   }
 
   /// tape time, in seconds of the ULA clock
-  public var positionSeconds: Double {
+  var positionSeconds: Double {
     get {return _storage._positionSeconds}
     set {_uniqueStorage()._positionSeconds = newValue}
   }
 
   /// the relay, latch bit 7, whether or not a tape is in
-  public var motorOn: Bool {
+  var motorOn: Bool {
     get {return _storage._motorOn}
     set {_uniqueStorage()._motorOn = newValue}
   }
 
   /// "ferranti" or "vlsi"
-  public var ulaPart: String {
+  var ulaPart: String {
     get {return _storage._ulaPart}
     set {_uniqueStorage()._ulaPart = newValue}
   }
 
   /// For a live tape: how full its ring is (0 to 1), and the samples dropped
   /// because it was full and those made up as silence because it was empty.
-  public var liveRingFill: Double {
+  var liveRingFill: Double {
     get {return _storage._liveRingFill}
     set {_uniqueStorage()._liveRingFill = newValue}
   }
 
-  public var liveOverruns: UInt64 {
+  var liveOverruns: UInt64 {
     get {return _storage._liveOverruns}
     set {_uniqueStorage()._liveOverruns = newValue}
   }
 
-  public var liveUnderruns: UInt64 {
+  var liveUnderruns: UInt64 {
     get {return _storage._liveUnderruns}
     set {_uniqueStorage()._liveUnderruns = newValue}
   }
 
   /// The tape's signal map: whether one is ready for the tape in the deck,
   /// and how many have been published, so a client knows when to fetch it.
-  public var signalMapReady: Bool {
+  var signalMapReady: Bool {
     get {return _storage._signalMapReady}
     set {_uniqueStorage()._signalMapReady = newValue}
   }
 
-  public var signalMapGeneration: UInt32 {
+  var signalMapGeneration: UInt32 {
     get {return _storage._signalMapGeneration}
     set {_uniqueStorage()._signalMapGeneration = newValue}
   }
 
   /// Empty when SeekToAppendPoint would be accepted now, else the sentence it
   /// would refuse with (no tape, a live input, the map not ready yet).
-  public var appendRefusal: String {
+  var appendRefusal: String {
     get {return _storage._appendRefusal}
     set {_uniqueStorage()._appendRefusal = newValue}
   }
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  /// A borrowed library tape's id and title (#321); empty for a tape from
+  /// the user's own file. tape.name carries the title too.
+  var libraryID: String {
+    get {return _storage._libraryID}
+    set {_uniqueStorage()._libraryID = newValue}
+  }
 
-  public init() {}
+  var libraryTitle: String {
+    get {return _storage._libraryTitle}
+    set {_uniqueStorage()._libraryTitle = newValue}
+  }
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
 }
 
-public struct Beebium_InsertTapeRequest: Sendable {
+struct Beebium_InsertTapeRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// a file:// URI or an absolute path
-  public var url: String = String()
+  /// a file:// URI, an absolute path, or a library id (a bare
+  var url: String = String()
 
-  /// a stereo WAV's channel, "left" or "right"; absent, the louder
-  public var channel: String {
+  /// name), which inserts this user's working copy of a writable
+  /// library tape or the read-only master of any other
+  var channel: String {
     get {return _channel ?? String()}
     set {_channel = newValue}
   }
   /// Returns true if `channel` has been explicitly set.
-  public var hasChannel: Bool {return self._channel != nil}
+  var hasChannel: Bool {return self._channel != nil}
   /// Clears the value of `channel`. Subsequent reads from it will return its default value.
-  public mutating func clearChannel() {self._channel = nil}
+  mutating func clearChannel() {self._channel = nil}
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 
   fileprivate var _channel: String? = nil
 }
 
-public struct Beebium_InsertTapeResponse: Sendable {
+struct Beebium_InsertTapeResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var success: Bool = false
+  var success: Bool = false
 
   /// a sentence when !success
-  public var error: String = String()
+  var error: String = String()
 
-  public var kind: Beebium_CassetteErrorKind = .unspecified
+  var kind: Beebium_CassetteErrorKind = .unspecified
 
   /// set on success
-  public var tape: Beebium_TapeMetadata {
+  var tape: Beebium_TapeMetadata {
     get {return _tape ?? Beebium_TapeMetadata()}
     set {_tape = newValue}
   }
   /// Returns true if `tape` has been explicitly set.
-  public var hasTape: Bool {return self._tape != nil}
+  var hasTape: Bool {return self._tape != nil}
   /// Clears the value of `tape`. Subsequent reads from it will return its default value.
-  public mutating func clearTape() {self._tape = nil}
+  mutating func clearTape() {self._tape = nil}
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 
   fileprivate var _tape: Beebium_TapeMetadata? = nil
 }
 
-public struct Beebium_CassetteResponse: Sendable {
+struct Beebium_CassetteResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var success: Bool = false
+  var success: Bool = false
 
   /// a sentence when !success
-  public var error: String = String()
+  var error: String = String()
 
-  public var kind: Beebium_CassetteErrorKind = .unspecified
+  var kind: Beebium_CassetteErrorKind = .unspecified
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_EjectTapeRequest: Sendable {
+struct Beebium_EjectTapeRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_PlayRequest: Sendable {
+struct Beebium_PlayRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_StopRequest: Sendable {
+struct Beebium_StopRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_RewindRequest: Sendable {
+struct Beebium_RewindRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_FastForwardRequest: Sendable {
+struct Beebium_FastForwardRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_RecordRequest: Sendable {
+struct Beebium_RecordRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_AudioInputChunk: Sendable {
+struct Beebium_AudioInputChunk: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var payload: Beebium_AudioInputChunk.OneOf_Payload? = nil
+  var payload: Beebium_AudioInputChunk.OneOf_Payload? = nil
 
   /// the first message, once
-  public var format: Beebium_AudioInputFormat {
+  var format: Beebium_AudioInputFormat {
     get {
       if case .format(let v)? = payload {return v}
       return Beebium_AudioInputFormat()
@@ -550,7 +599,7 @@ public struct Beebium_AudioInputChunk: Sendable {
   }
 
   /// then samples, little-endian, in the stated format
-  public var samples: Data {
+  var samples: Data {
     get {
       if case .samples(let v)? = payload {return v}
       return Data()
@@ -558,9 +607,9 @@ public struct Beebium_AudioInputChunk: Sendable {
     set {payload = .samples(newValue)}
   }
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public enum OneOf_Payload: Equatable, Sendable {
+  enum OneOf_Payload: Equatable, Sendable {
     /// the first message, once
     case format(Beebium_AudioInputFormat)
     /// then samples, little-endian, in the stated format
@@ -568,250 +617,325 @@ public struct Beebium_AudioInputChunk: Sendable {
 
   }
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_AudioInputFormat: Sendable {
+struct Beebium_AudioInputFormat: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// 8000 to 192000
-  public var sampleRate: UInt32 = 0
+  var sampleRate: UInt32 = 0
 
-  public var sampleFormat: Beebium_AudioSampleFormat = .unspecified
+  var sampleFormat: Beebium_AudioSampleFormat = .unspecified
 
   /// 1 or 2
-  public var channels: UInt32 = 0
+  var channels: UInt32 = 0
 
   /// for 2 channels: "left" or "right"; absent means left
-  public var channel: String = String()
+  var channel: String = String()
 
   /// the host device, for display; names the live tape
-  public var deviceName: String = String()
+  var deviceName: String = String()
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_StreamAudioSummary: Sendable {
+struct Beebium_StreamAudioSummary: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var samplesReceived: UInt64 = 0
+  var samplesReceived: UInt64 = 0
 
   /// overruns
-  public var samplesDropped: UInt64 = 0
+  var samplesDropped: UInt64 = 0
 
   /// underruns
-  public var silenceSamplesInserted: UInt64 = 0
+  var silenceSamplesInserted: UInt64 = 0
 
   /// a sentence when the stream was refused or failed
-  public var error: String = String()
+  var error: String = String()
 
-  public var kind: Beebium_CassetteErrorKind = .unspecified
+  var kind: Beebium_CassetteErrorKind = .unspecified
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_ListBlankTapesRequest: Sendable {
+struct Beebium_ListBlankTapesRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_ListBlankTapesResponse: Sendable {
+struct Beebium_ListBlankTapesResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// in file name order
-  public var tapes: [Beebium_BlankTape] = []
+  var tapes: [Beebium_BlankTape] = []
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
 /// A blank tape template.
-public struct Beebium_BlankTape: Sendable {
+struct Beebium_BlankTape: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// the file name without its extension, e.g. "C15"
-  public var label: String = String()
+  var label: String = String()
 
   /// e.g. "C15.uef"
-  public var filename: String = String()
+  var filename: String = String()
 
   /// "tape"
-  public var kind: String = String()
+  var kind: String = String()
 
-  public var sizeBytes: UInt64 = 0
+  var sizeBytes: UInt64 = 0
 
-  public var durationSeconds: Double = 0
+  var durationSeconds: Double = 0
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_CreateTapeRequest: Sendable {
+struct Beebium_CreateTapeRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// a template's label, from ListBlankTapes
-  public var label: String = String()
+  var label: String = String()
 
   /// the new tape's path on the server's host; without an extension, .uef is added
-  public var destinationPath: String = String()
+  var destinationPath: String = String()
 
   /// replace an existing file at destination_path
-  public var overwrite: Bool = false
+  var overwrite: Bool = false
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_CreateTapeResponse: Sendable {
+struct Beebium_CreateTapeResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var success: Bool = false
+  var success: Bool = false
 
-  /// a lower-case message if !success
-  public var error: String = String()
+  /// a sentence if !success
+  var error: String = String()
 
-  public var kind: Beebium_CreateTapeErrorKind = .unspecified
+  var kind: Beebium_CreateTapeErrorKind = .unspecified
 
   /// the absolute path of the new tape, if success
-  public var path: String = String()
+  var path: String = String()
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_SeekRequest: Sendable {
+struct Beebium_SeekRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var positionSeconds: Double = 0
+  var positionSeconds: Double = 0
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_GetDeckStatusRequest: Sendable {
+struct Beebium_GetDeckStatusRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_SubscribeDeckStatusRequest: Sendable {
+struct Beebium_SubscribeDeckStatusRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// default 100
-  public var minIntervalMs: UInt32 = 0
+  var minIntervalMs: UInt32 = 0
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_GetTapeSignalMapRequest: Sendable {
+struct Beebium_GetTapeSignalMapRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_SeekToAppendPointRequest: Sendable {
+struct Beebium_SeekToAppendPointRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
-public struct Beebium_SeekToAppendPointResponse: Sendable {
+struct Beebium_SeekToAppendPointResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var success: Bool = false
+  var success: Bool = false
 
   /// a sentence when !success
-  public var error: String = String()
+  var error: String = String()
 
   /// DECK_EMPTY, LIVE_SOURCE, NOT_READY or NO_CASSETTE_INTERFACE
-  public var kind: Beebium_CassetteErrorKind = .unspecified
+  var kind: Beebium_CassetteErrorKind = .unspecified
 
   /// where the head now is
-  public var positionSeconds: Double = 0
+  var positionSeconds: Double = 0
 
   /// the append point was at or past the end: no room, and the deck stopped
-  public var atEnd: Bool = false
+  var atEnd: Bool = false
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
 }
 
 /// One level a second of tape, the fraction of that second within a run of
 /// edges (each less than 4 ms after the last), carrier included: 0 silent
 /// throughout, 255 signal throughout.
-public struct Beebium_TapeSignalMap: Sendable {
+struct Beebium_TapeSignalMap: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// false with no tape, or no cassette interface
-  public var success: Bool = false
+  var success: Bool = false
 
   /// a sentence when !success
-  public var error: String = String()
+  var error: String = String()
 
   /// DECK_EMPTY or NO_CASSETTE_INTERFACE
-  public var kind: Beebium_CassetteErrorKind = .unspecified
+  var kind: Beebium_CassetteErrorKind = .unspecified
 
   /// false while the map is being computed, or for a live tape
-  public var ready: Bool = false
+  var ready: Bool = false
 
   /// the number of levels, the tape's duration rounded up
-  public var seconds: UInt32 = 0
+  var seconds: UInt32 = 0
 
   /// one byte a second, 0 (silent) to 255 (signal throughout)
-  public var levels: Data = Data()
+  var levels: Data = Data()
 
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
+  var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  public init() {}
+  init() {}
+}
+
+struct Beebium_SaveTapeCopyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// a path on the server's host; without an extension, the tape's is added
+  var destinationPath: String = String()
+
+  /// replace an existing file at destination_path
+  var overwrite: Bool = false
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_SaveTapeCopyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var success: Bool = false
+
+  /// a sentence when !success
+  var error: String = String()
+
+  /// the copy's absolute path, on success
+  var createdPath: String = String()
+
+  var kind: Beebium_CassetteErrorKind = .unspecified
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_RestoreOriginalTapeRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_RestoreOriginalTapeResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var success: Bool = false
+
+  /// a sentence when !success
+  var error: String = String()
+
+  var kind: Beebium_CassetteErrorKind = .unspecified
+
+  /// set on success
+  var tape: Beebium_TapeMetadata {
+    get {return _tape ?? Beebium_TapeMetadata()}
+    set {_tape = newValue}
+  }
+  /// Returns true if `tape` has been explicitly set.
+  var hasTape: Bool {return self._tape != nil}
+  /// Clears the value of `tape`. Subsequent reads from it will return its default value.
+  mutating func clearTape() {self._tape = nil}
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _tape: Beebium_TapeMetadata? = nil
 }
 
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
@@ -819,26 +943,26 @@ public struct Beebium_TapeSignalMap: Sendable {
 fileprivate let _protobuf_package = "beebium"
 
 extension Beebium_CassetteErrorKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CASSETTE_ERROR_KIND_UNSPECIFIED\0\u{1}CASSETTE_ERROR_KIND_NO_CASSETTE_INTERFACE\0\u{1}CASSETTE_ERROR_KIND_CANNOT_OPEN\0\u{1}CASSETTE_ERROR_KIND_UNREADABLE\0\u{1}CASSETTE_ERROR_KIND_UNSUPPORTED_FORMAT\0\u{1}CASSETTE_ERROR_KIND_INVALID_IMAGE\0\u{1}CASSETTE_ERROR_KIND_DECK_OCCUPIED\0\u{1}CASSETTE_ERROR_KIND_DECK_EMPTY\0\u{1}CASSETTE_ERROR_KIND_INVALID_POSITION\0\u{1}CASSETTE_ERROR_KIND_READ_ONLY\0\u{1}CASSETTE_ERROR_KIND_LIVE_SOURCE\0\u{1}CASSETTE_ERROR_KIND_INVALID_FORMAT\0\u{1}CASSETTE_ERROR_KIND_NOT_READY\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CASSETTE_ERROR_KIND_UNSPECIFIED\0\u{1}CASSETTE_ERROR_KIND_NO_CASSETTE_INTERFACE\0\u{1}CASSETTE_ERROR_KIND_CANNOT_OPEN\0\u{1}CASSETTE_ERROR_KIND_UNREADABLE\0\u{1}CASSETTE_ERROR_KIND_UNSUPPORTED_FORMAT\0\u{1}CASSETTE_ERROR_KIND_INVALID_IMAGE\0\u{1}CASSETTE_ERROR_KIND_DECK_OCCUPIED\0\u{1}CASSETTE_ERROR_KIND_DECK_EMPTY\0\u{1}CASSETTE_ERROR_KIND_INVALID_POSITION\0\u{1}CASSETTE_ERROR_KIND_READ_ONLY\0\u{1}CASSETTE_ERROR_KIND_LIVE_SOURCE\0\u{1}CASSETTE_ERROR_KIND_INVALID_FORMAT\0\u{1}CASSETTE_ERROR_KIND_NOT_READY\0\u{1}CASSETTE_ERROR_KIND_UNKNOWN_LIBRARY_TAPE\0\u{1}CASSETTE_ERROR_KIND_NOT_BORROWED\0\u{1}CASSETTE_ERROR_KIND_READ_ONLY_ITEM\0\u{1}CASSETTE_ERROR_KIND_DESTINATION_EXISTS\0\u{1}CASSETTE_ERROR_KIND_WRONG_EXTENSION\0\u{1}CASSETTE_ERROR_KIND_WRITE_FAILED\0")
 }
 
 extension Beebium_TapeTransport: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TAPE_TRANSPORT_STOPPED\0\u{1}TAPE_TRANSPORT_PLAYING\0\u{1}TAPE_TRANSPORT_RECORDING\0\u{1}TAPE_TRANSPORT_REWINDING\0\u{1}TAPE_TRANSPORT_FAST_FORWARDING\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TAPE_TRANSPORT_STOPPED\0\u{1}TAPE_TRANSPORT_PLAYING\0\u{1}TAPE_TRANSPORT_RECORDING\0\u{1}TAPE_TRANSPORT_REWINDING\0\u{1}TAPE_TRANSPORT_FAST_FORWARDING\0")
 }
 
 extension Beebium_AudioSampleFormat: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0AUDIO_SAMPLE_FORMAT_UNSPECIFIED\0\u{1}AUDIO_SAMPLE_FORMAT_S16\0\u{1}AUDIO_SAMPLE_FORMAT_F32\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0AUDIO_SAMPLE_FORMAT_UNSPECIFIED\0\u{1}AUDIO_SAMPLE_FORMAT_S16\0\u{1}AUDIO_SAMPLE_FORMAT_F32\0")
 }
 
 extension Beebium_CreateTapeErrorKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CREATE_TAPE_ERROR_KIND_UNSPECIFIED\0\u{1}CREATE_TAPE_ERROR_KIND_UNKNOWN_LABEL\0\u{1}CREATE_TAPE_ERROR_KIND_DESTINATION_EXISTS\0\u{1}CREATE_TAPE_ERROR_KIND_WRITE_FAILED\0\u{1}CREATE_TAPE_ERROR_KIND_WRONG_EXTENSION\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CREATE_TAPE_ERROR_KIND_UNSPECIFIED\0\u{1}CREATE_TAPE_ERROR_KIND_UNKNOWN_LABEL\0\u{1}CREATE_TAPE_ERROR_KIND_DESTINATION_EXISTS\0\u{1}CREATE_TAPE_ERROR_KIND_WRITE_FAILED\0\u{1}CREATE_TAPE_ERROR_KIND_WRONG_EXTENSION\0")
 }
 
 extension Beebium_TapeMetadata: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".TapeMetadata"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}url\0\u{1}format\0\u{1}title\0\u{1}origin\0\u{3}target_machine\0\u{3}duration_seconds\0\u{1}recordable\0\u{3}sample_rate\0\u{1}channel\0\u{3}record_refusal\0")
+  static let protoMessageName: String = _protobuf_package + ".TapeMetadata"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}url\0\u{1}format\0\u{1}title\0\u{1}origin\0\u{3}target_machine\0\u{3}duration_seconds\0\u{1}recordable\0\u{3}sample_rate\0\u{1}channel\0\u{3}record_refusal\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -860,7 +984,7 @@ extension Beebium_TapeMetadata: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if !self.name.isEmpty {
       try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
     }
@@ -897,7 +1021,7 @@ extension Beebium_TapeMetadata: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_TapeMetadata, rhs: Beebium_TapeMetadata) -> Bool {
+  static func ==(lhs: Beebium_TapeMetadata, rhs: Beebium_TapeMetadata) -> Bool {
     if lhs.name != rhs.name {return false}
     if lhs.url != rhs.url {return false}
     if lhs.format != rhs.format {return false}
@@ -915,8 +1039,8 @@ extension Beebium_TapeMetadata: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
 }
 
 extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".DeckStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}has_cassette_interface\0\u{3}tape_inserted\0\u{1}tape\0\u{1}transport\0\u{3}position_seconds\0\u{3}motor_on\0\u{3}ula_part\0\u{3}live_ring_fill\0\u{3}live_overruns\0\u{3}live_underruns\0\u{3}signal_map_ready\0\u{3}signal_map_generation\0\u{3}append_refusal\0")
+  static let protoMessageName: String = _protobuf_package + ".DeckStatus"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}has_cassette_interface\0\u{3}tape_inserted\0\u{1}tape\0\u{1}transport\0\u{3}position_seconds\0\u{3}motor_on\0\u{3}ula_part\0\u{3}live_ring_fill\0\u{3}live_overruns\0\u{3}live_underruns\0\u{3}signal_map_ready\0\u{3}signal_map_generation\0\u{3}append_refusal\0\u{3}library_id\0\u{3}library_title\0")
 
   fileprivate class _StorageClass {
     var _hasCassetteInterface_p: Bool = false
@@ -932,6 +1056,8 @@ extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     var _signalMapReady: Bool = false
     var _signalMapGeneration: UInt32 = 0
     var _appendRefusal: String = String()
+    var _libraryID: String = String()
+    var _libraryTitle: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -955,6 +1081,8 @@ extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       _signalMapReady = source._signalMapReady
       _signalMapGeneration = source._signalMapGeneration
       _appendRefusal = source._appendRefusal
+      _libraryID = source._libraryID
+      _libraryTitle = source._libraryTitle
     }
   }
 
@@ -965,7 +1093,7 @@ extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     return _storage
   }
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     _ = _uniqueStorage()
     try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
       while let fieldNumber = try decoder.nextFieldNumber() {
@@ -986,13 +1114,15 @@ extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
         case 11: try { try decoder.decodeSingularBoolField(value: &_storage._signalMapReady) }()
         case 12: try { try decoder.decodeSingularUInt32Field(value: &_storage._signalMapGeneration) }()
         case 13: try { try decoder.decodeSingularStringField(value: &_storage._appendRefusal) }()
+        case 14: try { try decoder.decodeSingularStringField(value: &_storage._libraryID) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._libraryTitle) }()
         default: break
         }
       }
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every if/case branch local when no optimizations
@@ -1037,11 +1167,17 @@ extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       if !_storage._appendRefusal.isEmpty {
         try visitor.visitSingularStringField(value: _storage._appendRefusal, fieldNumber: 13)
       }
+      if !_storage._libraryID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._libraryID, fieldNumber: 14)
+      }
+      if !_storage._libraryTitle.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._libraryTitle, fieldNumber: 15)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_DeckStatus, rhs: Beebium_DeckStatus) -> Bool {
+  static func ==(lhs: Beebium_DeckStatus, rhs: Beebium_DeckStatus) -> Bool {
     if lhs._storage !== rhs._storage {
       let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
         let _storage = _args.0
@@ -1059,6 +1195,8 @@ extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
         if _storage._signalMapReady != rhs_storage._signalMapReady {return false}
         if _storage._signalMapGeneration != rhs_storage._signalMapGeneration {return false}
         if _storage._appendRefusal != rhs_storage._appendRefusal {return false}
+        if _storage._libraryID != rhs_storage._libraryID {return false}
+        if _storage._libraryTitle != rhs_storage._libraryTitle {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -1069,10 +1207,10 @@ extension Beebium_DeckStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
 }
 
 extension Beebium_InsertTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".InsertTapeRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}url\0\u{1}channel\0")
+  static let protoMessageName: String = _protobuf_package + ".InsertTapeRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}url\0\u{1}channel\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1085,7 +1223,7 @@ extension Beebium_InsertTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     // The use of inline closures is to circumvent an issue where the compiler
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
@@ -1099,7 +1237,7 @@ extension Beebium_InsertTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_InsertTapeRequest, rhs: Beebium_InsertTapeRequest) -> Bool {
+  static func ==(lhs: Beebium_InsertTapeRequest, rhs: Beebium_InsertTapeRequest) -> Bool {
     if lhs.url != rhs.url {return false}
     if lhs._channel != rhs._channel {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
@@ -1108,10 +1246,10 @@ extension Beebium_InsertTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
 }
 
 extension Beebium_InsertTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".InsertTapeResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{1}tape\0")
+  static let protoMessageName: String = _protobuf_package + ".InsertTapeResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{1}tape\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1126,7 +1264,7 @@ extension Beebium_InsertTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     // The use of inline closures is to circumvent an issue where the compiler
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
@@ -1146,7 +1284,7 @@ extension Beebium_InsertTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_InsertTapeResponse, rhs: Beebium_InsertTapeResponse) -> Bool {
+  static func ==(lhs: Beebium_InsertTapeResponse, rhs: Beebium_InsertTapeResponse) -> Bool {
     if lhs.success != rhs.success {return false}
     if lhs.error != rhs.error {return false}
     if lhs.kind != rhs.kind {return false}
@@ -1157,10 +1295,10 @@ extension Beebium_InsertTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
 }
 
 extension Beebium_CassetteResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".CassetteResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0")
+  static let protoMessageName: String = _protobuf_package + ".CassetteResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1174,7 +1312,7 @@ extension Beebium_CassetteResponse: SwiftProtobuf.Message, SwiftProtobuf._Messag
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.success != false {
       try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
     }
@@ -1187,7 +1325,7 @@ extension Beebium_CassetteResponse: SwiftProtobuf.Message, SwiftProtobuf._Messag
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_CassetteResponse, rhs: Beebium_CassetteResponse) -> Bool {
+  static func ==(lhs: Beebium_CassetteResponse, rhs: Beebium_CassetteResponse) -> Bool {
     if lhs.success != rhs.success {return false}
     if lhs.error != rhs.error {return false}
     if lhs.kind != rhs.kind {return false}
@@ -1197,124 +1335,124 @@ extension Beebium_CassetteResponse: SwiftProtobuf.Message, SwiftProtobuf._Messag
 }
 
 extension Beebium_EjectTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".EjectTapeRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".EjectTapeRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_EjectTapeRequest, rhs: Beebium_EjectTapeRequest) -> Bool {
+  static func ==(lhs: Beebium_EjectTapeRequest, rhs: Beebium_EjectTapeRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_PlayRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".PlayRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".PlayRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_PlayRequest, rhs: Beebium_PlayRequest) -> Bool {
+  static func ==(lhs: Beebium_PlayRequest, rhs: Beebium_PlayRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_StopRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".StopRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".StopRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_StopRequest, rhs: Beebium_StopRequest) -> Bool {
+  static func ==(lhs: Beebium_StopRequest, rhs: Beebium_StopRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_RewindRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".RewindRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".RewindRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_RewindRequest, rhs: Beebium_RewindRequest) -> Bool {
+  static func ==(lhs: Beebium_RewindRequest, rhs: Beebium_RewindRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_FastForwardRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".FastForwardRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".FastForwardRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_FastForwardRequest, rhs: Beebium_FastForwardRequest) -> Bool {
+  static func ==(lhs: Beebium_FastForwardRequest, rhs: Beebium_FastForwardRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_RecordRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".RecordRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".RecordRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_RecordRequest, rhs: Beebium_RecordRequest) -> Bool {
+  static func ==(lhs: Beebium_RecordRequest, rhs: Beebium_RecordRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_AudioInputChunk: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".AudioInputChunk"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}format\0\u{1}samples\0")
+  static let protoMessageName: String = _protobuf_package + ".AudioInputChunk"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}format\0\u{1}samples\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1346,7 +1484,7 @@ extension Beebium_AudioInputChunk: SwiftProtobuf.Message, SwiftProtobuf._Message
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     // The use of inline closures is to circumvent an issue where the compiler
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
@@ -1365,7 +1503,7 @@ extension Beebium_AudioInputChunk: SwiftProtobuf.Message, SwiftProtobuf._Message
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_AudioInputChunk, rhs: Beebium_AudioInputChunk) -> Bool {
+  static func ==(lhs: Beebium_AudioInputChunk, rhs: Beebium_AudioInputChunk) -> Bool {
     if lhs.payload != rhs.payload {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -1373,10 +1511,10 @@ extension Beebium_AudioInputChunk: SwiftProtobuf.Message, SwiftProtobuf._Message
 }
 
 extension Beebium_AudioInputFormat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".AudioInputFormat"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sample_rate\0\u{3}sample_format\0\u{1}channels\0\u{1}channel\0\u{3}device_name\0")
+  static let protoMessageName: String = _protobuf_package + ".AudioInputFormat"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sample_rate\0\u{3}sample_format\0\u{1}channels\0\u{1}channel\0\u{3}device_name\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1392,7 +1530,7 @@ extension Beebium_AudioInputFormat: SwiftProtobuf.Message, SwiftProtobuf._Messag
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.sampleRate != 0 {
       try visitor.visitSingularUInt32Field(value: self.sampleRate, fieldNumber: 1)
     }
@@ -1411,7 +1549,7 @@ extension Beebium_AudioInputFormat: SwiftProtobuf.Message, SwiftProtobuf._Messag
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_AudioInputFormat, rhs: Beebium_AudioInputFormat) -> Bool {
+  static func ==(lhs: Beebium_AudioInputFormat, rhs: Beebium_AudioInputFormat) -> Bool {
     if lhs.sampleRate != rhs.sampleRate {return false}
     if lhs.sampleFormat != rhs.sampleFormat {return false}
     if lhs.channels != rhs.channels {return false}
@@ -1423,10 +1561,10 @@ extension Beebium_AudioInputFormat: SwiftProtobuf.Message, SwiftProtobuf._Messag
 }
 
 extension Beebium_StreamAudioSummary: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".StreamAudioSummary"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}samples_received\0\u{3}samples_dropped\0\u{3}silence_samples_inserted\0\u{1}error\0\u{1}kind\0")
+  static let protoMessageName: String = _protobuf_package + ".StreamAudioSummary"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}samples_received\0\u{3}samples_dropped\0\u{3}silence_samples_inserted\0\u{1}error\0\u{1}kind\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1442,7 +1580,7 @@ extension Beebium_StreamAudioSummary: SwiftProtobuf.Message, SwiftProtobuf._Mess
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.samplesReceived != 0 {
       try visitor.visitSingularUInt64Field(value: self.samplesReceived, fieldNumber: 1)
     }
@@ -1461,7 +1599,7 @@ extension Beebium_StreamAudioSummary: SwiftProtobuf.Message, SwiftProtobuf._Mess
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_StreamAudioSummary, rhs: Beebium_StreamAudioSummary) -> Bool {
+  static func ==(lhs: Beebium_StreamAudioSummary, rhs: Beebium_StreamAudioSummary) -> Bool {
     if lhs.samplesReceived != rhs.samplesReceived {return false}
     if lhs.samplesDropped != rhs.samplesDropped {return false}
     if lhs.silenceSamplesInserted != rhs.silenceSamplesInserted {return false}
@@ -1473,29 +1611,29 @@ extension Beebium_StreamAudioSummary: SwiftProtobuf.Message, SwiftProtobuf._Mess
 }
 
 extension Beebium_ListBlankTapesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".ListBlankTapesRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".ListBlankTapesRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_ListBlankTapesRequest, rhs: Beebium_ListBlankTapesRequest) -> Bool {
+  static func ==(lhs: Beebium_ListBlankTapesRequest, rhs: Beebium_ListBlankTapesRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_ListBlankTapesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".ListBlankTapesResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tapes\0")
+  static let protoMessageName: String = _protobuf_package + ".ListBlankTapesResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tapes\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1507,14 +1645,14 @@ extension Beebium_ListBlankTapesResponse: SwiftProtobuf.Message, SwiftProtobuf._
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if !self.tapes.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.tapes, fieldNumber: 1)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_ListBlankTapesResponse, rhs: Beebium_ListBlankTapesResponse) -> Bool {
+  static func ==(lhs: Beebium_ListBlankTapesResponse, rhs: Beebium_ListBlankTapesResponse) -> Bool {
     if lhs.tapes != rhs.tapes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -1522,10 +1660,10 @@ extension Beebium_ListBlankTapesResponse: SwiftProtobuf.Message, SwiftProtobuf._
 }
 
 extension Beebium_BlankTape: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".BlankTape"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}filename\0\u{1}kind\0\u{3}size_bytes\0\u{3}duration_seconds\0")
+  static let protoMessageName: String = _protobuf_package + ".BlankTape"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}filename\0\u{1}kind\0\u{3}size_bytes\0\u{3}duration_seconds\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1541,7 +1679,7 @@ extension Beebium_BlankTape: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if !self.label.isEmpty {
       try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
     }
@@ -1560,7 +1698,7 @@ extension Beebium_BlankTape: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_BlankTape, rhs: Beebium_BlankTape) -> Bool {
+  static func ==(lhs: Beebium_BlankTape, rhs: Beebium_BlankTape) -> Bool {
     if lhs.label != rhs.label {return false}
     if lhs.filename != rhs.filename {return false}
     if lhs.kind != rhs.kind {return false}
@@ -1572,10 +1710,10 @@ extension Beebium_BlankTape: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
 }
 
 extension Beebium_CreateTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".CreateTapeRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{3}destination_path\0\u{1}overwrite\0")
+  static let protoMessageName: String = _protobuf_package + ".CreateTapeRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{3}destination_path\0\u{1}overwrite\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1589,7 +1727,7 @@ extension Beebium_CreateTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if !self.label.isEmpty {
       try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
     }
@@ -1602,7 +1740,7 @@ extension Beebium_CreateTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_CreateTapeRequest, rhs: Beebium_CreateTapeRequest) -> Bool {
+  static func ==(lhs: Beebium_CreateTapeRequest, rhs: Beebium_CreateTapeRequest) -> Bool {
     if lhs.label != rhs.label {return false}
     if lhs.destinationPath != rhs.destinationPath {return false}
     if lhs.overwrite != rhs.overwrite {return false}
@@ -1612,10 +1750,10 @@ extension Beebium_CreateTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
 }
 
 extension Beebium_CreateTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".CreateTapeResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{1}path\0")
+  static let protoMessageName: String = _protobuf_package + ".CreateTapeResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{1}path\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1630,7 +1768,7 @@ extension Beebium_CreateTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.success != false {
       try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
     }
@@ -1646,7 +1784,7 @@ extension Beebium_CreateTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_CreateTapeResponse, rhs: Beebium_CreateTapeResponse) -> Bool {
+  static func ==(lhs: Beebium_CreateTapeResponse, rhs: Beebium_CreateTapeResponse) -> Bool {
     if lhs.success != rhs.success {return false}
     if lhs.error != rhs.error {return false}
     if lhs.kind != rhs.kind {return false}
@@ -1657,10 +1795,10 @@ extension Beebium_CreateTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
 }
 
 extension Beebium_SeekRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".SeekRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}position_seconds\0")
+  static let protoMessageName: String = _protobuf_package + ".SeekRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}position_seconds\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1672,14 +1810,14 @@ extension Beebium_SeekRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.positionSeconds.bitPattern != 0 {
       try visitor.visitSingularDoubleField(value: self.positionSeconds, fieldNumber: 1)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_SeekRequest, rhs: Beebium_SeekRequest) -> Bool {
+  static func ==(lhs: Beebium_SeekRequest, rhs: Beebium_SeekRequest) -> Bool {
     if lhs.positionSeconds != rhs.positionSeconds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -1687,29 +1825,29 @@ extension Beebium_SeekRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
 }
 
 extension Beebium_GetDeckStatusRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".GetDeckStatusRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".GetDeckStatusRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_GetDeckStatusRequest, rhs: Beebium_GetDeckStatusRequest) -> Bool {
+  static func ==(lhs: Beebium_GetDeckStatusRequest, rhs: Beebium_GetDeckStatusRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_SubscribeDeckStatusRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".SubscribeDeckStatusRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}min_interval_ms\0")
+  static let protoMessageName: String = _protobuf_package + ".SubscribeDeckStatusRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}min_interval_ms\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1721,14 +1859,14 @@ extension Beebium_SubscribeDeckStatusRequest: SwiftProtobuf.Message, SwiftProtob
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.minIntervalMs != 0 {
       try visitor.visitSingularUInt32Field(value: self.minIntervalMs, fieldNumber: 1)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_SubscribeDeckStatusRequest, rhs: Beebium_SubscribeDeckStatusRequest) -> Bool {
+  static func ==(lhs: Beebium_SubscribeDeckStatusRequest, rhs: Beebium_SubscribeDeckStatusRequest) -> Bool {
     if lhs.minIntervalMs != rhs.minIntervalMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -1736,48 +1874,48 @@ extension Beebium_SubscribeDeckStatusRequest: SwiftProtobuf.Message, SwiftProtob
 }
 
 extension Beebium_GetTapeSignalMapRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".GetTapeSignalMapRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".GetTapeSignalMapRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_GetTapeSignalMapRequest, rhs: Beebium_GetTapeSignalMapRequest) -> Bool {
+  static func ==(lhs: Beebium_GetTapeSignalMapRequest, rhs: Beebium_GetTapeSignalMapRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_SeekToAppendPointRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".SeekToAppendPointRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  static let protoMessageName: String = _protobuf_package + ".SeekToAppendPointRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     // Load everything into unknown fields
     while try decoder.nextFieldNumber() != nil {}
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_SeekToAppendPointRequest, rhs: Beebium_SeekToAppendPointRequest) -> Bool {
+  static func ==(lhs: Beebium_SeekToAppendPointRequest, rhs: Beebium_SeekToAppendPointRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 extension Beebium_SeekToAppendPointResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".SeekToAppendPointResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{3}position_seconds\0\u{3}at_end\0")
+  static let protoMessageName: String = _protobuf_package + ".SeekToAppendPointResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{3}position_seconds\0\u{3}at_end\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1793,7 +1931,7 @@ extension Beebium_SeekToAppendPointResponse: SwiftProtobuf.Message, SwiftProtobu
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.success != false {
       try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
     }
@@ -1812,7 +1950,7 @@ extension Beebium_SeekToAppendPointResponse: SwiftProtobuf.Message, SwiftProtobu
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_SeekToAppendPointResponse, rhs: Beebium_SeekToAppendPointResponse) -> Bool {
+  static func ==(lhs: Beebium_SeekToAppendPointResponse, rhs: Beebium_SeekToAppendPointResponse) -> Bool {
     if lhs.success != rhs.success {return false}
     if lhs.error != rhs.error {return false}
     if lhs.kind != rhs.kind {return false}
@@ -1824,10 +1962,10 @@ extension Beebium_SeekToAppendPointResponse: SwiftProtobuf.Message, SwiftProtobu
 }
 
 extension Beebium_TapeSignalMap: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".TapeSignalMap"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{1}ready\0\u{1}seconds\0\u{1}levels\0")
+  static let protoMessageName: String = _protobuf_package + ".TapeSignalMap"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{1}ready\0\u{1}seconds\0\u{1}levels\0")
 
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
       // The use of inline closures is to circumvent an issue where the compiler
       // allocates stack space for every case branch when no optimizations are
@@ -1844,7 +1982,7 @@ extension Beebium_TapeSignalMap: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
     }
   }
 
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     if self.success != false {
       try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
     }
@@ -1866,13 +2004,161 @@ extension Beebium_TapeSignalMap: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Beebium_TapeSignalMap, rhs: Beebium_TapeSignalMap) -> Bool {
+  static func ==(lhs: Beebium_TapeSignalMap, rhs: Beebium_TapeSignalMap) -> Bool {
     if lhs.success != rhs.success {return false}
     if lhs.error != rhs.error {return false}
     if lhs.kind != rhs.kind {return false}
     if lhs.ready != rhs.ready {return false}
     if lhs.seconds != rhs.seconds {return false}
     if lhs.levels != rhs.levels {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_SaveTapeCopyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".SaveTapeCopyRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}destination_path\0\u{1}overwrite\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.destinationPath) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.overwrite) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.destinationPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.destinationPath, fieldNumber: 1)
+    }
+    if self.overwrite != false {
+      try visitor.visitSingularBoolField(value: self.overwrite, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_SaveTapeCopyRequest, rhs: Beebium_SaveTapeCopyRequest) -> Bool {
+    if lhs.destinationPath != rhs.destinationPath {return false}
+    if lhs.overwrite != rhs.overwrite {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_SaveTapeCopyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".SaveTapeCopyResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{3}created_path\0\u{1}kind\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.success) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.createdPath) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.success != false {
+      try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    if !self.createdPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.createdPath, fieldNumber: 3)
+    }
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_SaveTapeCopyResponse, rhs: Beebium_SaveTapeCopyResponse) -> Bool {
+    if lhs.success != rhs.success {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.createdPath != rhs.createdPath {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_RestoreOriginalTapeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".RestoreOriginalTapeRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_RestoreOriginalTapeRequest, rhs: Beebium_RestoreOriginalTapeRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_RestoreOriginalTapeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".RestoreOriginalTapeResponse"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}success\0\u{1}error\0\u{1}kind\0\u{1}tape\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.success) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._tape) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.success != false {
+      try visitor.visitSingularBoolField(value: self.success, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 3)
+    }
+    try { if let v = self._tape {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_RestoreOriginalTapeResponse, rhs: Beebium_RestoreOriginalTapeResponse) -> Bool {
+    if lhs.success != rhs.success {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs._tape != rhs._tape {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

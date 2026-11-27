@@ -20,7 +20,7 @@ import SwiftProtobuf
 /// naming the tape by the name the client gave, and a kind.
 ///
 /// Usage: instantiate `Beebium_CassetteServiceClient`, then call methods of this protocol to make API calls.
-public protocol Beebium_CassetteServiceClientProtocol: GRPCClient {
+internal protocol Beebium_CassetteServiceClientProtocol: GRPCClient {
   var serviceName: String { get }
   var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? { get }
 
@@ -83,6 +83,16 @@ public protocol Beebium_CassetteServiceClientProtocol: GRPCClient {
     callOptions: CallOptions?
   ) -> UnaryCall<Beebium_GetDeckStatusRequest, Beebium_DeckStatus>
 
+  func saveTapeCopy(
+    _ request: Beebium_SaveTapeCopyRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_SaveTapeCopyRequest, Beebium_SaveTapeCopyResponse>
+
+  func restoreOriginalTape(
+    _ request: Beebium_RestoreOriginalTapeRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_RestoreOriginalTapeRequest, Beebium_RestoreOriginalTapeResponse>
+
   func subscribeDeckStatus(
     _ request: Beebium_SubscribeDeckStatusRequest,
     callOptions: CallOptions?,
@@ -101,18 +111,18 @@ public protocol Beebium_CassetteServiceClientProtocol: GRPCClient {
 }
 
 extension Beebium_CassetteServiceClientProtocol {
-  public var serviceName: String {
+  internal var serviceName: String {
     return "beebium.CassetteService"
   }
 
-  /// Insert a UEF or CSW tape image the server can reach. The format is
+  /// Insert a UEF, CSW or WAV tape image the server can reach. The format is
   /// judged by content. Fails if a tape is already in.
   ///
   /// - Parameters:
   ///   - request: Request to send to InsertTape.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func insertTape(
+  internal func insertTape(
     _ request: Beebium_InsertTapeRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_InsertTapeRequest, Beebium_InsertTapeResponse> {
@@ -130,7 +140,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to EjectTape.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func ejectTape(
+  internal func ejectTape(
     _ request: Beebium_EjectTapeRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_EjectTapeRequest, Beebium_CassetteResponse> {
@@ -149,7 +159,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to Play.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func play(
+  internal func play(
     _ request: Beebium_PlayRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_PlayRequest, Beebium_CassetteResponse> {
@@ -167,7 +177,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to Stop.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func stop(
+  internal func stop(
     _ request: Beebium_StopRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_StopRequest, Beebium_CassetteResponse> {
@@ -185,7 +195,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to Seek.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func seek(
+  internal func seek(
     _ request: Beebium_SeekRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_SeekRequest, Beebium_CassetteResponse> {
@@ -206,7 +216,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to Rewind.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func rewind(
+  internal func rewind(
     _ request: Beebium_RewindRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_RewindRequest, Beebium_CassetteResponse> {
@@ -224,7 +234,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to FastForward.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func fastForward(
+  internal func fastForward(
     _ request: Beebium_FastForwardRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_FastForwardRequest, Beebium_CassetteResponse> {
@@ -240,13 +250,15 @@ extension Beebium_CassetteServiceClientProtocol {
   /// what passes under the head is replaced by what the Serial ULA sends, an
   /// edge or silence. Stop, Play, Seek, a wind, EjectTape and the end of the
   /// tape end it, and the tape is then written back to its file. Refused with
-  /// READ_ONLY for a tape Beebium only reads (a CSW).
+  /// READ_ONLY for a tape Beebium cannot record on: a CSW or WAV, a UEF that
+  /// changes its base frequency (chunk &0113), a UEF held only in memory, and a
+  /// UEF whose file or folder the server cannot write.
   ///
   /// - Parameters:
   ///   - request: Request to send to Record.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func record(
+  internal func record(
     _ request: Beebium_RecordRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_RecordRequest, Beebium_CassetteResponse> {
@@ -265,7 +277,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to ListBlankTapes.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func listBlankTapes(
+  internal func listBlankTapes(
     _ request: Beebium_ListBlankTapesRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_ListBlankTapesRequest, Beebium_ListBlankTapesResponse> {
@@ -283,7 +295,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to CreateTape.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func createTape(
+  internal func createTape(
     _ request: Beebium_CreateTapeRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_CreateTapeRequest, Beebium_CreateTapeResponse> {
@@ -311,7 +323,7 @@ extension Beebium_CassetteServiceClientProtocol {
   /// - Parameters:
   ///   - callOptions: Call options.
   /// - Returns: A `ClientStreamingCall` with futures for the metadata, status and response.
-  public func streamAudio(
+  internal func streamAudio(
     callOptions: CallOptions? = nil
   ) -> ClientStreamingCall<Beebium_AudioInputChunk, Beebium_StreamAudioSummary> {
     return self.makeClientStreamingCall(
@@ -327,7 +339,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to GetDeckStatus.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func getDeckStatus(
+  internal func getDeckStatus(
     _ request: Beebium_GetDeckStatusRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_GetDeckStatusRequest, Beebium_DeckStatus> {
@@ -336,6 +348,49 @@ extension Beebium_CassetteServiceClientProtocol {
       request: request,
       callOptions: callOptions ?? self.defaultCallOptions,
       interceptors: self.interceptors?.makeGetDeckStatusInterceptors() ?? []
+    )
+  }
+
+  /// Save a Copy (#321): write the borrowed library tape in the deck, as it
+  /// now stands, to a path on the server's host, by CreateTape's extension
+  /// and overwrite rules. A recording is written back to the working copy
+  /// first, and the deck keeps it. Refused for a tape from the user's own
+  /// file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+  /// frequency changes), which has no copy of the user's.
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to SaveTapeCopy.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func saveTapeCopy(
+    _ request: Beebium_SaveTapeCopyRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_SaveTapeCopyRequest, Beebium_SaveTapeCopyResponse> {
+    return self.makeUnaryCall(
+      path: Beebium_CassetteServiceClientMetadata.Methods.saveTapeCopy.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeSaveTapeCopyInterceptors() ?? []
+    )
+  }
+
+  /// Restore Original (#321): discard the working copy of the borrowed
+  /// library tape in the deck and insert a fresh copy of the master, stopped
+  /// at the start. Refused as SaveTapeCopy is.
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to RestoreOriginalTape.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func restoreOriginalTape(
+    _ request: Beebium_RestoreOriginalTapeRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_RestoreOriginalTapeRequest, Beebium_RestoreOriginalTapeResponse> {
+    return self.makeUnaryCall(
+      path: Beebium_CassetteServiceClientMetadata.Methods.restoreOriginalTape.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeRestoreOriginalTapeInterceptors() ?? []
     )
   }
 
@@ -348,7 +403,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - callOptions: Call options.
   ///   - handler: A closure called when each response is received from the server.
   /// - Returns: A `ServerStreamingCall` with futures for the metadata and status.
-  public func subscribeDeckStatus(
+  internal func subscribeDeckStatus(
     _ request: Beebium_SubscribeDeckStatusRequest,
     callOptions: CallOptions? = nil,
     handler: @escaping (Beebium_DeckStatus) -> Void
@@ -371,7 +426,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to GetTapeSignalMap.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func getTapeSignalMap(
+  internal func getTapeSignalMap(
     _ request: Beebium_GetTapeSignalMapRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_GetTapeSignalMapRequest, Beebium_TapeSignalMap> {
@@ -395,7 +450,7 @@ extension Beebium_CassetteServiceClientProtocol {
   ///   - request: Request to send to SeekToAppendPoint.
   ///   - callOptions: Call options.
   /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
-  public func seekToAppendPoint(
+  internal func seekToAppendPoint(
     _ request: Beebium_SeekToAppendPointRequest,
     callOptions: CallOptions? = nil
   ) -> UnaryCall<Beebium_SeekToAppendPointRequest, Beebium_SeekToAppendPointResponse> {
@@ -412,16 +467,16 @@ extension Beebium_CassetteServiceClientProtocol {
 extension Beebium_CassetteServiceClient: @unchecked Sendable {}
 
 @available(*, deprecated, renamed: "Beebium_CassetteServiceNIOClient")
-public final class Beebium_CassetteServiceClient: Beebium_CassetteServiceClientProtocol {
+internal final class Beebium_CassetteServiceClient: Beebium_CassetteServiceClientProtocol {
   private let lock = Lock()
   private var _defaultCallOptions: CallOptions
   private var _interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol?
-  public let channel: GRPCChannel
-  public var defaultCallOptions: CallOptions {
+  internal let channel: GRPCChannel
+  internal var defaultCallOptions: CallOptions {
     get { self.lock.withLock { return self._defaultCallOptions } }
     set { self.lock.withLockVoid { self._defaultCallOptions = newValue } }
   }
-  public var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? {
+  internal var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? {
     get { self.lock.withLock { return self._interceptors } }
     set { self.lock.withLockVoid { self._interceptors = newValue } }
   }
@@ -432,7 +487,7 @@ public final class Beebium_CassetteServiceClient: Beebium_CassetteServiceClientP
   ///   - channel: `GRPCChannel` to the service host.
   ///   - defaultCallOptions: Options to use for each service call if the user doesn't provide them.
   ///   - interceptors: A factory providing interceptors for each RPC.
-  public init(
+  internal init(
     channel: GRPCChannel,
     defaultCallOptions: CallOptions = CallOptions(),
     interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? = nil
@@ -443,10 +498,10 @@ public final class Beebium_CassetteServiceClient: Beebium_CassetteServiceClientP
   }
 }
 
-public struct Beebium_CassetteServiceNIOClient: Beebium_CassetteServiceClientProtocol {
-  public var channel: GRPCChannel
-  public var defaultCallOptions: CallOptions
-  public var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol?
+internal struct Beebium_CassetteServiceNIOClient: Beebium_CassetteServiceClientProtocol {
+  internal var channel: GRPCChannel
+  internal var defaultCallOptions: CallOptions
+  internal var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol?
 
   /// Creates a client for the beebium.CassetteService service.
   ///
@@ -454,7 +509,7 @@ public struct Beebium_CassetteServiceNIOClient: Beebium_CassetteServiceClientPro
   ///   - channel: `GRPCChannel` to the service host.
   ///   - defaultCallOptions: Options to use for each service call if the user doesn't provide them.
   ///   - interceptors: A factory providing interceptors for each RPC.
-  public init(
+  internal init(
     channel: GRPCChannel,
     defaultCallOptions: CallOptions = CallOptions(),
     interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? = nil
@@ -473,7 +528,7 @@ public struct Beebium_CassetteServiceNIOClient: Beebium_CassetteServiceClientPro
 /// ULA latch bit 7) is closed. Every unsuccessful response carries a sentence
 /// naming the tape by the name the client gave, and a kind.
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
-public protocol Beebium_CassetteServiceAsyncClientProtocol: GRPCClient {
+internal protocol Beebium_CassetteServiceAsyncClientProtocol: GRPCClient {
   static var serviceDescriptor: GRPCServiceDescriptor { get }
   var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? { get }
 
@@ -536,6 +591,16 @@ public protocol Beebium_CassetteServiceAsyncClientProtocol: GRPCClient {
     callOptions: CallOptions?
   ) -> GRPCAsyncUnaryCall<Beebium_GetDeckStatusRequest, Beebium_DeckStatus>
 
+  func makeSaveTapeCopyCall(
+    _ request: Beebium_SaveTapeCopyRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_SaveTapeCopyRequest, Beebium_SaveTapeCopyResponse>
+
+  func makeRestoreOriginalTapeCall(
+    _ request: Beebium_RestoreOriginalTapeRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_RestoreOriginalTapeRequest, Beebium_RestoreOriginalTapeResponse>
+
   func makeSubscribeDeckStatusCall(
     _ request: Beebium_SubscribeDeckStatusRequest,
     callOptions: CallOptions?
@@ -554,15 +619,15 @@ public protocol Beebium_CassetteServiceAsyncClientProtocol: GRPCClient {
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
 extension Beebium_CassetteServiceAsyncClientProtocol {
-  public static var serviceDescriptor: GRPCServiceDescriptor {
+  internal static var serviceDescriptor: GRPCServiceDescriptor {
     return Beebium_CassetteServiceClientMetadata.serviceDescriptor
   }
 
-  public var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? {
+  internal var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? {
     return nil
   }
 
-  public func makeInsertTapeCall(
+  internal func makeInsertTapeCall(
     _ request: Beebium_InsertTapeRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_InsertTapeRequest, Beebium_InsertTapeResponse> {
@@ -574,7 +639,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeEjectTapeCall(
+  internal func makeEjectTapeCall(
     _ request: Beebium_EjectTapeRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_EjectTapeRequest, Beebium_CassetteResponse> {
@@ -586,7 +651,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makePlayCall(
+  internal func makePlayCall(
     _ request: Beebium_PlayRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_PlayRequest, Beebium_CassetteResponse> {
@@ -598,7 +663,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeStopCall(
+  internal func makeStopCall(
     _ request: Beebium_StopRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_StopRequest, Beebium_CassetteResponse> {
@@ -610,7 +675,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeSeekCall(
+  internal func makeSeekCall(
     _ request: Beebium_SeekRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_SeekRequest, Beebium_CassetteResponse> {
@@ -622,7 +687,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeRewindCall(
+  internal func makeRewindCall(
     _ request: Beebium_RewindRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_RewindRequest, Beebium_CassetteResponse> {
@@ -634,7 +699,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeFastForwardCall(
+  internal func makeFastForwardCall(
     _ request: Beebium_FastForwardRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_FastForwardRequest, Beebium_CassetteResponse> {
@@ -646,7 +711,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeRecordCall(
+  internal func makeRecordCall(
     _ request: Beebium_RecordRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_RecordRequest, Beebium_CassetteResponse> {
@@ -658,7 +723,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeListBlankTapesCall(
+  internal func makeListBlankTapesCall(
     _ request: Beebium_ListBlankTapesRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_ListBlankTapesRequest, Beebium_ListBlankTapesResponse> {
@@ -670,7 +735,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeCreateTapeCall(
+  internal func makeCreateTapeCall(
     _ request: Beebium_CreateTapeRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_CreateTapeRequest, Beebium_CreateTapeResponse> {
@@ -682,7 +747,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeStreamAudioCall(
+  internal func makeStreamAudioCall(
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncClientStreamingCall<Beebium_AudioInputChunk, Beebium_StreamAudioSummary> {
     return self.makeAsyncClientStreamingCall(
@@ -692,7 +757,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeGetDeckStatusCall(
+  internal func makeGetDeckStatusCall(
     _ request: Beebium_GetDeckStatusRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_GetDeckStatusRequest, Beebium_DeckStatus> {
@@ -704,7 +769,31 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeSubscribeDeckStatusCall(
+  internal func makeSaveTapeCopyCall(
+    _ request: Beebium_SaveTapeCopyRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_SaveTapeCopyRequest, Beebium_SaveTapeCopyResponse> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_CassetteServiceClientMetadata.Methods.saveTapeCopy.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeSaveTapeCopyInterceptors() ?? []
+    )
+  }
+
+  internal func makeRestoreOriginalTapeCall(
+    _ request: Beebium_RestoreOriginalTapeRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_RestoreOriginalTapeRequest, Beebium_RestoreOriginalTapeResponse> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_CassetteServiceClientMetadata.Methods.restoreOriginalTape.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeRestoreOriginalTapeInterceptors() ?? []
+    )
+  }
+
+  internal func makeSubscribeDeckStatusCall(
     _ request: Beebium_SubscribeDeckStatusRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncServerStreamingCall<Beebium_SubscribeDeckStatusRequest, Beebium_DeckStatus> {
@@ -716,7 +805,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeGetTapeSignalMapCall(
+  internal func makeGetTapeSignalMapCall(
     _ request: Beebium_GetTapeSignalMapRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_GetTapeSignalMapRequest, Beebium_TapeSignalMap> {
@@ -728,7 +817,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func makeSeekToAppendPointCall(
+  internal func makeSeekToAppendPointCall(
     _ request: Beebium_SeekToAppendPointRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncUnaryCall<Beebium_SeekToAppendPointRequest, Beebium_SeekToAppendPointResponse> {
@@ -743,7 +832,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
 extension Beebium_CassetteServiceAsyncClientProtocol {
-  public func insertTape(
+  internal func insertTape(
     _ request: Beebium_InsertTapeRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_InsertTapeResponse {
@@ -755,7 +844,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func ejectTape(
+  internal func ejectTape(
     _ request: Beebium_EjectTapeRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CassetteResponse {
@@ -767,7 +856,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func play(
+  internal func play(
     _ request: Beebium_PlayRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CassetteResponse {
@@ -779,7 +868,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func stop(
+  internal func stop(
     _ request: Beebium_StopRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CassetteResponse {
@@ -791,7 +880,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func seek(
+  internal func seek(
     _ request: Beebium_SeekRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CassetteResponse {
@@ -803,7 +892,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func rewind(
+  internal func rewind(
     _ request: Beebium_RewindRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CassetteResponse {
@@ -815,7 +904,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func fastForward(
+  internal func fastForward(
     _ request: Beebium_FastForwardRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CassetteResponse {
@@ -827,7 +916,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func record(
+  internal func record(
     _ request: Beebium_RecordRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CassetteResponse {
@@ -839,7 +928,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func listBlankTapes(
+  internal func listBlankTapes(
     _ request: Beebium_ListBlankTapesRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_ListBlankTapesResponse {
@@ -851,7 +940,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func createTape(
+  internal func createTape(
     _ request: Beebium_CreateTapeRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_CreateTapeResponse {
@@ -863,7 +952,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func streamAudio<RequestStream>(
+  internal func streamAudio<RequestStream>(
     _ requests: RequestStream,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_StreamAudioSummary where RequestStream: Sequence, RequestStream.Element == Beebium_AudioInputChunk {
@@ -875,7 +964,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func streamAudio<RequestStream>(
+  internal func streamAudio<RequestStream>(
     _ requests: RequestStream,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_StreamAudioSummary where RequestStream: AsyncSequence & Sendable, RequestStream.Element == Beebium_AudioInputChunk {
@@ -887,7 +976,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func getDeckStatus(
+  internal func getDeckStatus(
     _ request: Beebium_GetDeckStatusRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_DeckStatus {
@@ -899,7 +988,31 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func subscribeDeckStatus(
+  internal func saveTapeCopy(
+    _ request: Beebium_SaveTapeCopyRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_SaveTapeCopyResponse {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_CassetteServiceClientMetadata.Methods.saveTapeCopy.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeSaveTapeCopyInterceptors() ?? []
+    )
+  }
+
+  internal func restoreOriginalTape(
+    _ request: Beebium_RestoreOriginalTapeRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_RestoreOriginalTapeResponse {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_CassetteServiceClientMetadata.Methods.restoreOriginalTape.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeRestoreOriginalTapeInterceptors() ?? []
+    )
+  }
+
+  internal func subscribeDeckStatus(
     _ request: Beebium_SubscribeDeckStatusRequest,
     callOptions: CallOptions? = nil
   ) -> GRPCAsyncResponseStream<Beebium_DeckStatus> {
@@ -911,7 +1024,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func getTapeSignalMap(
+  internal func getTapeSignalMap(
     _ request: Beebium_GetTapeSignalMapRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_TapeSignalMap {
@@ -923,7 +1036,7 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
     )
   }
 
-  public func seekToAppendPoint(
+  internal func seekToAppendPoint(
     _ request: Beebium_SeekToAppendPointRequest,
     callOptions: CallOptions? = nil
   ) async throws -> Beebium_SeekToAppendPointResponse {
@@ -937,12 +1050,12 @@ extension Beebium_CassetteServiceAsyncClientProtocol {
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
-public struct Beebium_CassetteServiceAsyncClient: Beebium_CassetteServiceAsyncClientProtocol {
-  public var channel: GRPCChannel
-  public var defaultCallOptions: CallOptions
-  public var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol?
+internal struct Beebium_CassetteServiceAsyncClient: Beebium_CassetteServiceAsyncClientProtocol {
+  internal var channel: GRPCChannel
+  internal var defaultCallOptions: CallOptions
+  internal var interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol?
 
-  public init(
+  internal init(
     channel: GRPCChannel,
     defaultCallOptions: CallOptions = CallOptions(),
     interceptors: Beebium_CassetteServiceClientInterceptorFactoryProtocol? = nil
@@ -953,7 +1066,7 @@ public struct Beebium_CassetteServiceAsyncClient: Beebium_CassetteServiceAsyncCl
   }
 }
 
-public protocol Beebium_CassetteServiceClientInterceptorFactoryProtocol: Sendable {
+internal protocol Beebium_CassetteServiceClientInterceptorFactoryProtocol: Sendable {
 
   /// - Returns: Interceptors to use when invoking 'insertTape'.
   func makeInsertTapeInterceptors() -> [ClientInterceptor<Beebium_InsertTapeRequest, Beebium_InsertTapeResponse>]
@@ -991,6 +1104,12 @@ public protocol Beebium_CassetteServiceClientInterceptorFactoryProtocol: Sendabl
   /// - Returns: Interceptors to use when invoking 'getDeckStatus'.
   func makeGetDeckStatusInterceptors() -> [ClientInterceptor<Beebium_GetDeckStatusRequest, Beebium_DeckStatus>]
 
+  /// - Returns: Interceptors to use when invoking 'saveTapeCopy'.
+  func makeSaveTapeCopyInterceptors() -> [ClientInterceptor<Beebium_SaveTapeCopyRequest, Beebium_SaveTapeCopyResponse>]
+
+  /// - Returns: Interceptors to use when invoking 'restoreOriginalTape'.
+  func makeRestoreOriginalTapeInterceptors() -> [ClientInterceptor<Beebium_RestoreOriginalTapeRequest, Beebium_RestoreOriginalTapeResponse>]
+
   /// - Returns: Interceptors to use when invoking 'subscribeDeckStatus'.
   func makeSubscribeDeckStatusInterceptors() -> [ClientInterceptor<Beebium_SubscribeDeckStatusRequest, Beebium_DeckStatus>]
 
@@ -1001,8 +1120,8 @@ public protocol Beebium_CassetteServiceClientInterceptorFactoryProtocol: Sendabl
   func makeSeekToAppendPointInterceptors() -> [ClientInterceptor<Beebium_SeekToAppendPointRequest, Beebium_SeekToAppendPointResponse>]
 }
 
-public enum Beebium_CassetteServiceClientMetadata {
-  public static let serviceDescriptor = GRPCServiceDescriptor(
+internal enum Beebium_CassetteServiceClientMetadata {
+  internal static let serviceDescriptor = GRPCServiceDescriptor(
     name: "CassetteService",
     fullName: "beebium.CassetteService",
     methods: [
@@ -1018,98 +1137,112 @@ public enum Beebium_CassetteServiceClientMetadata {
       Beebium_CassetteServiceClientMetadata.Methods.createTape,
       Beebium_CassetteServiceClientMetadata.Methods.streamAudio,
       Beebium_CassetteServiceClientMetadata.Methods.getDeckStatus,
+      Beebium_CassetteServiceClientMetadata.Methods.saveTapeCopy,
+      Beebium_CassetteServiceClientMetadata.Methods.restoreOriginalTape,
       Beebium_CassetteServiceClientMetadata.Methods.subscribeDeckStatus,
       Beebium_CassetteServiceClientMetadata.Methods.getTapeSignalMap,
       Beebium_CassetteServiceClientMetadata.Methods.seekToAppendPoint,
     ]
   )
 
-  public enum Methods {
-    public static let insertTape = GRPCMethodDescriptor(
+  internal enum Methods {
+    internal static let insertTape = GRPCMethodDescriptor(
       name: "InsertTape",
       path: "/beebium.CassetteService/InsertTape",
       type: GRPCCallType.unary
     )
 
-    public static let ejectTape = GRPCMethodDescriptor(
+    internal static let ejectTape = GRPCMethodDescriptor(
       name: "EjectTape",
       path: "/beebium.CassetteService/EjectTape",
       type: GRPCCallType.unary
     )
 
-    public static let play = GRPCMethodDescriptor(
+    internal static let play = GRPCMethodDescriptor(
       name: "Play",
       path: "/beebium.CassetteService/Play",
       type: GRPCCallType.unary
     )
 
-    public static let stop = GRPCMethodDescriptor(
+    internal static let stop = GRPCMethodDescriptor(
       name: "Stop",
       path: "/beebium.CassetteService/Stop",
       type: GRPCCallType.unary
     )
 
-    public static let seek = GRPCMethodDescriptor(
+    internal static let seek = GRPCMethodDescriptor(
       name: "Seek",
       path: "/beebium.CassetteService/Seek",
       type: GRPCCallType.unary
     )
 
-    public static let rewind = GRPCMethodDescriptor(
+    internal static let rewind = GRPCMethodDescriptor(
       name: "Rewind",
       path: "/beebium.CassetteService/Rewind",
       type: GRPCCallType.unary
     )
 
-    public static let fastForward = GRPCMethodDescriptor(
+    internal static let fastForward = GRPCMethodDescriptor(
       name: "FastForward",
       path: "/beebium.CassetteService/FastForward",
       type: GRPCCallType.unary
     )
 
-    public static let record = GRPCMethodDescriptor(
+    internal static let record = GRPCMethodDescriptor(
       name: "Record",
       path: "/beebium.CassetteService/Record",
       type: GRPCCallType.unary
     )
 
-    public static let listBlankTapes = GRPCMethodDescriptor(
+    internal static let listBlankTapes = GRPCMethodDescriptor(
       name: "ListBlankTapes",
       path: "/beebium.CassetteService/ListBlankTapes",
       type: GRPCCallType.unary
     )
 
-    public static let createTape = GRPCMethodDescriptor(
+    internal static let createTape = GRPCMethodDescriptor(
       name: "CreateTape",
       path: "/beebium.CassetteService/CreateTape",
       type: GRPCCallType.unary
     )
 
-    public static let streamAudio = GRPCMethodDescriptor(
+    internal static let streamAudio = GRPCMethodDescriptor(
       name: "StreamAudio",
       path: "/beebium.CassetteService/StreamAudio",
       type: GRPCCallType.clientStreaming
     )
 
-    public static let getDeckStatus = GRPCMethodDescriptor(
+    internal static let getDeckStatus = GRPCMethodDescriptor(
       name: "GetDeckStatus",
       path: "/beebium.CassetteService/GetDeckStatus",
       type: GRPCCallType.unary
     )
 
-    public static let subscribeDeckStatus = GRPCMethodDescriptor(
+    internal static let saveTapeCopy = GRPCMethodDescriptor(
+      name: "SaveTapeCopy",
+      path: "/beebium.CassetteService/SaveTapeCopy",
+      type: GRPCCallType.unary
+    )
+
+    internal static let restoreOriginalTape = GRPCMethodDescriptor(
+      name: "RestoreOriginalTape",
+      path: "/beebium.CassetteService/RestoreOriginalTape",
+      type: GRPCCallType.unary
+    )
+
+    internal static let subscribeDeckStatus = GRPCMethodDescriptor(
       name: "SubscribeDeckStatus",
       path: "/beebium.CassetteService/SubscribeDeckStatus",
       type: GRPCCallType.serverStreaming
     )
 
-    public static let getTapeSignalMap = GRPCMethodDescriptor(
+    internal static let getTapeSignalMap = GRPCMethodDescriptor(
       name: "GetTapeSignalMap",
       path: "/beebium.CassetteService/GetTapeSignalMap",
       type: GRPCCallType.unary
     )
 
-    public static let seekToAppendPoint = GRPCMethodDescriptor(
+    internal static let seekToAppendPoint = GRPCMethodDescriptor(
       name: "SeekToAppendPoint",
       path: "/beebium.CassetteService/SeekToAppendPoint",
       type: GRPCCallType.unary
@@ -1126,10 +1259,10 @@ public enum Beebium_CassetteServiceClientMetadata {
 /// naming the tape by the name the client gave, and a kind.
 ///
 /// To build a server, implement a class that conforms to this protocol.
-public protocol Beebium_CassetteServiceProvider: CallHandlerProvider {
+internal protocol Beebium_CassetteServiceProvider: CallHandlerProvider {
   var interceptors: Beebium_CassetteServiceServerInterceptorFactoryProtocol? { get }
 
-  /// Insert a UEF or CSW tape image the server can reach. The format is
+  /// Insert a UEF, CSW or WAV tape image the server can reach. The format is
   /// judged by content. Fails if a tape is already in.
   func insertTape(request: Beebium_InsertTapeRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_InsertTapeResponse>
 
@@ -1156,7 +1289,9 @@ public protocol Beebium_CassetteServiceProvider: CallHandlerProvider {
   /// what passes under the head is replaced by what the Serial ULA sends, an
   /// edge or silence. Stop, Play, Seek, a wind, EjectTape and the end of the
   /// tape end it, and the tape is then written back to its file. Refused with
-  /// READ_ONLY for a tape Beebium only reads (a CSW).
+  /// READ_ONLY for a tape Beebium cannot record on: a CSW or WAV, a UEF that
+  /// changes its base frequency (chunk &0113), a UEF held only in memory, and a
+  /// UEF whose file or folder the server cannot write.
   func record(request: Beebium_RecordRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_CassetteResponse>
 
   /// The blank tape templates the server ships, and a copy of one into place
@@ -1178,6 +1313,19 @@ public protocol Beebium_CassetteServiceProvider: CallHandlerProvider {
 
   /// The deck's state, read without stopping the machine.
   func getDeckStatus(request: Beebium_GetDeckStatusRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_DeckStatus>
+
+  /// Save a Copy (#321): write the borrowed library tape in the deck, as it
+  /// now stands, to a path on the server's host, by CreateTape's extension
+  /// and overwrite rules. A recording is written back to the working copy
+  /// first, and the deck keeps it. Refused for a tape from the user's own
+  /// file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+  /// frequency changes), which has no copy of the user's.
+  func saveTapeCopy(request: Beebium_SaveTapeCopyRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_SaveTapeCopyResponse>
+
+  /// Restore Original (#321): discard the working copy of the borrowed
+  /// library tape in the deck and insert a fresh copy of the master, stopped
+  /// at the start. Refused as SaveTapeCopy is.
+  func restoreOriginalTape(request: Beebium_RestoreOriginalTapeRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_RestoreOriginalTapeResponse>
 
   /// The current status at once, then a status on every change of presence,
   /// transport, relay or tape, and while the deck plays the position no more
@@ -1201,13 +1349,13 @@ public protocol Beebium_CassetteServiceProvider: CallHandlerProvider {
 }
 
 extension Beebium_CassetteServiceProvider {
-  public var serviceName: Substring {
+  internal var serviceName: Substring {
     return Beebium_CassetteServiceServerMetadata.serviceDescriptor.fullName[...]
   }
 
   /// Determines, calls and returns the appropriate request handler, depending on the request's method.
   /// Returns nil for methods not handled by this service.
-  public func handle(
+  internal func handle(
     method name: Substring,
     context: CallHandlerContext
   ) -> GRPCServerHandlerProtocol? {
@@ -1320,6 +1468,24 @@ extension Beebium_CassetteServiceProvider {
         userFunction: self.getDeckStatus(request:context:)
       )
 
+    case "SaveTapeCopy":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_SaveTapeCopyRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_SaveTapeCopyResponse>(),
+        interceptors: self.interceptors?.makeSaveTapeCopyInterceptors() ?? [],
+        userFunction: self.saveTapeCopy(request:context:)
+      )
+
+    case "RestoreOriginalTape":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_RestoreOriginalTapeRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_RestoreOriginalTapeResponse>(),
+        interceptors: self.interceptors?.makeRestoreOriginalTapeInterceptors() ?? [],
+        userFunction: self.restoreOriginalTape(request:context:)
+      )
+
     case "SubscribeDeckStatus":
       return ServerStreamingServerHandler(
         context: context,
@@ -1363,11 +1529,11 @@ extension Beebium_CassetteServiceProvider {
 ///
 /// To implement a server, implement an object which conforms to this protocol.
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
-public protocol Beebium_CassetteServiceAsyncProvider: CallHandlerProvider, Sendable {
+internal protocol Beebium_CassetteServiceAsyncProvider: CallHandlerProvider, Sendable {
   static var serviceDescriptor: GRPCServiceDescriptor { get }
   var interceptors: Beebium_CassetteServiceServerInterceptorFactoryProtocol? { get }
 
-  /// Insert a UEF or CSW tape image the server can reach. The format is
+  /// Insert a UEF, CSW or WAV tape image the server can reach. The format is
   /// judged by content. Fails if a tape is already in.
   func insertTape(
     request: Beebium_InsertTapeRequest,
@@ -1415,7 +1581,9 @@ public protocol Beebium_CassetteServiceAsyncProvider: CallHandlerProvider, Senda
   /// what passes under the head is replaced by what the Serial ULA sends, an
   /// edge or silence. Stop, Play, Seek, a wind, EjectTape and the end of the
   /// tape end it, and the tape is then written back to its file. Refused with
-  /// READ_ONLY for a tape Beebium only reads (a CSW).
+  /// READ_ONLY for a tape Beebium cannot record on: a CSW or WAV, a UEF that
+  /// changes its base frequency (chunk &0113), a UEF held only in memory, and a
+  /// UEF whose file or folder the server cannot write.
   func record(
     request: Beebium_RecordRequest,
     context: GRPCAsyncServerCallContext
@@ -1453,6 +1621,25 @@ public protocol Beebium_CassetteServiceAsyncProvider: CallHandlerProvider, Senda
     context: GRPCAsyncServerCallContext
   ) async throws -> Beebium_DeckStatus
 
+  /// Save a Copy (#321): write the borrowed library tape in the deck, as it
+  /// now stands, to a path on the server's host, by CreateTape's extension
+  /// and overwrite rules. A recording is written back to the working copy
+  /// first, and the deck keeps it. Refused for a tape from the user's own
+  /// file and for a read-only library tape (a CSW, a WAV, a UEF whose base
+  /// frequency changes), which has no copy of the user's.
+  func saveTapeCopy(
+    request: Beebium_SaveTapeCopyRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_SaveTapeCopyResponse
+
+  /// Restore Original (#321): discard the working copy of the borrowed
+  /// library tape in the deck and insert a fresh copy of the master, stopped
+  /// at the start. Refused as SaveTapeCopy is.
+  func restoreOriginalTape(
+    request: Beebium_RestoreOriginalTapeRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_RestoreOriginalTapeResponse
+
   /// The current status at once, then a status on every change of presence,
   /// transport, relay or tape, and while the deck plays the position no more
   /// often than min_interval_ms of emulated time.
@@ -1486,19 +1673,19 @@ public protocol Beebium_CassetteServiceAsyncProvider: CallHandlerProvider, Senda
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
 extension Beebium_CassetteServiceAsyncProvider {
-  public static var serviceDescriptor: GRPCServiceDescriptor {
+  internal static var serviceDescriptor: GRPCServiceDescriptor {
     return Beebium_CassetteServiceServerMetadata.serviceDescriptor
   }
 
-  public var serviceName: Substring {
+  internal var serviceName: Substring {
     return Beebium_CassetteServiceServerMetadata.serviceDescriptor.fullName[...]
   }
 
-  public var interceptors: Beebium_CassetteServiceServerInterceptorFactoryProtocol? {
+  internal var interceptors: Beebium_CassetteServiceServerInterceptorFactoryProtocol? {
     return nil
   }
 
-  public func handle(
+  internal func handle(
     method name: Substring,
     context: CallHandlerContext
   ) -> GRPCServerHandlerProtocol? {
@@ -1611,6 +1798,24 @@ extension Beebium_CassetteServiceAsyncProvider {
         wrapping: { try await self.getDeckStatus(request: $0, context: $1) }
       )
 
+    case "SaveTapeCopy":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_SaveTapeCopyRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_SaveTapeCopyResponse>(),
+        interceptors: self.interceptors?.makeSaveTapeCopyInterceptors() ?? [],
+        wrapping: { try await self.saveTapeCopy(request: $0, context: $1) }
+      )
+
+    case "RestoreOriginalTape":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_RestoreOriginalTapeRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_RestoreOriginalTapeResponse>(),
+        interceptors: self.interceptors?.makeRestoreOriginalTapeInterceptors() ?? [],
+        wrapping: { try await self.restoreOriginalTape(request: $0, context: $1) }
+      )
+
     case "SubscribeDeckStatus":
       return GRPCAsyncServerHandler(
         context: context,
@@ -1644,7 +1849,7 @@ extension Beebium_CassetteServiceAsyncProvider {
   }
 }
 
-public protocol Beebium_CassetteServiceServerInterceptorFactoryProtocol: Sendable {
+internal protocol Beebium_CassetteServiceServerInterceptorFactoryProtocol: Sendable {
 
   /// - Returns: Interceptors to use when handling 'insertTape'.
   ///   Defaults to calling `self.makeInterceptors()`.
@@ -1694,6 +1899,14 @@ public protocol Beebium_CassetteServiceServerInterceptorFactoryProtocol: Sendabl
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeGetDeckStatusInterceptors() -> [ServerInterceptor<Beebium_GetDeckStatusRequest, Beebium_DeckStatus>]
 
+  /// - Returns: Interceptors to use when handling 'saveTapeCopy'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeSaveTapeCopyInterceptors() -> [ServerInterceptor<Beebium_SaveTapeCopyRequest, Beebium_SaveTapeCopyResponse>]
+
+  /// - Returns: Interceptors to use when handling 'restoreOriginalTape'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeRestoreOriginalTapeInterceptors() -> [ServerInterceptor<Beebium_RestoreOriginalTapeRequest, Beebium_RestoreOriginalTapeResponse>]
+
   /// - Returns: Interceptors to use when handling 'subscribeDeckStatus'.
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeSubscribeDeckStatusInterceptors() -> [ServerInterceptor<Beebium_SubscribeDeckStatusRequest, Beebium_DeckStatus>]
@@ -1707,8 +1920,8 @@ public protocol Beebium_CassetteServiceServerInterceptorFactoryProtocol: Sendabl
   func makeSeekToAppendPointInterceptors() -> [ServerInterceptor<Beebium_SeekToAppendPointRequest, Beebium_SeekToAppendPointResponse>]
 }
 
-public enum Beebium_CassetteServiceServerMetadata {
-  public static let serviceDescriptor = GRPCServiceDescriptor(
+internal enum Beebium_CassetteServiceServerMetadata {
+  internal static let serviceDescriptor = GRPCServiceDescriptor(
     name: "CassetteService",
     fullName: "beebium.CassetteService",
     methods: [
@@ -1724,98 +1937,112 @@ public enum Beebium_CassetteServiceServerMetadata {
       Beebium_CassetteServiceServerMetadata.Methods.createTape,
       Beebium_CassetteServiceServerMetadata.Methods.streamAudio,
       Beebium_CassetteServiceServerMetadata.Methods.getDeckStatus,
+      Beebium_CassetteServiceServerMetadata.Methods.saveTapeCopy,
+      Beebium_CassetteServiceServerMetadata.Methods.restoreOriginalTape,
       Beebium_CassetteServiceServerMetadata.Methods.subscribeDeckStatus,
       Beebium_CassetteServiceServerMetadata.Methods.getTapeSignalMap,
       Beebium_CassetteServiceServerMetadata.Methods.seekToAppendPoint,
     ]
   )
 
-  public enum Methods {
-    public static let insertTape = GRPCMethodDescriptor(
+  internal enum Methods {
+    internal static let insertTape = GRPCMethodDescriptor(
       name: "InsertTape",
       path: "/beebium.CassetteService/InsertTape",
       type: GRPCCallType.unary
     )
 
-    public static let ejectTape = GRPCMethodDescriptor(
+    internal static let ejectTape = GRPCMethodDescriptor(
       name: "EjectTape",
       path: "/beebium.CassetteService/EjectTape",
       type: GRPCCallType.unary
     )
 
-    public static let play = GRPCMethodDescriptor(
+    internal static let play = GRPCMethodDescriptor(
       name: "Play",
       path: "/beebium.CassetteService/Play",
       type: GRPCCallType.unary
     )
 
-    public static let stop = GRPCMethodDescriptor(
+    internal static let stop = GRPCMethodDescriptor(
       name: "Stop",
       path: "/beebium.CassetteService/Stop",
       type: GRPCCallType.unary
     )
 
-    public static let seek = GRPCMethodDescriptor(
+    internal static let seek = GRPCMethodDescriptor(
       name: "Seek",
       path: "/beebium.CassetteService/Seek",
       type: GRPCCallType.unary
     )
 
-    public static let rewind = GRPCMethodDescriptor(
+    internal static let rewind = GRPCMethodDescriptor(
       name: "Rewind",
       path: "/beebium.CassetteService/Rewind",
       type: GRPCCallType.unary
     )
 
-    public static let fastForward = GRPCMethodDescriptor(
+    internal static let fastForward = GRPCMethodDescriptor(
       name: "FastForward",
       path: "/beebium.CassetteService/FastForward",
       type: GRPCCallType.unary
     )
 
-    public static let record = GRPCMethodDescriptor(
+    internal static let record = GRPCMethodDescriptor(
       name: "Record",
       path: "/beebium.CassetteService/Record",
       type: GRPCCallType.unary
     )
 
-    public static let listBlankTapes = GRPCMethodDescriptor(
+    internal static let listBlankTapes = GRPCMethodDescriptor(
       name: "ListBlankTapes",
       path: "/beebium.CassetteService/ListBlankTapes",
       type: GRPCCallType.unary
     )
 
-    public static let createTape = GRPCMethodDescriptor(
+    internal static let createTape = GRPCMethodDescriptor(
       name: "CreateTape",
       path: "/beebium.CassetteService/CreateTape",
       type: GRPCCallType.unary
     )
 
-    public static let streamAudio = GRPCMethodDescriptor(
+    internal static let streamAudio = GRPCMethodDescriptor(
       name: "StreamAudio",
       path: "/beebium.CassetteService/StreamAudio",
       type: GRPCCallType.clientStreaming
     )
 
-    public static let getDeckStatus = GRPCMethodDescriptor(
+    internal static let getDeckStatus = GRPCMethodDescriptor(
       name: "GetDeckStatus",
       path: "/beebium.CassetteService/GetDeckStatus",
       type: GRPCCallType.unary
     )
 
-    public static let subscribeDeckStatus = GRPCMethodDescriptor(
+    internal static let saveTapeCopy = GRPCMethodDescriptor(
+      name: "SaveTapeCopy",
+      path: "/beebium.CassetteService/SaveTapeCopy",
+      type: GRPCCallType.unary
+    )
+
+    internal static let restoreOriginalTape = GRPCMethodDescriptor(
+      name: "RestoreOriginalTape",
+      path: "/beebium.CassetteService/RestoreOriginalTape",
+      type: GRPCCallType.unary
+    )
+
+    internal static let subscribeDeckStatus = GRPCMethodDescriptor(
       name: "SubscribeDeckStatus",
       path: "/beebium.CassetteService/SubscribeDeckStatus",
       type: GRPCCallType.serverStreaming
     )
 
-    public static let getTapeSignalMap = GRPCMethodDescriptor(
+    internal static let getTapeSignalMap = GRPCMethodDescriptor(
       name: "GetTapeSignalMap",
       path: "/beebium.CassetteService/GetTapeSignalMap",
       type: GRPCCallType.unary
     )
 
-    public static let seekToAppendPoint = GRPCMethodDescriptor(
+    internal static let seekToAppendPoint = GRPCMethodDescriptor(
       name: "SeekToAppendPoint",
       path: "/beebium.CassetteService/SeekToAppendPoint",
       type: GRPCCallType.unary
