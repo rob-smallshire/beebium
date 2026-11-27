@@ -454,7 +454,7 @@ void DriveRow::rebuild_menu() {
         action->setEnabled(QFileInfo::exists(path));
     }
     if (paths.isEmpty()) {
-        recent->addAction(tr("No recent discs"))->setEnabled(false);
+        recent->addAction(tr("No Recent Discs"))->setEnabled(false);
     } else {
         recent->addSeparator();
         recent->addAction(tr("Clear Recent Discs"), this, [this] {

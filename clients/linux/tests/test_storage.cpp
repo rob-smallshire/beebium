@@ -665,6 +665,19 @@ TEST_CASE("Recent discs are labelled apart, and a missing one cannot be chosen",
     CHECK(disabled == QStringList{QStringLiteral("Gone.ssd")});
 }
 
+TEST_CASE("An empty Recent opens to one greyed line, \"No Recent Discs\"",
+          "[storage][sidebar][recent]") {
+    Shown s;
+    QMenu* menu = s.row(0)->browse_menu();
+    Q_EMIT menu->aboutToShow();
+    QAction* recent = menu_action(menu, QStringLiteral("Recent"));
+    CHECK(recent->isEnabled());
+    REQUIRE(recent->menu());
+    REQUIRE(recent->menu()->actions().size() == 1);
+    CHECK(recent->menu()->actions().front()->text() == QStringLiteral("No Recent Discs"));
+    CHECK_FALSE(recent->menu()->actions().front()->isEnabled());
+}
+
 TEST_CASE("A blank disc is made, then inserted, then recent", "[storage][sidebar][blank]") {
     Shown s;
     REQUIRE(wait_until([&] { return s.c.discs.blank_discs().size() == 2; }));

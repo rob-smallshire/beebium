@@ -449,6 +449,19 @@ TEST_CASE("An empty deck offers Browse where the server is local, and keys only 
     CHECK(d.row.message_text() == QStringLiteral("The server is on another host, so it cannot open files here"));
 }
 
+TEST_CASE("An empty deck's Recent opens to one greyed line, \"No Recent Tapes\"",
+          "[cassette][deck][recent]") {
+    Deck d;
+    Q_EMIT d.row.browse_menu()->aboutToShow();
+    QAction* recent = action_named(d.row.browse_menu(), QStringLiteral("Recent"));
+    REQUIRE(recent);
+    CHECK(recent->isEnabled());
+    REQUIRE(recent->menu());
+    REQUIRE(recent->menu()->actions().size() == 1);
+    CHECK(recent->menu()->actions().front()->text() == QStringLiteral("No Recent Tapes"));
+    CHECK_FALSE(recent->menu()->actions().front()->isEnabled());
+}
+
 TEST_CASE("A loaded tape shows its name, what it is, its state, the counter and its length",
           "[cassette][deck]") {
     Deck d;

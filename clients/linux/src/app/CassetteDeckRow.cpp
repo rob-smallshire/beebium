@@ -983,7 +983,7 @@ void CassetteDeckRow::rebuild_menu() {
         action->setEnabled(QFileInfo::exists(path));
     }
     if (paths.isEmpty()) {
-        recent->addAction(tr("No recent tapes"))->setEnabled(false);
+        recent->addAction(tr("No Recent Tapes"))->setEnabled(false);
     } else {
         recent->addSeparator();
         recent->addAction(tr("Clear Recent Tapes"), this, [this] {
