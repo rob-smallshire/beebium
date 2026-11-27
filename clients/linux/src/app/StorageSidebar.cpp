@@ -62,6 +62,9 @@ QString disc_error_marker(int kind) {
     case beebium::DISC_ERROR_KIND_NO_CONTROLLER: return QObject::tr("No disc controller");
     case beebium::DISC_ERROR_KIND_INVALID_DRIVE: return QObject::tr("Invalid drive");
     case beebium::DISC_ERROR_KIND_DRIVE_OCCUPIED: return QObject::tr("Drive occupied");
+    case beebium::DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC: return QObject::tr("Not in library");
+    case beebium::DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE:
+        return QObject::tr("Already in other drive");
     default: return {};
     }
 }
@@ -188,12 +191,13 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     auto* actions = new QHBoxLayout;
     // Browse and Eject as bare icons, as the macOS client's: a folder whose
     // click browses, with a small arrow beside it for the menu (Recent, New
-    // Blank Disc), and an eject glyph. Flat until the pointer is over them.
+    // Blank Disc, Library), and an eject glyph. Flat until the pointer is
+    // over them.
     browse_ = new QToolButton(this);
     browse_->setObjectName(QStringLiteral("browse"));
     browse_->setText(tr("Browse..."));
-    browse_->setToolTip(tr("Choose a disc image to insert; the arrow offers recent and blank "
-                           "discs"));
+    browse_->setToolTip(tr("Choose a disc image to insert; the arrow offers recent, blank and "
+                           "library discs"));
     browse_->setIcon(QIcon::fromTheme(QStringLiteral("folder"),
                                       style()->standardIcon(QStyle::SP_DirIcon)));
     browse_->setPopupMode(QToolButton::MenuButtonPopup);
@@ -330,11 +334,14 @@ void DriveRow::present() {
     detail_line_->setVisible(!messaging && state != DriveInfo::State::empty &&
                              !detail_line_->whole().isEmpty());
 
-    // Browse hands the server a path: an empty drive, a server sharing this
-    // filesystem (3.2).
-    browse_->setEnabled(state == DriveInfo::State::empty && local);
-    browse_->setToolTip(local ? tr("Choose a disc image to insert")
-                              : tr("The server is on another host, so it cannot open files here"));
+    // An empty drive offers its menu wherever the server is: Library lends
+    // by id. Browse and the other path items need a server sharing this
+    // filesystem (3.2), and say so.
+    browse_->setEnabled(state == DriveInfo::State::empty);
+    browse_->setToolTip(local ? tr("Choose a disc image to insert; the arrow offers recent, blank "
+                                   "and library discs")
+                              : tr("The server is on another host, so it cannot open files here; "
+                                   "the arrow offers its library discs"));
     eject_->setVisible(state != DriveInfo::State::ejecting);
     eject_->setEnabled(state == DriveInfo::State::loaded);
     cancel_->setVisible(state == DriveInfo::State::ejecting);
@@ -378,6 +385,10 @@ void DriveRow::show_details() {
 }
 
 void DriveRow::browse() {
+    if (!(shares_ && shares_())) {
+        show_notice(tr("The server is on another host, so it cannot open files here"));
+        return;
+    }
     QStringList patterns;
     for (const QString& extension : extensions_ ? extensions_() : QStringList{}) {
         patterns << QStringLiteral("*.") + extension;
@@ -395,9 +406,13 @@ void DriveRow::browse() {
 }
 
 void DriveRow::rebuild_menu() {
+    const bool local = shares_ && shares_();
     menu_->clear();
-    menu_->addAction(tr("Browse..."), this, &DriveRow::browse);
+    // The items that hand the server a path, for a server that shares this
+    // filesystem only.
+    menu_->addAction(tr("Browse..."), this, &DriveRow::browse)->setEnabled(local);
     QMenu* recent = menu_->addMenu(tr("Recent"));
+    recent->menuAction()->setEnabled(local);
     const QStringList paths = settings_ ? settings_->recent_discs() : QStringList{};
     const QStringList labels = recent_disc_labels(paths);
     for (int i = 0; i < paths.size(); ++i) {
@@ -427,7 +442,22 @@ void DriveRow::rebuild_menu() {
     for (const BlankDiscTemplate& disc : discs_.blank_discs()) {
         blank->addAction(disc.label, this, [this, disc] { new_blank_disc(disc); });
     }
-    blank->setEnabled(!discs_.blank_discs().empty());
+    blank->setEnabled(local && !discs_.blank_discs().empty());
+    // The library's discs this machine can use, lent by id: offered whatever
+    // the server's host. Not recorded in Recent, which is the user's files.
+    QMenu* library = menu_->addMenu(tr("Library"));
+    library->setToolTipsVisible(true);
+    const std::vector<LibraryDisc> lendable = visible_library_discs(discs_.library_discs());
+    for (const LibraryDisc& disc : lendable) {
+        QAction* action = library->addAction(disc.title, this, [this, disc] {
+            clear_message();
+            discs_.insert_from_library(number_, disc.id, disc.title);
+        });
+        action->setToolTip(disc.description);
+    }
+    if (lendable.empty()) {
+        library->addAction(tr("No library discs for this machine"))->setEnabled(false);
+    }
 }
 
 void DriveRow::new_blank_disc(const BlankDiscTemplate& blank) {
@@ -678,6 +708,20 @@ StorageSidebar::StorageSidebar(SessionDiscs& discs, ClientSettings* settings,
                             .arg(QFileInfo(path).fileName())
                             .arg(drive),
                         outcome.message);
+                }
+            });
+    connect(&discs_, &SessionDiscs::library_insert_finished, this,
+            [this](int drive, const QString& title, const DiscOutcome& outcome) {
+                if (outcome.ok) {
+                    return;  // not recent: Recent is the user's own files
+                }
+                if (DriveRow* target = row(drive)) {
+                    const QString marker = disc_error_marker(outcome.kind);
+                    target->show_failure(marker.isEmpty() ? tr("Insert failed") : marker,
+                                         tr("Beebium could not insert %1 in drive %2.")
+                                             .arg(title)
+                                             .arg(drive),
+                                         outcome.message);
                 }
             });
     connect(&discs_, &SessionDiscs::eject_finished, this,

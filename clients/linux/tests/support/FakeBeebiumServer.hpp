@@ -28,6 +28,7 @@
 #include "extension_ui.grpc.pb.h"
 #include "indicator.grpc.pb.h"
 #include "keyboard.grpc.pb.h"
+#include "library.grpc.pb.h"
 #include "peripheral_extension.grpc.pb.h"
 #include "serial.grpc.pb.h"
 #include "sideways.grpc.pb.h"
@@ -438,6 +439,10 @@ public:
     // A safe eject waits while this is set, as a drive whose motor runs.
     bool drive_busy = false;
     std::vector<std::string> inserted_urls;
+    // The library discs an insert by bare id finds, by id, with their titles.
+    std::map<std::string, std::string> library_titles{
+        {"acorn-welcome-disc_1_22", "Acorn Welcome Disc 1.22"},
+        {"acorn-econet-utilities", "Acorn Econet Utilities"}};
     int immediate_ejects = 0;
     int cancels = 0;
     std::atomic<int> subscriptions{0};
@@ -516,9 +521,20 @@ public:
                 return grpc::Status::OK;
             }
             const std::string& url = request->url();
+            std::string name = url.substr(url.find_last_of('/') + 1);
+            // A bare name is a library id, as the server takes one.
+            if (url.find('/') == std::string::npos && url.find(':') == std::string::npos) {
+                const auto found = library_titles.find(url);
+                if (found == library_titles.end()) {
+                    response->set_kind(beebium::DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC);
+                    response->set_error("the disc library holds no disc called " + url);
+                    return grpc::Status::OK;
+                }
+                name = found->second;
+            }
             drive.state = beebium::DISC_DRIVE_STATE_LOADED;
             drive.url = url;
-            drive.name = url.substr(url.find_last_of('/') + 1);
+            drive.name = name;
             response->set_success(true);
             response->mutable_disc()->set_name(drive.name);
             response->mutable_disc()->set_format("SSD");
@@ -652,6 +668,54 @@ private:
     std::mutex mutex_;
     std::condition_variable changed_;
     std::deque<std::optional<beebium::DiscEvent>> script_;
+};
+
+// The library as the server lists it, judged against the running machine:
+// out of title order, so a client that sorts is seen to; one item not
+// usable here, with the server's reason.
+class ScriptedLibraryService final : public beebium::LibraryService::Service {
+public:
+    struct Item {
+        std::string id;
+        std::string title;
+        bool usable = true;
+        std::string reason;
+        bool writable = true;
+        std::string description;
+    };
+
+    std::mutex mutex;
+    std::vector<Item> floppy_discs{
+        {"acorn-welcome-disc_1_22", "Acorn Welcome Disc 1.22", true, "", true,
+         "The disc that came with the BBC Micro."},
+        {"hybrid-music-5000-system-disc_4", "Hybrid Music 5000 System Disc 4", false,
+         "needs the Hybrid Music 5000 fitted", true, ""},
+        {"acorn-econet-utilities", "Acorn Econet Utilities", true, "", true, ""}};
+    std::atomic<int> list_requests{0};
+    beebium::LibraryItemKind last_kind = beebium::LIBRARY_ITEM_KIND_UNSPECIFIED;
+
+    grpc::Status ListLibrary(grpc::ServerContext*, const beebium::ListLibraryRequest* request,
+                             beebium::ListLibraryResponse* response) override {
+        std::lock_guard lock(mutex);
+        ++list_requests;
+        last_kind = request->kind();
+        if (request->kind() != beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC &&
+            request->kind() != beebium::LIBRARY_ITEM_KIND_UNSPECIFIED) {
+            return grpc::Status::OK;
+        }
+        for (const Item& item : floppy_discs) {
+            auto* listed = response->add_items();
+            listed->set_id(item.id);
+            listed->set_kind(beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
+            listed->set_filename(item.id + ".ssd");
+            listed->set_title(item.title);
+            listed->set_description(item.description);
+            listed->set_usable(item.usable);
+            listed->set_reason(item.reason);
+            listed->set_writable(item.writable);
+        }
+        return grpc::Status::OK;
+    }
 };
 
 // The cassette deck as the server keeps it: an insert leaves it stopped at
@@ -1806,6 +1870,7 @@ struct FakeServer {
     BlockedDebuggerService debugger;
     ScriptedAudioService audio;
     ScriptedDiscService disc;
+    ScriptedLibraryService library;
     ScriptedCassetteService cassette;
     ScriptedIndicatorService indicators;
     int port = 0;
@@ -1820,6 +1885,7 @@ struct FakeServer {
         builder.RegisterService(&debugger);
         builder.RegisterService(&audio);
         builder.RegisterService(&disc);
+        builder.RegisterService(&library);
         builder.RegisterService(&cassette);
         builder.RegisterService(&indicators);
         builder.RegisterService(&sideways);

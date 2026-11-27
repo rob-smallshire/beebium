@@ -181,9 +181,69 @@ TEST_CASE("The blank discs are the server's templates; one is made with its exte
     CHECK(outcome->kind == beebium::CREATE_DISC_ERROR_KIND_WRONG_EXTENSION);
 }
 
+TEST_CASE("The library's floppy discs are listed once on connect, usable or not",
+          "[storage][library]") {
+    Connected c;
+    REQUIRE(wait_until([&] { return c.discs.library_discs().size() == 3; }));
+    CHECK(c.server.library.list_requests == 1);
+    CHECK(c.server.library.last_kind == beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
+    const LibraryDisc& welcome = c.discs.library_discs()[0];
+    CHECK(welcome.id == QStringLiteral("acorn-welcome-disc_1_22"));
+    CHECK(welcome.title == QStringLiteral("Acorn Welcome Disc 1.22"));
+    CHECK(welcome.description == QStringLiteral("The disc that came with the BBC Micro."));
+    CHECK(welcome.usable);
+    CHECK(welcome.writable);
+    CHECK_FALSE(c.discs.library_discs()[1].usable);
+}
+
+TEST_CASE("The Library menu holds the usable discs only, sorted by title as read",
+          "[storage][library]") {
+    const std::vector<LibraryDisc> listed{
+        {QStringLiteral("b"), QStringLiteral("welcome"), {}, true, true},
+        {QStringLiteral("c"), QStringLiteral("Music"), {}, false, true},
+        {QStringLiteral("z"), QStringLiteral("Econet"), {}, true, true},
+        {QStringLiteral("a"), QStringLiteral("Econet"), {}, true, true},
+    };
+    QStringList order;
+    for (const LibraryDisc& disc : visible_library_discs(listed)) {
+        order << disc.id;
+    }
+    // Case aside, by title; the id keeps equal titles in a steady order.
+    CHECK(order == QStringList{QStringLiteral("a"), QStringLiteral("z"), QStringLiteral("b")});
+    CHECK(visible_library_discs({}).empty());
+}
+
+TEST_CASE("A library disc is inserted by its bare id, never as a file URL",
+          "[storage][library]") {
+    Connected c;
+    std::optional<DiscOutcome> outcome;
+    QObject::connect(&c.discs, &SessionDiscs::library_insert_finished,
+                     [&](int, const QString&, const DiscOutcome& o) { outcome = o; });
+    c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
+                                QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return outcome.has_value(); }));
+    CHECK(outcome->ok);
+    {
+        std::lock_guard lock(c.server.disc.calls_mutex);
+        CHECK(c.server.disc.inserted_urls == std::vector<std::string>{"acorn-welcome-disc_1_22"});
+    }
+    REQUIRE(wait_until([&] { return c.state(0) == DriveInfo::State::loaded; }));
+    CHECK(c.discs.drive(0)->disc_name == QStringLiteral("Acorn Welcome Disc 1.22"));
+}
+
 // --- the Storage mode -----------------------------------------------------------------
 
 namespace {
+
+QAction* menu_action(QMenu* menu, const QString& text) {
+    for (QAction* action : menu->actions()) {
+        if (action->text().remove(QLatin1Char('&')) == text) {
+            return action;
+        }
+    }
+    FAIL("no menu item " << text.toStdString());
+    return nullptr;
+}
 
 struct Shown {
     Connected c;
@@ -221,7 +281,7 @@ TEST_CASE("A drive's Browse and Eject are bare icons, Browse with its menu arrow
     CHECK(browse->menu() != nullptr);
 }
 
-TEST_CASE("Each drive has its row, offering Browse only for a local server",
+TEST_CASE("Each drive has its row; for a remote server its menu offers the library, not files",
           "[storage][sidebar]") {
     Shown s;
     REQUIRE(s.sidebar.rows().size() == 2);
@@ -231,8 +291,93 @@ TEST_CASE("Each drive has its row, offering Browse only for a local server",
     s.local = false;
     s.row(0)->refresh();
     CHECK(s.row(0)->state_text() == QStringLiteral("Empty - server is on another host"));
-    CHECK_FALSE(s.row(0)->browse_button()->isEnabled());
+    // Still offered: a library disc goes by its id, and no path crosses.
+    CHECK(s.row(0)->browse_button()->isEnabled());
+    QMenu* menu = s.row(0)->browse_menu();
+    Q_EMIT menu->aboutToShow();
+    CHECK_FALSE(menu_action(menu, QStringLiteral("Browse..."))->isEnabled());
+    CHECK_FALSE(menu_action(menu, QStringLiteral("Recent"))->isEnabled());
+    CHECK_FALSE(menu_action(menu, QStringLiteral("New Blank Disc"))->isEnabled());
+    CHECK(menu_action(menu, QStringLiteral("Library"))->isEnabled());
     CHECK(s.row(0)->drop_refusal() == QStringLiteral("Server is on another host"));
+}
+
+TEST_CASE("An empty drive's menu ends in Library: the usable discs by title, inserting by id",
+          "[storage][sidebar][library]") {
+    Shown s;
+    REQUIRE(wait_until([&] { return s.c.discs.library_discs().size() == 3; }));
+    QMenu* menu = s.row(1)->browse_menu();
+    Q_EMIT menu->aboutToShow();
+    QStringList top;
+    for (QAction* action : menu->actions()) {
+        top << action->text();
+    }
+    CHECK(top == QStringList{QStringLiteral("Browse..."), QStringLiteral("Recent"),
+                             QStringLiteral("New Blank Disc"), QStringLiteral("Library")});
+    QMenu* library = menu_action(menu, QStringLiteral("Library"))->menu();
+    REQUIRE(library);
+    CHECK(library->toolTipsVisible());
+    QStringList titles;
+    for (QAction* action : library->actions()) {
+        titles << action->text();
+    }
+    CHECK(titles == QStringList{QStringLiteral("Acorn Econet Utilities"),
+                                QStringLiteral("Acorn Welcome Disc 1.22")});
+    QAction* welcome = menu_action(library, QStringLiteral("Acorn Welcome Disc 1.22"));
+    CHECK(welcome->toolTip() == QStringLiteral("The disc that came with the BBC Micro."));
+    welcome->trigger();
+    REQUIRE(wait_until([&] {
+        return s.row(1)->state_text() == QStringLiteral("Acorn Welcome Disc 1.22");
+    }));
+    {
+        std::lock_guard lock(s.c.server.disc.calls_mutex);
+        CHECK(s.c.server.disc.inserted_urls == std::vector<std::string>{"acorn-welcome-disc_1_22"});
+    }
+    // Recent is for the user's own files.
+    wait_until([] { return false; }, std::chrono::milliseconds(100));
+    CHECK(s.settings.recent_discs().isEmpty());
+}
+
+TEST_CASE("With no usable library disc the Library menu says so in one greyed line",
+          "[storage][sidebar][library]") {
+    Shown s;
+    {
+        std::lock_guard lock(s.c.server.library.mutex);
+        for (auto& item : s.c.server.library.floppy_discs) {
+            item.usable = false;
+        }
+    }
+    s.c.discs.start(channel_to(s.c.server));
+    REQUIRE(wait_until([&] { return s.c.server.library.list_requests == 2; }));
+    REQUIRE(wait_until([&] { return !s.sidebar.rows().empty() && !s.c.discs.library_discs().empty(); }));
+    QMenu* menu = s.row(0)->browse_menu();
+    Q_EMIT menu->aboutToShow();
+    QMenu* library = menu_action(menu, QStringLiteral("Library"))->menu();
+    REQUIRE(library);
+    REQUIRE(library->actions().size() == 1);
+    CHECK(library->actions().front()->text() == QStringLiteral("No library discs for this machine"));
+    CHECK_FALSE(library->actions().front()->isEnabled());
+}
+
+TEST_CASE("A refused library insert stays on its row by its kind, naming the disc",
+          "[storage][sidebar][library][errors]") {
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC) ==
+          QStringLiteral("Not in library"));
+    CHECK(disc_error_marker(beebium::DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE) ==
+          QStringLiteral("Already in other drive"));
+    Shown s;
+    {
+        std::lock_guard lock(s.c.server.disc.calls_mutex);
+        s.c.server.disc.fail_next_insert = {beebium::DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE,
+                                            "acorn-welcome-disc_1_22 is already in drive 0"};
+    }
+    s.c.discs.insert_from_library(1, QStringLiteral("acorn-welcome-disc_1_22"),
+                                  QStringLiteral("Acorn Welcome Disc 1.22"));
+    REQUIRE(wait_until([&] { return s.row(1)->message().kind == DriveMessage::Kind::failure; }));
+    CHECK(s.row(1)->message().marker == QStringLiteral("Already in other drive"));
+    CHECK(s.row(1)->message().sentence ==
+          QStringLiteral("Beebium could not insert Acorn Welcome Disc 1.22 in drive 1."));
+    CHECK(s.row(1)->message().detail == QStringLiteral("acorn-welcome-disc_1_22 is already in drive 0"));
 }
 
 TEST_CASE("A machine with no disc controller says so", "[storage][sidebar]") {

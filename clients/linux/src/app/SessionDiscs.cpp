@@ -22,8 +22,10 @@
 #include <QPointer>
 #include <QUrl>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <iterator>
 
 namespace beebium::linux_client {
 
@@ -66,6 +68,17 @@ QString path_for_disc_url(const QString& url) {
     return url;  // a bare path, as a preset or the command line mounts one
 }
 
+std::vector<LibraryDisc> visible_library_discs(const std::vector<LibraryDisc>& discs) {
+    std::vector<LibraryDisc> visible;
+    std::copy_if(discs.begin(), discs.end(), std::back_inserter(visible),
+                 [](const LibraryDisc& disc) { return disc.usable; });
+    std::stable_sort(visible.begin(), visible.end(), [](const LibraryDisc& a, const LibraryDisc& b) {
+        const int order = QString::compare(a.title, b.title, Qt::CaseInsensitive);
+        return order != 0 ? order < 0 : a.id < b.id;
+    });
+    return visible;
+}
+
 QString BlankDiscTemplate::extension() const {
     const int dot = filename.lastIndexOf(QLatin1Char('.'));
     return dot < 0 ? QString() : filename.mid(dot).toLower();
@@ -90,6 +103,8 @@ void SessionDiscs::start(std::shared_ptr<grpc::Channel> channel) {
     stop();
     channel_ = channel;
     stub_ = std::shared_ptr<beebium::DiscService::Stub>(beebium::DiscService::NewStub(channel));
+    library_stub_ = std::shared_ptr<beebium::LibraryService::Stub>(
+        beebium::LibraryService::NewStub(channel));
     rpc_ = std::make_unique<RpcWorker>();
     const unsigned generation = ++generation_;
     stream_ = std::make_unique<DiscStream>(
@@ -127,6 +142,27 @@ void SessionDiscs::start(std::shared_ptr<grpc::Channel> channel) {
             blank_discs_ = templates;
             Q_EMIT blank_discs_changed();
         });
+    // The library once too; a server without one leaves its menu saying so.
+    post<std::vector<LibraryDisc>>(
+        [stub = library_stub_](grpc::ClientContext& context) {
+            beebium::ListLibraryRequest request;
+            request.set_kind(beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
+            beebium::ListLibraryResponse response;
+            std::vector<LibraryDisc> discs;
+            if (stub->ListLibrary(&context, request, &response).ok()) {
+                for (const auto& item : response.items()) {
+                    discs.push_back({QString::fromStdString(item.id()),
+                                     QString::fromStdString(item.title()),
+                                     QString::fromStdString(item.description()), item.usable(),
+                                     item.writable()});
+                }
+            }
+            return discs;
+        },
+        [this](const std::vector<LibraryDisc>& discs) {
+            library_discs_ = discs;
+            Q_EMIT library_discs_changed();
+        });
 }
 
 void SessionDiscs::stop() {
@@ -141,6 +177,7 @@ void SessionDiscs::stop() {
     }
     channel_.reset();
     stub_.reset();
+    library_stub_.reset();
     if (loaded_) {
         loaded_ = false;
         Q_EMIT loaded_changed(false);
@@ -267,6 +304,26 @@ void SessionDiscs::insert(int drive, const QString& path) {
                                QString::fromStdString(response.error()), {}};
         },
         [this, drive, path](const DiscOutcome& outcome) { Q_EMIT insert_finished(drive, path, outcome); });
+}
+
+void SessionDiscs::insert_from_library(int drive, const QString& id, const QString& title) {
+    const std::string name = id.toStdString();
+    post<DiscOutcome>(
+        [stub = stub_, drive, name](grpc::ClientContext& context) {
+            beebium::InsertDiscRequest request;
+            request.set_drive(static_cast<std::uint32_t>(drive));
+            request.set_url(name);  // the bare id, as the listing gave it
+            beebium::InsertDiscResponse response;
+            const grpc::Status status = stub->InsertDisc(&context, request, &response);
+            if (!status.ok()) {
+                return failed_call(status);
+            }
+            return DiscOutcome{response.success(), static_cast<int>(response.kind()),
+                               QString::fromStdString(response.error()), {}};
+        },
+        [this, drive, title](const DiscOutcome& outcome) {
+            Q_EMIT library_insert_finished(drive, title, outcome);
+        });
 }
 
 void SessionDiscs::eject(int drive, bool immediate) {
