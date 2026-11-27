@@ -1,7 +1,9 @@
 # The Library Manifest
 
-Draft for discussion (#321). Nothing reads these files yet; the schema is
-being settled by writing real entries against it before any code exists.
+The schema of the sidecar manifests for #321, settled on 2026-11-27. The
+server's `LibraryLoader` reads floppy disc sidecars from the first slice
+on; tape and ROM sidecars follow when their kinds are served. The design
+around the schema is `docs/discussion/library-design.md`.
 
 ## What the library is
 
