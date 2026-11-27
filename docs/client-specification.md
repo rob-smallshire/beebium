@@ -2355,7 +2355,7 @@ meets, sorted by title. A Model B with no disc controller -> the single greyed
 line. Insert a library disc -> the row shows its title and the badge, Recent is
 unchanged. Write to it, eject, relaunch, insert again -> the write is still there.
 Restore Original -> a confirmation names the disc, then the pristine image is in
-the drive. Save a Copy... on a remote server -> not offered. A preset's own disc
+the drive. Save a Copy... on a remote server -> disabled, as every path-exchanging control is. A preset's own disc
 -> file-backed, no badge. The same library id in both drives -> refused by the
 server with its sentence.
 
