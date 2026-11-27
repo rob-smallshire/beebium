@@ -94,10 +94,10 @@ final class DiscClient: ObservableObject, Disconnectable {
     /// The floppy discs the server's library offers, mapped from LibraryService
     /// for the Browse icon's Library submenu. Every floppy item the server lists
     /// is carried here, usable or not; the menu hides the unusable ones (see
-    /// LibraryDiscMenu). Fetched once on connect, like blankDiscs: a running
+    /// LibraryItemMenu). Fetched once on connect, like blankDiscs: a running
     /// machine's hardware does not change, so its usability verdicts do not
     /// either. Empty when the server offers none or the call fails.
-    @Published private(set) var libraryDiscs: [LibraryDisc] = []
+    @Published private(set) var libraryDiscs: [LibraryEntry] = []
 
     private var client: Beebium_DiscServiceNIOClient?
     private var libraryClient: Beebium_LibraryServiceNIOClient?
@@ -388,7 +388,7 @@ final class DiscClient: ObservableObject, Disconnectable {
                 request.kind = .floppyDisc
                 let response = try await libraryClient.listLibrary(request).response.get()
                 let discs = response.items.map {
-                    LibraryDisc(id: $0.id, title: $0.title,
+                    LibraryEntry(id: $0.id, title: $0.title,
                                 usable: $0.usable, description: $0.description_p,
                                 writable: $0.writable)
                 }

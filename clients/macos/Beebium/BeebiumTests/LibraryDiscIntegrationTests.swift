@@ -53,12 +53,12 @@ final class LibraryDiscIntegrationTests: XCTestCase {
         let repoRoot = URL(fileURLWithPath: serverDirpath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let romDirpath = repoRoot.appendingPathComponent("roms").path
-        let stagedLibrary = (serverDirpath as NSString).appendingPathComponent("discs/bundled")
+        let stagedLibrary = (serverDirpath as NSString).appendingPathComponent("discs/library")
         guard fm.fileExists(atPath: romDirpath) else {
             throw XCTSkip("roms not found beside the server")
         }
         guard fm.fileExists(atPath: stagedLibrary) else {
-            throw XCTSkip("the staged library (discs/bundled) is not beside the server; "
+            throw XCTSkip("the staged library (discs/library) is not beside the server; "
                           + "build the beebium-floppy-library target")
         }
 
@@ -95,7 +95,7 @@ final class LibraryDiscIntegrationTests: XCTestCase {
         }
         XCTAssertTrue(discClient.hasDiscController, "the B+ 128K has a built-in 1770")
 
-        let visible = LibraryDiscMenu.visibleDiscs(from: discClient.libraryDiscs)
+        let visible = LibraryItemMenu.visibleItems(from: discClient.libraryDiscs)
         XCTAssertEqual(visible.map(\.title), [amplinexTitle, systemDiscTitle],
                        "both discs are usable on the Music 5000 preset, sorted by title")
         XCTAssertTrue(visible.allSatisfy { $0.usable })
@@ -138,7 +138,7 @@ final class LibraryDiscIntegrationTests: XCTestCase {
         XCTAssertFalse(drive.discURL.hasPrefix("file:"), "a borrowed disc has no file URL")
 
         // Amplinex is writable, so the row offers Save a Copy / Restore Original.
-        XCTAssertTrue(BorrowedDiscActions.showsSaveAndRestore(
+        XCTAssertTrue(BorrowedItemActions.showsSaveAndRestore(
             libraryID: amplinexID, in: discClient.libraryDiscs))
 
         // --- The same library disc in the other drive is refused ---

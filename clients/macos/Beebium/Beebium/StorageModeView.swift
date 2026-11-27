@@ -276,21 +276,6 @@ extension Beebium_DriveStatus {
     }
 }
 
-/// A small capsule marking an occupied row as holding a disc borrowed from the
-/// library, so it is distinguishable at a glance from the user's own file.
-private struct LibraryBadge: View {
-    var body: some View {
-        Text("Library")
-            .font(.caption2)
-            .fontWeight(.medium)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(Capsule().fill(Color.secondary.opacity(0.18)))
-            .foregroundColor(.secondary)
-            .help("Borrowed from the library")
-    }
-}
-
 /// Row view for a single floppy drive
 private struct DriveRowView: View {
     let drive: Beebium_DriveStatus
@@ -604,7 +589,7 @@ private struct DriveRowView: View {
     /// server: the insert is by id, with no path crossing the connection.
     @ViewBuilder
     private var libraryMenu: some View {
-        let discs = LibraryDiscMenu.visibleDiscs(from: discClient.libraryDiscs)
+        let discs = LibraryItemMenu.visibleItems(from: discClient.libraryDiscs)
         Menu("Library") {
             if discs.isEmpty {
                 Button("No library discs for this machine") { }
@@ -778,7 +763,7 @@ private struct DriveRowView: View {
     /// lists as writable. A file-backed disc and a read-only borrowed item show
     /// neither.
     private var showsBorrowedActions: Bool {
-        BorrowedDiscActions.showsSaveAndRestore(
+        BorrowedItemActions.showsSaveAndRestore(
             libraryID: drive.libraryID, in: discClient.libraryDiscs)
     }
 

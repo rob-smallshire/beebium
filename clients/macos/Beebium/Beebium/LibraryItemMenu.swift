@@ -12,16 +12,18 @@
 
 import Foundation
 
-/// One disc in the server's library listing, as the Library submenu needs it.
+/// One item in the server's library listing, as a Library submenu needs it --
+/// a disc on the floppy drive, a tape on the cassette deck; the rules are the
+/// same for both.
 ///
 /// The server's LibraryService decides what is in the library and whether each
-/// item is usable on the running machine; this is the little the menu needs
-/// from each item. LibraryClient maps the listing (the generated
+/// item is usable on the running machine; this is the little a menu needs from
+/// each item. The disc and cassette clients map the listing (the generated
 /// `Beebium_LibraryItem`) onto this type, so the menu's filtering and ordering
 /// stay transport-independent and can be built and tested without the stubs.
-struct LibraryDisc: Equatable {
-    /// The item's stem -- the bare name InsertDisc takes where it would
-    /// otherwise take a path. A library reference, never a file path.
+struct LibraryEntry: Equatable {
+    /// The item's stem -- the bare name InsertDisc or InsertTape takes where it
+    /// would otherwise take a path. A library reference, never a file path.
     let id: String
 
     /// What the user sees, from the manifest: "Acorn Welcome Disc 1.22".
@@ -37,7 +39,7 @@ struct LibraryDisc: Equatable {
     let description: String
 
     /// Whether inserting the item gives this user a working copy the guest may
-    /// write. Only a borrowed writable disc offers Save a Copy... and Restore
+    /// write. Only a borrowed writable item offers Save a Copy... and Restore
     /// Original; a read-only borrowed item shows the badge and no actions.
     let writable: Bool
 
@@ -51,43 +53,43 @@ struct LibraryDisc: Equatable {
     }
 }
 
-/// Which actions a borrowed disc's occupied row offers, derived from the drive's
-/// library id and the server's listing. Kept pure so the visibility rule is
-/// testable without the view: Save a Copy... and Restore Original appear only
-/// for a disc borrowed from the library whose item is writable; a file-backed
-/// disc and a read-only borrowed item offer neither.
-enum BorrowedDiscActions {
-    /// True when the drive holds a writable borrowed disc. `libraryID` is the
-    /// drive's library id (empty for a file-backed disc); `libraryDiscs` is the
-    /// server's current listing, in which the borrowed disc's writable flag is
-    /// found by id.
+/// Which actions a borrowed item's occupied row offers (a disc drive, a cassette
+/// deck), derived from the drive or deck's library id and the server's listing.
+/// Kept pure so the visibility rule is testable without the view: Save a Copy...
+/// and Restore Original appear only for an item borrowed from the library that
+/// is writable; a file-backed item and a read-only borrowed item offer neither.
+enum BorrowedItemActions {
+    /// True when the drive or deck holds a writable borrowed item. `libraryID`
+    /// is its library id (empty for a file-backed item); `items` is the server's
+    /// current listing, in which the borrowed item's writable flag is found by
+    /// id.
     static func showsSaveAndRestore(libraryID: String,
-                                    in libraryDiscs: [LibraryDisc]) -> Bool {
+                                    in items: [LibraryEntry]) -> Bool {
         guard !libraryID.isEmpty else { return false }
-        guard let disc = libraryDiscs.first(where: { $0.id == libraryID }) else {
-            // The listing should hold every borrowed disc; if it somehow does
+        guard let item = items.first(where: { $0.id == libraryID }) else {
+            // The listing should hold every borrowed item; if it somehow does
             // not, offer nothing rather than a writable action on an unknown
             // item. The server refuses a read-only item regardless.
             return false
         }
-        return disc.writable
+        return item.writable
     }
 }
 
 /// The pure rules behind the Library submenu, kept out of the view so the
 /// filtering and ordering are testable on their own.
-enum LibraryDiscMenu {
-    /// The discs to show in the Library submenu, in menu order: the usable ones
+enum LibraryItemMenu {
+    /// The items to show in a Library submenu, in menu order: the usable ones
     /// only, sorted by title the way a user reads them (case- and
     /// diacritic-insensitive), with the id as a stable tie-break so equal
     /// titles do not reorder between listings.
     ///
-    /// Unusable discs are dropped entirely -- the server has already decided,
+    /// Unusable items are dropped entirely -- the server has already decided,
     /// and a disabled row only invites "how do I enable it?". When the result
-    /// is empty the caller shows the single greyed "No library discs for this
-    /// machine" line, as Recent shows "No Recent Discs".
-    static func visibleDiscs(from discs: [LibraryDisc]) -> [LibraryDisc] {
-        discs
+    /// is empty the caller shows the single greyed "No library discs/tapes for
+    /// this machine" line, as Recent shows its own empty line.
+    static func visibleItems(from items: [LibraryEntry]) -> [LibraryEntry] {
+        items
             .filter { $0.usable }
             .sorted { lhs, rhs in
                 switch lhs.title.localizedCaseInsensitiveCompare(rhs.title) {
