@@ -48,9 +48,18 @@ machine assembly for ROMs.
 **The id is the file stem** and never changes once shipped. A corrected
 image is a new item with a new id. A **bare name is a library reference**;
 a **path is the user's own file**. This is already the rule for ROMs and
-SCSI masters on the command line and in presets, and it extends to
-floppies and tapes with no new syntax: `--disc0 acorn-welcome-disc_1_22`,
-`InsertDisc` with that name, a preset or a saved machine carrying it.
+SCSI masters on the command line, and it extends to floppies and tapes
+with no new syntax: `--disc0 acorn-welcome-disc_1_22`, `InsertDisc` with
+that name, a saved machine carrying it.
+
+**Presets create machines and do not borrow.** A preset that ships with a
+disc names the disc file with its extension and carries it, so every
+machine made from the preset gets its own fresh copy in its machine
+directory, as the SCSI masters work. A preset's disc is therefore
+file-backed, not borrowed, and never shares state with another machine
+made from the same preset. Someone who wants to carry state across
+sessions saves the machine and resumes from that; a preset is a starting
+point, not a thing with state.
 
 **The manifest speaks; the image does not.** Nothing is learned from an
 image's contents. Title, version, requirements, the models it is known to
@@ -114,9 +123,10 @@ working copy**, created from the read-only master on first use, on the
 model the SCSI masters established: the copy lives in the per-user Beebium
 state directory, under `library/<kind>/`, is made writable, and persists
 across eject, relaunch and reboot, so saved games on the Welcome Disc
-survive. (A SCSI master a preset names is today copied into the machine's
-own directory instead; the library's copy is per user, not per machine,
-because the same borrowed disc is expected in many machines.) The master
+survive. (A disc a preset names is copied into the machine's own
+directory instead, see above; the library's copy is per user, not per
+machine, because the same borrowed disc is expected in many machines.) The
+master
 is never opened for writing. A saved machine records the bare library name
 and reopens on any host with that user's own copy there. The same library
 id in both drives is refused, since both would be the one working copy;
@@ -223,9 +233,10 @@ against the proposed model; the shape of that call is for the core brief
 to settle (a model id on the request is the obvious form).
 
 **Insert and fit by bare name.** `InsertDisc`, `InsertTape`, `--disc0`,
-`--tape`, the MOS and sideways options, presets and saved machines all
-accept a library id where they accept a path today. The server resolves a
-writable item to the working copy and a read-only one to the master.
+`--tape`, the MOS and sideways options and saved machines all accept a
+library id where they accept a path today. The server resolves a writable
+item to the working copy and a read-only one to the master. A preset
+names its disc file with its extension and carries it, as above.
 
 **Save a Copy and Restore Original** need a way to copy the working copy
 out and a way to reset it. The first is `CreateDisc` and `CreateTape`
@@ -312,4 +323,5 @@ follow the listing. Shipped in the next minor release with #319.
 | Description | One per item; two sentences means two items or `notes` |
 | Files without a sidecar | Ignored; built out progressively |
 | Any-of requirements | Not expressible; a new key names what is really needed |
+| Presets | Create machines; carry their own disc, copied per machine; never borrow |
 | Release | Minor, with #319 |

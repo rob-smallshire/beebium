@@ -36,7 +36,7 @@ An image without a manifest is not a library item and is ignored by the
 listing: not an error, not a warning, just absent. This is deliberate, so
 that the library is built out progressively, one sidecar at a time, while
 the files it does not yet describe stay where they are. Such a file may
-still be named on the command line or in a preset, by bare name for a ROM
+still be named on the command line, by bare name for a ROM
 or SCSI master as today and by path for anything, but it is not listed and
 not offered.
 
@@ -44,7 +44,7 @@ not offered.
 
 An item is referred to by its stem, the file name without its extension:
 `acorn-adfs_1_30`, `hybrid-music-5000-system-4`. The stem is the item's id.
-It appears in presets, on the command line and in a saved machine, so it
+It appears on the command line and in a saved machine, so it
 never changes once shipped; a corrected or different image is a new item
 with a new id (`l3fs-v1_26b`, not a changed `l3fs-v1_26`). A bare name,
 one with no directory component, is a library reference; a path is the
