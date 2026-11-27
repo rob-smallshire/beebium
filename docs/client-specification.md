@@ -2332,8 +2332,8 @@ preset carries its own disc, copied per machine, and shows as file-backed.
 
 Rests on: `library.proto LibraryService.ListLibrary`; `disc.proto
 DiscService.InsertDisc` with a bare id, `DriveStatus.library_id` and
-`library_title`, and the copy-out and restore RPCs; `cassette.proto` likewise for
-the deck.
+`library_title`, `SaveDiscCopy` and `RestoreOriginalDisc`; `cassette.proto`
+likewise for the deck.
 
 Conformance:
 
