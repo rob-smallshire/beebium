@@ -604,7 +604,141 @@ public:
         return grpc::Status::OK;
     }
 
+    grpc::Status SaveDiscCopy(grpc::ServerContext* context, const SaveDiscCopyRequest* request,
+                              SaveDiscCopyResponse* response) override {
+        (void)context;
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto fail = [&](beebium::DiscErrorKind kind, std::string error) {
+            response->set_success(false);
+            response->set_error(std::move(error));
+            response->set_kind(kind);
+            return grpc::Status::OK;
+        };
+        if constexpr (!HasDiscDrives<typename MachineType::Memory>) {
+            (void)request;
+            return fail(beebium::DISC_ERROR_KIND_NO_CONTROLLER, NO_DRIVES_SENTENCE);
+        } else {
+            const library::Item* borrowed = nullptr;
+            DiscDrive* drive = nullptr;
+            if (auto refusal = borrowed_for_action(request->drive(), drive, borrowed)) {
+                return fail(refusal->first, refusal->second);
+            }
+            if (!borrowed->writable()) {
+                return fail(beebium::DISC_ERROR_KIND_READ_ONLY_ITEM,
+                            borrowed->title + " is read-only: it has no copy of yours to save.");
+            }
+            // The working copy, as the guest left it: dirty tracks written
+            // out with the emulation parked, since the controller writes
+            // them from the emulation thread.
+            beebium::CreateBlankDiscResult result;
+            machine_.with_emulation_paused([&] {
+                drive->flush_if_dirty();
+                const auto& copy_filepath = drive->disc()->source_filepath();
+                std::error_code ec;
+                const auto size = std::filesystem::file_size(copy_filepath, ec);
+                result = beebium::copy_blank_template(
+                    copy_filepath, ec ? 0 : size, std::filesystem::path(request->destination_path()),
+                    request->overwrite(), "disc");
+            });
+            if (!result) {
+                const auto kind =
+                    result.kind == beebium::CreateBlankDiscErrorKind::DestinationExists
+                        ? beebium::DISC_ERROR_KIND_DESTINATION_EXISTS
+                    : result.kind == beebium::CreateBlankDiscErrorKind::WrongExtension
+                        ? beebium::DISC_ERROR_KIND_WRONG_EXTENSION
+                        : beebium::DISC_ERROR_KIND_WRITE_FAILED;
+                return fail(kind, "The copy of " + borrowed->title + " cannot be saved: " +
+                                      result.error + ".");
+            }
+            response->set_success(true);
+            response->set_created_path(result.created_filepath.string());
+            return grpc::Status::OK;
+        }
+    }
+
+    grpc::Status RestoreOriginalDisc(grpc::ServerContext* context,
+                                     const RestoreOriginalDiscRequest* request,
+                                     RestoreOriginalDiscResponse* response) override {
+        (void)context;
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto fail = [&](beebium::DiscErrorKind kind, std::string error) {
+            response->set_success(false);
+            response->set_error(std::move(error));
+            response->set_kind(kind);
+            return grpc::Status::OK;
+        };
+        if constexpr (!HasDiscDrives<typename MachineType::Memory>) {
+            (void)request;
+            return fail(beebium::DISC_ERROR_KIND_NO_CONTROLLER, NO_DRIVES_SENTENCE);
+        } else {
+            const library::Item* borrowed = nullptr;
+            DiscDrive* drive = nullptr;
+            if (auto refusal = borrowed_for_action(request->drive(), drive, borrowed)) {
+                return fail(refusal->first, refusal->second);
+            }
+            if (!borrowed->writable()) {
+                return fail(beebium::DISC_ERROR_KIND_READ_ONLY_ITEM,
+                            borrowed->title + " is read-only: it is always the original.");
+            }
+            const bool write_protected = drive->disc()->is_write_protected();
+            std::string error;
+            beebium::DiscErrorKind kind = beebium::DISC_ERROR_KIND_UNSPECIFIED;
+            // Out with the working copy and in with a fresh one, with the
+            // emulation parked across both (see InsertDisc).
+            machine_.with_emulation_paused([&] {
+                drive->eject_immediate();
+                try {
+                    floppy_library_->discard_working_copy(*borrowed);
+                    const auto copy_filepath = floppy_library_->working_copy(*borrowed);
+                    auto result = load_disc_from_url_or_filepath(copy_filepath.string());
+                    if (!result) {
+                        error = result.error;
+                        kind = to_wire_error_kind(result.kind);
+                        return;
+                    }
+                    if (write_protected) result.disc->set_write_protected(true);
+                    fill_disc_metadata(response->mutable_disc(), result.disc.get());
+                    response->mutable_disc()->set_name(borrowed->title);
+                    drive->insert(std::move(result.disc), borrowed->id);
+                } catch (const std::exception& e) {
+                    error = "The original of " + borrowed->title + " cannot be restored: " +
+                            e.what() + ".";
+                    kind = beebium::DISC_ERROR_KIND_WRITE_FAILED;
+                }
+            });
+            if (!error.empty()) return fail(kind, error);
+            response->set_success(true);
+            return grpc::Status::OK;
+        }
+    }
+
 private:
+    // The drive `drive_num` and the borrowed library disc in it, for Save a
+    // Copy and Restore Original; or why there is none, as a kind and a
+    // sentence.
+    std::optional<std::pair<beebium::DiscErrorKind, std::string>> borrowed_for_action(
+        uint32_t drive_num, DiscDrive*& drive, const library::Item*& borrowed) {
+        if (!disc_controller_present(machine_.state().memory)) {
+            return std::pair{beebium::DISC_ERROR_KIND_NO_CONTROLLER, std::string(NO_DRIVES_SENTENCE)};
+        }
+        if (drive_num > 1) {
+            return std::pair{beebium::DISC_ERROR_KIND_INVALID_DRIVE,
+                             std::string("Invalid drive number (must be 0 or 1)")};
+        }
+        drive = drive_at(drive_num);
+        if (!drive || drive->state() == DriveState::Empty || !drive->disc()) {
+            return std::pair{beebium::DISC_ERROR_KIND_NO_DISC,
+                             "Drive " + std::to_string(drive_num) + " is empty."};
+        }
+        borrowed = borrowed_disc(*drive);
+        if (!borrowed) {
+            return std::pair{beebium::DISC_ERROR_KIND_NOT_BORROWED,
+                             "Drive " + std::to_string(drive_num) +
+                                 " holds your own file, not a library disc; copy it yourself."};
+        }
+        return std::nullopt;
+    }
+
     // A url with no scheme and no directory component: a library id.
     static bool is_library_reference(const std::string& url) {
         return !url.empty() && url.find("://") == std::string::npos &&

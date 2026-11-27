@@ -83,6 +83,19 @@ class DiscServiceStub:
     server knows its format: a destination without one gets it, and one
     with another is refused. Inserting the new disc is a separate InsertDisc.
     """
+    SaveDiscCopy: _grpc.UnaryUnaryMultiCallable[_disc_pb2.SaveDiscCopyRequest, _disc_pb2.SaveDiscCopyResponse]
+    """Save a Copy (#321): write the borrowed library disc in a drive, as it
+    now stands, to a path on the server's host. The working copy is
+    flushed first and stays in the drive. The extension rule is
+    CreateDisc's. Refused for a disc from the user's own file and for a
+    read-only library item.
+    """
+    RestoreOriginalDisc: _grpc.UnaryUnaryMultiCallable[_disc_pb2.RestoreOriginalDiscRequest, _disc_pb2.RestoreOriginalDiscResponse]
+    """Restore Original (#321): discard the working copy of the borrowed
+    library disc in a drive and insert a fresh copy of the master in the
+    same drive, with the same write protection. Refused for a disc from the
+    user's own file.
+    """
 
 @_typing.type_check_only
 class DiscServiceAsyncStub(DiscServiceStub):
@@ -126,6 +139,19 @@ class DiscServiceAsyncStub(DiscServiceStub):
     byte. The copy always has the template's extension, which is how the
     server knows its format: a destination without one gets it, and one
     with another is refused. Inserting the new disc is a separate InsertDisc.
+    """
+    SaveDiscCopy: _aio.UnaryUnaryMultiCallable[_disc_pb2.SaveDiscCopyRequest, _disc_pb2.SaveDiscCopyResponse]  # type: ignore[assignment]
+    """Save a Copy (#321): write the borrowed library disc in a drive, as it
+    now stands, to a path on the server's host. The working copy is
+    flushed first and stays in the drive. The extension rule is
+    CreateDisc's. Refused for a disc from the user's own file and for a
+    read-only library item.
+    """
+    RestoreOriginalDisc: _aio.UnaryUnaryMultiCallable[_disc_pb2.RestoreOriginalDiscRequest, _disc_pb2.RestoreOriginalDiscResponse]  # type: ignore[assignment]
+    """Restore Original (#321): discard the working copy of the borrowed
+    library disc in a drive and insert a fresh copy of the master in the
+    same drive, with the same write protection. Refused for a disc from the
+    user's own file.
     """
 
 class DiscServiceServicer(metaclass=_abc_1.ABCMeta):
@@ -233,6 +259,31 @@ class DiscServiceServicer(metaclass=_abc_1.ABCMeta):
         byte. The copy always has the template's extension, which is how the
         server knows its format: a destination without one gets it, and one
         with another is refused. Inserting the new disc is a separate InsertDisc.
+        """
+
+    @_abc_1.abstractmethod
+    def SaveDiscCopy(
+        self,
+        request: _disc_pb2.SaveDiscCopyRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_disc_pb2.SaveDiscCopyResponse, _abc.Awaitable[_disc_pb2.SaveDiscCopyResponse]]:
+        """Save a Copy (#321): write the borrowed library disc in a drive, as it
+        now stands, to a path on the server's host. The working copy is
+        flushed first and stays in the drive. The extension rule is
+        CreateDisc's. Refused for a disc from the user's own file and for a
+        read-only library item.
+        """
+
+    @_abc_1.abstractmethod
+    def RestoreOriginalDisc(
+        self,
+        request: _disc_pb2.RestoreOriginalDiscRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_disc_pb2.RestoreOriginalDiscResponse, _abc.Awaitable[_disc_pb2.RestoreOriginalDiscResponse]]:
+        """Restore Original (#321): discard the working copy of the borrowed
+        library disc in a drive and insert a fresh copy of the master in the
+        same drive, with the same write protection. Refused for a disc from the
+        user's own file.
         """
 
 def add_DiscServiceServicer_to_server(servicer: DiscServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

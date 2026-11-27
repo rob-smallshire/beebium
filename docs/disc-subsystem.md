@@ -864,6 +864,21 @@ title too. An unknown id is refused with "There is no library disc called
 'x'." (`DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC`). The same library disc in the
 other drive is refused (`DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE`).
 
+**Save a Copy and Restore Original.** For a borrowed, writable disc,
+`DiscService.SaveDiscCopy(drive, destination_path, overwrite)` flushes the
+working copy with the emulation parked and writes it, as it stands, to a path
+on the server's host. CreateDisc's rules apply: a destination with no
+extension gets the disc's, one with another extension is refused
+(`WRONG_EXTENSION`), and an existing file is refused unless `overwrite`
+(`DESTINATION_EXISTS`). The drive keeps the working copy.
+`RestoreOriginalDisc(drive)` ejects the disc, discards the working copy and
+inserts a fresh copy of the master in the same drive, with the same write
+protection. Both refuse an empty drive (`NO_DISC`), a disc from the user's
+own file (`NOT_BORROWED`: "Drive 1 holds your own file, not a library disc;
+copy it yourself.") and a read-only item (`READ_ONLY_ITEM`). A client gates
+Save a Copy on a local server, as it gates CreateDisc, since a path crosses
+the connection.
+
 **Listing.** `LibraryService.ListLibrary(kind)` lists the items with their
 manifest fields and `usable`, `reason` and `writable`, sorted by title.
 `list-library [kind] [machine options]` prints the same for the machine the

@@ -48,6 +48,19 @@ service DiscService {
     // server knows its format: a destination without one gets it, and one
     // with another is refused. Inserting the new disc is a separate InsertDisc.
     rpc CreateDisc(CreateDiscRequest) returns (CreateDiscResponse);
+
+    // Save a Copy (#321): write the borrowed library disc in a drive, as it
+    // now stands, to a path on the server's host. The working copy is
+    // flushed first and stays in the drive. The extension rule is
+    // CreateDisc's. Refused for a disc from the user's own file and for a
+    // read-only library item.
+    rpc SaveDiscCopy(SaveDiscCopyRequest) returns (SaveDiscCopyResponse);
+
+    // Restore Original (#321): discard the working copy of the borrowed
+    // library disc in a drive and insert a fresh copy of the master in the
+    // same drive, with the same write protection. Refused for a disc from the
+    // user's own file.
+    rpc RestoreOriginalDisc(RestoreOriginalDiscRequest) returns (RestoreOriginalDiscResponse);
 }
 
 // --- Drive State ---
@@ -78,6 +91,12 @@ enum DiscErrorKind {
     DISC_ERROR_KIND_DRIVE_OCCUPIED = 8; // The target drive already holds a disc.
     DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC = 9;  // The url is a bare name the disc library does not hold.
     DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE = 10;  // That library disc is already in the other drive.
+    DISC_ERROR_KIND_NO_DISC = 11;              // The drive holds no disc.
+    DISC_ERROR_KIND_NOT_BORROWED = 12;         // The drive's disc is the user's own file, not a library disc.
+    DISC_ERROR_KIND_READ_ONLY_ITEM = 13;       // The library item is read-only: it has no working copy.
+    DISC_ERROR_KIND_DESTINATION_EXISTS = 14;   // The destination exists (or is a directory) and overwrite was not set.
+    DISC_ERROR_KIND_WRONG_EXTENSION = 15;      // The destination ends in another extension than the disc's.
+    DISC_ERROR_KIND_WRITE_FAILED = 16;         // The copy could not be read or written.
 }
 
 // --- Insert ---
@@ -277,4 +296,30 @@ message CreateDiscResponse {
     string error = 2;                  // Lower-case message if !success
     string created_path = 3;           // Absolute path of the new disc (if success)
     CreateDiscErrorKind kind = 4;      // Failure classification if !success
+}
+
+// --- Save a Copy / Restore Original (#321) ---
+
+message SaveDiscCopyRequest {
+    uint32 drive = 1;                  // Drive number (0 or 1)
+    string destination_path = 2;       // Path on the server's host; without an extension, the disc's is added
+    bool overwrite = 3;                // Replace an existing file at destination_path
+}
+
+message SaveDiscCopyResponse {
+    bool success = 1;
+    string error = 2;                  // A sentence if !success
+    string created_path = 3;           // Absolute path of the copy (if success)
+    DiscErrorKind kind = 4;            // Failure classification if !success
+}
+
+message RestoreOriginalDiscRequest {
+    uint32 drive = 1;                  // Drive number (0 or 1)
+}
+
+message RestoreOriginalDiscResponse {
+    bool success = 1;
+    string error = 2;                  // A sentence if !success
+    DiscMetadata disc = 3;             // Metadata of the restored disc (if success)
+    DiscErrorKind kind = 4;            // Failure classification if !success
 }

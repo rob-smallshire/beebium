@@ -105,6 +105,16 @@ class DiscServiceStub(object):
                 request_serializer=disc__pb2.CreateDiscRequest.SerializeToString,
                 response_deserializer=disc__pb2.CreateDiscResponse.FromString,
                 _registered_method=True)
+        self.SaveDiscCopy = channel.unary_unary(
+                '/beebium.DiscService/SaveDiscCopy',
+                request_serializer=disc__pb2.SaveDiscCopyRequest.SerializeToString,
+                response_deserializer=disc__pb2.SaveDiscCopyResponse.FromString,
+                _registered_method=True)
+        self.RestoreOriginalDisc = channel.unary_unary(
+                '/beebium.DiscService/RestoreOriginalDisc',
+                request_serializer=disc__pb2.RestoreOriginalDiscRequest.SerializeToString,
+                response_deserializer=disc__pb2.RestoreOriginalDiscResponse.FromString,
+                _registered_method=True)
 
 
 class DiscServiceServicer(object):
@@ -200,6 +210,27 @@ class DiscServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def SaveDiscCopy(self, request, context):
+        """Save a Copy (#321): write the borrowed library disc in a drive, as it
+        now stands, to a path on the server's host. The working copy is
+        flushed first and stays in the drive. The extension rule is
+        CreateDisc's. Refused for a disc from the user's own file and for a
+        read-only library item.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RestoreOriginalDisc(self, request, context):
+        """Restore Original (#321): discard the working copy of the borrowed
+        library disc in a drive and insert a fresh copy of the master in the
+        same drive, with the same write protection. Refused for a disc from the
+        user's own file.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_DiscServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -257,6 +288,16 @@ def add_DiscServiceServicer_to_server(servicer, server):
                     servicer.CreateDisc,
                     request_deserializer=disc__pb2.CreateDiscRequest.FromString,
                     response_serializer=disc__pb2.CreateDiscResponse.SerializeToString,
+            ),
+            'SaveDiscCopy': grpc.unary_unary_rpc_method_handler(
+                    servicer.SaveDiscCopy,
+                    request_deserializer=disc__pb2.SaveDiscCopyRequest.FromString,
+                    response_serializer=disc__pb2.SaveDiscCopyResponse.SerializeToString,
+            ),
+            'RestoreOriginalDisc': grpc.unary_unary_rpc_method_handler(
+                    servicer.RestoreOriginalDisc,
+                    request_deserializer=disc__pb2.RestoreOriginalDiscRequest.FromString,
+                    response_serializer=disc__pb2.RestoreOriginalDiscResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -560,6 +601,60 @@ class DiscService(object):
             '/beebium.DiscService/CreateDisc',
             disc__pb2.CreateDiscRequest.SerializeToString,
             disc__pb2.CreateDiscResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SaveDiscCopy(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/beebium.DiscService/SaveDiscCopy',
+            disc__pb2.SaveDiscCopyRequest.SerializeToString,
+            disc__pb2.SaveDiscCopyResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RestoreOriginalDisc(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/beebium.DiscService/RestoreOriginalDisc',
+            disc__pb2.RestoreOriginalDiscRequest.SerializeToString,
+            disc__pb2.RestoreOriginalDiscResponse.FromString,
             options,
             channel_credentials,
             insecure,

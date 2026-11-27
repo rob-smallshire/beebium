@@ -161,6 +161,28 @@ public:
         return {};
     }
 
+    beebium::SaveDiscCopyResponse save_copy(uint32_t drive, const std::filesystem::path& destination,
+                                            bool overwrite = false) {
+        grpc::ClientContext context;
+        beebium::SaveDiscCopyRequest request;
+        request.set_drive(drive);
+        request.set_destination_path(destination.string());
+        request.set_overwrite(overwrite);
+        beebium::SaveDiscCopyResponse response;
+        REQUIRE(disc_stub_->SaveDiscCopy(&context, request, &response).ok());
+        return response;
+    }
+
+    beebium::RestoreOriginalDiscResponse restore(uint32_t drive) {
+        grpc::ClientContext context;
+        beebium::RestoreOriginalDiscRequest request;
+        request.set_drive(drive);
+        beebium::RestoreOriginalDiscResponse response;
+        REQUIRE(disc_stub_->RestoreOriginalDisc(&context, request, &response).ok());
+        return response;
+    }
+
+    MachineType& machine() { return machine_; }
     const std::filesystem::path& dirpath() const { return dir_.path(); }
     const beebium::library::Library& library() const { return library_; }
 
@@ -287,4 +309,93 @@ TEST_CASE("InsertDisc refuses the same library disc in both drives", "[grpc][lib
     CHECK(response.error() == "Welcome Disc is already in drive 0.");
     CHECK(response.kind() == beebium::DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE);
     CHECK(fixture.insert(1, "master-only").success());
+}
+
+TEST_CASE("SaveDiscCopy writes the borrowed disc's working copy where it is asked",
+          "[grpc][library][disc][save-copy]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    REQUIRE(fixture.insert(0, "welcome").success());
+    const auto copy_filepath = fixture.dirpath() / "copies" / "welcome.ssd";
+    const auto* item = fixture.library().find("welcome");
+    const auto master_bytes = read_bytes(item->payload_filepath);
+
+    const auto destination = fixture.dirpath() / "mine";
+    const auto response = fixture.save_copy(0, destination);
+    REQUIRE(response.success());
+    CHECK(response.created_path() == (fixture.dirpath() / "mine.ssd").string());
+    CHECK(read_bytes(response.created_path()) == read_bytes(copy_filepath));
+    CHECK(read_bytes(item->payload_filepath) == master_bytes);
+    // The drive keeps the working copy.
+    CHECK(fixture.drive_status(0).library_id() == "welcome");
+}
+
+TEST_CASE("SaveDiscCopy keeps CreateDisc's extension and overwrite rules",
+          "[grpc][library][disc][save-copy]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    REQUIRE(fixture.insert(0, "welcome").success());
+    const auto wrong = fixture.save_copy(0, fixture.dirpath() / "mine.dsd");
+    CHECK_FALSE(wrong.success());
+    CHECK(wrong.kind() == beebium::DISC_ERROR_KIND_WRONG_EXTENSION);
+    CHECK(wrong.error().starts_with("The copy of Welcome Disc cannot be saved: "));
+    CHECK(wrong.error().ends_with("."));
+
+    REQUIRE(fixture.save_copy(0, fixture.dirpath() / "mine.ssd").success());
+    CHECK(fixture.save_copy(0, fixture.dirpath() / "mine.ssd").kind() ==
+          beebium::DISC_ERROR_KIND_DESTINATION_EXISTS);
+    CHECK(fixture.save_copy(0, fixture.dirpath() / "mine.ssd", /*overwrite=*/true).success());
+}
+
+TEST_CASE("SaveDiscCopy and RestoreOriginalDisc refuse a drive with no borrowed disc",
+          "[grpc][library][disc][save-copy][restore]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    CHECK(fixture.save_copy(0, fixture.dirpath() / "x.ssd").kind() ==
+          beebium::DISC_ERROR_KIND_NO_DISC);
+    CHECK(fixture.restore(0).error() == "Drive 0 is empty.");
+
+    const auto own_filepath = fixture.dirpath() / "own.ssd";
+    std::filesystem::copy_file(
+        std::filesystem::path(BEEBIUM_BLANK_DISCS_DIR) / "Acorn DFS 80T SS 200K.ssd", own_filepath);
+    REQUIRE(fixture.insert(1, own_filepath.string()).success());
+    const auto save = fixture.save_copy(1, fixture.dirpath() / "x.ssd");
+    CHECK_FALSE(save.success());
+    CHECK(save.kind() == beebium::DISC_ERROR_KIND_NOT_BORROWED);
+    CHECK(save.error() == "Drive 1 holds your own file, not a library disc; copy it yourself.");
+    CHECK(fixture.restore(1).kind() == beebium::DISC_ERROR_KIND_NOT_BORROWED);
+    CHECK(fixture.save_copy(2, fixture.dirpath() / "x.ssd").kind() ==
+          beebium::DISC_ERROR_KIND_INVALID_DRIVE);
+}
+
+TEST_CASE("RestoreOriginalDisc puts a fresh copy of the master in the same drive",
+          "[grpc][library][disc][restore]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    const auto* item = fixture.library().find("welcome");
+    const auto master_bytes = read_bytes(item->payload_filepath);
+    REQUIRE(fixture.insert(1, "welcome").success());
+    const auto copy_filepath = fixture.dirpath() / "copies" / "welcome.ssd";
+    {
+        // What the guest wrote, as it stands in the working copy.
+        std::fstream out(copy_filepath, std::ios::binary | std::ios::in | std::ios::out);
+        out.seekp(0x200);
+        out.put('Z');
+    }
+    REQUIRE(read_bytes(copy_filepath) != master_bytes);
+
+    const auto response = fixture.restore(1);
+    REQUIRE(response.success());
+    CHECK(response.disc().name() == "Welcome Disc");
+    CHECK(read_bytes(copy_filepath) == master_bytes);
+    CHECK(read_bytes(item->payload_filepath) == master_bytes);
+    const auto status = fixture.drive_status(1);
+    CHECK(status.library_id() == "welcome");
+    CHECK(status.state() == beebium::DISC_DRIVE_STATE_LOADED);
+}
+
+TEST_CASE("RestoreOriginalDisc keeps the drive's write protection",
+          "[grpc][library][disc][restore]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    REQUIRE(fixture.insert(0, "welcome").success());
+    fixture.machine().state().memory.disc_drive(0)->disc()->set_write_protected(true);
+    REQUIRE(fixture.drive_status(0).write_protected());
+    REQUIRE(fixture.restore(0).success());
+    CHECK(fixture.drive_status(0).write_protected());
 }

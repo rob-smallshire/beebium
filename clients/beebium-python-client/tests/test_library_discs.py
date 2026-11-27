@@ -216,3 +216,57 @@ def test_a_saved_machine_launched_with_a_library_disc_borrows_it_again(
             assert status.disc_url == AMPLINEX
     except ServerNotFoundError as e:
         pytest.skip(str(e))
+
+
+# ---------------------------------------------------------------------------
+# Save a Copy and Restore Original
+# ---------------------------------------------------------------------------
+
+SAVE_ADDRESS = 0x3000
+SAVE_DATA = bytes((i * 7 + 3) & 0xFF for i in range(256))
+
+
+def test_a_saved_copy_holds_what_the_guest_wrote_and_restore_brings_back_the_master(
+        bbc_b_plus: Beebium, user_dirpath: Path, tmp_path: Path) -> None:
+    item = _item(bbc_b_plus, MUSIC_SYSTEM)
+    bbc_b_plus.wait_until_ready()
+    drive = bbc_b_plus.disc.drive(0)
+    drive.insert_from_library(MUSIC_SYSTEM)
+
+    bbc_b_plus.memory.address.bus.write(SAVE_ADDRESS, SAVE_DATA)
+    bbc_b_plus.keyboard.type(f"*SAVE LIBTEST {SAVE_ADDRESS:X} +100\r"
+                             'PRINT "SAV";"ED"\r')
+    assert bbc_b_plus.run_until_or_timeout(
+        lambda: "SAVED" in bbc_b_plus.video.screen_text().text, emulated_seconds=30.0
+    ), bbc_b_plus.video.screen_text().text
+
+    copy = drive.save_copy(tmp_path / "mine")
+    assert copy == tmp_path / "mine.ssd"
+    assert SAVE_DATA in copy.read_bytes()
+    working_filepath = user_dirpath / "library" / "discs" / item.filename
+    assert hashlib.sha1(working_filepath.read_bytes()).hexdigest() != item.sha1
+
+    with pytest.raises(DiscError) as excinfo:
+        drive.save_copy(tmp_path / "mine.dsd")
+    assert excinfo.value.kind is DiscErrorKind.WRONG_EXTENSION
+
+    metadata = drive.restore_original()
+    assert metadata.name == item.title
+    assert hashlib.sha1(working_filepath.read_bytes()).hexdigest() == item.sha1
+    assert bbc_b_plus.disc.status.drives[0].library_id == MUSIC_SYSTEM
+
+
+def test_save_copy_refuses_your_own_file(bbc_b_plus: Beebium, tmp_path: Path) -> None:
+    item = _item(bbc_b_plus, AMPLINEX)
+    working = bbc_b_plus.disc.drive(0)
+    working.insert_from_library(AMPLINEX)
+    own = working.save_copy(tmp_path / "own")
+    assert own.name == item.filename.replace(AMPLINEX, "own")
+    drive = bbc_b_plus.disc.drive(1)
+    drive.insert(own)
+    with pytest.raises(DiscError) as excinfo:
+        drive.save_copy(tmp_path / "again")
+    assert excinfo.value.kind is DiscErrorKind.NOT_BORROWED
+    with pytest.raises(DiscError) as excinfo:
+        drive.restore_original()
+    assert excinfo.value.kind is DiscErrorKind.NOT_BORROWED

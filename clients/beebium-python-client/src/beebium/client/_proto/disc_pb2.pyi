@@ -87,6 +87,18 @@ class _DiscErrorKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_DiscErr
     """The url is a bare name the disc library does not hold."""
     DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE: _DiscErrorKind.ValueType  # 10
     """That library disc is already in the other drive."""
+    DISC_ERROR_KIND_NO_DISC: _DiscErrorKind.ValueType  # 11
+    """The drive holds no disc."""
+    DISC_ERROR_KIND_NOT_BORROWED: _DiscErrorKind.ValueType  # 12
+    """The drive's disc is the user's own file, not a library disc."""
+    DISC_ERROR_KIND_READ_ONLY_ITEM: _DiscErrorKind.ValueType  # 13
+    """The library item is read-only: it has no working copy."""
+    DISC_ERROR_KIND_DESTINATION_EXISTS: _DiscErrorKind.ValueType  # 14
+    """The destination exists (or is a directory) and overwrite was not set."""
+    DISC_ERROR_KIND_WRONG_EXTENSION: _DiscErrorKind.ValueType  # 15
+    """The destination ends in another extension than the disc's."""
+    DISC_ERROR_KIND_WRITE_FAILED: _DiscErrorKind.ValueType  # 16
+    """The copy could not be read or written."""
 
 class DiscErrorKind(_DiscErrorKind, metaclass=_DiscErrorKindEnumTypeWrapper):
     """--- Error Classification ---
@@ -119,6 +131,18 @@ DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC: DiscErrorKind.ValueType  # 9
 """The url is a bare name the disc library does not hold."""
 DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE: DiscErrorKind.ValueType  # 10
 """That library disc is already in the other drive."""
+DISC_ERROR_KIND_NO_DISC: DiscErrorKind.ValueType  # 11
+"""The drive holds no disc."""
+DISC_ERROR_KIND_NOT_BORROWED: DiscErrorKind.ValueType  # 12
+"""The drive's disc is the user's own file, not a library disc."""
+DISC_ERROR_KIND_READ_ONLY_ITEM: DiscErrorKind.ValueType  # 13
+"""The library item is read-only: it has no working copy."""
+DISC_ERROR_KIND_DESTINATION_EXISTS: DiscErrorKind.ValueType  # 14
+"""The destination exists (or is a directory) and overwrite was not set."""
+DISC_ERROR_KIND_WRONG_EXTENSION: DiscErrorKind.ValueType  # 15
+"""The destination ends in another extension than the disc's."""
+DISC_ERROR_KIND_WRITE_FAILED: DiscErrorKind.ValueType  # 16
+"""The copy could not be read or written."""
 Global___DiscErrorKind: _TypeAlias = DiscErrorKind  # noqa: Y015
 
 class _DiscEventType:
@@ -918,3 +942,117 @@ class CreateDiscResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___CreateDiscResponse: _TypeAlias = CreateDiscResponse  # noqa: Y015
+
+@_typing.final
+class SaveDiscCopyRequest(_message.Message):
+    """--- Save a Copy / Restore Original (#321) ---"""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    DRIVE_FIELD_NUMBER: _builtins.int
+    DESTINATION_PATH_FIELD_NUMBER: _builtins.int
+    OVERWRITE_FIELD_NUMBER: _builtins.int
+    drive: _builtins.int
+    """Drive number (0 or 1)"""
+    destination_path: _builtins.str
+    """Path on the server's host; without an extension, the disc's is added"""
+    overwrite: _builtins.bool
+    """Replace an existing file at destination_path"""
+    def __init__(
+        self,
+        *,
+        drive: _builtins.int = ...,
+        destination_path: _builtins.str = ...,
+        overwrite: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["destination_path", b"destination_path", "drive", b"drive", "overwrite", b"overwrite"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SaveDiscCopyRequest: _TypeAlias = SaveDiscCopyRequest  # noqa: Y015
+
+@_typing.final
+class SaveDiscCopyResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    CREATED_PATH_FIELD_NUMBER: _builtins.int
+    KIND_FIELD_NUMBER: _builtins.int
+    success: _builtins.bool
+    error: _builtins.str
+    """A sentence if !success"""
+    created_path: _builtins.str
+    """Absolute path of the copy (if success)"""
+    kind: Global___DiscErrorKind.ValueType
+    """Failure classification if !success"""
+    def __init__(
+        self,
+        *,
+        success: _builtins.bool = ...,
+        error: _builtins.str = ...,
+        created_path: _builtins.str = ...,
+        kind: Global___DiscErrorKind.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["created_path", b"created_path", "error", b"error", "kind", b"kind", "success", b"success"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SaveDiscCopyResponse: _TypeAlias = SaveDiscCopyResponse  # noqa: Y015
+
+@_typing.final
+class RestoreOriginalDiscRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    DRIVE_FIELD_NUMBER: _builtins.int
+    drive: _builtins.int
+    """Drive number (0 or 1)"""
+    def __init__(
+        self,
+        *,
+        drive: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["drive", b"drive"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RestoreOriginalDiscRequest: _TypeAlias = RestoreOriginalDiscRequest  # noqa: Y015
+
+@_typing.final
+class RestoreOriginalDiscResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    DISC_FIELD_NUMBER: _builtins.int
+    KIND_FIELD_NUMBER: _builtins.int
+    success: _builtins.bool
+    error: _builtins.str
+    """A sentence if !success"""
+    kind: Global___DiscErrorKind.ValueType
+    """Failure classification if !success"""
+    @_builtins.property
+    def disc(self) -> Global___DiscMetadata:
+        """Metadata of the restored disc (if success)"""
+
+    def __init__(
+        self,
+        *,
+        success: _builtins.bool = ...,
+        error: _builtins.str = ...,
+        disc: Global___DiscMetadata | None = ...,
+        kind: Global___DiscErrorKind.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["disc", b"disc"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["disc", b"disc", "error", b"error", "kind", b"kind", "success", b"success"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RestoreOriginalDiscResponse: _TypeAlias = RestoreOriginalDiscResponse  # noqa: Y015

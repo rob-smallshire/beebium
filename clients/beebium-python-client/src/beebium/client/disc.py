@@ -66,6 +66,9 @@ class DiscErrorKind(Enum):
     DRIVE_OCCUPIED = "drive_occupied"
     UNKNOWN_LIBRARY_DISC = "unknown_library_disc"
     LIBRARY_DISC_IN_OTHER_DRIVE = "library_disc_in_other_drive"
+    NO_DISC = "no_disc"
+    NOT_BORROWED = "not_borrowed"
+    READ_ONLY_ITEM = "read_only_item"
     # Disc.create_disc
     UNKNOWN_LABEL = "unknown_label"
     DESTINATION_EXISTS = "destination_exists"
@@ -85,6 +88,12 @@ _DISC_ERROR_KIND_FROM_PROTO = {
     disc_pb2.DISC_ERROR_KIND_DRIVE_OCCUPIED: DiscErrorKind.DRIVE_OCCUPIED,
     disc_pb2.DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC: DiscErrorKind.UNKNOWN_LIBRARY_DISC,
     disc_pb2.DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE: DiscErrorKind.LIBRARY_DISC_IN_OTHER_DRIVE,
+    disc_pb2.DISC_ERROR_KIND_NO_DISC: DiscErrorKind.NO_DISC,
+    disc_pb2.DISC_ERROR_KIND_NOT_BORROWED: DiscErrorKind.NOT_BORROWED,
+    disc_pb2.DISC_ERROR_KIND_READ_ONLY_ITEM: DiscErrorKind.READ_ONLY_ITEM,
+    disc_pb2.DISC_ERROR_KIND_DESTINATION_EXISTS: DiscErrorKind.DESTINATION_EXISTS,
+    disc_pb2.DISC_ERROR_KIND_WRONG_EXTENSION: DiscErrorKind.WRONG_EXTENSION,
+    disc_pb2.DISC_ERROR_KIND_WRITE_FAILED: DiscErrorKind.WRITE_FAILED,
 }
 
 
@@ -405,6 +414,36 @@ class Drive:
         if not response.success:
             raise DiscError(f"Failed to insert disc: {response.error}",
                             kind=_disc_error_kind(response.kind))
+        return _proto_metadata_to_disc_metadata(response.disc)
+
+    def save_copy(self, destination: str | Path, *, overwrite: bool = False) -> Path:
+        """Save a Copy (#321): write the borrowed library disc, as it now
+        stands, to `destination` on the server's host. The drive keeps the
+        working copy. A destination without an extension gets the disc's.
+
+        Raises:
+            DiscError: If the drive holds no borrowed disc
+                (:attr:`DiscErrorKind.NOT_BORROWED`, :attr:`DiscErrorKind.NO_DISC`),
+                the destination exists, or its extension is not the disc's.
+        """
+        request = disc_pb2.SaveDiscCopyRequest(
+            drive=self._drive_num, destination_path=str(destination), overwrite=overwrite)
+        response = self._disc._stub.SaveDiscCopy(request)
+        if not response.success:
+            raise DiscError(response.error, kind=_disc_error_kind(response.kind))
+        return Path(response.created_path)
+
+    def restore_original(self) -> DiscMetadata:
+        """Restore Original (#321): discard this user's working copy of the
+        borrowed library disc and insert a fresh copy of the master.
+
+        Raises:
+            DiscError: If the drive holds no borrowed disc.
+        """
+        request = disc_pb2.RestoreOriginalDiscRequest(drive=self._drive_num)
+        response = self._disc._stub.RestoreOriginalDisc(request)
+        if not response.success:
+            raise DiscError(response.error, kind=_disc_error_kind(response.kind))
         return _proto_metadata_to_disc_metadata(response.disc)
 
     def eject(

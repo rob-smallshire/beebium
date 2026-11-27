@@ -212,6 +212,13 @@ public:
         return copy_filepath;
     }
 
+    // Discard this user's working copy of `item`, so that the next
+    // working_copy() is a fresh copy of the master. Throws
+    // std::filesystem::filesystem_error when the copy cannot be removed.
+    void discard_working_copy(const Item& item) const {
+        std::filesystem::remove(working_copies_dirpath_ / item.filename);
+    }
+
 private:
     std::vector<Item> items_;
     std::filesystem::path working_copies_dirpath_;
