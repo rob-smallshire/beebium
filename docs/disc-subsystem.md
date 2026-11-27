@@ -810,6 +810,61 @@ auto disc = MemoryDiscImage::create_ssd();
 machine.memory().disc_drive_0.insert(std::move(disc));
 ```
 
+## The Disc Library
+
+The library (#321; the design is `docs/discussion/library-design.md`, the
+schema `docs/library-manifest.md`) is the curated set of floppy discs the
+server ships. Each is a payload with a sidecar manifest beside it,
+`<id>.json` next to `<id>.<ext>`, in `discs/bundled/` beside the servers
+(installed read-only as `share/beebium/discs/bundled/`; the build extracts
+each bundled tarball that has a sidecar in the source tree's
+`discs/bundled/`). A payload with no sidecar is not an item and is passed
+over in silence. A sidecar that cannot be an item is reported once on stderr
+and left out: one that does not parse, lacks a required field, names a
+`requires` key its kind does not take or a model that does not exist, or
+whose `sha1` is not its payload's. The library is read once at assembly
+(`load_floppy_library`, `LibraryLoader.hpp`).
+
+**Usability.** `beebium::library::evaluate` judges an item against what the
+server knows of the machine (`MachineFacts`). The launch supplies what a
+running machine keeps: the SHA-1 of every ROM fitted, the filing systems they
+provide, the extensions attached, and the ROMs the items name. LibraryService
+reads the rest from the machine: the model, the disc controller and whether
+Econet is enabled. The first requirement that fails gives the reason:
+
+| Requirement | Reason when it fails |
+|---|---|
+| any floppy, no controller | This machine has no disc controller. |
+| `recording: mfm` on an 8271 | Needs a double-density controller; this machine has the 8271. |
+| `filing_system` | Needs an ADFS ROM; this machine has none. (or a DFS ROM) |
+| `models` | Not known to work on the BBC Model B. |
+| `extension` | Needs the Hybrid Music 5000 fitted. (the plugin's display name) |
+| `rom` | Needs the hybrid-ample_1_00 ROM. (the ROM's title once ROMs have sidecars) |
+| `econet` | Needs Econet enabled. |
+
+Until the ROMs have sidecars, a filing system is recognised by the ROM's
+SHA-1: the DFS releases `DfsRomManifest` knows, DFS 2.24 and 2.45, and ADFS
+1.30, 1.50 and 2.03 (`filing_system_of_rom`). A `requires.rom` id is known by
+its file `<id>.rom` in the library directory or the ROM directory, and is
+titled by its id.
+
+**Borrowing.** A bare name (no scheme, no directory) in `InsertDisc`, in
+`--floppy` or in a preset's drive is a library id. The drive opens this
+user's working copy, `<per-user directory>/library/discs/<filename>`. The
+copy is made writable from the master on first use and then kept across
+eject and relaunch, and the master is never opened for writing. The drive
+records the id as its source URL, so `DriveStatus.disc_url` is the id and
+`library_id` and `library_title` name the disc. `disc_name` carries the
+title too. An unknown id is refused with "There is no library disc called
+'x'." (`DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC`). The same library disc in the
+other drive is refused (`DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE`).
+
+**Listing.** `LibraryService.ListLibrary(kind)` lists the items with their
+manifest fields and `usable`, `reason` and `writable`, sorted by title.
+`list-library [kind] [machine options]` prints the same for the machine the
+start options describe, in the three output formats, with the columns id,
+title, usable, reason and writable.
+
 ## Write-Back and Durability
 
 How guest writes reach the host image file differs deliberately between the
