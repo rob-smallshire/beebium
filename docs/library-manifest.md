@@ -73,6 +73,7 @@ One JSON object per file. Field order is as below by convention.
 | `source` | all | yes | Where the image came from, as a sentence: the archive, the person, the dump. Never a private host or path. |
 | `licence` | all | yes | The terms under which it is shipped, as a sentence, on the precedent of the ROMs already shipped. |
 | `requires` | all | yes (may be `{}`) | What the item needs from the machine, in the owning subsystem's vocabulary; see below. The server evaluates it and reports a reason when it fails. |
+| `provides` | `rom` | no | What the ROM offers to the machine, the mirror of `requires`; see below. Today one key, `filing_system`, which lets a floppy's `requires.filing_system` be matched against the fitted ROMs. |
 | `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is known to work on. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. |
 | `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
 
@@ -118,6 +119,16 @@ there.
 The two existing manifests fold in: `OsRomManifest` becomes the MOS
 entries' `sha1` and `title`; `DfsRomManifest` becomes the DFS entries'
 `fdc_chip`.
+
+### `provides` for a ROM
+
+| Key | Values | Meaning |
+|---|---|---|
+| `filing_system` | `dfs`, `adfs` | The disc filing system this ROM provides: every DFS and DNFS says `dfs`, every ADFS says `adfs`, ANFS says nothing. A floppy's `requires.filing_system` passes when a fitted ROM provides it. A ROM with no sidecar is matched by a short list of known SHA-1s until its sidecar is written. |
+
+`fdc_chip` cannot serve this purpose because DFS 2.26 and ADFS 1.30 both
+drive the WD1770. `provides` is where any later "what this item offers" key
+goes, so the schema does not grow bare fields one at a time.
 
 ### `requires` for a floppy disc
 
@@ -179,6 +190,7 @@ A disc filing system, converted from `DfsRomManifest`:
   "source": "To be written during curation.",
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
+  "provides": { "filing_system": "dfs" },
   "models": ["model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram", "model-b-integra-b"],
   "notes": "The 2.xx releases drive the 1770 only (J.G. Harston's release table). Model list to be confirmed in curation; the B+ and B+ 128K have their own DFS built in."
 }
