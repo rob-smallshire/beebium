@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -21,6 +21,7 @@
 #include "beebium/service/DeviceInspectionService.hpp"
 #include "beebium/service/CassetteService.hpp"
 #include "beebium/service/DiscService.hpp"
+#include "beebium/service/LibraryService.hpp"
 #include "beebium/service/IndicatorService.hpp"
 #include "beebium/service/SystemService.hpp"
 #include "beebium/service/NamePlaceholders.hpp"
@@ -130,6 +131,15 @@ public:
     /// and CreateTape. Call before start(); none means no templates.
     void set_blank_tapes_dirpath(std::optional<std::filesystem::path> dirpath) {
         impl_->blank_tapes_dirpath = std::move(dirpath);
+    }
+
+    /// The floppy disc library, for LibraryService and DiscService's insert
+    /// by library id, with the launch's facts about the machine (its ROMs and
+    /// extensions) to judge the items by. Call before start(); the library
+    /// must outlive the server. None means an empty library.
+    void set_floppy_library(const library::Library* library, library::MachineFacts launch_facts) {
+        impl_->floppy_library = library;
+        impl_->library_launch_facts = std::move(launch_facts);
     }
 
     /// The frame the machine last presented, as clients are sent it.
@@ -244,6 +254,8 @@ private:
         std::optional<double> initial_speed_multiplier;
         std::optional<std::filesystem::path> blank_discs_dirpath;
         std::optional<std::filesystem::path> blank_tapes_dirpath;
+        const library::Library* floppy_library = nullptr;
+        library::MachineFacts library_launch_facts;
         std::unique_ptr<AudioServiceImpl<MachineType>> audio_service;
         std::unique_ptr<SidewaysServiceImpl<MachineType>> sideways_service;
         // Motherboard link state captured before start(), applied to
@@ -253,6 +265,7 @@ private:
         std::unique_ptr<EconetServiceImpl<MachineType>> econet_service;
         std::unique_ptr<SerialServiceImpl<MachineType>> serial_service;
         std::unique_ptr<TubeServiceImpl<MachineType>> tube_service;
+        std::unique_ptr<LibraryServiceImpl<MachineType>> library_service;
         std::unique_ptr<grpc::Server> grpc_server;
         std::unique_ptr<discovery::Advertiser> advertiser;
 
@@ -396,6 +409,9 @@ void Server<MachineType>::start(Provenance provenance, MachineIdentity identity,
     impl_->disc_service = std::make_unique<DiscServiceImpl<MachineType>>(
         impl_->machine);
     impl_->disc_service->set_blank_discs_dirpath(impl_->blank_discs_dirpath);
+    impl_->disc_service->set_floppy_library(impl_->floppy_library);
+    impl_->library_service = std::make_unique<LibraryServiceImpl<MachineType>>(
+        impl_->machine, impl_->floppy_library, impl_->library_launch_facts);
 
     impl_->cassette_service = std::make_unique<CassetteServiceImpl<MachineType>>(impl_->machine);
     impl_->cassette_service->set_blank_tapes_dirpath(impl_->blank_tapes_dirpath);
@@ -468,6 +484,7 @@ void Server<MachineType>::start(Provenance provenance, MachineIdentity identity,
     builder.RegisterService(impl_->debugger_control_service.get());
     builder.RegisterService(impl_->device_inspection_service.get());
     builder.RegisterService(impl_->disc_service.get());
+    builder.RegisterService(impl_->library_service.get());
     builder.RegisterService(impl_->cassette_service.get());
     builder.RegisterService(impl_->indicator_service.get());
     builder.RegisterService(impl_->system_service.get());
@@ -551,6 +568,7 @@ void Server<MachineType>::stop() {
     impl_->debugger_control_service.reset();
     impl_->device_inspection_service.reset();
     impl_->disc_service.reset();
+    impl_->library_service.reset();
     impl_->cassette_service.reset();
     impl_->indicator_service.reset();
     impl_->system_service.reset();

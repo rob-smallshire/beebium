@@ -220,6 +220,7 @@ public:
             server.set_machine_store(&machine_store);
             server.set_blank_discs_dirpath(find_blank_discs_dirpath());
             server.set_blank_tapes_dirpath(find_blank_tapes_dirpath());
+            server.set_floppy_library(&am.floppy_library, launch_library_facts(am, config));
 
             beebium::service::Provenance provenance{
                 config.launch.provenance_type,

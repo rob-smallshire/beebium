@@ -1898,6 +1898,17 @@ if(BEEBIUM_BUILD_SERVICE)
     )
     catch_discover_tests(test_grpc_disc)
 
+    # LibraryService and insert by library id (#321)
+    add_executable(test_grpc_library test_grpc_library.cpp)
+    target_link_libraries(test_grpc_library PRIVATE
+        beebium_service
+        Catch2::Catch2WithMain
+    )
+    target_compile_definitions(test_grpc_library PRIVATE
+        BEEBIUM_BLANK_DISCS_DIR="${CMAKE_SOURCE_DIR}/discs/blank"
+    )
+    catch_discover_tests(test_grpc_library)
+
     # CassetteService (#208)
     add_executable(test_grpc_cassette test_grpc_cassette.cpp)
     target_link_libraries(test_grpc_cassette PRIVATE

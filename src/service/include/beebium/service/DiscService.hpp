@@ -19,6 +19,7 @@
 #include "beebium/disc/DiscDrive.hpp"
 #include "beebium/disc/DiscLoader.hpp"
 #include "beebium/disc/DiscControllerRegistry.hpp"
+#include "beebium/library/Library.hpp"
 
 #include <grpcpp/grpcpp.h>
 #include <condition_variable>
@@ -142,8 +143,45 @@ public:
                 return grpc::Status::OK;
             }
 
+            // A bare name is a library id: the disc opened is this user's
+            // working copy of it, and the drive records the id, so that the
+            // status names the disc borrowed and not the copy's path.
+            std::string open_url = request->url();
+            const library::Item* borrowed = nullptr;
+            if (is_library_reference(request->url())) {
+                borrowed = floppy_library_
+                    ? floppy_library_->find(request->url(), library::Kind::FloppyDisc)
+                    : nullptr;
+                if (!borrowed) {
+                    response->set_success(false);
+                    response->set_error("There is no library disc called '" + request->url() +
+                                        "'.");
+                    response->set_kind(beebium::DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC);
+                    return grpc::Status::OK;
+                }
+                const uint32_t other_num = 1 - drive_num;
+                if (const DiscDrive* other = drive_at(other_num);
+                    other && other->state() != DriveState::Empty &&
+                    other->source_url() == borrowed->id) {
+                    response->set_success(false);
+                    response->set_error(borrowed->title + " is already in drive " +
+                                        std::to_string(other_num) + ".");
+                    response->set_kind(beebium::DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE);
+                    return grpc::Status::OK;
+                }
+                try {
+                    open_url = floppy_library_->working_copy(*borrowed).string();
+                } catch (const std::exception& e) {
+                    response->set_success(false);
+                    response->set_error("Your copy of " + borrowed->title +
+                                        " cannot be made: " + e.what() + ".");
+                    response->set_kind(beebium::DISC_ERROR_KIND_CANNOT_OPEN);
+                    return grpc::Status::OK;
+                }
+            }
+
             // Load disc from URL
-            auto result = load_disc_from_url_or_filepath(request->url());
+            auto result = load_disc_from_url_or_filepath(open_url);
             if (!result) {
                 response->set_success(false);
                 response->set_error(result.error);
@@ -158,6 +196,7 @@ public:
 
             // Fill metadata before inserting (since insert moves the disc)
             fill_disc_metadata(response->mutable_disc(), result.disc.get());
+            if (borrowed) response->mutable_disc()->set_name(borrowed->title);
 
             // Park the emulation loop first. This runs on an RPC thread, and
             // the disc controller reads pulses out of the drive from the
@@ -523,6 +562,11 @@ public:
         blank_discs_dirpath_ = std::move(dirpath);
     }
 
+    // The floppy disc library, whose ids InsertDisc takes as its url (#321).
+    // None means no library: a bare name is then no disc. It must outlive
+    // the service.
+    void set_floppy_library(const library::Library* library) { floppy_library_ = library; }
+
     grpc::Status ListBlankDiscs(
         grpc::ServerContext* context,
         const ListBlankDiscsRequest* request,
@@ -561,6 +605,21 @@ public:
     }
 
 private:
+    // A url with no scheme and no directory component: a library id.
+    static bool is_library_reference(const std::string& url) {
+        return !url.empty() && url.find("://") == std::string::npos &&
+               url.find('/') == std::string::npos && url.find('\\') == std::string::npos &&
+               url.find(':') == std::string::npos;
+    }
+
+    // The library disc a drive holds, by the id it records, or nullptr for a
+    // disc opened from the user's own file.
+    const library::Item* borrowed_disc(const DiscDrive& drive) const {
+        if (!floppy_library_ || drive.state() == DriveState::Empty) return nullptr;
+        if (!is_library_reference(drive.source_url())) return nullptr;
+        return floppy_library_->find(drive.source_url(), library::Kind::FloppyDisc);
+    }
+
     void fill_disc_metadata(DiscMetadata* metadata, const Disc* disc) {
         if (!disc) return;
 
@@ -589,6 +648,12 @@ private:
         if (drive.disc()) {
             status->set_disc_name(drive.disc()->name());
             fill_disc_metadata(status->mutable_disc(), drive.disc());
+            if (const auto* borrowed = borrowed_disc(drive)) {
+                status->set_library_id(borrowed->id);
+                status->set_library_title(borrowed->title);
+                status->set_disc_name(borrowed->title);
+                status->mutable_disc()->set_name(borrowed->title);
+            }
         }
 
         status->set_disc_url(drive.source_url());
@@ -744,6 +809,7 @@ private:
     std::mutex mutex_;
     Broker broker_;
     std::optional<std::filesystem::path> blank_discs_dirpath_;
+    const library::Library* floppy_library_ = nullptr;
 };
 
 } // namespace beebium::service

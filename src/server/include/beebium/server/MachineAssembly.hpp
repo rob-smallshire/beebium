@@ -27,6 +27,7 @@
 #include "beebium/server/NvramStore.hpp"
 #include "beebium/server/RomPaths.hpp"
 #include "beebium/server/DfsRomManifest.hpp"
+#include "beebium/server/LibraryLoader.hpp"
 #include "beebium/server/OsRomManifest.hpp"
 #include "beebium/extension/CoprocessorExtension.hpp"
 #include "beebium/extension/ExtensionPersistence.hpp"
@@ -76,6 +77,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -96,11 +98,17 @@ beebium::TubeSocket* internal_tube_socket_of(MachineType& machine) {
 }
 
 // Load MOS ROM and sideways ROMs into machine memory, and return what the
-// MOS is (for SidewaysService.GetOsRom).
+// MOS is (for SidewaysService.GetOsRom). The SHA-1 of every ROM image fitted,
+// the MOS, the sideways ROMs and the cartridges', goes into
+// `fitted_rom_sha1s` when one is given, for judging library items (#321).
 // Applies defaults to config where not specified.
 // Throws on file I/O errors.
 template<typename MachineType>
-OsRom load_roms(MachineType& machine, ServerConfig<MachineType>& config) {
+OsRom load_roms(MachineType& machine, ServerConfig<MachineType>& config,
+                std::set<std::string>* fitted_rom_sha1s = nullptr) {
+    auto note_fitted = [fitted_rom_sha1s](std::span<const uint8_t> image) {
+        if (fitted_rom_sha1s) fitted_rom_sha1s->insert(beebium::sha1_hex(image));
+    };
     // Apply motherboard link state to memory wiring before any ROM is
     // loaded. On Model B+ this drops the IC71 binding from the slot pair
     // S13 has routed away from, so loaded BASIC only appears at the
@@ -127,6 +135,7 @@ OsRom load_roms(MachineType& machine, ServerConfig<MachineType>& config) {
     std::copy(mos_data.begin(), mos_data.end(),
               machine.state().memory.mos_rom.data());
     OsRom os_rom = describe_os_rom(config.machine.mos_filepath, mos_path, mos_data);
+    note_fitted(mos_data);
 
     // A cartridge slot's banks hold what the cartridge fitted there holds:
     // their entries' ROMs go to the slot, for the cartridge to take at its
@@ -148,6 +157,7 @@ OsRom load_roms(MachineType& machine, ServerConfig<MachineType>& config) {
                 auto [rom_path, rom_data] = RomPaths::load_rom(entry->second, container);
                 std::cout << "Loading ROM into cartridge bank " << static_cast<int>(bank) << ": "
                           << rom_path << "\n";
+                note_fitted(rom_data);
                 images[i] = {rom_path.string(), std::move(rom_data)};
             }
             slot->set_bank_images(std::move(images));
@@ -185,6 +195,7 @@ OsRom load_roms(MachineType& machine, ServerConfig<MachineType>& config) {
             std::cerr << "Warning: ROM is " << rom_data.size()
                       << " bytes, expected a power-of-two size up to 16384\n";
         }
+        note_fitted(rom_data);
         if (const DfsRom* dfs = find_dfs_rom(rom_data)) {
             using Memory = typename std::remove_cvref_t<decltype(machine.state().memory)>;
             if (auto complaint = dfs_controller_mismatch(
@@ -468,12 +479,28 @@ std::optional<int> install_econet(MachineType& machine,
 inline std::optional<int> load_single_disc(DiscDrive& drive, int drive_num,
                                             const std::string& filepath_or_url,
                                             const ReferenceContainer& container,
-                                            const DiscPaths::CopyDestination& destination) {
+                                            const DiscPaths::CopyDestination& destination,
+                                            const library::Library* floppy_library = nullptr) {
     std::filesystem::path filepath(filepath_or_url);
     const bool is_url = filepath_or_url.find("://") != std::string::npos;
     // A local file URL names its file by path; any other URL is the loader's.
     const auto local_url = is_url ? beebium::DiscUrl::parse(filepath_or_url) : std::nullopt;
-    if (!is_url || (local_url && local_url->is_local())) {
+    // A bare name the floppy library holds is that library disc (#321): the
+    // drive opens this user's working copy and records the id, as an insert
+    // by id does, so a saved machine keeps the id and not the copy's path.
+    const library::Item* borrowed =
+        floppy_library && is_bare_reference(filepath_or_url)
+            ? floppy_library->find(filepath_or_url, library::Kind::FloppyDisc)
+            : nullptr;
+    if (borrowed) {
+        try {
+            filepath = floppy_library->working_copy(*borrowed);
+        } catch (const std::exception& e) {
+            std::cerr << "Error: your copy of " << borrowed->title << " cannot be made: "
+                      << e.what() << "\n";
+            return ExitCode::CANTCREAT;
+        }
+    } else if (!is_url || (local_url && local_url->is_local())) {
         try {
             filepath = DiscPaths::resolve_disc_image(
                 local_url ? local_url->to_filepath().string() : filepath_or_url,
@@ -498,8 +525,9 @@ inline std::optional<int> load_single_disc(DiscDrive& drive, int drive_num,
 
     // The drive records the image by URL; a path becomes the file:// URL
     // DiscUrl spells (file:///C:/... for a Windows drive path).
-    const auto source_url =
-        is_url ? filepath_or_url : beebium::DiscUrl::from_filepath(filepath).url();
+    const auto source_url = borrowed ? borrowed->id
+                            : is_url ? filepath_or_url
+                                     : beebium::DiscUrl::from_filepath(filepath).url();
     std::cout << "Loading disc into floppy " << drive_num << ": " << filepath.string() << "\n";
 
     auto result = load_disc_from_url_or_filepath(filepath.string());
@@ -629,7 +657,8 @@ void tick_disc_drives(MachineType& machine) {
 // Returns an exit code on error, or std::nullopt on success.
 template<typename MachineType>
 std::optional<int> load_disc_images(MachineType& machine, const ServerConfig<MachineType>& config,
-                                    const DiscPaths::CopyDestination& destination) {
+                                    const DiscPaths::CopyDestination& destination,
+                                    const library::Library* floppy_library = nullptr) {
     if constexpr (HasDiscDrives<typename MachineType::Memory>) {
         for (int n : {0, 1}) {
             const auto& filepath = config.machine.floppy_filepaths[static_cast<size_t>(n)];
@@ -642,7 +671,7 @@ std::optional<int> load_disc_images(MachineType& machine, const ServerConfig<Mac
                 continue;
             }
             if (auto exit_code = load_single_disc(*drive, n, filepath,
-                    config.launch.reference_container(), destination)) {
+                    config.launch.reference_container(), destination, floppy_library)) {
                 return exit_code;
             }
         }
@@ -1050,11 +1079,48 @@ struct AssembledMachine {
 
     // The OS ROM load_roms fitted, which SidewaysService.GetOsRom reports.
     OsRom os_rom;
+    // The SHA-1 of every ROM image load_roms fitted, for the library.
+    std::set<std::string> fitted_rom_sha1s;
+    // The floppy disc library, read once, for a launch disc named by its id
+    // and for LibraryService (#321).
+    beebium::library::Library floppy_library;
 
     AssembledMachine() = default;
     AssembledMachine(const AssembledMachine&) = delete;
     AssembledMachine& operator=(const AssembledMachine&) = delete;
 };
+
+// What the launch knows of the machine `am` that its hardware keeps while it
+// runs, for judging library items (#321): the ROMs fitted and the filing
+// systems they provide, the extensions attached, the display names of every
+// extension the server could attach, and the ROMs the items name. The model,
+// the disc controller and Econet are LibraryService's to read.
+template<typename MachineType>
+beebium::library::MachineFacts launch_library_facts(const AssembledMachine<MachineType>& am,
+                                                    const ServerConfig<MachineType>& config) {
+    beebium::library::MachineFacts facts;
+    facts.fitted_rom_sha1s = am.fitted_rom_sha1s;
+    for (const auto& sha1 : am.fitted_rom_sha1s) {
+        if (auto filing_system = filing_system_of_rom(sha1); !filing_system.empty()) {
+            facts.filing_systems.insert(filing_system);
+        }
+    }
+    for (auto* ext : am.extension_registry.extensions()) {
+        facts.attached_extensions.insert(std::string(ext->name()));
+    }
+    for (const auto& transport : am.transport_registry.extensions()) {
+        facts.attached_extensions.insert(std::string(transport->name()));
+    }
+    for (const auto& entry : config.launch.extension_resolver.entries()) {
+        if (entry.manifest && !entry.manifest->display_name.empty()) {
+            facts.extension_display_names[entry.manifest->name] = entry.manifest->display_name;
+        }
+    }
+    std::vector<std::filesystem::path> rom_dirpaths;
+    if (auto dirpath = find_floppy_library_dirpath()) rom_dirpaths.push_back(*dirpath);
+    facts.known_roms = known_library_roms(am.floppy_library, rom_dirpaths);
+    return facts;
+}
 
 // Calls `fn(units, dirpath)` for each extension instance of `am` that keeps
 // battery-backed state (ExtensionPersistence), with the directory of its
@@ -1142,7 +1208,7 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
     }
 
     // Load ROMs
-    am->os_rom = load_roms(machine, config);
+    am->os_rom = load_roms(machine, config, &am->fitted_rom_sha1s);
 
     // A saved machine's battery-backed units take back what they kept,
     // over the preset's sideways loads (the template) and before power-on.
@@ -1241,8 +1307,10 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
             ? std::optional(config.launch.reference_container().dirpath())
             : std::nullopt};
 
-    // Load disc images
-    if (auto exit_code = load_disc_images(machine, config, disc_destination)) {
+    // Load disc images, a library disc among them by its id.
+    am->floppy_library = load_floppy_library();
+    if (auto exit_code = load_disc_images(machine, config, disc_destination,
+                                          &am->floppy_library)) {
         return {nullptr, *exit_code};
     }
 

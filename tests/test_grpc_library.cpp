@@ -1,0 +1,290 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+// LibraryService.ListLibrary and DiscService's insert by library id (#321),
+// over gRPC against real machines.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "test_temp_paths.hpp"
+
+#include "beebium/Machines.hpp"
+#include "beebium/Sha1.hpp"
+#include "beebium/disc/DiscControllerRegistry.hpp"
+#include "beebium/library/Library.hpp"
+#include "beebium/service/Server.hpp"
+
+#include "disc.grpc.pb.h"
+#include "library.grpc.pb.h"
+#include <grpcpp/grpcpp.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+using beebium::library::Item;
+using beebium::library::Kind;
+
+std::vector<uint8_t> read_bytes(const std::filesystem::path& filepath) {
+    std::ifstream in(filepath, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// A library of three floppies, their masters copies of a blank DFS disc in
+// `dirpath`/masters: an FM DFS disc, an MFM ADFS disc, and a disc only for
+// the Master. Working copies go to `dirpath`/copies.
+beebium::library::Library make_library(const std::filesystem::path& dirpath) {
+    const auto masters_dirpath = dirpath / "masters";
+    std::filesystem::create_directories(masters_dirpath);
+    const std::filesystem::path blank_filepath =
+        std::filesystem::path(BEEBIUM_BLANK_DISCS_DIR) / "Acorn DFS 80T SS 200K.ssd";
+    auto add = [&](const std::string& id, const std::string& title,
+                   beebium::library::Requires needs, std::vector<std::string> models) {
+        Item item;
+        item.id = id;
+        item.kind = Kind::FloppyDisc;
+        item.filename = id + ".ssd";
+        item.payload_filepath = masters_dirpath / item.filename;
+        std::filesystem::copy_file(blank_filepath, item.payload_filepath);
+        std::filesystem::permissions(item.payload_filepath,
+                                     std::filesystem::perms::owner_read |
+                                         std::filesystem::perms::group_read |
+                                         std::filesystem::perms::others_read);
+        item.sha1 = beebium::sha1_hex(read_bytes(item.payload_filepath));
+        item.title = title;
+        item.publisher = "Acorn";
+        item.description = "A disc for testing.";
+        item.source = "The test.";
+        item.licence = "The test's.";
+        item.requires_ = std::move(needs);
+        item.models = std::move(models);
+        return item;
+    };
+    std::vector<Item> items;
+    items.push_back(add("welcome", "Welcome Disc", {.recording = "fm", .filing_system = "dfs"}, {}));
+    items.push_back(add("adfs-welcome", "ADFS Welcome Disc",
+                        {.recording = "mfm", .filing_system = "adfs"}, {}));
+    items.push_back(add("master-only", "Master Only Disc", {}, {"master-128"}));
+    return beebium::library::Library(std::move(items), dirpath / "copies");
+}
+
+void restore_writable(const beebium::library::Library& library) {
+    for (const auto& item : library.items()) {
+        std::filesystem::permissions(item.payload_filepath, std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::add);
+    }
+}
+
+// A server for `MachineType` with the library above, `controller_id` fitted
+// first when the machine has a socket and it is not empty, and the launch
+// facts `filing_systems`.
+template<typename MachineType>
+class LibraryFixture {
+public:
+    explicit LibraryFixture(const std::string& controller_id,
+                            std::set<std::string> filing_systems, bool with_library = true)
+        : dir_("beebium_grpc_library_"), library_(make_library(dir_.path())) {
+        if constexpr (beebium::HasDiscControllerSocket<typename MachineType::Memory>) {
+            if (!controller_id.empty()) {
+                machine_.state().memory.install_disc_controller(
+                    beebium::DiscControllerRegistry::create(controller_id), controller_id);
+            }
+        }
+        machine_.reset();
+        server_ = std::make_unique<beebium::service::Server<MachineType>>(machine_, "127.0.0.1", 0);
+        beebium::library::MachineFacts facts;
+        facts.filing_systems = std::move(filing_systems);
+        if (with_library) server_->set_floppy_library(&library_, facts);
+        server_->start({}, {});
+        const std::string address = "127.0.0.1:" + std::to_string(server_->port());
+        channel_ = grpc::CreateChannel(address, grpc::InsecureChannelCredentials());
+        library_stub_ = beebium::LibraryService::NewStub(channel_);
+        disc_stub_ = beebium::DiscService::NewStub(channel_);
+    }
+
+    ~LibraryFixture() {
+        server_->stop();
+        restore_writable(library_);
+    }
+
+    std::vector<beebium::LibraryItem> list(
+        beebium::LibraryItemKind kind = beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC) {
+        grpc::ClientContext context;
+        beebium::ListLibraryRequest request;
+        request.set_kind(kind);
+        beebium::ListLibraryResponse response;
+        REQUIRE(library_stub_->ListLibrary(&context, request, &response).ok());
+        return {response.items().begin(), response.items().end()};
+    }
+
+    beebium::LibraryItem listed(const std::string& id) {
+        for (const auto& item : list()) {
+            if (item.id() == id) return item;
+        }
+        FAIL("no listed item " << id);
+        return {};
+    }
+
+    beebium::InsertDiscResponse insert(uint32_t drive, const std::string& url) {
+        grpc::ClientContext context;
+        beebium::InsertDiscRequest request;
+        request.set_drive(drive);
+        request.set_url(url);
+        beebium::InsertDiscResponse response;
+        REQUIRE(disc_stub_->InsertDisc(&context, request, &response).ok());
+        return response;
+    }
+
+    beebium::DriveStatus drive_status(uint32_t drive) {
+        grpc::ClientContext context;
+        beebium::GetDriveStatusRequest request;
+        beebium::GetDriveStatusResponse response;
+        REQUIRE(disc_stub_->GetDriveStatus(&context, request, &response).ok());
+        for (const auto& status : response.drives()) {
+            if (status.drive() == drive) return status;
+        }
+        FAIL("no status for drive " << drive);
+        return {};
+    }
+
+    const std::filesystem::path& dirpath() const { return dir_.path(); }
+    const beebium::library::Library& library() const { return library_; }
+
+private:
+    beebium::test::ScopedTempDir dir_;
+    beebium::library::Library library_;
+    MachineType machine_;
+    std::unique_ptr<beebium::service::Server<MachineType>> server_;
+    std::shared_ptr<grpc::Channel> channel_;
+    std::unique_ptr<beebium::LibraryService::Stub> library_stub_;
+    std::unique_ptr<beebium::DiscService::Stub> disc_stub_;
+};
+
+}  // namespace
+
+TEST_CASE("ListLibrary lists every floppy with its manifest fields, by title",
+          "[grpc][library]") {
+    LibraryFixture<beebium::Master128> fixture("", {"dfs", "adfs"});
+    const auto items = fixture.list();
+    REQUIRE(items.size() == 3);
+    CHECK(items[0].title() == "ADFS Welcome Disc");
+    CHECK(items[1].title() == "Master Only Disc");
+    CHECK(items[2].title() == "Welcome Disc");
+    const auto& welcome = items[2];
+    CHECK(welcome.id() == "welcome");
+    CHECK(welcome.kind() == beebium::LIBRARY_ITEM_KIND_FLOPPY_DISC);
+    CHECK(welcome.filename() == "welcome.ssd");
+    CHECK(welcome.sha1().size() == 40);
+    CHECK(welcome.publisher() == "Acorn");
+    CHECK(welcome.description() == "A disc for testing.");
+    CHECK(welcome.source() == "The test.");
+    CHECK(welcome.licence() == "The test's.");
+    CHECK(welcome.writable());
+    CHECK(items[1].models_size() == 1);
+}
+
+TEST_CASE("ListLibrary filters by kind", "[grpc][library]") {
+    LibraryFixture<beebium::Master128> fixture("", {"dfs"});
+    CHECK(fixture.list(beebium::LIBRARY_ITEM_KIND_UNSPECIFIED).size() == 3);
+    CHECK(fixture.list(beebium::LIBRARY_ITEM_KIND_TAPE).empty());
+    CHECK(fixture.list(beebium::LIBRARY_ITEM_KIND_ROM).empty());
+}
+
+TEST_CASE("ListLibrary on a Master 128 judges by its ADFS and its model", "[grpc][library]") {
+    LibraryFixture<beebium::Master128> fixture("", {"dfs", "adfs"});
+    for (const auto& item : fixture.list()) {
+        CHECK(item.usable());
+        CHECK(item.reason().empty());
+    }
+}
+
+TEST_CASE("ListLibrary on a Model B with no disc controller lists nothing usable",
+          "[grpc][library]") {
+    LibraryFixture<beebium::ModelB> fixture("", {});
+    for (const auto& item : fixture.list()) {
+        CHECK_FALSE(item.usable());
+        CHECK(item.reason() == "This machine has no disc controller.");
+    }
+}
+
+TEST_CASE("ListLibrary on a Model B with an 8271 refuses MFM", "[grpc][library]") {
+    LibraryFixture<beebium::ModelB> fixture("acorn-8271", {"dfs"});
+    CHECK(fixture.listed("welcome").usable());
+    CHECK(fixture.listed("adfs-welcome").reason() ==
+          "Needs a double-density controller; this machine has the 8271.");
+    CHECK(fixture.listed("master-only").reason() == "Not known to work on the BBC Model B.");
+}
+
+TEST_CASE("ListLibrary on a Model B with a 1770 and no ADFS refuses ADFS discs",
+          "[grpc][library]") {
+    LibraryFixture<beebium::ModelB> fixture("acorn-1770", {"dfs"});
+    CHECK(fixture.listed("welcome").usable());
+    CHECK(fixture.listed("adfs-welcome").reason() == "Needs an ADFS ROM; this machine has none.");
+}
+
+TEST_CASE("InsertDisc by library id inserts this user's working copy, never the master",
+          "[grpc][library][disc]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    const auto* item = fixture.library().find("welcome");
+    REQUIRE(item != nullptr);
+    const auto master_bytes = read_bytes(item->payload_filepath);
+
+    const auto response = fixture.insert(0, "welcome");
+    REQUIRE(response.success());
+    CHECK(response.disc().name() == "Welcome Disc");
+
+    const auto copy_filepath = fixture.dirpath() / "copies" / "welcome.ssd";
+    CHECK(std::filesystem::exists(copy_filepath));
+    const auto status = fixture.drive_status(0);
+    CHECK(status.library_id() == "welcome");
+    CHECK(status.library_title() == "Welcome Disc");
+    CHECK(status.disc_name() == "Welcome Disc");
+    CHECK(status.disc_url() == "welcome");
+    CHECK_FALSE(status.write_protected());
+    CHECK(read_bytes(item->payload_filepath) == master_bytes);
+
+    // A disc from the user's own file is not borrowed.
+    REQUIRE(fixture.insert(1, copy_filepath.string()).success());
+    CHECK(fixture.drive_status(1).library_id().empty());
+    CHECK(fixture.drive_status(1).library_title().empty());
+}
+
+TEST_CASE("InsertDisc refuses a library id the library does not hold", "[grpc][library][disc]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    const auto response = fixture.insert(0, "no-such-disc");
+    CHECK_FALSE(response.success());
+    CHECK(response.error() == "There is no library disc called 'no-such-disc'.");
+    CHECK(response.kind() == beebium::DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC);
+}
+
+TEST_CASE("InsertDisc refuses a library id on a server with no library",
+          "[grpc][library][disc]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"}, /*with_library=*/false);
+    const auto response = fixture.insert(0, "welcome");
+    CHECK_FALSE(response.success());
+    CHECK(response.kind() == beebium::DISC_ERROR_KIND_UNKNOWN_LIBRARY_DISC);
+}
+
+TEST_CASE("InsertDisc refuses the same library disc in both drives", "[grpc][library][disc]") {
+    LibraryFixture<beebium::ModelBPlus> fixture("", {"dfs"});
+    REQUIRE(fixture.insert(0, "welcome").success());
+    const auto response = fixture.insert(1, "welcome");
+    CHECK_FALSE(response.success());
+    CHECK(response.error() == "Welcome Disc is already in drive 0.");
+    CHECK(response.kind() == beebium::DISC_ERROR_KIND_LIBRARY_DISC_IN_OTHER_DRIVE);
+    CHECK(fixture.insert(1, "master-only").success());
+}
