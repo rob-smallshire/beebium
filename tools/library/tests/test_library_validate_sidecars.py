@@ -128,21 +128,13 @@ def test_a_rom_needs_models_and_a_socket(root: Path) -> None:
     ]
 
 
-def test_a_rom_may_be_never_offered(root: Path) -> None:
+def test_a_key_the_schema_does_not_have_is_a_fault(root: Path) -> None:
     add(root, "roms", "basic", "rom", ".rom", models=["master-128"], offered=False,
         requires={"socket": "sideways"})
-    add(root, "roms", "dfs", "rom", ".rom", models=["model-b"], offered=True,
-        requires={"socket": "sideways"})
-    assert faults(root) == []
-
-
-def test_offered_must_be_a_boolean_on_a_rom(root: Path) -> None:
-    add(root, "roms", "basic", "rom", ".rom", models=["master-128"], offered="no",
-        requires={"socket": "sideways"})
-    add(root, "discs/library", "disc", "floppy-disc", ".ssd", offered=False)
+    add(root, "discs/library", "disc", "floppy-disc", ".ssd", colour="blue")
     assert faults(root) == [
-        "discs/library/disc.json: 'offered' is given, which only a rom takes",
-        "roms/basic.json: 'offered' is not true or false",
+        "discs/library/disc.json: 'colour' is not a key a sidecar takes",
+        "roms/basic.json: 'offered' is not a key a sidecar takes",
     ]
 
 
@@ -196,18 +188,7 @@ def test_the_rom_matrix_lists_each_models_roms(root: Path) -> None:
     add(root, "roms", "adfs", "rom", ".rom", models=["master-128"], requires={"socket": "sideways"})
     report = validate_sidecars.validate(root)
     lines = validate_sidecars.rom_matrix(report, ["master-128", "model-b"])
-    assert lines == ["  master-128: 1 (adfs)", "  model-b: 0", "  never offered: 0"]
-
-
-def test_the_rom_matrix_lists_never_offered_roms_on_their_own_line(root: Path) -> None:
-    add(root, "roms", "basic", "rom", ".rom", models=["master-128"], offered=False,
-        requires={"socket": "sideways"})
-    add(root, "roms", "adfs", "rom", ".rom", models=["master-128"], requires={"socket": "sideways"})
-    lines = validate_sidecars.rom_matrix(validate_sidecars.validate(root), ["master-128"])
-    assert lines == ["  master-128: 1 (adfs)", "  never offered: 1 (basic)"]
-    table = validate_sidecars.review_table(validate_sidecars.validate(root))
-    assert "| basic | rom | Basic | master-128; never offered |" in table
-    assert "| adfs | rom | Adfs | master-128 |" in table
+    assert lines == ["  master-128: 1 (adfs)", "  model-b: 0"]
 
 
 def test_the_review_table_has_a_row_per_sidecar(root: Path) -> None:

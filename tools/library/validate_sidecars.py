@@ -23,14 +23,14 @@ Every sidecar in a library directory is checked: it parses; `schema` is 1;
 takes, and the payload exists (loose in the directory, or a member of one of
 its .tar.xz masters); `sha1` is the payload's; the required fields are present
 and non-empty; `models` holds only known model ids, is never an empty list,
-and is present for a ROM; `offered`, when given, is a boolean on a ROM;
+and is present for a ROM; no key is one the schema does not have;
 `requires` and `provides` hold only the keys and values the kind takes;
 `source` and `licence` name no private path or host. A payload without a
 sidecar is not a fault: the count of them in each directory is printed, as is
-the matrix of models against the ROMs each is offered, and the ROMs never
-offered ("offered": false). With --require-rom-sidecars, a ROM in roms/ or a
-plugin's roms/ without a sidecar is a fault, unless it is firmware the
-plugin's manifest.json names in its `roms`.
+the matrix of models against the ROMs each is offered. With
+--require-rom-sidecars, a ROM in roms/ or a plugin's roms/ without a sidecar
+is a fault, unless it is firmware the plugin's manifest.json names in its
+`roms`.
 
 The script reads the source tree, standard library only, so it runs before
 anything is built. Run it from anywhere; --root names another tree.
@@ -60,6 +60,9 @@ EXTENSIONS = {
     ROM: {".rom"},
 }
 
+# Every key a sidecar may have (docs/library-manifest.md, "Fields").
+KEYS = {"schema", "kind", "filename", "sha1", "title", "publisher", "version", "date",
+        "description", "keywords", "source", "licence", "requires", "provides", "models", "notes"}
 REQUIRED_FIELDS = ("kind", "filename", "sha1", "title", "publisher", "description",
                    "source", "licence")
 
@@ -255,11 +258,9 @@ def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | Non
             report.fault(path, root, "'models' is empty, which a rom's may not be" if kind == ROM
                          else f"'models' is empty, which would offer the {kind} on no model; "
                          "leave it out to offer it on any")
-    if "offered" in data:
-        if kind != ROM:
-            report.fault(path, root, "'offered' is given, which only a rom takes")
-        elif not isinstance(data["offered"], bool):
-            report.fault(path, root, "'offered' is not true or false")
+    for key in data:
+        if key not in KEYS:
+            report.fault(path, root, f"'{key}' is not a key a sidecar takes")
     check_requires(sidecar, root, report)
     check_provides(sidecar, root, report)
     for name in ("source", "licence"):
@@ -296,20 +297,14 @@ def validate(root: Path, require_rom_sidecars: bool = False) -> Report:
 
 
 def rom_matrix(report: Report, models: list[str]) -> list[str]:
-    """One line per model: the ROMs a picker would offer on it; then one line
-    for the ROMs never offered ("offered": false)."""
+    """One line per model: the ROMs its sidecars list for it. Whether a
+    machine of that model is offered one is the server's, by what it has
+    fitted."""
     roms = [s for s in report.sidecars if s.kind == ROM]
-    offered = [s for s in roms if s.data.get("offered") is not False]
     lines = []
-
-    def line(label: str, ids: list[str]) -> str:
-        return f"  {label}: {len(ids)}" + (f" ({', '.join(ids)})" if ids else "")
-
     for model in models:
-        lines.append(line(model, sorted(s.path.stem for s in offered
-                                        if model in (s.data.get("models") or []))))
-    lines.append(line("never offered", sorted(s.path.stem for s in roms
-                                              if s.data.get("offered") is False)))
+        ids = sorted(s.path.stem for s in roms if model in (s.data.get("models") or []))
+        lines.append(f"  {model}: {len(ids)}" + (f" ({', '.join(ids)})" if ids else ""))
     return lines
 
 
@@ -337,8 +332,7 @@ def review_table(report: Report) -> str:
         d = s.data
         lines.append("| " + " | ".join([
             _cell(s.path.stem), _cell(s.kind), _cell(d.get("title", "")),
-            (_cell(_summarise(d.get("models"))) or "any")
-            + ("; never offered" if d.get("offered") is False else ""),
+            _cell(_summarise(d.get("models"))) or "any",
             _cell(_summarise(d.get("requires"))), _cell(_summarise(d.get("provides"))),
             _cell(d.get("date", "")), _cell(d.get("licence", ""), limit=60),
         ]) + " |")
