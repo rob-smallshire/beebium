@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "parts": [
+    { "filename": "acornsoft-logo_1_0e.1.rom", "sha1": "57fdd30894679400cb7c10b331cefd1a2362aeae" },
+    { "filename": "acornsoft-logo_1_0e.2.rom", "sha1": "9a22a865ae594a91f0c3c4a88861ae6050d025c3" }
+  ],
+  "title": "Logo 1.0e",
+  "publisher": "Acornsoft",
+  "version": "1.0e",
+  "description": "Acornsoft's Logo, the turtle-graphics teaching language, delivered as a pair of sideways ROMs that must be fitted together.",
+  "keywords": ["Logo", "language"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs two free sideways sockets and nothing else. Both halves carry a language entry and the ROMs' own banners credit RCP Ltd, 1984, Acornsoft being the publisher."
+}

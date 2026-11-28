@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "parts": [
+    { "filename": "acornsoft-iso-pascal_1_10.1.rom", "sha1": "44cfe2d7fb0895a6c8858f09aaf5a96bcdcc3767" },
+    { "filename": "acornsoft-iso-pascal_1_10.2.rom", "sha1": "0e2354e8d93d9858dbd9d24dfa0aa96a206b0b25" }
+  ],
+  "title": "ISO Pascal 1.10",
+  "publisher": "Acornsoft",
+  "version": "1.10",
+  "description": "Acornsoft's ISO Pascal, a compiler and editor for the ISO 7185 standard language, delivered as a pair of sideways ROMs that must be fitted together.",
+  "keywords": ["Pascal", "ISO Pascal", "language"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs two free sideways sockets and nothing else. Both halves carry a language entry."
+}
