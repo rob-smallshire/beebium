@@ -192,8 +192,14 @@ free sideways sockets as it has parts, and the parts go into adjacent
 banks in descending order, part 1 in the highest. That order is Beebium's
 convention, so a set is always fitted the same way, not a demand of the
 ROMs: Acornsoft's Logo fitting guide lets its two ROMs sit in either
-order. Fewer free sockets fails with
-"needs two free sideways sockets; this machine has one". `requires.socket`
+order. Fewer free sockets fails with "Needs two free sideways sockets;
+this machine has one." The same check applies to a single sideways ROM
+on a machine with every ROM-capable socket taken: "Needs a free sideways
+socket; this machine has none." Free sockets are the empty ROM-capable
+ones in the topology at launch; a cartridge socket counts only when an
+extension is placed there. On a default Master 128 only IC27 is free, so
+a two-ROM set needs the LK18 or LK19 link set to make IC41 or IC37 a ROM
+socket. `requires.socket`
 is `sideways` for every part, and `requires.rom` elsewhere names the set
 by its id. "Already fitted." holds when every part is present; a machine
 with only one half is offered the whole set, since half a language is no
