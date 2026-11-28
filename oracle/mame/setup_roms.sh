@@ -20,7 +20,8 @@
 #   setup_roms.sh [source ...]
 # Each `source` is a directory to search recursively, or a romset .zip to look
 # inside. Extra sources also come from BEEBIUM_ROM_SOURCES (colon-separated).
-# Defaults searched in addition: the repo's roms/, ~/Code/b-em, ~/Code/beebem-mac.
+# Defaults searched in addition: the repo's roms/ and tests/assets/roms/ (which
+# holds dnfs120, Beebium's acorn-dnfs_3_00.rom), ~/Code/b-em, ~/Code/beebem-mac.
 # Destination: BEEBIUM_MAME_ROMPATH (or ROMPATH), default
 #   $XDG_DATA_HOME/beebium/mame-roms  -- always OUTSIDE the repository.
 #
@@ -59,7 +60,7 @@ OPTIONAL=(
 SOURCES=("$@")
 IFS=':' read -r -a envsrc <<< "${BEEBIUM_ROM_SOURCES:-}"
 SOURCES+=("${envsrc[@]}")
-SOURCES+=("$REPO/roms" "$HOME/Code/b-em" "$HOME/Code/beebem-mac")
+SOURCES+=("$REPO/roms" "$REPO/tests/assets/roms" "$HOME/Code/b-em" "$HOME/Code/beebem-mac")
 
 # Build a SHA-1 index of all candidate files ONCE (portable to bash 3.2: a temp
 # file of "sha1<TAB>descriptor" where descriptor is a path or "zip<TAB>member").

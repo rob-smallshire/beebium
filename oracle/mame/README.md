@@ -46,7 +46,7 @@ zips straight into the rompath for MAME to read).
 ```
 
 Searches the given sources plus `BEEBIUM_ROM_SOURCES` (colon-separated) plus sensible
-defaults (the repo's `roms/`, `~/Code/b-em`, `~/Code/beebem-mac`), matches each required
+defaults (the repo's `roms/` and `tests/assets/roms/`, `~/Code/b-em`, `~/Code/beebem-mac`), matches each required
 file by SHA-1, and copies it into the rompath under MAME's layout (`bbcb/`, `saa5050/`,
 `bbc_acorn8271/`). It never downloads and never writes inside the repo, and reports what it
 found and what is still missing (exit 3 if a required file is absent).
