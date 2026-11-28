@@ -915,8 +915,11 @@ master, prints the count of files with no sidecar in each directory and the
 models-against-ROMs matrix with a line for the ROMs never offered, and exits
 1 on a fault. With `--review` it prints every sidecar as one Markdown table
 for the curator instead. With `--require-rom-sidecars` a ROM in `roms/` or a
-plugin's `roms/` without a sidecar is a fault; CI does not pass it until the
-ROM set is described.
+plugin's `roms/` without a sidecar is a fault, unless it is firmware the
+plugin's `manifest.json` names in its `roms`; CI does not pass it until the
+ROM set is described. An empty `models` list is a fault on any kind: a ROM's
+says what the ROM is for, and a disc or tape leaves `models` out to be offered
+on any model.
 
 `copy-from-library <id> <destination> [--overwrite]` copies an item's master,
 never a working copy, to a file of the user's own. It works for every kind:

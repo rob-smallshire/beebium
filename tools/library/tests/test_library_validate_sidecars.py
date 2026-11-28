@@ -120,14 +120,30 @@ def test_a_rom_needs_models_and_a_socket(root: Path) -> None:
         "roms/bare.json: 'models' is missing, which a rom must give",
         "roms/bare.json: requires.socket is missing, which a rom must give",
     ]
-    add(root, "roms", "bare", "rom", ".rom", models=["model-b"], requires={"socket": "sideways"},
+    add(root, "roms", "bare", "rom", ".rom", models=[], requires={"socket": "sideways"},
         provides={"language": "basic"})
-    assert faults(root) == ["roms/bare.json: provides.language is not a key a rom takes"]
+    assert faults(root) == [
+        "roms/bare.json: 'models' is empty, which a rom's may not be",
+        "roms/bare.json: provides.language is not a key a rom takes",
+    ]
 
 
 def test_a_rom_may_be_never_offered(root: Path) -> None:
-    add(root, "roms", "basic", "rom", ".rom", models=[], requires={"socket": "sideways"})
+    add(root, "roms", "basic", "rom", ".rom", models=["master-128"], offered=False,
+        requires={"socket": "sideways"})
+    add(root, "roms", "dfs", "rom", ".rom", models=["model-b"], offered=True,
+        requires={"socket": "sideways"})
     assert faults(root) == []
+
+
+def test_offered_must_be_a_boolean_on_a_rom(root: Path) -> None:
+    add(root, "roms", "basic", "rom", ".rom", models=["master-128"], offered="no",
+        requires={"socket": "sideways"})
+    add(root, "discs/library", "disc", "floppy-disc", ".ssd", offered=False)
+    assert faults(root) == [
+        "discs/library/disc.json: 'offered' is given, which only a rom takes",
+        "roms/basic.json: 'offered' is not true or false",
+    ]
 
 
 @pytest.mark.parametrize("relpath, item_kind, extension", [
@@ -162,11 +178,16 @@ def test_require_rom_sidecars_faults_a_rom_without_one(root: Path) -> None:
     plugin_roms = root / "src/extensions/some-plugin/roms"
     plugin_roms.mkdir(parents=True)
     (plugin_roms / "firmware.rom").write_bytes(b"rom")
+    (plugin_roms / "extra.rom").write_bytes(b"rom")
+    (plugin_roms.parent / "manifest.json").write_text(json.dumps(
+        {"name": "some-plugin", "roms": [{"key": "client", "filename": "firmware.rom"}]}))
     (root / "discs/library/loose.ssd").write_bytes(b"disc")
+    # The plugin's own firmware, named in its manifest, is not a library item.
     assert validate_sidecars.validate(root, require_rom_sidecars=True).faults == [
         "roms/unknown.rom: has no sidecar, which every shipped rom must",
-        "src/extensions/some-plugin/roms/firmware.rom: has no sidecar, which every shipped rom must",
+        "src/extensions/some-plugin/roms/extra.rom: has no sidecar, which every shipped rom must",
     ]
+    assert validate_sidecars.validate(root).undescribed["src/extensions/some-plugin/roms"] == 1
     assert validate_sidecars.main(["--root", str(root), "--require-rom-sidecars"]) == 1
     assert validate_sidecars.main(["--root", str(root)]) == 0
 
@@ -179,12 +200,14 @@ def test_the_rom_matrix_lists_each_models_roms(root: Path) -> None:
 
 
 def test_the_rom_matrix_lists_never_offered_roms_on_their_own_line(root: Path) -> None:
-    add(root, "roms", "basic", "rom", ".rom", models=[], requires={"socket": "sideways"})
+    add(root, "roms", "basic", "rom", ".rom", models=["master-128"], offered=False,
+        requires={"socket": "sideways"})
     add(root, "roms", "adfs", "rom", ".rom", models=["master-128"], requires={"socket": "sideways"})
     lines = validate_sidecars.rom_matrix(validate_sidecars.validate(root), ["master-128"])
     assert lines == ["  master-128: 1 (adfs)", "  never offered: 1 (basic)"]
     table = validate_sidecars.review_table(validate_sidecars.validate(root))
-    assert "| basic | rom | Basic | never offered |" in table
+    assert "| basic | rom | Basic | master-128; never offered |" in table
+    assert "| adfs | rom | Adfs | master-128 |" in table
 
 
 def test_the_review_table_has_a_row_per_sidecar(root: Path) -> None:

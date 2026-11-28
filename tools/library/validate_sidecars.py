@@ -22,15 +22,15 @@ Every sidecar in a library directory is checked: it parses; `schema` is 1;
 `kind` is the directory's; `filename` is the stem plus an extension the kind
 takes, and the payload exists (loose in the directory, or a member of one of
 its .tar.xz masters); `sha1` is the payload's; the required fields are present
-and non-empty; `models` holds only known model ids, is present for a ROM (an
-empty list says the ROM is never offered) and, for a disc or tape, is not an
-empty list (leave it out to offer the item on any model); `requires` and
-`provides` hold only the keys and values the kind takes; `source` and
-`licence` name no private path or host. A payload without a sidecar is not a
-fault: the count of them in each directory is printed, as is the matrix of
-models against the ROMs each is offered, and the ROMs never offered. With
---require-rom-sidecars, a ROM in roms/ or a plugin's roms/ without a sidecar
-is a fault.
+and non-empty; `models` holds only known model ids, is never an empty list,
+and is present for a ROM; `offered`, when given, is a boolean on a ROM;
+`requires` and `provides` hold only the keys and values the kind takes;
+`source` and `licence` name no private path or host. A payload without a
+sidecar is not a fault: the count of them in each directory is printed, as is
+the matrix of models against the ROMs each is offered, and the ROMs never
+offered ("offered": false). With --require-rom-sidecars, a ROM in roms/ or a
+plugin's roms/ without a sidecar is a fault, unless it is firmware the
+plugin's manifest.json names in its `roms`.
 
 The script reads the source tree, standard library only, so it runs before
 anything is built. Run it from anywhere; --root names another tree.
@@ -126,6 +126,20 @@ def known_model_ids(root: Path) -> set[str]:
     MachineModel."""
     header = (root / "src" / "core" / "include" / "beebium" / "MachineModels.hpp").read_text()
     return set(re.findall(r"MachineModel\s+k\w+\s*\{\s*\"([a-z0-9-]+)\"", header))
+
+
+def plugin_firmware_filenames(plugin_dirpath: Path) -> set[str]:
+    """The firmware a plugin's manifest.json names in its `roms`: the
+    plugin's own, loaded by the plugin, not library items. Empty for a
+    directory with no plugin manifest (the server's roms/)."""
+    try:
+        manifest = json.loads((plugin_dirpath / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return set()
+    roms = manifest.get("roms") if isinstance(manifest, dict) else None
+    if not isinstance(roms, list):
+        return set()
+    return {r["filename"] for r in roms if isinstance(r, dict) and isinstance(r.get("filename"), str)}
 
 
 def payloads(dirpath: Path) -> dict[str, bytes | None]:
@@ -237,9 +251,15 @@ def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | Non
         for model in listed:
             if model not in models:
                 report.fault(path, root, f"'models' names {model!r}, which is not a model")
-        if kind != ROM and not listed:
-            report.fault(path, root, f"'models' is empty, which would offer the {kind} on no "
-                         "model; leave it out to offer it on any")
+        if not listed:
+            report.fault(path, root, "'models' is empty, which a rom's may not be" if kind == ROM
+                         else f"'models' is empty, which would offer the {kind} on no model; "
+                         "leave it out to offer it on any")
+    if "offered" in data:
+        if kind != ROM:
+            report.fault(path, root, "'offered' is given, which only a rom takes")
+        elif not isinstance(data["offered"], bool):
+            report.fault(path, root, "'offered' is not true or false")
     check_requires(sidecar, root, report)
     check_provides(sidecar, root, report)
     for name in ("source", "licence"):
@@ -262,8 +282,11 @@ def validate(root: Path, require_rom_sidecars: bool = False) -> Report:
             check_sidecar(path, directory, found, models, root, report)
         described = {p.stem for p in sidecar_paths}
         kinds = EXTENSIONS[directory.kind] if directory.kind else set().union(*EXTENSIONS.values())
+        # A plugin's own firmware is not a library item, so it is not counted.
+        firmware = plugin_firmware_filenames(dirpath.parent) if directory.kind == ROM else set()
         undescribed = [name for name in found
-                       if Path(name).suffix.lower() in kinds and Path(name).stem not in described]
+                       if Path(name).suffix.lower() in kinds and Path(name).stem not in described
+                       and name not in firmware]
         if found:
             report.undescribed[directory.relpath] = len(undescribed)
         if require_rom_sidecars and directory.kind == ROM:
@@ -274,18 +297,19 @@ def validate(root: Path, require_rom_sidecars: bool = False) -> Report:
 
 def rom_matrix(report: Report, models: list[str]) -> list[str]:
     """One line per model: the ROMs a picker would offer on it; then one line
-    for the ROMs never offered (an empty models list)."""
+    for the ROMs never offered ("offered": false)."""
     roms = [s for s in report.sidecars if s.kind == ROM]
+    offered = [s for s in roms if s.data.get("offered") is not False]
     lines = []
 
     def line(label: str, ids: list[str]) -> str:
         return f"  {label}: {len(ids)}" + (f" ({', '.join(ids)})" if ids else "")
 
     for model in models:
-        lines.append(line(model, sorted(s.path.stem for s in roms
+        lines.append(line(model, sorted(s.path.stem for s in offered
                                         if model in (s.data.get("models") or []))))
     lines.append(line("never offered", sorted(s.path.stem for s in roms
-                                              if s.data.get("models") == [])))
+                                              if s.data.get("offered") is False)))
     return lines
 
 
@@ -313,7 +337,8 @@ def review_table(report: Report) -> str:
         d = s.data
         lines.append("| " + " | ".join([
             _cell(s.path.stem), _cell(s.kind), _cell(d.get("title", "")),
-            "never offered" if d.get("models") == [] else _cell(_summarise(d.get("models"))) or "any",
+            (_cell(_summarise(d.get("models"))) or "any")
+            + ("; never offered" if d.get("offered") is False else ""),
             _cell(_summarise(d.get("requires"))), _cell(_summarise(d.get("provides"))),
             _cell(d.get("date", "")), _cell(d.get("licence", ""), limit=60),
         ]) + " |")
