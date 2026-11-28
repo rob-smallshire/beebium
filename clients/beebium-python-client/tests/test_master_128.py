@@ -394,6 +394,24 @@ def test_the_mos_3_50_preset_boots_to_basic_on_adfs(launch_bbc) -> None:
     assert "Acorn ADFS" in screen, screen
 
 
+def test_the_mos_named_by_its_library_id_boots_with_its_banks(launch_bbc) -> None:
+    bbc = launch_bbc(preset=PRESET, variant=VARIANT, extra_args=["--mos", "acorn-mos_3_50"])
+    _booted(bbc)
+    assert "Acorn ADFS" in _screen(bbc)
+    assert bbc.sideways.os_rom().title == "Acorn MOS 3.50"
+    # Banks 9-15 are re-derived to the 3.50 set: BASIC IV r32, not IV.
+    assert Path(bbc.sideways.get_slot_status().find_socket_for_slot(12).image_filepath).name == \
+        "bbc-basic_4r32.rom"
+
+
+def test_describe_rom_titles_a_mos_by_its_library_id(master_command: list[str]) -> None:
+    for reference in ("acorn-mos_3_50", "acorn-mos_3_50.rom"):
+        result = subprocess.run([*master_command, "describe-rom", reference],
+                                capture_output=True, text=True, timeout=60)
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["title"] == "Acorn MOS 3.50"
+
+
 def test_the_master_lists_its_presets(master_command: list[str]) -> None:
     result = subprocess.run([*master_command, "--format", "tsv", "list-presets"],
                             capture_output=True, text=True, timeout=60)

@@ -740,9 +740,10 @@ std::optional<std::string> preset_model_error(const PresetConfig& preset) {
     return std::nullopt;
 }
 
-// Sideways banks named by a ROM library id (#321): a bare name with no
-// extension that a ROM sidecar in the ROM directory describes. A single ROM's
-// id names its file. A set's id at bank N fits the whole set into adjacent
+// The MOS and sideways banks named by a ROM library id (#321): a bare name
+// with no extension that a ROM sidecar in the ROM directory describes
+// (rom_library_item_named). The MOS's id names its file, and an id that is
+// not a MOS's is an error. A single sideways ROM's id names its file. A set's id at bank N fits the whole set into adjacent
 // banks in descending order, part 1 in N, part 2 in N - 1 and so on: Beebium's
 // convention for fitting a set, which nothing else requires of a machine. A
 // bank a part needs that does not exist, or that another entry already names,
@@ -753,19 +754,27 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
                                  ? RomPaths::find_rom_directory()
                                  : std::optional<std::filesystem::path>(config.launch.rom_dirpath);
     if (!rom_dirpath) return std::nullopt;
+    try {
+        if (const auto mos = rom_library_item_named(config.machine.mos_filepath, rom_dirpath)) {
+            if (mos->requires_.socket != "mos") {
+                return "The MOS " + config.machine.mos_filepath + " is " + mos->title +
+                       ", which is not a MOS ROM.";
+            }
+            config.machine.mos_filepath = mos->filename;
+        }
+    } catch (const std::exception& e) {
+        return "The MOS " + config.machine.mos_filepath + " cannot be fitted, because " +
+               e.what() + ".";
+    }
     auto& configs = config.machine.sideways_configs;
     std::vector<SidewaysConfig> more_parts;
     for (auto& c : configs) {
-        if (c.type != SidewaysSlotType::Rom || !is_bare_reference(c.image_filepath) ||
-            std::filesystem::path(c.image_filepath).has_extension()) {
-            continue;
-        }
-        const auto sidecar_filepath = *rom_dirpath / (c.image_filepath + ".json");
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(sidecar_filepath, ec)) continue;
+        if (c.type != SidewaysSlotType::Rom) continue;
         library::Item item;
         try {
-            item = read_library_sidecar(sidecar_filepath, library::Kind::Rom);
+            auto named = rom_library_item_named(c.image_filepath, rom_dirpath);
+            if (!named) continue;
+            item = std::move(*named);
         } catch (const std::exception& e) {
             return "The ROM " + c.image_filepath + " in sideways bank " + std::to_string(c.slot) +
                    " cannot be fitted, because " + e.what() + ".";

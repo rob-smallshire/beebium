@@ -41,6 +41,7 @@
 #include <iterator>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -435,6 +436,35 @@ inline library::Library load_rom_library(const std::vector<std::filesystem::path
         }
     }
     return library::Library(std::move(items), {});
+}
+
+// The ROM library item `reference` names by its id: a bare name with no
+// extension that a ROM sidecar in `rom_dirpath` describes, or nullopt for
+// any other reference (a file name, a path) or when there is no ROM
+// directory. Throws std::runtime_error, as read_library_sidecar does, when
+// the sidecar cannot be an item.
+inline std::optional<library::Item> rom_library_item_named(
+    const std::string& reference, const std::optional<std::filesystem::path>& rom_dirpath) {
+    if (!rom_dirpath || !is_bare_reference(reference) ||
+        std::filesystem::path(reference).has_extension()) {
+        return std::nullopt;
+    }
+    const auto sidecar_filepath = *rom_dirpath / (reference + ".json");
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(sidecar_filepath, ec)) return std::nullopt;
+    return read_library_sidecar(sidecar_filepath, library::Kind::Rom);
+}
+
+// The title of the ROM image with SHA-1 `sha1` by its sidecar in
+// `rom_dirpath`, or empty when no sidecar there describes it.
+inline std::string rom_library_title(std::string_view sha1,
+                                     const std::optional<std::filesystem::path>& rom_dirpath) {
+    if (!rom_dirpath) return {};
+    std::ostringstream complaints;  // a listing's business, not a title's
+    for (const auto& item : read_library_dirpath(*rom_dirpath, library::Kind::Rom, complaints)) {
+        if (item.sha1 == sha1) return item.title;
+    }
+    return {};
 }
 
 // The filing systems a ROM image provides, by its SHA-1: the DFS releases

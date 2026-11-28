@@ -159,6 +159,11 @@ void write_rom_library(const std::filesystem::path& dirpath) {
     std::ofstream(dirpath / "basic.json")
         << R"({"schema": 1, "kind": "rom", "filename": "basic.rom", "sha1": ")" << basic
         << R"(", )" << common << "}";
+    const auto mos = write("mos.rom", 'm');
+    std::ofstream(dirpath / "mos.json")
+        << R"({"schema": 1, "kind": "rom", "filename": "mos.rom", "sha1": ")" << mos
+        << R"(", "title": "M", "publisher": "Acorn", "description": "D.", "source": "S.",
+           "licence": "L.", "models": ["model-b"], "requires": {"socket": "mos"}})";
 }
 
 beebium::server::SidewaysConfig rom_at(int slot, const std::string& image) {
@@ -201,6 +206,22 @@ TEST_CASE("A ROM set cannot be fitted over another entry or below bank 0",
     CHECK(fit_rom_library_ids(bottom) ==
           "T fills two adjacent sideways banks, part 1 in the highest, so it cannot start at "
           "bank 0.");
+}
+
+TEST_CASE("The MOS named by its library id is its file, and only a MOS's id is",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    Config config;
+    config.launch.rom_dirpath = dir.path().string();
+    config.machine.mos_filepath = "mos";
+    CHECK_FALSE(fit_rom_library_ids(config).has_value());
+    CHECK(config.machine.mos_filepath == "mos.rom");
+    config.machine.mos_filepath = "basic";
+    CHECK(fit_rom_library_ids(config) == "The MOS basic is T, which is not a MOS ROM.");
+    config.machine.mos_filepath = "elsewhere.rom";
+    CHECK_FALSE(fit_rom_library_ids(config).has_value());
+    CHECK(config.machine.mos_filepath == "elsewhere.rom");
 }
 
 TEST_CASE("A preset's ROM set is fitted as the command line's is", "[preset-resolution][library]") {

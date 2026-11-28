@@ -324,6 +324,12 @@ slot=13:type=rom:image=acornsoft-logo_1_0e` does the same. `resolve-preset`
 writes each part's bank with its file name. Any other name is looked for as
 a file, as above.
 
+`mos_image_uri` (and `--mos`) takes a MOS's library id the same way:
+`acorn-mos_3_50` names `acorn-mos_3_50.rom`, and on the Master its banks 9 to
+15 follow as they do for the file name. An id whose sidecar is not a MOS's
+(its `requires.socket` is not `mos`) is an error. `resolve-preset` writes the
+file name, and `describe-rom` takes an id too, titling a MOS by its sidecar.
+
 ### Banks a cartridge provides (Master 128)
 
 On the Master, banks 0 and 1 are the rear cartridge slot's and banks 2 and 3

@@ -18,6 +18,7 @@
 
 #include "beebium/server/StartOptions.hpp"
 #include "beebium/server/RomPaths.hpp"
+#include "beebium/server/LibraryLoader.hpp"
 #include "beebium/server/OsRomManifest.hpp"
 #include "beebium/serial/EnumeratePorts.hpp"
 #include "beebium/SidewaysRomHeader.hpp"
@@ -400,7 +401,25 @@ public:
         }
 
         std::vector<uint8_t> data;
+        const auto rom_dirpath = RomPaths::find_rom_directory();
         try {
+            // A ROM library id names its file; a set has no one image.
+            if (const auto item = rom_library_item_named(rom_ref, rom_dirpath)) {
+                if (item->is_set()) {
+                    std::string filenames;
+                    for (std::size_t i = 0; i < item->parts.size(); ++i) {
+                        filenames += (i == 0 ? "" : i + 1 == item->parts.size() ? " and " : ", ") +
+                                     item->parts[i].filename;
+                    }
+                    std::cerr << "Error: " << item->title << " is a set of "
+                              << library::detail::count_in_words(
+                                     static_cast<int>(item->parts.size()))
+                              << " ROMs; describe its parts, " << filenames
+                              << ", one at a time.\n";
+                    return ExitCode::USAGE;
+                }
+                rom_ref = item->filename;
+            }
             data = load_file(RomPaths::find_rom(rom_ref, std::filesystem::current_path()));
         } catch (const std::exception& e) {
             std::cerr << "Error: " << e.what() << "\n";
@@ -411,8 +430,13 @@ public:
 
         using ojson = nlohmann::ordered_json;
         if (!header.recognised) {
-            if (const beebium::OsRomEntry* os_rom = beebium::find_os_rom(data)) {
-                std::cout << describe_os_rom_json(*os_rom).dump(2) << "\n";
+            // A MOS is titled by its library sidecar, else by the OS ROM
+            // manifest.
+            auto title = rom_library_title(beebium::sha1_hex(data), rom_dirpath);
+            const beebium::OsRomEntry* os_rom = beebium::find_os_rom(data);
+            if (title.empty() && os_rom) title = std::string(os_rom->title);
+            if (!title.empty()) {
+                std::cout << describe_os_rom_json(title).dump(2) << "\n";
                 return ExitCode::OK;
             }
         }
@@ -445,10 +469,10 @@ public:
 private:
     // A known OS ROM: the same fields as a sideways ROM's, every header
     // field empty or false, since an OS ROM has no sideways header.
-    static nlohmann::ordered_json describe_os_rom_json(const beebium::OsRomEntry& os_rom) {
+    static nlohmann::ordered_json describe_os_rom_json(const std::string& title) {
         nlohmann::ordered_json out;
         out["recognised"] = true;
-        out["title"] = std::string(os_rom.title);
+        out["title"] = title;
         out["version"] = "";
         out["copyright"] = "";
         out["is_language"] = false;
