@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-mos_1_20.rom",
+  "sha1": "0d9bcaf6a393c9ce2359ed700ddb53c232c2c45d",
+  "title": "Acorn MOS 1.20",
+  "publisher": "Acorn",
+  "version": "1.20",
+  "description": "The operating system of the production Model B.",
+  "keywords": ["MOS", "operating system"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "mos" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b"
+  ],
+  "notes": "For the Model B and its board variants. The release date is not recorded here yet."
+}
