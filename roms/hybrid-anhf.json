@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "hybrid-anhf.rom",
+  "sha1": "eb29decddb54965bb8262ce1bf534186a78af5ed",
+  "title": "Hybrid AMPLE Nucleus Help File",
+  "publisher": "Hybrid Technology",
+  "description": "The AMPLE Nucleus Help File ROM, the on-line help for the AMPLE language, fitted beside the AMPLE ROM.",
+  "keywords": ["AMPLE", "Music 5000", "help"],
+  "source": "The ROM image carried on Colin Fraser's Music 5000 System Disk 4 (M5000-4.ssd), as packaging/discs/music5000-parts/PROVENANCE.md records; the file $.ANHF padded to 16K.",
+  "licence": "Redistributed by the decision of Beebium's owner (2026-10-26); the source page offers its images for educational use only. To be confirmed during curation.",
+  "requires": { "socket": "sideways", "extension": "hybrid-music-5000" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model. Useful only beside AMPLE, which itself needs the Music 5000, so the board is required. No version is recorded. The release date is not recorded here yet."
+}

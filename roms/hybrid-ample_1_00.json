@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "hybrid-ample_1_00.rom",
+  "sha1": "1eef91857b8ec557d1172f5d89373e04d63dbae7",
+  "title": "Hybrid AMPLE 1.00",
+  "publisher": "Hybrid Technology",
+  "version": "1.00",
+  "description": "The AMPLE Nucleus language ROM for the Hybrid Music 5000 synthesiser, which the Studio 5000 system disc runs on.",
+  "keywords": ["AMPLE", "Music 5000", "language"],
+  "source": "The ROM image carried on Colin Fraser's Music 5000 System Disk 4 (M5000-4.ssd), as packaging/discs/music5000-parts/PROVENANCE.md records.",
+  "licence": "Redistributed by the decision of Beebium's owner (2026-10-26); the source page offers its images for educational use only. To be confirmed during curation.",
+  "requires": { "socket": "sideways", "extension": "hybrid-music-5000" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model. The Music 5000 does not need AMPLE to be used, but AMPLE needs the Music 5000, so the board is required. The Music 5000 presets fit it in slot 4. The release date is not recorded here yet."
+}
