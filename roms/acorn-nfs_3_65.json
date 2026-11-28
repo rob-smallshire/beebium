@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-nfs_3_65.rom",
+  "sha1": "09839fd1041bf5e904dde991ed75955c6b2350f7",
+  "title": "Acorn NFS 3.65",
+  "publisher": "Acorn",
+  "version": "3.65",
+  "description": "Acorn's Network Filing System for a Model B or B+ on Econet.",
+  "keywords": ["NFS", "Econet", "network", "filing system"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "econet": true },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "For the Model B and B+ and their board variants, not the Master. Provides no disc filing system. The release date is not recorded here yet."
+}
