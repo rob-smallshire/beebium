@@ -43,13 +43,26 @@ struct LibraryEntry: Equatable {
     /// Original; a read-only borrowed item shows the badge and no actions.
     let writable: Bool
 
+    /// A ROM's socket -- "mos", "sideways", "phrom" or "cartridge" -- which the
+    /// configurator's pickers split on (the MOS field takes "mos", a sideways
+    /// slot's Library submenu takes "sideways"). Empty for a disc or tape, and
+    /// for the running-machine disc and cassette menus, which never read it.
+    let socket: String
+
+    /// How many ROMs a set fits together into adjacent banks: 0 for an item that
+    /// is not a set, 2 for a two-ROM set (Logo, ISO Pascal). A set is one row in
+    /// a sideways slot's Library submenu; choosing it for bank N fills N and N-1.
+    let parts: Int
+
     init(id: String, title: String, usable: Bool, description: String = "",
-         writable: Bool = true) {
+         writable: Bool = true, socket: String = "", parts: Int = 0) {
         self.id = id
         self.title = title
         self.usable = usable
         self.description = description
         self.writable = writable
+        self.socket = socket
+        self.parts = parts
     }
 }
 
@@ -99,4 +112,107 @@ enum LibraryItemMenu {
                 }
             }
     }
+}
+
+/// The pure rules behind the configurator's library ROM pickers (spec 5.10),
+/// kept out of the views so the socket split, the set rule and the id lookups
+/// are testable on their own. The listing is the server's `list-library rom`
+/// for the draft being built, so `usable` already reflects the whole machine (a
+/// DFS gone once one is fitted, a set gone when the machine has too few free
+/// banks); these rules add only the picker-specific splits the server cannot
+/// make, since it does not know which field or slot the user opened.
+enum RomLibraryMenu {
+    /// The items for the MOS field's picker: the usable "mos"-socket ones, by
+    /// title (MOS 1.20 and 2.00 on a Model B; 3.20 and 3.50 on a Master).
+    static func mosItems(from items: [LibraryEntry]) -> [LibraryEntry] {
+        LibraryItemMenu.visibleItems(from: items.filter { $0.socket == "mos" })
+    }
+
+    /// The items for a sideways slot's Library submenu: the usable
+    /// "sideways"-socket ones, by title. A set (parts >= 2) is offered only when
+    /// the banks it also needs are there: it fits part 1 in this bank and each
+    /// later part in the bank below, so it needs `parts - 1` free banks
+    /// immediately below, which `consecutiveFreeBanksBelow` counts. A bank whose
+    /// lower neighbour is taken or does not exist offers no set. An empty result
+    /// means the caller shows the single greyed "No library ROMs for this slot"
+    /// line, as the disc and tape menus show their own empty line.
+    static func sidewaysItems(from items: [LibraryEntry],
+                              consecutiveFreeBanksBelow: Int) -> [LibraryEntry] {
+        let sideways = items.filter { $0.socket == "sideways" }
+        let offered = sideways.filter { $0.parts < 2 || ($0.parts - 1) <= consecutiveFreeBanksBelow }
+        return LibraryItemMenu.visibleItems(from: offered)
+    }
+
+    /// The library item whose id is `id` (a bare library reference held by a
+    /// slot's image or the MOS field), or nil when the image is a file path or
+    /// an id the current listing does not carry. Lets a field show the server's
+    /// title for a borrowed ROM, as it shows a browsed file's.
+    static func item(forID id: String, in items: [LibraryEntry]) -> LibraryEntry? {
+        items.first { $0.id == id }
+    }
+
+    /// The images to write to fit the set `set` at this bank: part 1 for this
+    /// bank, part 2 for the bank below, and so on, in bank order (part 1 first).
+    ///
+    /// The server fills the lower banks itself from a bare set id, but writing
+    /// the parts out as their own files gives the configurator one consistent
+    /// representation -- the same the server resolves a set id to, and the same a
+    /// saved machine's preset carries -- so every bank classifies on its own
+    /// image and both rows read as taken at once. Each part's file is
+    /// "<id>.<n>.rom", the server's set convention (n from 1).
+    static func partImages(forSet set: LibraryEntry) -> [String] {
+        let count = max(set.parts, 1)
+        return (1...count).map { "\(set.id).\($0).rom" }
+    }
+
+    /// Classify a sideways bank's image as a part of a ROM set, or nil when it is
+    /// not one (an ordinary single ROM, a browsed file, or empty). Reads against
+    /// the current listing, so a set the machine can no longer fit still reads as
+    /// a set if its parts are in the draft.
+    ///
+    /// Two forms classify: the resolved part file "<id>.<n>.rom" is part n; the
+    /// bare set id (held only between choosing a set and the next re-resolve) is
+    /// part 1. The set must be in `items` with its parts count.
+    static func setPart(ofImage image: String, in items: [LibraryEntry]) -> RomSetPart? {
+        guard !image.isEmpty, !image.contains("/") else { return nil }
+        if let (stem, n) = splitPartFilename(image),
+           let set = items.first(where: { $0.id == stem && $0.parts >= 2 }), n <= set.parts {
+            return RomSetPart(setID: set.id, setTitle: set.title,
+                              partNumber: n, totalParts: set.parts)
+        }
+        if let set = items.first(where: { $0.id == image && $0.parts >= 2 }) {
+            return RomSetPart(setID: set.id, setTitle: set.title,
+                              partNumber: 1, totalParts: set.parts)
+        }
+        return nil
+    }
+
+    /// Split a set part's file "<stem>.<n>.rom" into its stem and 1-based part
+    /// number; nil for anything that is not that exact shape. Shipped ROM stems
+    /// spell their version with underscores, so an ordinary ROM file has no inner
+    /// dot and never splits.
+    static func splitPartFilename(_ image: String) -> (stem: String, part: Int)? {
+        guard image.hasSuffix(".rom") else { return nil }
+        let base = image.dropLast(".rom".count)
+        guard let dot = base.lastIndex(of: "."),
+              let part = Int(base[base.index(after: dot)...]), part >= 1 else { return nil }
+        let stem = String(base[..<dot])
+        guard !stem.isEmpty else { return nil }
+        return (stem, part)
+    }
+}
+
+/// A sideways bank's image seen as a part of a ROM set: which set, and which of
+/// its parts this bank holds. Lets the Memory rows show the set's title across
+/// the banks it fills -- the chosen bank as the set, the bank below as its part
+/// 2 -- and clear the parts together.
+struct RomSetPart: Equatable {
+    /// The set's library id (its stem, "<id>.<n>.rom" without the ".<n>.rom").
+    let setID: String
+    /// The set's title from the listing, "Acornsoft Logo 1.0e".
+    let setTitle: String
+    /// Which part this bank holds, 1 for the chosen bank.
+    let partNumber: Int
+    /// How many parts the set has.
+    let totalParts: Int
 }

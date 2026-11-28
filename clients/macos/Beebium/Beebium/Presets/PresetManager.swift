@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -620,6 +620,20 @@ class PresetManager: ObservableObject {
 
     private func resolve(presetPath: String, executablePath: String) async -> (MachineDraft?, [PresetDiagnostic]) {
         await coreCLI.resolvePreset(presetPath: presetPath, executablePath: executablePath)
+    }
+
+    /// The ROM library the server would offer the machine this draft describes,
+    /// for the configurator's MOS and sideways pickers (spec 5.10): the draft is
+    /// written to a temporary preset and `list-library rom` is run against it, so
+    /// the server's verdict is for the machine being built (a filing system gone
+    /// once one is fitted, a set gone when too few banks are free). nil on a
+    /// transient failure, so the caller keeps its last listing. The temporary
+    /// file is removed once the subcommand has read it.
+    func listLibraryRoms(draft: MachineDraft, executablePath: String) async -> [LibraryEntry]? {
+        guard let url = try? Self.writeTemporaryPreset(draft) else { return nil }
+        defer { try? FileManager.default.removeItem(at: url) }
+        return await coreCLI.listLibraryRoms(presetPath: url.path, executablePath: executablePath,
+                                             romDirpath: bundledRomDirpath())
     }
 
     // MARK: - Draft-based launching

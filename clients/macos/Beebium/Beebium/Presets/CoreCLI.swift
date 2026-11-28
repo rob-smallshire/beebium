@@ -253,6 +253,58 @@ struct CoreCLI {
         return out
     }
 
+    // MARK: - Library
+
+    /// `list-library rom --format jsonl` for the machine the preset at
+    /// `presetPath` describes, decoded to the ROM library entries the
+    /// configurator's pickers show. The server judges each item against that
+    /// machine, so the usability already reflects the draft being built (a
+    /// filing system gone once one is fitted, a set gone when too few banks are
+    /// free). nil when the executable could not be run or the draft did not
+    /// assemble, so the caller keeps its last listing rather than blank the
+    /// pickers on a transient failure; an empty array is a real "nothing for
+    /// this machine".
+    func listLibraryRoms(presetPath: String, executablePath: String,
+                         romDirpath: String?) async -> [LibraryEntry]? {
+        var arguments = ["--format", "jsonl", "list-library", "rom", "--preset", presetPath]
+        if let romDirpath = romDirpath {
+            arguments.append(contentsOf: ["--rom-dir", romDirpath])
+        }
+        let (output, error) = await run(executablePath: executablePath, arguments: arguments)
+        if error != nil { return nil }
+        return Self.decodeLibraryRoms(output)
+    }
+
+    /// Decode `list-library rom --format jsonl`: one LibraryEntry per line that
+    /// decodes, skipping any that does not. A pure, side-effect-free seam, so the
+    /// decode is pinned against sample rows without running a server. `socket`,
+    /// `parts` and `description` are optional so an older server's rows (which
+    /// carried none of them) still decode to a usable entry.
+    nonisolated static func decodeLibraryRoms(_ text: String) -> [LibraryEntry] {
+        struct Row: Decodable {
+            let id: String
+            let title: String
+            let usable: Bool
+            let writable: Bool
+            let socket: String?
+            let parts: Int?
+            let description: String?
+        }
+        let decoder = JSONDecoder()
+        var out: [LibraryEntry] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            guard let data = raw.data(using: .utf8),
+                  let row = try? decoder.decode(Row.self, from: data) else {
+                continue
+            }
+            out.append(LibraryEntry(id: row.id, title: row.title, usable: row.usable,
+                                    description: row.description ?? "",
+                                    writable: row.writable,
+                                    socket: row.socket ?? "", parts: row.parts ?? 0))
+        }
+        return out
+    }
+
     // MARK: - Server version
 
     /// The server's own version, read from its `--help` banner
