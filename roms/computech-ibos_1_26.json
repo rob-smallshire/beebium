@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "computech-ibos_1_26.rom",
+  "sha1": "d0153203802c8ec3e3270443be809e23d574280b",
+  "title": "Computech IBOS 1.26",
+  "publisher": "Computech",
+  "version": "1.26",
+  "description": "The Integra-B board's operating system extension, which manages its shadow and private RAM, real-time clock and ROM/RAM banks.",
+  "keywords": ["IBOS", "Integra-B"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": ["model-b-integra-b"],
+  "notes": "For the Integra-B only, which requires it and fits it in slot 15, so the library never has occasion to offer it: on an Integra-B it is already fitted, and no other model takes it. The release date is not recorded here yet."
+}
