@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-gxr_2_00.rom",
+  "sha1": "612e45aa78dcf7fb99e568f66e7d2efd69933fac",
+  "title": "Graphics Extension ROM 2.00",
+  "publisher": "Acornsoft",
+  "version": "2.00",
+  "description": "Acornsoft's Graphics Extension ROM (GXR) for the Model B+ with MOS 2.00: flood fill, circles, ellipses, arcs, sectors, segments, dotted lines, sprites and the extended VDU 23 and PLOT codes the Master later built in.",
+  "keywords": ["GXR", "graphics", "sprites"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "mos": "acorn-mos_2_0" },
+  "models": ["model-b-plus", "model-b-plus-128k"],
+  "notes": "For the B+ and B+ 128K, which run MOS 2.00; the Model B takes GXR 1.20 and the Master has the extended graphics built into its MOS. The ROM's own banner is dated 1985."
+}

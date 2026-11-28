@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-gxr_1_20.rom",
+  "sha1": "b0b841f393b46d878ea407a4ca76a6d64db8db6e",
+  "title": "Graphics Extension ROM 1.20",
+  "publisher": "Acornsoft",
+  "version": "1.20",
+  "description": "Acornsoft's Graphics Extension ROM (GXR) for the Model B with MOS 1.20: flood fill, circles, ellipses, arcs, sectors, segments, dotted lines, sprites and the extended VDU 23 and PLOT codes the Master later built in.",
+  "keywords": ["GXR", "graphics", "sprites"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "mos": "acorn-mos_1_20" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b"
+  ],
+  "notes": "For the Model B and its board variants, which run MOS 1.20; the B+ takes GXR 2.00 and the Master has the extended graphics built into its MOS. The ROM's own banner is dated 1985."
+}
