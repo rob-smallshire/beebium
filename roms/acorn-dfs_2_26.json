@@ -17,5 +17,5 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k", "master-128"
   ],
-  "notes": "For every model, with the WD1770; DFS 2.45 is known to run on a real Master Compact. The release date is not recorded here yet."
+  "notes": "For every model with the WD1770. The release date is not recorded here yet."
 }
