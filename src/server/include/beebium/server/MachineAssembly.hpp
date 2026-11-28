@@ -1115,6 +1115,49 @@ struct AssembledMachine {
     AssembledMachine& operator=(const AssembledMachine&) = delete;
 };
 
+// The sideways sockets of `am`'s machine that can take a ROM and hold
+// nothing, as it was assembled from `config`, or nullopt for a machine whose
+// sockets cannot be read. A socket an attachment point provides counts only
+// when an extension that provides sideways sockets is placed there.
+template<typename MachineType>
+std::optional<int> free_sideways_sockets(const AssembledMachine<MachineType>& am,
+                                         const ServerConfig<MachineType>& config) {
+    using Memory = typename MachineType::Memory;
+    if constexpr (requires(const Memory& m) {
+                      Memory::slot_topology(config.board.motherboard_links);
+                      { m.slot_info(uint8_t{0}) } -> std::convertible_to<beebium::SlotInfo>;
+                  }) {
+        std::set<std::string> provided_points;
+        for (const auto& inst : config.machine.extension_instances) {
+            const auto* manifest = config.launch.extension_resolver.find_by_name(inst.name);
+            if (!manifest || !manifest->provides_sideways) continue;
+            const auto at = inst.config.find("at");
+            for (const auto& point :
+                 manifest->points_for(at == inst.config.end() ? std::string_view{} : at->second)) {
+                provided_points.insert(std::string(point));
+            }
+        }
+        const auto topology =
+            fitted_slot_topology(config, Memory::slot_topology(config.board.motherboard_links));
+        const auto& memory = am.machine.state().memory;
+        int free = 0;
+        for (const auto& socket : topology.sockets) {
+            if (!socket.supports_rom || socket.slots.empty()) continue;
+            if (!socket.provided_by_point.empty() &&
+                !provided_points.contains(socket.provided_by_point)) {
+                continue;
+            }
+            const auto info = memory.slot_info(static_cast<uint8_t>(socket.slots[0]));
+            if (info.type == beebium::SlotType::Empty && !info.populated) ++free;
+        }
+        return free;
+    } else {
+        (void)am;
+        (void)config;
+        return std::nullopt;
+    }
+}
+
 // What the launch knows of the machine `am` that its hardware keeps while it
 // runs, for judging library items (#321): the ROMs fitted and the filing
 // systems they provide, the extensions attached, the display names of every
@@ -1125,6 +1168,7 @@ beebium::library::MachineFacts launch_library_facts(const AssembledMachine<Machi
                                                     const ServerConfig<MachineType>& config) {
     beebium::library::MachineFacts facts;
     facts.fitted_rom_sha1s = am.fitted_rom_sha1s;
+    facts.free_sideways_sockets = free_sideways_sockets(am, config);
     facts.filing_systems = fitted_filing_systems(am.fitted_rom_sha1s, am.rom_library);
     if (!am.os_rom.image_uri.empty()) {
         try {

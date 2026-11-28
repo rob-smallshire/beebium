@@ -227,7 +227,7 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
     }
     if (!j.is_object()) throw std::runtime_error("it is not a JSON object");
     static constexpr std::string_view KEYS[] = {
-        "schema",  "kind",     "filename", "sha1",     "title",  "publisher",
+        "schema",  "kind",     "filename", "sha1",     "parts",  "title",  "publisher",
         "version", "date",     "description", "keywords", "source", "licence",
         "requires", "provides", "models",   "notes"};
     for (const auto& [key, value] : j.items()) {
@@ -247,13 +247,42 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
                                  std::string(library::kind_name(kind)) + "'");
     }
     item.kind = kind;
-    item.filename = required_string(j, "filename");
-    if (std::filesystem::path(item.filename).stem().string() != item.id ||
-        std::filesystem::path(item.filename).has_parent_path()) {
-        throw std::runtime_error("its filename '" + item.filename + "' is not " + item.id +
-                                 " with an extension");
+    if (const auto parts = j.find("parts"); parts != j.end()) {
+        // A ROM set: its parts in place of the flat filename and sha1.
+        if (kind != library::Kind::Rom) {
+            throw std::runtime_error("it has 'parts', which only a rom takes");
+        }
+        if (j.contains("filename") || j.contains("sha1")) {
+            throw std::runtime_error("it has 'parts' and a 'filename' or 'sha1', which a set "
+                                     "does not take");
+        }
+        if (!parts->is_array() || parts->size() < 2) {
+            throw std::runtime_error("its 'parts' is not a list of two or more parts");
+        }
+        for (const auto& element : *parts) {
+            const auto number = std::to_string(item.parts.size() + 1);
+            if (!element.is_object() || element.size() != 2) {
+                throw std::runtime_error("its part " + number + " is not a filename and a sha1");
+            }
+            library::Part part;
+            part.filename = required_string(element, "filename");
+            part.sha1 = required_string(element, "sha1");
+            if (part.filename != item.id + "." + number + ".rom") {
+                throw std::runtime_error("its part " + number + "'s filename '" + part.filename +
+                                         "' is not " + item.id + "." + number + ".rom");
+            }
+            part.payload_filepath = sidecar_filepath.parent_path() / part.filename;
+            item.parts.push_back(std::move(part));
+        }
+    } else {
+        item.filename = required_string(j, "filename");
+        if (std::filesystem::path(item.filename).stem().string() != item.id ||
+            std::filesystem::path(item.filename).has_parent_path()) {
+            throw std::runtime_error("its filename '" + item.filename + "' is not " + item.id +
+                                     " with an extension");
+        }
+        item.sha1 = required_string(j, "sha1");
     }
-    item.sha1 = required_string(j, "sha1");
     item.title = required_string(j, "title");
     item.publisher = required_string(j, "publisher");
     item.version = optional_string(j, "version");
@@ -303,13 +332,25 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
         }
     }
     item.notes = optional_string(j, "notes");
-    item.payload_filepath = sidecar_filepath.parent_path() / item.filename;
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(item.payload_filepath, ec)) {
-        throw std::runtime_error("its payload " + item.filename + " is not there");
+    for (std::size_t i = 0; i < item.parts.size(); ++i) {
+        const auto& part = item.parts[i];
+        if (!std::filesystem::is_regular_file(part.payload_filepath, ec)) {
+            throw std::runtime_error("its payload " + part.filename + " is not there");
+        }
+        if (beebium::sha1_hex(read_bytes(part.payload_filepath)) != part.sha1) {
+            throw std::runtime_error("its part " + std::to_string(i + 1) +
+                                     "'s sha1 is not its payload's");
+        }
     }
-    if (beebium::sha1_hex(read_bytes(item.payload_filepath)) != item.sha1) {
-        throw std::runtime_error("its sha1 is not its payload's");
+    if (!item.is_set()) {
+        item.payload_filepath = sidecar_filepath.parent_path() / item.filename;
+        if (!std::filesystem::is_regular_file(item.payload_filepath, ec)) {
+            throw std::runtime_error("its payload " + item.filename + " is not there");
+        }
+        if (beebium::sha1_hex(read_bytes(item.payload_filepath)) != item.sha1) {
+            throw std::runtime_error("its sha1 is not its payload's");
+        }
     }
     switch (kind) {
         case library::Kind::FloppyDisc:
@@ -455,7 +496,11 @@ inline std::map<std::string, library::KnownRom> known_library_roms(
     std::map<std::string, library::KnownRom> known;
     // A ROM with a sidecar is known by its sidecar: its SHA-1 and title.
     if (rom_library) {
-        for (const auto& rom : rom_library->items()) known[rom.id] = {rom.sha1, rom.title};
+        for (const auto& rom : rom_library->items()) {
+            library::KnownRom entry{rom.sha1, rom.title, {}};
+            for (const auto& part : rom.parts) entry.part_sha1s.push_back(part.sha1);
+            known[rom.id] = std::move(entry);
+        }
     }
     for (const auto& item : library.items()) {
         auto named = item.requires_.roms;
@@ -468,7 +513,7 @@ inline std::map<std::string, library::KnownRom> known_library_roms(
                 if (!std::filesystem::is_regular_file(filepath, ec)) continue;
                 try {
                     known[rom_id] = {beebium::sha1_hex(library_detail::read_bytes(filepath)),
-                                     rom_id};
+                                     rom_id, {}};
                 } catch (const std::exception&) {
                 }
                 break;

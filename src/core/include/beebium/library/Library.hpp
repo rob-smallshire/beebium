@@ -66,12 +66,24 @@ struct Requires {
     std::string mos;       // a MOS ROM id
 };
 
+// One ROM of a set (a ROM sidecar's `parts`): its file, its SHA-1 and
+// where it is.
+struct Part {
+    std::string filename;
+    std::string sha1;
+    std::filesystem::path payload_filepath;
+};
+
 // One library item: its manifest, and where its payload is.
 struct Item {
     std::string id;  // the payload's file stem
     Kind kind = Kind::FloppyDisc;
-    std::string filename;
-    std::string sha1;
+    std::string filename;  // empty for a ROM set, whose parts have theirs
+    std::string sha1;      // likewise
+    // A ROM set's parts, part 1 first: several sideways ROMs fitted
+    // together into adjacent banks, part 1 highest. Empty for any other
+    // item.
+    std::vector<Part> parts;
     std::string title;
     std::string publisher;
     std::string version;
@@ -89,7 +101,7 @@ struct Item {
     // never empty).
     std::vector<std::string> models;
     std::string notes;
-    std::filesystem::path payload_filepath;  // the read-only master
+    std::filesystem::path payload_filepath;  // the read-only master; empty for a set
     // Whether the guest may write it, so that borrowing it gives a working
     // copy, as the loader judges the payload: a floppy disc yes, a ROM no, a
     // tape when the deck can record on its format (a plain UEF, not a CSW, a
@@ -97,12 +109,14 @@ struct Item {
     bool payload_writable = false;
 
     bool writable() const { return payload_writable; }
+    bool is_set() const { return !parts.empty(); }
 };
 
 // A ROM a `requires.rom` names, as the server knows it.
 struct KnownRom {
-    std::string sha1;
+    std::string sha1;  // empty for a set
     std::string title;
+    std::vector<std::string> part_sha1s;  // a set's, part 1 first; empty otherwise
 };
 
 // What the server knows of a machine, for judging items against it.
@@ -118,6 +132,9 @@ struct MachineFacts {
     std::map<std::string, std::string> extension_display_names;  // name -> display name
     std::map<std::string, KnownRom> known_roms;  // library ROM id -> its SHA-1 and title
     bool econet_enabled = false;
+    // The sideways sockets that can take a ROM and hold nothing, or nullopt
+    // when the machine's sockets are not known.
+    std::optional<int> free_sideways_sockets;
 };
 
 struct Verdict {
@@ -130,6 +147,23 @@ inline std::string filing_system_article_name(std::string_view filing_system) {
     if (filing_system == "adfs") return "an ADFS";
     if (filing_system == "dfs") return "a DFS";
     return "a " + std::string(filing_system);
+}
+
+// `n` in words, "none" for zero, as a sentence counts sockets; digits from
+// seventeen, which no machine has.
+inline std::string count_in_words(int n) {
+    static constexpr std::string_view WORDS[] = {
+        "none", "one", "two", "three", "four", "five", "six", "seven", "eight",
+        "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen"};
+    if (n >= 0 && n < static_cast<int>(std::size(WORDS))) return std::string(WORDS[n]);
+    return std::to_string(n);
+}
+
+// Whether every image in `sha1s` is among the fitted.
+inline bool all_fitted(const std::vector<std::string>& sha1s, const MachineFacts& facts) {
+    return !sha1s.empty() && std::all_of(sha1s.begin(), sha1s.end(), [&](const auto& sha1) {
+        return facts.fitted_rom_sha1s.contains(sha1);
+    });
 }
 }  // namespace detail
 
@@ -162,16 +196,28 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
     }
     if (item.kind == Kind::Rom) {
         // What the machine already has, judged on the machine, not the
-        // sidecar: the same image in any socket, the MOS's included, or a
-        // filing system a fitted ROM already provides.
-        if (facts.fitted_rom_sha1s.contains(item.sha1) ||
-            (!facts.mos_sha1.empty() && facts.mos_sha1 == item.sha1)) {
+        // sidecar: the same image in any socket, the MOS's included, every
+        // part of a set (half a set is no use, so the set is still offered),
+        // or a filing system a fitted ROM already provides.
+        if (item.is_set()) {
+            std::vector<std::string> part_sha1s;
+            for (const auto& part : item.parts) part_sha1s.push_back(part.sha1);
+            if (detail::all_fitted(part_sha1s, facts)) return refuse("Already fitted.");
+        } else if (facts.fitted_rom_sha1s.contains(item.sha1) ||
+                   (!facts.mos_sha1.empty() && facts.mos_sha1 == item.sha1)) {
             return refuse("Already fitted.");
         }
         if (!item.provides_filing_system.empty() &&
             facts.filing_systems.contains(item.provides_filing_system)) {
             return refuse("This machine already has " +
                           detail::filing_system_article_name(item.provides_filing_system) + ".");
+        }
+        // A set is fitted whole: a free sideways socket for every part.
+        if (item.is_set() && facts.free_sideways_sockets &&
+            *facts.free_sideways_sockets < static_cast<int>(item.parts.size())) {
+            return refuse("Needs " + detail::count_in_words(static_cast<int>(item.parts.size())) +
+                          " free sideways sockets; this machine has " +
+                          detail::count_in_words(*facts.free_sideways_sockets) + ".");
         }
         if (!needs.fdc_chip.empty() && needs.fdc_chip != facts.fdc_chip) {
             return refuse("Needs the " + needs.fdc_chip + " disc controller; this machine has " +
@@ -202,7 +248,9 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
     for (const auto& rom_id : needs.roms) {
         const auto known = facts.known_roms.find(rom_id);
         if (known != facts.known_roms.end() &&
-            facts.fitted_rom_sha1s.contains(known->second.sha1)) {
+            (known->second.part_sha1s.empty()
+                 ? facts.fitted_rom_sha1s.contains(known->second.sha1)
+                 : detail::all_fitted(known->second.part_sha1s, facts))) {
             continue;
         }
         const std::string title = known != facts.known_roms.end() && !known->second.title.empty()

@@ -14,6 +14,7 @@
 // machine, and a user's working copy of a borrowed disc.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "support/tape_builder.hpp"
 #include "test_temp_paths.hpp"
@@ -300,7 +301,7 @@ TEST_CASE("A library disc needing a ROM is usable once a ROM with its SHA-1 is f
     MachineFacts facts = model_b_with_1770();
     CHECK(evaluate(item, facts).reason == "Needs the hybrid-ample_1_00 ROM.");
     facts.known_roms["hybrid-ample_1_00"] = {"1eef91857b8ec557d1172f5d89373e04d63dbae7",
-                                             "Hybrid AMPLE 1.00"};
+                                             "Hybrid AMPLE 1.00", {}};
     CHECK(evaluate(item, facts).reason == "Needs the Hybrid AMPLE 1.00 ROM.");
     facts.fitted_rom_sha1s.insert("1eef91857b8ec557d1172f5d89373e04d63dbae7");
     CHECK(evaluate(item, facts).usable);
@@ -596,6 +597,131 @@ TEST_CASE("A ROM providing a filing system the machine has is not offered",
     CHECK(evaluate(*roms.find("adfs"), facts).usable);
     facts.filing_systems.insert("adfs");
     CHECK(evaluate(*roms.find("adfs"), facts).reason == "This machine already has an ADFS.");
+}
+
+namespace {
+
+// A two-part ROM set `id` in `dirpath`: `id`.1.rom and `id`.2.rom, their
+// payloads `fill` and `fill` + 1, and the sidecar listing them as parts, with
+// `parts_json` in place of the parts when it is given.
+void add_rom_set(const std::filesystem::path& dirpath, const std::string& id, char fill,
+                 const std::string& title, const std::string& parts_json = "") {
+    std::string parts = "[";
+    for (int number = 1; number <= 2; ++number) {
+        const std::vector<uint8_t> bytes(16384, uint8_t(fill + number - 1));
+        const auto filename = id + "." + std::to_string(number) + ".rom";
+        write_bytes(dirpath / filename, bytes);
+        parts += std::string(number > 1 ? ", " : "") + "{\"filename\": \"" + filename +
+                 "\", \"sha1\": \"" + beebium::sha1_hex(bytes) + "\"}";
+    }
+    parts += "]";
+    write_text(dirpath / (id + ".json"),
+               "{\n  \"schema\": 1,\n  \"kind\": \"rom\",\n  \"parts\": " +
+                   (parts_json.empty() ? parts : parts_json) + ",\n  \"title\": \"" + title +
+                   "\",\n  \"publisher\": \"Acornsoft\",\n  \"description\": \"A pair.\",\n"
+                   "  \"source\": \"The test.\",\n  \"licence\": \"The test's.\",\n"
+                   "  \"models\": [\"model-b\"],\n  \"requires\": {\"socket\": \"sideways\"}\n}\n");
+}
+
+}  // namespace
+
+TEST_CASE("A ROM set is one item with its parts in order", "[library][rom][set]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e");
+    std::ostringstream complaints;
+    const auto items = read_library_dirpath(dir.path(), Kind::Rom, complaints);
+    CHECK(complaints.str().empty());
+    REQUIRE(items.size() == 1);
+    const auto& logo = items[0];
+    CHECK(logo.id == "logo");
+    CHECK(logo.is_set());
+    CHECK(logo.filename.empty());
+    CHECK(logo.sha1.empty());
+    REQUIRE(logo.parts.size() == 2);
+    CHECK(logo.parts[0].filename == "logo.1.rom");
+    CHECK(logo.parts[1].filename == "logo.2.rom");
+    CHECK(logo.parts[0].sha1 == beebium::sha1_hex(std::vector<uint8_t>(16384, uint8_t('l'))));
+    CHECK(logo.parts[1].payload_filepath == dir.path() / "logo.2.rom");
+}
+
+TEST_CASE("A ROM set that is not well formed is not listed, saying why", "[library][rom][set]") {
+    const std::string good_sha1 = beebium::sha1_hex(std::vector<uint8_t>(16384, uint8_t('l')));
+    const auto [parts, expected] = GENERATE_COPY(table<std::string, std::string>({
+        {"[{\"filename\": \"logo.1.rom\", \"sha1\": \"" + good_sha1 + "\"}]",
+         "its 'parts' is not a list of two or more parts"},
+        {"[{\"filename\": \"logo.1.rom\", \"sha1\": \"" + good_sha1 +
+             "\"}, {\"filename\": \"logo.3.rom\", \"sha1\": \"" + good_sha1 + "\"}]",
+         "its part 2's filename 'logo.3.rom' is not logo.2.rom"},
+        {"[{\"filename\": \"logo.1.rom\", \"sha1\": \"" + good_sha1 +
+             "\"}, {\"filename\": \"logo.2.rom\", \"sha1\": \"" + good_sha1 + "\"}]",
+         "its part 2's sha1 is not its payload's"},
+    }));
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e", parts);
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::Rom, complaints).empty());
+    CHECK(complaints.str() ==
+          "Warning: the library item logo is not listed, because " + expected + ".\n");
+}
+
+TEST_CASE("A ROM set with a flat filename beside its parts is not listed", "[library][rom][set]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e");
+    const auto bytes = read_bytes(dir.path() / "logo.json");
+    std::string text(bytes.begin(), bytes.end());
+    text.replace(text.find("\"parts\""), 0, "\"filename\": \"logo.rom\",\n  ");
+    write_text(dir.path() / "logo.json", text);
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::Rom, complaints).empty());
+    CHECK(complaints.str().find("it has 'parts' and a 'filename' or 'sha1', which a set does "
+                                "not take") != std::string::npos);
+}
+
+TEST_CASE("A ROM set is already fitted only when every part is", "[library][rom][set][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    const auto& logo = *roms.find("logo");
+    MachineFacts facts = model_b_with_8271();
+    facts.free_sideways_sockets = 2;
+    CHECK(evaluate(logo, facts).usable);
+    // Half a set is no use, so the set is still offered.
+    facts.fitted_rom_sha1s.insert(logo.parts[1].sha1);
+    CHECK(evaluate(logo, facts).usable);
+    // In whichever banks the halves are.
+    facts.fitted_rom_sha1s.insert(logo.parts[0].sha1);
+    CHECK(evaluate(logo, facts).reason == "Already fitted.");
+}
+
+TEST_CASE("A ROM set needs a free sideways socket for every part",
+          "[library][rom][set][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    MachineFacts facts = model_b_with_8271();
+    facts.free_sideways_sockets = 1;
+    CHECK(evaluate(*roms.find("logo"), facts).reason ==
+          "Needs two free sideways sockets; this machine has one.");
+    facts.free_sideways_sockets = 0;
+    CHECK(evaluate(*roms.find("logo"), facts).reason ==
+          "Needs two free sideways sockets; this machine has none.");
+    facts.free_sideways_sockets = 2;
+    CHECK(evaluate(*roms.find("logo"), facts).usable);
+}
+
+TEST_CASE("A disc requiring a ROM set needs every part fitted", "[library][rom][set][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    const auto disc = floppy_item(R"({"rom": "logo"})");
+    const beebium::library::Library discs({disc}, {});
+    MachineFacts facts = model_b_with_8271();
+    facts.known_roms = beebium::server::known_library_roms(discs, {}, &roms);
+    const auto& logo = *roms.find("logo");
+    facts.fitted_rom_sha1s.insert(logo.parts[0].sha1);
+    CHECK(evaluate(disc, facts).reason == "Needs the Logo 1.0e ROM.");
+    facts.fitted_rom_sha1s.insert(logo.parts[1].sha1);
+    CHECK(evaluate(disc, facts).usable);
 }
 
 TEST_CASE("The shipped ROMs are offered on the machines that lack them",
