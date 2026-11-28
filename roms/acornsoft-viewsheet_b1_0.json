@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-viewsheet_b1_0.rom",
+  "sha1": "b7e85a55f517959912422b02248a03a4d32f6998",
+  "title": "ViewSheet B1.0",
+  "publisher": "Acornsoft",
+  "version": "B1.0",
+  "description": "Acornsoft's ViewSheet spreadsheet, as held in bank 10 of the Master's MOS 3.20 MegaROM.",
+  "keywords": ["ViewSheet", "spreadsheet"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": ["master-128"],
+  "notes": "A Master ROM, fitted by the MOS 3.20 preset as part of its MegaROM set. The release date is not recorded here yet."
+}

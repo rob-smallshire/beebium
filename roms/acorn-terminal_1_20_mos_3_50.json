@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-terminal_1_20_mos_3_50.rom",
+  "sha1": "4ca97b439e8bcecb56531dc3864c1e5778099762",
+  "title": "Acorn Terminal 1.20 (MOS 3.50)",
+  "publisher": "Acorn",
+  "version": "1.20",
+  "description": "Acorn's Terminal, bank 15 of the Master's MOS 3.50 MegaROM, which also holds that MOS's overflow code and so belongs with MOS 3.50 alone.",
+  "keywords": ["Terminal", "serial"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "mos": "acorn-mos_3_50" },
+  "models": ["master-128"],
+  "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set. The mos requirement is real: the bank carries MOS 3.50's overflow code, so it is not interchangeable with the other MOS's Terminal. The release date is not recorded here yet."
+}

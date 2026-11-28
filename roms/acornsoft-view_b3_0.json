@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-view_b3_0.rom",
+  "sha1": "14820174e8ea802f1ae95186285a4592fd519699",
+  "title": "View B3.0",
+  "publisher": "Acornsoft",
+  "version": "B3.0",
+  "description": "Acornsoft's View word processor, as held in bank 14 of the Master's MOS 3.20 MegaROM.",
+  "keywords": ["View", "word processor"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": ["master-128"],
+  "notes": "A Master ROM, fitted by the MOS 3.20 preset as part of its MegaROM set. The release date is not recorded here yet."
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-edit_1_50r.rom",
+  "sha1": "85519afe983a5a4cee33d4c061bc4a0c77eef922",
+  "title": "Acorn Edit 1.50r",
+  "publisher": "Acorn",
+  "version": "1.50r",
+  "description": "Acorn's Edit text editor, as held in bank 11 of the Master's MOS 3.50 MegaROM.",
+  "keywords": ["Edit", "editor"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": ["master-128"],
+  "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set. The release date is not recorded here yet."
+}
