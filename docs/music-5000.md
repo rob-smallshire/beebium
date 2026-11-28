@@ -405,7 +405,7 @@ something differently from some or all of them:
 The preset carries AMPLE, the software that drives the synthesiser: the Music
 5000 System Disk and Amplinex 001/002 from Colin Fraser's Hybrid Music System
 page, bundled by the project owner's decision, with the two ROM images
-extracted from the system disc. Each machine works on its own copies of the
+extracted from the system disc, which ship in `roms/` with every other ROM. Each machine works on its own copies of the
 discs, so nothing it saves touches the masters. To fit the board to another
 machine with your own AMPLE ROM and discs, give `--hybrid-music-5000` on its
 own (see `docs/cli.md`). The system disc's `!BOOT` is AMPLE

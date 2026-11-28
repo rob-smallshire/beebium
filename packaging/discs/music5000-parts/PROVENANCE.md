@@ -3,8 +3,11 @@
 The two disc images here are the originals, committed byte for byte as
 downloaded. `../build-music5000-discs.sh` builds the bundled masters from them
 (`discs/library/hybrid-music-5000-system-4.tar.xz` and
-`discs/library/amplinex-001-002.tar.xz`), which ship inside the
-`model-b-plus-128k-music-5000` preset.
+`discs/library/amplinex-001-002.tar.xz`, each holding its disc alone), which
+ship inside the `model-b-plus-128k-music-5000` preset and in the disc
+library, and the two ROM images taken from the system disc
+(`roms/hybrid-ample_1_00.rom` and `roms/hybrid-anhf.rom`), which ship in the
+server's ROM directory with every other ROM.
 
 They are redistributed here by the decision of Beebium's owner, Robert
 Smallshire (2026-10-26).
@@ -93,7 +96,7 @@ and in two effects of oaknut writing the image:
 Copied from the original disc with `oaknut-disc get <image>:<file> <rom>
 --meta-format none`:
 
-| Bundled as | From | Size | ROM type byte | Title |
+| Bundled as (in `roms/`) | From | Size | ROM type byte | Title |
 |------------|------|------|---------------|-------|
 | `hybrid-ample_1_00.rom` | `R.AMPLE` (load and exec `&8000`) | 16384 | `&C2` (service and language) | `AMPLE`; reports "AMPLE Nucleus V1.00 (C) 1986 Hybrid Technology" |
 | `hybrid-anhf.rom` | `$.ANHF`, 16383 bytes, plus one `&FF` | 16384 | `&82` (service) | `ANHF` (the AMPLE Nucleus Help File) |

@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
 #
-# Build the bundled Music 5000 discs from Colin Fraser's original images,
-# producing the committed artifacts that the CMake build decompresses into the
-# model-b-plus-128k-music-5000 preset (see DiscPaths / deployment.md):
+# Build the bundled Music 5000 discs and ROMs from Colin Fraser's original
+# images, producing the committed artifacts: the disc tarballs the CMake build
+# decompresses into the library and the model-b-plus-128k-music-5000 preset
+# (see DiscPaths / deployment.md), and the two ROMs, which live in roms/ with
+# every other ROM:
 #
 #   discs/library/hybrid-music-5000-system-4.tar.xz
 #       hybrid-music-5000-system-4.ssd   the Music 5000 System Disk, adapted
-#       hybrid-ample_1_00.rom            the AMPLE Nucleus 1.00 ROM, from it
-#       hybrid-anhf.rom                  the AMPLE Nucleus Help File ROM, from it,
-#                                        padded to 16 KiB
 #   discs/library/amplinex-001-002.tar.xz
 #       amplinex-001-002.dsd             Amplinex 001 and 002, unchanged
+#   roms/hybrid-ample_1_00.rom           the AMPLE Nucleus 1.00 ROM, from the
+#                                        system disc
+#   roms/hybrid-anhf.rom                 the AMPLE Nucleus Help File ROM, from
+#                                        it, padded to 16 KiB
 #
-#   build-music5000-discs.sh [OUT_DIRPATH]   build (default: discs/library/)
+#   build-music5000-discs.sh [OUT_DIRPATH]   build (default: discs/library/ and
+#                                            roms/; with OUT_DIRPATH, the
+#                                            tarballs and ROMs all go there)
 #   build-music5000-discs.sh --check         build twice; fail unless both
 #                                            builds are byte-identical and
 #                                            match the committed tarballs
+#                                            and ROMs
 #
 # The parts are the originals, committed verbatim under music5000-parts/ with
 # their provenance (PROVENANCE.md). The system disc is adapted with two
@@ -44,6 +50,7 @@ set -euo pipefail
 HERE_DIRPATH="$(cd "$(dirname "$0")" && pwd)"
 PARTS_DIRPATH="$HERE_DIRPATH/music5000-parts"
 COMMITTED_DIRPATH="$HERE_DIRPATH/../../discs/library"
+COMMITTED_ROM_DIRPATH="$HERE_DIRPATH/../../roms"
 SYSTEM_ID="hybrid-music-5000-system-4"
 AMPLINEX_ID="amplinex-001-002"
 AMPLE_ROM_FILENAME="hybrid-ample_1_00.rom"
@@ -87,7 +94,7 @@ with lzma.open(out_filepath, "wb", preset=6) as xz:
 }
 
 build() {
-    local out_dirpath="$1"
+    local out_dirpath="$1" rom_out_dirpath="$2"
     local work_dirpath
     work_dirpath="$(mktemp -d)"
     # shellcheck disable=SC2064  # expand now, for this call's directory
@@ -122,11 +129,12 @@ open(sys.argv[2], "wb").write(data.replace(line, b""))
 
     cp "$PARTS_DIRPATH/anex0102.dsd" "$work_dirpath/$AMPLINEX_ID.dsd"
 
-    mkdir -p "$out_dirpath"
-    write_tarball "$work_dirpath" "$out_dirpath/$SYSTEM_ID.tar.xz" \
-        "$SYSTEM_ID.ssd" "$AMPLE_ROM_FILENAME" "$ANHF_ROM_FILENAME"
+    mkdir -p "$out_dirpath" "$rom_out_dirpath"
+    write_tarball "$work_dirpath" "$out_dirpath/$SYSTEM_ID.tar.xz" "$SYSTEM_ID.ssd"
     write_tarball "$work_dirpath" "$out_dirpath/$AMPLINEX_ID.tar.xz" "$AMPLINEX_ID.dsd"
+    cp "$work_dirpath/$AMPLE_ROM_FILENAME" "$work_dirpath/$ANHF_ROM_FILENAME" "$rom_out_dirpath/"
     echo "wrote $out_dirpath/$SYSTEM_ID.tar.xz and $out_dirpath/$AMPLINEX_ID.tar.xz"
+    echo "wrote $rom_out_dirpath/$AMPLE_ROM_FILENAME and $rom_out_dirpath/$ANHF_ROM_FILENAME"
 }
 
 check() {
@@ -134,18 +142,22 @@ check() {
     check_dirpath="$(mktemp -d)"
     # shellcheck disable=SC2064
     trap "rm -rf '$check_dirpath'" EXIT
-    build "$check_dirpath/first"
-    build "$check_dirpath/second"
-    local id
+    build "$check_dirpath/first" "$check_dirpath/first"
+    build "$check_dirpath/second" "$check_dirpath/second"
+    local id rom_filename
     for id in "$SYSTEM_ID" "$AMPLINEX_ID"; do
         cmp "$check_dirpath/first/$id.tar.xz" "$check_dirpath/second/$id.tar.xz"
         cmp "$check_dirpath/first/$id.tar.xz" "$COMMITTED_DIRPATH/$id.tar.xz"
     done
-    echo "reproducible: two builds are byte-identical, and match the committed tarballs"
+    for rom_filename in "$AMPLE_ROM_FILENAME" "$ANHF_ROM_FILENAME"; do
+        cmp "$check_dirpath/first/$rom_filename" "$check_dirpath/second/$rom_filename"
+        cmp "$check_dirpath/first/$rom_filename" "$COMMITTED_ROM_DIRPATH/$rom_filename"
+    done
+    echo "reproducible: two builds are byte-identical, and match the committed tarballs and ROMs"
 }
 
 if [ "${1:-}" = "--check" ]; then
     check
 else
-    build "${1:-$COMMITTED_DIRPATH}"
+    build "${1:-$COMMITTED_DIRPATH}" "${1:-$COMMITTED_ROM_DIRPATH}"
 fi

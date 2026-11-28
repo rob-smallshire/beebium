@@ -92,10 +92,12 @@ ROMs use the format `<supplier>-<product>_<version>.rom`:
 | `acorn-adfs_2_03.rom` | ADFS 2.03, Master MOS 3.50 bank 13 | 16 KB |
 | `acornsoft-view_b3_3.rom` | View B3.3, Master MOS 3.50 bank 14 | 16 KB |
 | `acorn-terminal_1_20_mos_3_50.rom` | Terminal 1.20 with MOS 3.50's overflow code, bank 15 | 16 KB |
+| `hybrid-ample_1_00.rom` | Hybrid AMPLE Nucleus 1.00, from the Music 5000 System Disk | 16 KB |
+| `hybrid-anhf.rom` | Hybrid AMPLE Nucleus Help File, from the same disc, padded to 16 KB | 16 KB |
 
-The combined DFS and NFS ROMs ("DNFS") are named by their DFS component
-version. `acorn-dnfs_3_02.rom` is the exception: it is the DFS 1.22 release,
-and keeps its older name for compatibility with existing presets and docs.
+The combined DFS and NFS ROMs ("DNFS") are named after Acorn's DNFS
+packages: `acorn-dnfs_2_00.rom` holds DFS 1.00 and `acorn-dnfs_3_00.rom` DFS
+1.20. `acorn-dnfs_3_02.rom` holds DFS 1.22.
 The 0.9x and 1.xx DFS releases need an Intel 8271 disc controller
 (`--fdc acorn-8271`); DFS 2.26 needs the WD1770 (`--fdc acorn-1770`).
 
@@ -322,8 +324,8 @@ this order, as the blank discs are:
 ## Bundled Discs and Machine Directories
 
 Some presets need disc images -- the Level 3 File Server preset needs its
-SCSI disc, and the B+ 128K Music 5000 preset its AMPLE system disc, the AMPLE
-ROMs taken from it, and an Amplinex disc. Such a preset **carries** its discs: the image is
+SCSI disc, and the B+ 128K Music 5000 preset its AMPLE system disc and an
+Amplinex disc (the AMPLE ROMs taken from the system disc are in `roms/`). Such a preset **carries** its discs: the image is
 inside the preset's archive, beside `preset.json`, and the server ships no disc
 images anywhere else. The disc is committed compressed
 (`discs/library/<id>.tar.xz`, tiny because the image is almost entirely empty)

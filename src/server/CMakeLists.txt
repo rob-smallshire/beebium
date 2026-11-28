@@ -26,8 +26,8 @@ file(MAKE_DIRECTORY ${PRESETS_OUTPUT_DIR})
 # so it ships inside the preset's archive and nowhere else.
 # l3fs-v1_26b is the auto-starting revision (see packaging/discs/build-l3fs-image.sh).
 set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
-# hybrid-music-5000-system-4 (the Music 5000 System Disk, adapted, with the
-# AMPLE ROMs extracted from it) and amplinex-001-002 are built by
+# hybrid-music-5000-system-4 (the Music 5000 System Disk, adapted; the AMPLE
+# ROMs extracted from it go to roms/) and amplinex-001-002 are built by
 # packaging/discs/build-music5000-discs.sh.
 set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4 amplinex-001-002)
 
@@ -684,8 +684,8 @@ endif()
 
 # The Hybrid Music 5000 preset: a B+ 128K with the synthesiser on the 1 MHz
 # bus (JIM pages &30-&3F), ready for AMPLE. The AMPLE Nucleus ROM is in slot 4
-# and its Help File ROM in slot 5 (both extracted from the bundled system
-# disc), the Music 5000 System Disk in drive 0 and Amplinex 001/002 in drive 1.
+# and its Help File ROM in slot 5 (both in roms/, extracted from the original
+# system disc), the Music 5000 System Disk in drive 0 and Amplinex 001/002 in drive 1.
 # The system disc's !BOOT is AMPLE Studio's own runner script, so a power-on
 # (or Shift-)Break goes straight into Studio 5000; the B+ 128K's sideways RAM
 # banks stay free for AMPLE. The discs are bundled (copy-on-write per machine,
