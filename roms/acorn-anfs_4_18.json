@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-anfs_4_18.rom",
+  "sha1": "3d01b75a9dc51ec0edcdaa7ec07810f7ffa76ccb",
+  "title": "Acorn ANFS 4.18",
+  "publisher": "Acorn",
+  "version": "4.18",
+  "description": "Acorn's Advanced Network Filing System for a Model B or B+ on Econet.",
+  "keywords": ["ANFS", "Econet", "network", "filing system"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "econet": true },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "For the Model B and B+ and their board variants, not the Master (ruled 2026-11-28). Provides no disc filing system. The release date is not recorded here yet."
+}
