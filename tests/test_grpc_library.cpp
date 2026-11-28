@@ -244,7 +244,10 @@ TEST_CASE("ListLibrary on a Model B with no disc controller lists nothing usable
     LibraryFixture<beebium::ModelB> fixture("", {});
     for (const auto& item : fixture.list()) {
         CHECK_FALSE(item.usable());
-        CHECK(item.reason() == "This machine has no disc controller.");
+        // A disc for other models says so first, its models being decisive.
+        CHECK(item.reason() == (item.id() == "master-only"
+                                    ? "Does not work on the BBC Model B."
+                                    : "This machine has no disc controller."));
     }
 }
 

@@ -136,6 +136,14 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
     const Requires& needs = item.requires_;
     auto refuse = [](std::string reason) { return Verdict{false, std::move(reason)}; };
 
+    // The models list is decisive, so it is judged first: an owner of another
+    // model cannot meet the item's other needs by fitting something.
+    if (!item.models.empty() &&
+        std::find(item.models.begin(), item.models.end(), facts.model_id) == item.models.end()) {
+        const std::string& model =
+            facts.model_display_name.empty() ? facts.model_id : facts.model_display_name;
+        return refuse("Does not work on the " + model + ".");
+    }
     if (item.kind == Kind::FloppyDisc) {
         if (!facts.has_disc_controller) {
             return refuse("This machine has no disc controller.");
@@ -168,12 +176,6 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
                 return refuse("Needs " + title + " as the MOS.");
             }
         }
-    }
-    if (!item.models.empty() &&
-        std::find(item.models.begin(), item.models.end(), facts.model_id) == item.models.end()) {
-        const std::string& model =
-            facts.model_display_name.empty() ? facts.model_id : facts.model_display_name;
-        return refuse("Does not work on the " + model + ".");
     }
     for (const auto& extension : needs.extensions) {
         if (facts.attached_extensions.contains(extension)) continue;

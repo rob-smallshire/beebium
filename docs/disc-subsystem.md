@@ -830,14 +830,16 @@ server knows of the machine (`MachineFacts`). The launch supplies what a
 running machine keeps: the SHA-1 of every ROM fitted, the filing systems they
 provide, the extensions attached, and the ROMs the items name. LibraryService
 reads the rest from the machine: the model, the disc controller and whether
-Econet is enabled. The first requirement that fails gives the reason:
+Econet is enabled. The first requirement that fails gives the reason. The
+`models` list is judged first, as it is decisive: an owner of another model
+cannot meet the item's other needs by fitting something.
 
 | Requirement | Reason when it fails |
 |---|---|
+| `models` | Does not work on the BBC Model B. |
 | any floppy, no controller | This machine has no disc controller. |
 | `recording: mfm` on an 8271 | Needs a double-density controller; this machine has the 8271. |
 | `filing_system` | Needs an ADFS ROM; this machine has none. (or a DFS ROM) |
-| `models` | Does not work on the BBC Model B. |
 | `extension` | Needs the Hybrid Music 5000 fitted. (the plugin's display name) |
 | `rom` | Needs the hybrid-ample_1_00 ROM. (the ROM's title once ROMs have sidecars) |
 | `econet` | Needs Econet enabled. |

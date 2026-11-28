@@ -496,6 +496,25 @@ TEST_CASE("A ROM's models are decisive", "[library][rom][usability]") {
     CHECK(evaluate(items[0], model_b_with_1770()).reason == "Does not work on the BBC Model B.");
 }
 
+TEST_CASE("A ROM's models are judged before its other needs", "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "dfs-0-90", 'd', "Acorn DFS 0.90",
+            R"({"socket": "sideways", "fdc_chip": "8271"})", "  \"models\": [\"model-b\"],\n");
+    const auto items = read_library_dirpath(dir.path(), Kind::Rom);
+    REQUIRE(items.size() == 1);
+    CHECK(evaluate(items[0], model_b_with_8271()).usable);
+    MachineFacts model_b_plus = model_b_with_1770();
+    model_b_plus.model_id = "model-b-plus";
+    model_b_plus.model_display_name = "BBC Model B+";
+    CHECK(evaluate(items[0], model_b_plus).reason == "Does not work on the BBC Model B+.");
+}
+
+TEST_CASE("A disc's models are judged before its other needs", "[library][usability]") {
+    const auto item = floppy_item(R"({"recording": "mfm", "filing_system": "adfs"})",
+                                  "  \"models\": [\"master-128\"],\n");
+    CHECK(evaluate(item, model_b_with_8271()).reason == "Does not work on the BBC Model B.");
+}
+
 TEST_CASE("A filing system ROM needs the controller it drives", "[library][rom][usability]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");
     add_rom(dir.path(), "dfs", 'd', "Acorn DFS 2.26",
