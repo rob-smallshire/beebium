@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "bbc-basic_4r32.rom",
+  "sha1": "8e9d3eeba3797d966505a538252c73222cb5d202",
+  "title": "BBC BASIC IV r32",
+  "publisher": "Acorn",
+  "version": "4r32",
+  "description": "Release 32 of BBC BASIC IV, as held in bank 12 of the MOS 3.50 ROM. Uses 65C02 instructions, so it runs only on a Master.",
+  "keywords": ["BASIC", "language"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": ["master-128"],
+  "notes": "Master only because the code uses the 65C02 instruction set (ruled 2026-11-28). Not tied to MOS 3.50 with a mos requirement: the BASIC itself runs under either Master MOS. The release date is not recorded here yet."
+}
