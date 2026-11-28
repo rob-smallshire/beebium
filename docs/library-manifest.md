@@ -296,8 +296,9 @@ exists; `sha1` matches the file; every required field is present and
 non-empty; `models` holds only known model ids and, for a ROM, is
 non-empty; `requires`
 holds only the keys allowed for the kind, with
-allowed values, as does `provides`; `source` and `licence` name no private
-host or path. A disc or tape without a manifest is not checked and not reported:
+allowed values, as does `provides`; no key outside the field table above
+is present (a misspelt or retired key is a fault, not ignored); `source`
+and `licence` name no private host or path. A disc or tape without a manifest is not checked and not reported:
 the library is built out progressively, and a file that has no sidecar yet
 is simply not in it. CI does print the count of files in each library
 directory that have no sidecar, and the matrix of models against the ROMs
