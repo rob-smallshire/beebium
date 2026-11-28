@@ -39,6 +39,10 @@ struct MemorySectionView: View {
     var mosSchema: MosSchemaSection?
     /// Resolves a ROM image to its header (describe-rom), supplied by the host.
     let romResolver: (@MainActor (String) async -> RomHeaderInfo?)?
+    /// The server's ROM library for the machine being built (`list-library rom`),
+    /// for the MOS field's picker and each sideways slot's Library submenu (spec
+    /// 5.10). Empty until the listing arrives or when none is offered.
+    var romLibrary: [LibraryEntry] = []
     /// resolve-preset diagnostics, so the MOS field and a socket row show the
     /// server's own problem for their path (e.g. a Master bank 9-15 image that
     /// does not match the MOS).
@@ -206,10 +210,9 @@ struct MemorySectionView: View {
 
     /// The MOS ROM control, heading the Memory section above the sideways banks:
     /// the MOS the machine will boot with -- its title over its file name, the
-    /// file name alone when the server does not recognise the image -- with
-    /// Browse for another ROM image and Use Default to put the preset's MOS back.
-    /// A bare ROM-name picker is a follow-up (#297); Browse plus Use Default is
-    /// the mandatory behaviour.
+    /// file name alone when the server does not recognise the image -- with a
+    /// Library picker of the shipped MOS ROMs (spec 5.10, #297), Browse for
+    /// another ROM image, and Use Default to put the preset's MOS back.
     private var mosControl: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(mosSchema?.label.isEmpty == false ? mosSchema!.label : "MOS ROM")
@@ -226,12 +229,14 @@ struct MemorySectionView: View {
                         .help("Changed from the preset's MOS ROM")
                 }
 
+                mosLibraryMenu
+
                 Button("Browse…") { browseForMos() }
 
                 Button("Use Default") { draft.mosImageUri = originalDraft.mosImageUri }
                     .disabled(!mosChanged)
             }
-            .frame(maxWidth: 360, alignment: .leading)
+            .frame(maxWidth: 420, alignment: .leading)
 
             Text("The operating-system ROM. Leave as the model's default unless you have a reason to change it.")
                 .font(.caption)
@@ -287,6 +292,34 @@ struct MemorySectionView: View {
         Task { await titles.resolve(url.path) }
     }
 
+    /// The Library picker of the shipped MOS ROMs the server offers this machine
+    /// (the usable "mos"-socket items, by title). Choosing one carries its bare
+    /// id into the draft's MOS; the server resolves it at launch, and the field
+    /// shows the server's title for it (describe-rom) as it does a browsed file.
+    /// When none is offered the menu holds the single greyed line, so it still
+    /// opens and explains itself.
+    private var mosLibraryMenu: some View {
+        let items = RomLibraryMenu.mosItems(from: romLibrary)
+        return Menu("Library") {
+            if items.isEmpty {
+                Button("No library MOS ROMs for this machine") { }
+                    .disabled(true)
+            } else {
+                ForEach(items, id: \.id) { item in
+                    Button(item.title) { chooseLibraryMos(item) }
+                        .help(item.description)
+                }
+            }
+        }
+        .fixedSize()
+    }
+
+    /// Set the draft's MOS to a library item by its bare id.
+    private func chooseLibraryMos(_ item: LibraryEntry) {
+        draft.mosImageUri = item.id
+        Task { await titles.resolve(item.id) }
+    }
+
     // MARK: - Header
 
     private var header: some View {
@@ -336,6 +369,7 @@ struct MemorySectionView: View {
     /// the controls governed by the socket's effective capabilities.
     private func populatedSocketRow(_ row: SidewaysSocketEditor.Row) -> some View {
         let caps = effectiveCapabilities(for: row)
+        let setPart = romSetPart(row)
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal")
@@ -349,7 +383,7 @@ struct MemorySectionView: View {
                     .fontWeight(.medium)
                     .frame(width: 52, alignment: .leading)
 
-                Text(titles.displayText(for: row.content))
+                Text(rowContentText(row, setPart: setPart))
                     .font(.subheadline)
                     .foregroundColor(row.content.kind == .empty ? .secondary : .primary)
                     .lineLimit(1)
@@ -372,7 +406,11 @@ struct MemorySectionView: View {
                 }
                 .frame(width: 16)
 
+                // A set's banks are a ROM each, fixed by the set; the kind picker
+                // would only let the user break the pair, so a set part shows it
+                // disabled (the Library submenu replaces, Clear clears the pair).
                 kindPicker(row, caps: caps)
+                    .disabled(setPart != nil)
 
                 actionsMenu(row, caps: caps)
             }
@@ -497,7 +535,8 @@ struct MemorySectionView: View {
     }
 
     private func actionsMenu(_ row: SidewaysSocketEditor.Row, caps: [String]) -> some View {
-        Menu {
+        let setPart = romSetPart(row)
+        return Menu {
             if caps.contains("write_protect") && row.content.kind == .ram {
                 Toggle("Write-Protect", isOn: Binding(
                     get: { row.content.writeProtected },
@@ -505,15 +544,21 @@ struct MemorySectionView: View {
                 ))
                 Divider()
             }
-            // Browse loads a ROM in one step, so it is offered only where the
-            // socket can hold a ROM (#300); an "empty"-only socket shows none.
+            // The library and Browse both load a ROM in one step, so they are
+            // offered only where the socket can hold a ROM (#300); an
+            // "empty"-only socket shows neither.
             if caps.contains("rom") {
+                sidewaysLibraryMenu(row)
                 Button("Browse for ROM image…") { browseForImage(row) }
             }
             Button("Clear") {
-                var c = row.content
-                c.image = nil
-                setContent(c, for: row)
+                if let setPart {
+                    clearSet(setPart)
+                } else {
+                    var c = row.content
+                    c.image = nil
+                    setContent(c, for: row)
+                }
             }
             .disabled(row.content.image == nil)
             Button("Copy Path") {
@@ -540,9 +585,38 @@ struct MemorySectionView: View {
         .help("Image actions for this socket")
     }
 
+    /// The text for a socket row's content. A set part shows the set's title on
+    /// its chosen bank and the title plus a part note on a lower bank, so the
+    /// user sees the pair. A single library ROM shows the server's listing title,
+    /// found by its id, so the row reads the same whether the draft holds the
+    /// bare id (just chosen) or its resolved "<id>.rom" file (loaded, or after a
+    /// re-resolve). Anything else -- a browsed file, RAM, empty -- shows the
+    /// server's ROM title or the socket kind, as before (`RomTitleCache`).
+    private func rowContentText(_ row: SidewaysSocketEditor.Row, setPart: RomSetPart?) -> String {
+        if let setPart {
+            return setPart.partNumber == 1
+                ? setPart.setTitle
+                : "\(setPart.setTitle) part \(setPart.partNumber)"
+        }
+        if let image = row.content.image, !image.isEmpty, !image.contains("/"),
+           let item = RomLibraryMenu.item(forID: libraryStem(of: image), in: romLibrary) {
+            return item.title
+        }
+        return titles.displayText(for: row.content)
+    }
+
+    /// A bare image's library id: its name with a trailing ".rom" dropped, so a
+    /// single ROM's id and its resolved "<id>.rom" file both resolve to the id.
+    private func libraryStem(of image: String) -> String {
+        image.hasSuffix(".rom") ? String(image.dropLast(".rom".count)) : image
+    }
+
     private func captionText(for row: SidewaysSocketEditor.Row) -> String {
         let slotsLabel = row.slots.count > 1 ? "Slots" : "Slot"
         var segments = ["\(slotsLabel) \(row.slotsLabel) · priority \(row.priority)"]
+        if let setPart = romSetPart(row) {
+            segments.append("Part \(setPart.partNumber) of \(setPart.totalParts)")
+        }
         let kinds = titles.kinds(for: row.content)
         if !kinds.isEmpty {
             segments.append(kinds.map { $0 == "romfs" ? "ROMFS" : $0 }.joined(separator: " · "))
@@ -557,6 +631,114 @@ struct MemorySectionView: View {
             segments.append(cartridgeDisplayName)
         }
         return segments.joined(separator: " · ")
+    }
+
+    // MARK: - Library (spec 5.10)
+
+    /// The Library submenu for a sideways slot: the usable "sideways" ROMs the
+    /// server offers this machine, by title, with ROM sets offered only where the
+    /// banks below are free for their later parts. Choosing a single ROM sets the
+    /// slot to its bare id; choosing a set fills this bank and the bank(s) below.
+    /// When none is offered the submenu holds the single greyed line, so it still
+    /// opens and explains itself, as the disc and tape menus do.
+    private func sidewaysLibraryMenu(_ row: SidewaysSocketEditor.Row) -> some View {
+        let items = RomLibraryMenu.sidewaysItems(
+            from: romLibrary,
+            consecutiveFreeBanksBelow: consecutiveFreeBanksBelow(row))
+        return Menu("Library") {
+            if items.isEmpty {
+                Button("No library ROMs for this slot") { }
+                    .disabled(true)
+            } else {
+                ForEach(items, id: \.id) { item in
+                    Button(libraryItemLabel(item)) { chooseLibraryItem(item, for: row) }
+                        .help(item.description)
+                }
+            }
+        }
+    }
+
+    /// A library ROM's menu label: its title, with a note for a set so the user
+    /// knows it takes more than one bank.
+    private func libraryItemLabel(_ item: LibraryEntry) -> String {
+        item.parts >= 2 ? "\(item.title) (\(item.parts) ROMs)" : item.title
+    }
+
+    /// Fit a library ROM in `row`'s socket: a set across this bank and the banks
+    /// below, a single ROM in this bank alone.
+    private func chooseLibraryItem(_ item: LibraryEntry, for row: SidewaysSocketEditor.Row) {
+        if item.parts >= 2 {
+            chooseSet(item, for: row)
+        } else {
+            var content = row.content
+            content.kind = .rom
+            content.image = item.id
+            content.writeProtected = false
+            content.source = nil
+            setContent(content, for: row)
+            Task { await titles.resolve(item.id) }
+        }
+    }
+
+    /// Fit the set `set` from `row`'s bank downward: part 1 in this bank, part 2
+    /// in the bank below, and so on, each written as its own part file (the form
+    /// the server resolves a set id to, so every bank reads as a set part on its
+    /// own and both rows show taken at once). The submenu only offers a set when
+    /// the lower banks are there and free, so each lookup should succeed.
+    private func chooseSet(_ set: LibraryEntry, for row: SidewaysSocketEditor.Row) {
+        guard let editor else { return }
+        let topBank = row.socket.representativeSlot
+        var slots = currentSlots
+        for (index, image) in RomLibraryMenu.partImages(forSet: set).enumerated() {
+            guard let socket = socket(owningBank: topBank - index) else { break }
+            let content = Content(kind: .rom, image: image, writeProtected: false, source: nil)
+            slots = editor.slots(settingSocket: socket, to: content, in: slots)
+        }
+        setSlots(slots)
+    }
+
+    /// Clear every bank holding a part of the set `setPart` names, so clearing
+    /// either part of a set clears the pair.
+    private func clearSet(_ setPart: RomSetPart) {
+        guard let editor, let schema else { return }
+        var slots = currentSlots
+        for socket in schema.sockets {
+            let content = editor.content(for: socket, in: slots)
+            guard let image = content.image,
+                  let part = RomLibraryMenu.setPart(ofImage: image, in: romLibrary),
+                  part.setID == setPart.setID else { continue }
+            slots = editor.slots(settingSocket: socket, to: .empty, in: slots)
+        }
+        setSlots(slots)
+    }
+
+    /// How this row's bank reads as a part of a ROM set, or nil when it is an
+    /// ordinary ROM, RAM or empty. Drives the row's set title and part label.
+    private func romSetPart(_ row: SidewaysSocketEditor.Row) -> RomSetPart? {
+        guard let image = row.content.image else { return nil }
+        return RomLibraryMenu.setPart(ofImage: image, in: romLibrary)
+    }
+
+    /// The socket answering `bank`, if the machine has one.
+    private func socket(owningBank bank: Int) -> SidewaysSocketSchema? {
+        schema?.sockets.first { $0.slots.contains(bank) }
+    }
+
+    /// The count of free banks immediately below `row`'s bank, bank by bank, so a
+    /// set is offered only when it has room for its later parts (part 2 in the
+    /// bank below, and so on). A bank counts only when the machine has it, it can
+    /// hold a ROM, it is not a cartridge bank, and it is empty.
+    private func consecutiveFreeBanksBelow(_ row: SidewaysSocketEditor.Row) -> Int {
+        guard let editor else { return 0 }
+        var count = 0
+        var bank = row.socket.representativeSlot - 1
+        while bank >= 0, let socket = socket(owningBank: bank) {
+            guard socket.supportsRom, !socket.isCartridgeProvided,
+                  editor.content(for: socket, in: currentSlots).kind == .empty else { break }
+            count += 1
+            bank -= 1
+        }
+        return count
     }
 
     // MARK: - Edits (write through to the draft)

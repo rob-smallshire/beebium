@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -44,6 +44,11 @@ struct NewMachineDialog: View {
     @State private var mosSchema: MosSchemaSection?
     /// Host serial-port paths, for choices_from "serial-ports" fields.
     @State private var serialPorts: [String] = []
+    /// The server's ROM library for the machine being built, for the Memory
+    /// tab's MOS picker and the sideways slots' Library submenus (spec 5.10).
+    /// Re-fetched (debounced) whenever the draft changes in a way that bears on
+    /// the server's verdict; empty until it first arrives or when none is offered.
+    @State private var romLibrary: [LibraryEntry] = []
     @State private var isLoadingSchema = false
 
     /// resolve-preset diagnostics for the current draft. Errors block launching;
@@ -131,6 +136,50 @@ struct NewMachineDialog: View {
         .onChange(of: fittedCartridgeSignature) { _ in
             reresolveSideways()
         }
+        .task(id: librarySignature) {
+            await fetchRomLibrary()
+        }
+    }
+
+    /// What the ROM listing depends on, so a change here (and only here)
+    /// re-fetches `list-library rom`: the model (the executable), the MOS, the
+    /// disc controller, the sideways slots and the fitted extensions and Econet.
+    /// A change to an unrelated field -- the name, the description -- does not
+    /// refetch. `String(describing:)` over the value-type sub-documents is
+    /// deterministic within a run, enough to key the task on.
+    private var librarySignature: String {
+        let slots = (draft.sidewaysBank?.slots ?? [])
+            .map { "\($0.slot):\($0.type):\($0.imageUri ?? "")" }
+            .joined(separator: ",")
+        return [
+            selectedPreset?.coreExecutablePath ?? "",
+            draft.model ?? "",
+            draft.mosImageUri ?? "",
+            draft.storage?.fdcSocket?.id ?? "",
+            slots,
+            String(describing: draft.extensions ?? []),
+            String(describing: draft.econet),
+        ].joined(separator: "|")
+    }
+
+    /// Fetch the ROM library for the current draft, debounced so a burst of edits
+    /// makes one call. A transient failure (nil) keeps the last listing rather
+    /// than blanking the pickers; no selected preset clears it. `.task(id:)`
+    /// cancels and restarts this when `librarySignature` changes, so the sleep is
+    /// the debounce.
+    private func fetchRomLibrary() async {
+        guard let preset = selectedPreset else {
+            romLibrary = []
+            return
+        }
+        let executablePath = preset.coreExecutablePath
+        let current = draft
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        if Task.isCancelled { return }
+        guard let entries = await presetManager.listLibraryRoms(
+            draft: current, executablePath: executablePath) else { return }
+        if Task.isCancelled { return }
+        romLibrary = entries
     }
 
     /// A signature of which cartridges the draft fits and where, so fitting,
@@ -323,6 +372,7 @@ struct NewMachineDialog: View {
                 startupSchema: startupSchema,
                 mosSchema: mosSchema,
                 romResolver: romResolver(for: selectedPreset),
+                romLibrary: romLibrary,
                 serialPorts: serialPorts,
                 diagnostics: diagnostics
             )

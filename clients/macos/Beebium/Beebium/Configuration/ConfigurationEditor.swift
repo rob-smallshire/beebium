@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -65,6 +65,11 @@ struct ConfigurationEditor: View {
     /// Resolves a ROM image to its header (describe-rom), for the Memory tab (the
     /// sideways sockets and the MOS field).
     let romResolver: (@MainActor (String) async -> RomHeaderInfo?)?
+
+    /// The server's ROM library for the machine being built (`list-library rom`),
+    /// for the Memory tab's MOS picker and the sideways slots' Library submenus
+    /// (spec 5.10). Empty until the listing arrives, or when none is offered.
+    var romLibrary: [LibraryEntry] = []
 
     /// Host serial-port paths, for choices_from "serial-ports" fields.
     var serialPorts: [String] = []
@@ -246,6 +251,7 @@ struct ConfigurationEditor: View {
                 extensionsSchema: extensionsSchema,
                 mosSchema: mosSchema,
                 romResolver: romResolver,
+                romLibrary: romLibrary,
                 diagnostics: diagnostics))
         case .peripherals:
             if let extensionsSchema = extensionsSchema {
