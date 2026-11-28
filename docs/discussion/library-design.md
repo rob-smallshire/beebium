@@ -72,6 +72,13 @@ not an error and not a warning, so the library is built out progressively
 one sidecar at a time while undescribed files stay where they are and keep
 working by bare name or path. CI prints a count of undescribed files per
 library directory so the remaining curation is visible without blocking.
+ROMs are the exception: every ROM the server ships has a sidecar, since the
+sidecar is also the ROM's record of title, hash, provenance and licence
+and what lets the hard-coded ROM manifests retire; a ROM that is never
+offered, because presets fit it (the BASIC ROMs) or the machine has it
+built in (the Master's ADFS releases), says so with an empty `models` list
+and is listed with the reason "Not offered in the library." CI fails on a
+ROM without a sidecar.
 
 **Writability is a property of the item, not the kind**, and the server
 knows it without the manifest saying so. A floppy image and a plain UEF are
@@ -277,11 +284,12 @@ the same bump.
 For every manifest: it parses, `schema` is 1, `kind` matches its
 directory, `filename` is the stem plus a known extension and the file
 exists, `sha1` matches, required fields are present, `models` holds only
-known model ids and is non-empty for a ROM, `requires` holds only the keys
+known model ids and is present for a ROM (empty means never offered),
+`requires` holds only the keys
 and values allowed for the kind, and `source` and `licence` name no
 private host or path. A payload without a manifest is not checked and not
-a failure; its count is printed. The model-against-ROM matrix is printed
-so an empty column is seen.
+a failure; its count is printed. A ROM without a manifest is a failure.
+The model-against-ROM matrix is printed so an empty column is seen.
 
 The checker is `tools/library/validate_sidecars.py`; with `--review` it
 renders the sidecars as one review table for the curator, so thirty JSON
@@ -327,7 +335,7 @@ follow the listing. Shipped in the next minor release with #319.
 | Id | The file stem; not repeated in the manifest |
 | `fdc_chip` vocabulary | Chip names, `8271` and `WD1770` |
 | Description | One per item; two sentences means two items or `notes` |
-| Files without a sidecar | Ignored; built out progressively |
+| Files without a sidecar | Discs and tapes: ignored, built out progressively. ROMs: every shipped ROM has one; never offered is `models: []` |
 | Any-of requirements | Not expressible; a new key names what is really needed |
 | Presets | Create machines; carry their own disc, copied per machine; never borrow |
 | Release | Minor, with #319 |

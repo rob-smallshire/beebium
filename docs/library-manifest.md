@@ -35,7 +35,12 @@ created from; a library item is something that is inserted or fitted.
 An image without a manifest is not a library item and is ignored by the
 listing: not an error, not a warning, just absent. This is deliberate, so
 that the library is built out progressively, one sidecar at a time, while
-the files it does not yet describe stay where they are. Such a file may
+the files it does not yet describe stay where they are. ROMs are the
+exception: every ROM the server ships has a sidecar, whether or not it is
+offered anywhere, so that its title, hash, provenance and licence are
+recorded in one place and the hard-coded ROM manifests can retire. A ROM
+that is never offered says so with an empty `models` list (the BASIC ROMs,
+which presets fit; the Master's built-in ADFS releases). Such a file may
 still be named on the command line, by bare name for a ROM
 or SCSI master as today and by path for anything, but it is not listed and
 not offered.
@@ -74,7 +79,7 @@ One JSON object per file. Field order is as below by convention.
 | `licence` | all | yes | The terms under which it is shipped, as a sentence, on the precedent of the ROMs already shipped. |
 | `requires` | all | yes (may be `{}`) | What the item needs from the machine, in the owning subsystem's vocabulary; see below. The server evaluates it and reports a reason when it fails. |
 | `provides` | `rom` | no | What the ROM offers to the machine, the mirror of `requires`; see below. Today one key, `filing_system`, which lets a floppy's `requires.filing_system` be matched against the fitted ROMs. |
-| `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is offered on: the curator's choice of where it is useful, drawn from where it works. Not a compatibility claim in either direction; BASIC II runs on a Master but is not offered there, because offering it helps nobody. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." |
+| `models` | all | `rom`: yes, may be empty; others: no | Model ids the item is offered on: the curator's choice of where it is useful, drawn from where it works. Not a compatibility claim in either direction; BASIC II runs on a Master but is not offered there, because offering it helps nobody. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." For a ROM an empty list means described but never offered, with the reason "Not offered in the library.": the ROM is in the library for its record, not as a choice. |
 | `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
 
 Model ids are the server's own: `model-b`, `model-b-plus`,
@@ -270,14 +275,16 @@ For every manifest: it parses; `schema` is 1; `kind` matches the directory;
 `filename` is the stem plus a known extension for the kind and the file
 exists; `sha1` matches the file; every required field is present and
 non-empty; `models` holds only known model ids and, for a ROM, is
-non-empty; `requires` holds only the keys allowed for the kind, with
+present (an empty list is allowed and means never offered); `requires`
+holds only the keys allowed for the kind, with
 allowed values, as does `provides`; `source` and `licence` name no private
-host or path. A payload without a manifest is not checked and not reported:
+host or path. A disc or tape without a manifest is not checked and not reported:
 the library is built out progressively, and a file that has no sidecar yet
 is simply not in it. CI does print the count of files in each library
 directory that have no sidecar, and the matrix of models against the ROMs
 each is offered, so the remaining curation is visible without being a
-failure.
+failure. A ROM without a sidecar, in `roms/` or a plugin's `roms/`, is a
+failure: the ROM set is described completely.
 
 The checker is `tools/library/validate_sidecars.py`, standard library only,
 reading the source tree (it opens the `.tar.xz` masters itself, so it runs
@@ -328,8 +335,12 @@ rulings are kept here as the record of why.
    every model. If a disc needs a different sentence on a Master than on a
    Model B, that is a sign it should be two items or that the sentence
    belongs in `notes`.
-8. **Files without a sidecar.** Settled: ignored. The library is curated
-   progressively; a ROM or image that has no manifest yet is not an item,
-   not an error and not a warning. Everything that works by bare name or
-   by path today keeps working, so nothing has to be described before the
-   feature ships, and the curation can proceed at its own pace.
+8. **Files without a sidecar.** Settled: ignored for discs and tapes. The
+   library is curated progressively; an image that has no manifest yet is
+   not an item, not an error and not a warning. Everything that works by
+   bare name or by path today keeps working, so nothing has to be
+   described before the feature ships, and the curation can proceed at its
+   own pace. Amended 2026-11-28 for ROMs: every shipped ROM has a sidecar,
+   and one that is never offered says so with `models: []`, because a ROM
+   set described in part is messy and the sidecar is also the ROM's record
+   of provenance and licence. CI fails on a ROM without one.
