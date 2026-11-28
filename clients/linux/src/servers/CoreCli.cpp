@@ -18,6 +18,7 @@
 #include <QProcess>
 #include <QTimer>
 
+#include <algorithm>
 #include <memory>
 
 namespace beebium::linux_client {
@@ -206,6 +207,56 @@ std::optional<MachineDescription> parse_machine_description(const QByteArray& js
         }
     }
     return std::nullopt;
+}
+
+std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl) {
+    std::vector<RomLibraryItem> items;
+    for (const QByteArray& line : jsonl.split('\n')) {
+        const QJsonObject row = QJsonDocument::fromJson(line).object();
+        if (row.value(QStringLiteral("kind")).toString() != QLatin1String("rom") ||
+            row.value(QStringLiteral("id")).toString().isEmpty()) {
+            continue;
+        }
+        RomLibraryItem item;
+        item.id = row.value(QStringLiteral("id")).toString();
+        item.title = row.value(QStringLiteral("title")).toString();
+        item.description = row.value(QStringLiteral("description")).toString();
+        item.socket = row.value(QStringLiteral("socket")).toString();
+        // A count, or the parts' file names.
+        const QJsonValue parts = row.value(QStringLiteral("parts"));
+        if (parts.isDouble()) {
+            item.parts = std::max(1, parts.toInt());
+        } else if (parts.isArray() && !parts.toArray().isEmpty()) {
+            item.parts = static_cast<int>(parts.toArray().size());
+        }
+        item.usable = row.value(QStringLiteral("usable")).toBool();
+        item.reason = row.value(QStringLiteral("reason")).toString();
+        items.push_back(item);
+    }
+    return items;
+}
+
+std::vector<RomLibraryItem> offered_roms(const std::vector<RomLibraryItem>& items, const QString& socket) {
+    std::vector<RomLibraryItem> offered;
+    for (const auto& item : items) {
+        if (item.usable && !item.socket.isEmpty() && item.socket == socket) {
+            offered.push_back(item);
+        }
+    }
+    std::stable_sort(offered.begin(), offered.end(), [](const RomLibraryItem& a, const RomLibraryItem& b) {
+        const int order = a.title.compare(b.title, Qt::CaseInsensitive);
+        return order != 0 ? order < 0 : a.id < b.id;
+    });
+    return offered;
+}
+
+const RomLibraryItem* find_rom(const std::vector<RomLibraryItem>& items, const QString& id) {
+    for (const auto& item : items) {
+        if (item.id == id) {
+            return &item;
+        }
+    }
+    return nullptr;
 }
 
 }  // namespace beebium::linux_client

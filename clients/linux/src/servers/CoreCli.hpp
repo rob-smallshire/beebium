@@ -130,6 +130,30 @@ struct RomDescription {
 // Nullopt unless the output is a ROM's description.
 std::optional<RomDescription> parse_rom_description(const QByteArray& json);
 
+// One row of `list-library rom --format jsonl` for a draft's options
+// (client specification 5.10): the server's verdict for the machine being
+// built, and the socket the ROM is for, which alone decides which picker
+// offers it.
+struct RomLibraryItem {
+    QString id;  // what a sideways entry's image or mos_image_uri takes
+    QString title;
+    QString description;
+    QString socket;  // "mos", "sideways", "phrom", "cartridge"; empty when not given
+    int parts = 1;   // more for a set, fitted into adjacent banks
+    bool usable = false;
+    QString reason;
+
+    bool is_set() const { return parts > 1; }
+};
+
+// The listing's ROM rows; any other line is skipped.
+std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl);
+// What a picker for the socket offers: the usable items for it, by title
+// ignoring case, the unusable dropped.
+std::vector<RomLibraryItem> offered_roms(const std::vector<RomLibraryItem>& items, const QString& socket);
+// An item by its id, usable or not; null for none.
+const RomLibraryItem* find_rom(const std::vector<RomLibraryItem>& items, const QString& id);
+
 }  // namespace beebium::linux_client
 
 #endif  // BEEBIUM_LINUX_SERVERS_CORE_CLI_HPP

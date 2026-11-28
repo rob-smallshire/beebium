@@ -306,6 +306,53 @@ TEST_CASE("Recent logs are kept even beyond twenty", "[servers][logs]") {
     CHECK(prune_server_logs(directory.path(), QDateTime::currentDateTime()) == 0);
 }
 
+TEST_CASE("The ROM library's rows give each item's socket, parts and verdict", "[servers][roms][library]") {
+    const auto items = parse_rom_library(
+        R"({"id":"acornsoft-logo_1_0e","title":"Logo 1.0e","kind":"rom","usable":true,"reason":"","writable":false,"socket":"sideways","parts":2,"description":"Acornsoft Logo.","publisher":"Acornsoft","version":"1.0e"})"
+        "\n"
+        R"({"id":"acorn-mos_1_20","title":"Acorn MOS 1.20","kind":"rom","usable":false,"reason":"Already fitted.","socket":"mos"})"
+        "\n"
+        R"({"id":"iso-pascal_1_10","title":"ISO Pascal 1.10","kind":"rom","usable":true,"socket":"sideways","parts":["iso-pascal_1_10.1.rom","iso-pascal_1_10.2.rom"]})"
+        "\n"
+        R"({"id":"elite","title":"Elite","kind":"floppy-disc","usable":true})"
+        "\n"
+        "Error: not a row\n");
+    REQUIRE(items.size() == 3);  // not the disc, not the noise
+    CHECK(items[0].id == QStringLiteral("acornsoft-logo_1_0e"));
+    CHECK(items[0].title == QStringLiteral("Logo 1.0e"));
+    CHECK(items[0].socket == QStringLiteral("sideways"));
+    CHECK(items[0].parts == 2);
+    CHECK(items[0].is_set());
+    CHECK(items[0].usable);
+    CHECK(items[0].description == QStringLiteral("Acornsoft Logo."));
+    CHECK(items[1].socket == QStringLiteral("mos"));
+    CHECK(items[1].parts == 1);
+    CHECK_FALSE(items[1].is_set());
+    CHECK_FALSE(items[1].usable);
+    CHECK(items[1].reason == QStringLiteral("Already fitted."));
+    CHECK(items[2].parts == 2);  // the parts named, as the wire may give them
+}
+
+TEST_CASE("A ROM picker offers the usable items for its socket by title, and nothing without a socket",
+          "[servers][roms][library]") {
+    std::vector<RomLibraryItem> items(5);
+    items[0] = {QStringLiteral("view_3_0"), QStringLiteral("View A3.0"), {}, QStringLiteral("sideways"), 1, true, {}};
+    items[1] = {QStringLiteral("acornsoft-logo_1_0e"), QStringLiteral("Logo 1.0e"), {}, QStringLiteral("sideways"), 2, true, {}};
+    items[2] = {QStringLiteral("acorn-dfs_2_26"), QStringLiteral("Acorn DFS 2.26"), {}, QStringLiteral("sideways"), 1, false,
+                QStringLiteral("Already fitted.")};
+    items[3] = {QStringLiteral("acorn-mos_2_0"), QStringLiteral("Acorn MOS 2.00"), {}, QStringLiteral("mos"), 1, true, {}};
+    items[4] = {QStringLiteral("mystery"), QStringLiteral("Mystery"), {}, {}, 1, true, {}};
+    const auto sideways = offered_roms(items, QStringLiteral("sideways"));
+    REQUIRE(sideways.size() == 2);
+    CHECK(sideways[0].title == QStringLiteral("Logo 1.0e"));
+    CHECK(sideways[1].title == QStringLiteral("View A3.0"));
+    const auto mos = offered_roms(items, QStringLiteral("mos"));
+    REQUIRE(mos.size() == 1);
+    CHECK(mos[0].id == QStringLiteral("acorn-mos_2_0"));
+    CHECK(find_rom(items, QStringLiteral("acorn-dfs_2_26"))->title == QStringLiteral("Acorn DFS 2.26"));
+    CHECK(find_rom(items, QStringLiteral("gone")) == nullptr);
+}
+
 TEST_CASE("A ROM's description gives its title and roles as shown", "[servers][roms]") {
     const auto dfs = parse_rom_description(
         R"({"recognised":true,"title":"DFS","version":"2.26","copyright":"(C)1985 Acorn","kinds":["service"]})");
