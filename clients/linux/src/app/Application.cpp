@@ -33,11 +33,13 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QTemporaryFile>
 #include <QUuid>
 #include <QUrl>
 
 #include <algorithm>
 #include <cstdio>
+#include <memory>
 
 namespace beebium::linux_client {
 
@@ -394,6 +396,30 @@ NewMachineHost Application::new_machine_host() {
         cli_.run(found->executable_filepath(model), arguments,
                  [done = std::move(done)](const CliResult& result) {
                      done(result.ok() ? parse_rom_description(result.standard_output) : std::nullopt);
+                 });
+    };
+    host.list_rom_library = [this, located](const QString& model, const QByteArray& draft,
+                                            NewMachineHost::RomLibrary done) {
+        const auto found = located();
+        // The draft goes as a file the server reads as a preset, kept until
+        // the listing is in.
+        auto file = std::make_shared<QTemporaryFile>(QDir::temp().filePath(QStringLiteral("beebium-draft-XXXXXX.json")));
+        if (!found || !file->open()) {
+            done({});
+            return;
+        }
+        file->write(draft);
+        file->close();
+        QStringList arguments{QStringLiteral("--format"), QStringLiteral("jsonl"),
+                              QStringLiteral("list-library"), QStringLiteral("rom"),
+                              QStringLiteral("--preset"), file->fileName()};
+        if (!settings_.rom_dirpath().isEmpty()) {
+            arguments << QStringLiteral("--rom-dir") << settings_.rom_dirpath();
+        }
+        cli_.run(found->executable_filepath(model), arguments,
+                 [file, done = std::move(done)](const CliResult& result) {
+                     done(result.ok() ? parse_rom_library(result.standard_output)
+                                      : std::vector<RomLibraryItem>{});
                  });
     };
     host.list_serial_ports = [this, located](NewMachineHost::SerialPorts done) {

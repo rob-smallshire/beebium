@@ -73,6 +73,7 @@ struct NewMachineHost {
     using Imported = std::function<void(bool ok, QString error)>;
     using RomDescribed = std::function<void(std::optional<RomDescription> rom)>;
     using SerialPorts = std::function<void(QStringList paths)>;
+    using RomLibrary = std::function<void(std::vector<RomLibraryItem> items)>;
 
     // list-presets: every preset this host can launch.
     std::function<void(Presets done)> list_presets;
@@ -86,6 +87,10 @@ struct NewMachineHost {
     std::function<void(const QString& model, const QString& filepath, Imported done)> import_preset;
     // describe-rom of a ROM library name or image path.
     std::function<void(const QString& model, const QString& rom, RomDescribed done)> describe_rom;
+    // list-library rom for a draft, given as the preset document it is:
+    // the server's verdict on each ROM for the machine being built (5.10).
+    // Nothing when it could not be asked.
+    std::function<void(const QString& model, const QByteArray& draft, RomLibrary done)> list_rom_library;
     // list-serial-ports: the host's, for a parameter that offers them.
     std::function<void(SerialPorts done)> list_serial_ports;
     // Start a machine from a preset file, as a preset card does: the listing
@@ -157,6 +162,11 @@ public:
     // when it could not, and rom_described() follows each answer.
     const RomDescription* rom_description(const std::string& image_uri);
 
+    // The ROM library as the server judges it for the draft, asked again
+    // when the draft's machine changes; rom_library_listed() follows each
+    // answer (5.10).
+    const std::vector<RomLibraryItem>& rom_library() const { return rom_library_; }
+
     // The sections are built for each schema by these makers, in turn:
     // the built-in ones (configuration_section_makers) and any added.
     using SectionMaker = std::function<ConfigurationSection*(NewMachineDialog& dialog)>;
@@ -189,6 +199,7 @@ Q_SIGNALS:
     // MOS) and the draft took it: show it afresh.
     void draft_rederived();
     void serial_ports_listed();
+    void rom_library_listed();
 
 private:
     void choose_preset(int index);
@@ -199,6 +210,9 @@ private:
     void create();
     void launch_draft();
     void show_launch_error(const QString& text);
+    // Ask for the ROM library when the draft's machine is not the one last
+    // asked about.
+    void list_rom_library();
 
     NewMachineHost host_;
     Chooser chooser_;
@@ -216,6 +230,9 @@ private:
     std::vector<PresetDiagnostic> diagnostics_;
     std::map<QString, PresetSchema> schemas_;
     std::map<std::string, std::optional<RomDescription>> roms_;  // present once asked
+    std::vector<RomLibraryItem> rom_library_;
+    std::string rom_library_machine_;  // the draft last asked about, as sent
+    unsigned rom_library_generation_ = 0;
 
     QLabel* banner_;
     QComboBox* picker_;

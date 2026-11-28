@@ -1064,3 +1064,26 @@ TEST_CASE("A Tube change marks Processor, not Peripherals; a disc marks Storage"
     REQUIRE(wait_until([&] { return f.section_names().contains(QStringLiteral("Storage \u2022")); }));
     CHECK(f.section_names().contains(QStringLiteral("Peripherals \u2022")));  // an adapter and disc
 }
+
+TEST_CASE("The ROM library is listed for the draft being built, again when the machine changes, not its name",
+          "[configuration][memory][library]") {
+    auto document = model_b_with_disc();
+    document["mos_image_uri"] = "acorn-mos_1_20.rom";
+    ConfigurationFixture f(document);
+    REQUIRE(wait_until([&] { return !f.listed.empty(); }));
+    CHECK(f.listed.size() == 1);
+    CHECK(f.listed.back()["sideways_bank"] == document["sideways_bank"]);
+    CHECK(f.listed.back()["mos_image_uri"] == ordered_json("acorn-mos_1_20.rom"));
+    // The description bears on no verdict.
+    f.dialog->description_field()->setText(QStringLiteral("For the classroom"));
+    Q_EMIT f.dialog->description_field()->editingFinished();
+    f.settle();
+    CHECK(f.listed.size() == 1);
+    auto* memory = f.section<MemorySection>();
+    f.answer = QStringLiteral("/home/me/roms/My MOS.rom");
+    memory->mos_browse()->click();
+    REQUIRE(wait_until([&] { return f.listed.size() == 2; }));
+    CHECK(f.listed.back()["mos_image_uri"] == ordered_json("/home/me/roms/My MOS.rom"));
+    f.settle();
+    CHECK(f.listed.size() == 2);  // the resolution changed nothing more
+}

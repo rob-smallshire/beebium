@@ -58,6 +58,9 @@ struct ConfigurationFixture {
     QStringList described;                   // what describe-rom was asked
     std::optional<std::string> pick;         // the attachment chooser's answer
     std::optional<AttachmentChoice> asked;   // what it was last asked
+    // list-library rom's answer, and each draft it was asked for.
+    std::vector<RomLibraryItem> library;
+    std::vector<nlohmann::ordered_json> listed;
     // A real server to judge the draft's edits; the preset's own
     // resolution stays the one given.
     QString resolving_filepath;
@@ -90,6 +93,11 @@ struct ConfigurationFixture {
             described << rom;
             const auto found = roms.find(rom);
             done(found == roms.end() ? std::nullopt : std::optional<RomDescription>(found->second));
+        };
+        host.list_rom_library = [this](const QString&, const QByteArray& draft,
+                                       NewMachineHost::RomLibrary done) {
+            listed.push_back(nlohmann::ordered_json::parse(draft.toStdString()));
+            done(library);
         };
         host.resolve_runner = [this](const QString&, const QStringList& arguments, CoreCli::Done done) {
             ++resolutions;

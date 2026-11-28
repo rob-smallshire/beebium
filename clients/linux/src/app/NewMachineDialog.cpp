@@ -333,6 +333,7 @@ void NewMachineDialog::on_resolved(const PresetResolution& resolution) {
                                   ? QString::fromStdString(description->get<std::string>())
                                   : QString());
         rebuild_sections();
+        list_rom_library();
     } else {
         // The banks the server derives from the MOS follow it (5.8).
         if (resolution.preset && follow_mos_banks(draft_, *resolution.preset)) {
@@ -341,6 +342,7 @@ void NewMachineDialog::on_resolved(const PresetResolution& resolution) {
         for (ConfigurationSection* section : sections_) {
             section->set_diagnostics(diagnostics_);
         }
+        list_rom_library();  // a MOS's banks may have followed it
     }
     settled_ = true;
     present_diagnostics();
@@ -353,6 +355,33 @@ void NewMachineDialog::draft_edited() {
     Q_EMIT draft_changed();
     update_markers();
     resolver_->resolve(draft_);
+    list_rom_library();
+}
+
+void NewMachineDialog::list_rom_library() {
+    if (!host_.list_rom_library || !preset_) {
+        return;
+    }
+    // The machine, without what names or describes it, which no verdict
+    // reads.
+    nlohmann::ordered_json machine = draft_.json();
+    machine.erase("name");
+    machine.erase("machine_description");
+    const std::string sent = machine.dump();
+    if (sent == rom_library_machine_) {
+        return;
+    }
+    rom_library_machine_ = sent;
+    const unsigned generation = ++rom_library_generation_;
+    QPointer<NewMachineDialog> guard(this);
+    host_.list_rom_library(preset_->model, QByteArray::fromStdString(draft_.serialise()),
+                           [guard, generation](std::vector<RomLibraryItem> items) {
+                               if (!guard || generation != guard->rom_library_generation_) {
+                                   return;  // a later draft's answer is awaited
+                               }
+                               guard->rom_library_ = std::move(items);
+                               Q_EMIT guard->rom_library_listed();
+                           });
 }
 
 void NewMachineDialog::reveal(SidebarMode mode, const std::string& target) {
