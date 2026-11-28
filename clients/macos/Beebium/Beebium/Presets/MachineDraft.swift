@@ -92,6 +92,18 @@ struct MachineDraft: Equatable {
         self.extra = extra
     }
 
+    /// This draft with the sideways entry at bank `slot` removed, so the server
+    /// sees that bank free. The configurator lists an occupied slot's Library for
+    /// this draft -- "replace what is here" -- because the server's free-socket
+    /// and already-fitted verdicts, applied to the draft as it stands, would hide
+    /// the very ROMs the user means to swap in (spec 5.10).
+    func withSidewaysSlotEmptied(_ slot: Int) -> MachineDraft {
+        var copy = self
+        let remaining = (sidewaysBank?.slots ?? []).filter { $0.slot != slot }
+        copy.sidewaysBank = SidewaysBank(slots: remaining, extra: sidewaysBank?.extra ?? [:])
+        return copy
+    }
+
     // MARK: Nested documents
 
     /// The `storage` section: the floppy-disc controller fitted and the floppy

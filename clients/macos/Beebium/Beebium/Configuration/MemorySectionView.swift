@@ -40,9 +40,14 @@ struct MemorySectionView: View {
     /// Resolves a ROM image to its header (describe-rom), supplied by the host.
     let romResolver: (@MainActor (String) async -> RomHeaderInfo?)?
     /// The server's ROM library for the machine being built (`list-library rom`),
-    /// for the MOS field's picker and each sideways slot's Library submenu (spec
-    /// 5.10). Empty until the listing arrives or when none is offered.
+    /// for the MOS field's picker and an empty sideways slot's Library submenu
+    /// (spec 5.10). Empty until the listing arrives or when none is offered.
     var romLibrary: [LibraryEntry] = []
+
+    /// The "replace" listing for each occupied ROM slot, keyed by its bank: the
+    /// library for the draft with that slot emptied, so an occupied slot's
+    /// Library offers what could replace its ROM rather than nothing (spec 5.10).
+    var replaceRomLibraries: [Int: [LibraryEntry]] = [:]
     /// resolve-preset diagnostics, so the MOS field and a socket row show the
     /// server's own problem for their path (e.g. a Master bank 9-15 image that
     /// does not match the MOS).
@@ -666,7 +671,7 @@ struct MemorySectionView: View {
     /// opens and explains itself, as the disc and tape menus do.
     private func sidewaysLibraryMenu(_ row: SidewaysSocketEditor.Row) -> some View {
         let items = RomLibraryMenu.sidewaysItems(
-            from: romLibrary,
+            from: libraryListing(for: row),
             consecutiveFreeBanksBelow: consecutiveFreeBanksBelow(row))
         return Menu("Library") {
             if items.isEmpty {
@@ -679,6 +684,26 @@ struct MemorySectionView: View {
                 }
             }
         }
+    }
+
+    /// The listing a slot's Library submenu reads: for an occupied slot, the
+    /// "replace" listing for the draft with that slot emptied (so the free-socket
+    /// and already-fitted verdicts do not hide the ROM the user means to swap
+    /// in); for an empty slot, the draft's own listing. The replace listing falls
+    /// back to the base one until it has been fetched.
+    private func libraryListing(for row: SidewaysSocketEditor.Row) -> [LibraryEntry] {
+        if let slot = occupiedRomSlot(of: row), let replace = replaceRomLibraries[slot] {
+            return replace
+        }
+        return romLibrary
+    }
+
+    /// The bank at which `row`'s socket holds a ROM, if it holds one; nil for an
+    /// empty or RAM socket. Keys the socket's replace listing.
+    private func occupiedRomSlot(of row: SidewaysSocketEditor.Row) -> Int? {
+        guard let entry = currentSlots.first(where: { row.socket.slots.contains($0.slot) }),
+              entry.type == "rom", !(entry.imageUri ?? "").isEmpty else { return nil }
+        return entry.slot
     }
 
     /// A library ROM's menu label: its title, with a note for a set so the user

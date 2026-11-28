@@ -45,10 +45,16 @@ struct NewMachineDialog: View {
     /// Host serial-port paths, for choices_from "serial-ports" fields.
     @State private var serialPorts: [String] = []
     /// The server's ROM library for the machine being built, for the Memory
-    /// tab's MOS picker and the sideways slots' Library submenus (spec 5.10).
+    /// tab's MOS picker and an empty sideways slot's Library submenu (spec 5.10).
     /// Re-fetched (debounced) whenever the draft changes in a way that bears on
     /// the server's verdict; empty until it first arrives or when none is offered.
     @State private var romLibrary: [LibraryEntry] = []
+    /// The "replace" listing for each occupied ROM slot, keyed by its bank: the
+    /// library for the draft with that slot emptied, so an occupied slot's
+    /// Library offers what could replace its ROM rather than nothing (the
+    /// free-socket and already-fitted verdicts would otherwise hide it). Fetched
+    /// alongside the base listing when the draft changes.
+    @State private var replaceRomLibraries: [Int: [LibraryEntry]] = [:]
     @State private var isLoadingSchema = false
 
     /// resolve-preset diagnostics for the current draft. Errors block launching;
@@ -170,6 +176,7 @@ struct NewMachineDialog: View {
     private func fetchRomLibrary() async {
         guard let preset = selectedPreset else {
             romLibrary = []
+            replaceRomLibraries = [:]
             return
         }
         let executablePath = preset.coreExecutablePath
@@ -180,6 +187,34 @@ struct NewMachineDialog: View {
             draft: current, executablePath: executablePath) else { return }
         if Task.isCancelled { return }
         romLibrary = entries
+        replaceRomLibraries = await replaceListings(for: current, executablePath: executablePath)
+    }
+
+    /// The "replace" listing for each occupied ROM slot of `draft`: the library
+    /// for the draft with that one slot emptied. An occupied slot's Library shows
+    /// this, so it offers the ROMs that could replace what is there rather than
+    /// nothing (spec 5.10). Fetched concurrently; a slot whose fetch fails is left
+    /// out, so its menu falls back to the base listing.
+    private func replaceListings(for draft: MachineDraft,
+                                 executablePath: String) async -> [Int: [LibraryEntry]] {
+        let occupiedRomSlots = (draft.sidewaysBank?.slots ?? [])
+            .filter { $0.type == "rom" && !($0.imageUri ?? "").isEmpty }
+            .map(\.slot)
+        guard !occupiedRomSlots.isEmpty else { return [:] }
+        return await withTaskGroup(of: (Int, [LibraryEntry]?).self) { group in
+            for slot in occupiedRomSlots {
+                let emptied = draft.withSidewaysSlotEmptied(slot)
+                group.addTask { @MainActor in
+                    (slot, await presetManager.listLibraryRoms(
+                        draft: emptied, executablePath: executablePath))
+                }
+            }
+            var result: [Int: [LibraryEntry]] = [:]
+            for await (slot, listing) in group {
+                if let listing { result[slot] = listing }
+            }
+            return result
+        }
     }
 
     /// A signature of which cartridges the draft fits and where, so fitting,
@@ -373,6 +408,7 @@ struct NewMachineDialog: View {
                 mosSchema: mosSchema,
                 romResolver: romResolver(for: selectedPreset),
                 romLibrary: romLibrary,
+                replaceRomLibraries: replaceRomLibraries,
                 serialPorts: serialPorts,
                 diagnostics: diagnostics
             )

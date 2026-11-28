@@ -158,6 +158,31 @@ final class RomLibraryMenuTests: XCTestCase {
     }
 }
 
+/// Tests for `MachineDraft.withSidewaysSlotEmptied`, which frees one bank so an
+/// occupied slot's Library can be listed as "replace what is here" (spec 5.10).
+final class MachineDraftSidewaysEmptyingTests: XCTestCase {
+    func testRemovesOnlyTheNamedSlotsEntry() {
+        var draft = MachineDraft(model: "model-b")
+        draft.sidewaysBank = MachineDraft.SidewaysBank(slots: [
+            MachineDraft.SidewaysSlot(slot: 15, type: "rom", imageUri: "bbc-basic_2.rom"),
+            MachineDraft.SidewaysSlot(slot: 14, type: "rom", imageUri: "acorn-dfs_2_45.rom"),
+        ])
+        let emptied = draft.withSidewaysSlotEmptied(14)
+        XCTAssertEqual(emptied.sidewaysBank?.slots.map(\.slot), [15])
+        XCTAssertEqual(emptied.sidewaysBank?.slots.first?.imageUri, "bbc-basic_2.rom")
+        // The original is unchanged.
+        XCTAssertEqual(draft.sidewaysBank?.slots.count, 2)
+    }
+
+    func testLeavesADraftWithoutThatSlotUntouched() {
+        var draft = MachineDraft(model: "model-b")
+        draft.sidewaysBank = MachineDraft.SidewaysBank(slots: [
+            MachineDraft.SidewaysSlot(slot: 15, type: "rom", imageUri: "bbc-basic_2.rom"),
+        ])
+        XCTAssertEqual(draft.withSidewaysSlotEmptied(14).sidewaysBank?.slots.map(\.slot), [15])
+    }
+}
+
 /// Pinned-sample tests for `CoreCLI.decodeLibraryRoms`, the seam that turns
 /// `list-library rom --format jsonl` into the picker's entries, without running
 /// a server.

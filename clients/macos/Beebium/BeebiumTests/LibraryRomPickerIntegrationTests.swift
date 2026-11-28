@@ -32,6 +32,11 @@ final class LibraryRomPickerIntegrationTests: XCTestCase {
     /// List the ROM library for a bare draft of `model`, through the client's own
     /// CLI wrapper, against the server `serverName` and the repository's ROMs.
     private func listRoms(model: String, serverName: String) async throws -> [LibraryEntry] {
+        try await listRoms(MachineDraft(model: model), serverName: serverName)
+    }
+
+    /// List the ROM library for `draft` through the client's own CLI wrapper.
+    private func listRoms(_ draft: MachineDraft, serverName: String) async throws -> [LibraryEntry] {
         guard ProcessInfo.processInfo.environment["BEEBIUM_LIBRARY_INTEGRATION"] == "1" else {
             throw XCTSkip("set BEEBIUM_LIBRARY_INTEGRATION=1 to run the #321 ROM picker test")
         }
@@ -42,7 +47,7 @@ final class LibraryRomPickerIntegrationTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: romDirpath) else {
             throw XCTSkip("the repository roms directory was not found")
         }
-        let url = try PresetManager.writeTemporaryPreset(MachineDraft(model: model))
+        let url = try PresetManager.writeTemporaryPreset(draft)
         defer { try? FileManager.default.removeItem(at: url) }
         let cli = CoreCLI()
         guard let entries = await cli.listLibraryRoms(
@@ -96,6 +101,33 @@ final class LibraryRomPickerIntegrationTests: XCTestCase {
                        "the fitted 3.20 is 'Already fitted' and hidden; the B/B+ MOSes are not offered")
         // The fitted MOS is still in the raw listing, just not usable.
         XCTAssertEqual(entries.first { $0.id == "acorn-mos_3_20" }?.usable, false)
+    }
+
+    /// An occupied slot's Library is listed for the draft with that slot emptied,
+    /// so it offers the ROMs that would replace what is there. With a DFS fitted,
+    /// the draft's own listing hides the other DFSes ("this machine already has a
+    /// DFS"); emptying that slot offers them again.
+    func testOccupiedSlotListsWithThatSlotEmptied() async throws {
+        // A Model B with a WD1770 and a DFS fitted at bank 14.
+        var fitted = MachineDraft(model: "model-b")
+        fitted.storage = MachineDraft.Storage(fdcSocket: .init(id: "acorn-1770"))
+        fitted.sidewaysBank = MachineDraft.SidewaysBank(slots: [
+            MachineDraft.SidewaysSlot(slot: 14, type: "rom", imageUri: "acorn-dfs_2_45"),
+        ])
+
+        let asFitted = try await listRoms(fitted, serverName: "beebium-model-b")
+        let otherDfsFitted = asFitted.first { $0.id == "acorn-dfs_2_24" }
+        XCTAssertEqual(otherDfsFitted?.usable, false,
+                       "with a DFS fitted the draft's own listing hides another DFS")
+
+        // The occupied slot's listing is for the draft with that slot emptied.
+        let asReplacing = try await listRoms(fitted.withSidewaysSlotEmptied(14),
+                                             serverName: "beebium-model-b")
+        let otherDfsReplacing = asReplacing.first { $0.id == "acorn-dfs_2_24" }
+        XCTAssertEqual(otherDfsReplacing?.usable, true,
+                       "emptying the slot offers the DFSes that would replace it")
+        XCTAssertTrue(RomLibraryMenu.sidewaysItems(from: asReplacing, consecutiveFreeBanksBelow: 8)
+            .contains { $0.id == "acorn-dfs_2_24" })
     }
 
     // MARK: - Helpers

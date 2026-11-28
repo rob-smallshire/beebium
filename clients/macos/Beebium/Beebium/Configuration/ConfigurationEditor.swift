@@ -67,9 +67,15 @@ struct ConfigurationEditor: View {
     let romResolver: (@MainActor (String) async -> RomHeaderInfo?)?
 
     /// The server's ROM library for the machine being built (`list-library rom`),
-    /// for the Memory tab's MOS picker and the sideways slots' Library submenus
-    /// (spec 5.10). Empty until the listing arrives, or when none is offered.
+    /// for the Memory tab's MOS picker and an empty sideways slot's Library
+    /// submenu (spec 5.10). Empty until the listing arrives, or when none is
+    /// offered.
     var romLibrary: [LibraryEntry] = []
+
+    /// The "replace" listing for each occupied ROM slot, keyed by its bank: the
+    /// library for the draft with that slot emptied, so an occupied slot's
+    /// Library offers what could replace its ROM (spec 5.10).
+    var replaceRomLibraries: [Int: [LibraryEntry]] = [:]
 
     /// Host serial-port paths, for choices_from "serial-ports" fields.
     var serialPorts: [String] = []
@@ -252,6 +258,7 @@ struct ConfigurationEditor: View {
                 mosSchema: mosSchema,
                 romResolver: romResolver,
                 romLibrary: romLibrary,
+                replaceRomLibraries: replaceRomLibraries,
                 diagnostics: diagnostics))
         case .peripherals:
             if let extensionsSchema = extensionsSchema {
