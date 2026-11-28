@@ -184,6 +184,72 @@ def test_require_rom_sidecars_faults_a_rom_without_one(root: Path) -> None:
     assert validate_sidecars.main(["--root", str(root)]) == 0
 
 
+def add_set(root: Path, stem: str, halves: list[bytes], **fields) -> dict:
+    """A ROM set in roms/: its parts' files and its sidecar, `fields`
+    replacing the sidecar's own."""
+    parts = []
+    for number, payload in enumerate(halves, start=1):
+        (root / "roms" / f"{stem}.{number}.rom").write_bytes(payload)
+        parts.append({"filename": f"{stem}.{number}.rom", "sha1": hashlib.sha1(payload).hexdigest()})
+    data = sidecar(stem, "rom", ".rom", b"", models=["model-b"], requires={"socket": "sideways"})
+    del data["filename"], data["sha1"]
+    data["parts"] = parts
+    data.update(fields)
+    (root / "roms" / f"{stem}.json").write_text(json.dumps(data))
+    return data
+
+
+def test_a_good_rom_set_has_no_faults_and_describes_its_parts(root: Path) -> None:
+    add_set(root, "logo", [b"first half", b"second half"])
+    report = validate_sidecars.validate(root, require_rom_sidecars=True)
+    assert report.faults == []
+    assert report.undescribed["roms"] == 0
+
+
+def test_a_gap_in_a_sets_numbering_is_a_fault(root: Path) -> None:
+    data = add_set(root, "logo", [b"first half", b"second half"])
+    (root / "roms/logo.2.rom").rename(root / "roms/logo.3.rom")
+    data["parts"][1]["filename"] = "logo.3.rom"
+    (root / "roms/logo.json").write_text(json.dumps(data))
+    assert faults(root) == ["roms/logo.json: part 2's filename 'logo.3.rom' is not logo.2.rom"]
+
+
+def test_a_flat_payload_field_alongside_parts_is_a_fault(root: Path) -> None:
+    add_set(root, "logo", [b"first half", b"second half"], filename="logo.rom")
+    assert faults(root) == [
+        "roms/logo.json: 'filename' is given alongside 'parts', which a set does not take"]
+
+
+def test_a_parts_hash_mismatch_is_a_fault(root: Path) -> None:
+    data = add_set(root, "logo", [b"first half", b"second half"])
+    data["parts"][0]["sha1"] = "0" * 40
+    (root / "roms/logo.json").write_text(json.dumps(data))
+    assert faults(root) == ["roms/logo.json: part 1's 'sha1' is not its payload's"]
+
+
+@pytest.mark.parametrize("parts, expected", [
+    ([], "'parts' is not a list of two or more parts"),
+    ([{"filename": "logo.1.rom", "sha1": "0" * 40}], "'parts' is not a list of two or more parts"),
+    ([{"filename": "logo.1.rom"}, {"filename": "logo.2.rom", "sha1": "0" * 40}],
+     "part 1 is not a filename and a sha1"),
+])
+def test_a_malformed_parts_list_is_a_fault(root: Path, parts: list, expected: str) -> None:
+    add_set(root, "logo", [b"first half", b"second half"], parts=parts)
+    assert faults(root)[0] == f"roms/logo.json: {expected}"
+
+
+def test_a_missing_part_is_a_fault(root: Path) -> None:
+    add_set(root, "logo", [b"first half", b"second half"])
+    (root / "roms/logo.2.rom").unlink()
+    assert faults(root) == ["roms/logo.json: its payload logo.2.rom is not there"]
+
+
+def test_parts_on_a_disc_is_a_fault(root: Path) -> None:
+    add(root, "discs/library", "disc", "floppy-disc", ".ssd",
+        parts=[{"filename": "disc.1.ssd", "sha1": "0" * 40}])
+    assert faults(root) == ["discs/library/disc.json: 'parts' is given, which only a rom takes"]
+
+
 def test_the_rom_matrix_lists_each_models_roms(root: Path) -> None:
     add(root, "roms", "adfs", "rom", ".rom", models=["master-128"], requires={"socket": "sideways"})
     report = validate_sidecars.validate(root)

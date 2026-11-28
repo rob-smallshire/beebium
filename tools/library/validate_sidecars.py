@@ -21,7 +21,9 @@
 Every sidecar in a library directory is checked: it parses; `schema` is 1;
 `kind` is the directory's; `filename` is the stem plus an extension the kind
 takes, and the payload exists (loose in the directory, or a member of one of
-its .tar.xz masters); `sha1` is the payload's; the required fields are present
+its .tar.xz masters); `sha1` is the payload's; a ROM set's `parts`, in place
+of those two, name the stem, a dot and the part numbers 1, 2, ... in order,
+and each part exists and hashes; the required fields are present
 and non-empty; `models` holds only known model ids, is never an empty list,
 and is present for a ROM; no key is one the schema does not have;
 `requires` and `provides` hold only the keys and values the kind takes;
@@ -30,7 +32,7 @@ sidecar is not a fault: the count of them in each directory is printed, as is
 the matrix of models against the ROMs each is offered. With
 --require-rom-sidecars, a ROM in roms/ or a plugin's roms/ without a sidecar
 is a fault, unless it is firmware the plugin's manifest.json names in its
-`roms`.
+`roms`; a set's parts are described by the set's sidecar.
 
 The script reads the source tree, standard library only, so it runs before
 anything is built. Run it from anywhere; --root names another tree.
@@ -61,10 +63,12 @@ EXTENSIONS = {
 }
 
 # Every key a sidecar may have (docs/library-manifest.md, "Fields").
-KEYS = {"schema", "kind", "filename", "sha1", "title", "publisher", "version", "date",
+KEYS = {"schema", "kind", "filename", "sha1", "parts", "title", "publisher", "version", "date",
         "description", "keywords", "source", "licence", "requires", "provides", "models", "notes"}
 REQUIRED_FIELDS = ("kind", "filename", "sha1", "title", "publisher", "description",
                    "source", "licence")
+# The fields a ROM set's `parts` stand in for.
+PAYLOAD_FIELDS = ("filename", "sha1")
 
 COMMON_REQUIRES = {"extension", "rom", "econet"}
 REQUIRES_BY_KIND = {
@@ -207,6 +211,56 @@ def check_provides(sidecar: Sidecar, root: Path, report: Report) -> None:
                          + ", ".join(sorted(PROVIDES[key])))
 
 
+def check_payload(path: Path, filename: str, sha1, found: dict[str, bytes | None], root: Path,
+                  report: Report, what: str) -> None:
+    """That the payload `filename` is there and `sha1` is its hash; `what`
+    names the field the hash came from, in a fault."""
+    if filename not in found:
+        report.fault(path, root, f"its payload {filename} is not there")
+        return
+    payload = found[filename]
+    if payload is None:
+        payload = (path.parent / filename).read_bytes()
+    if hashlib.sha1(payload).hexdigest() != sha1:
+        report.fault(path, root, f"{what} is not its payload's")
+
+
+def check_parts(sidecar: Sidecar, found: dict[str, bytes | None], root: Path,
+                report: Report) -> None:
+    """A ROM set's `parts`: two or more {filename, sha1}, named the stem, a
+    dot and the part number from 1 without gaps, each there and hashing."""
+    path, data = sidecar.path, sidecar.data
+    if sidecar.kind != ROM:
+        report.fault(path, root, "'parts' is given, which only a rom takes")
+        return
+    for name in PAYLOAD_FIELDS:
+        if name in data:
+            report.fault(path, root, f"'{name}' is given alongside 'parts', which a set does not take")
+    parts = data["parts"]
+    if not isinstance(parts, list) or len(parts) < 2:
+        report.fault(path, root, "'parts' is not a list of two or more parts")
+        return
+    for number, part in enumerate(parts, start=1):
+        if not isinstance(part, dict) or set(part) != set(PAYLOAD_FIELDS) or \
+                not all(isinstance(part[k], str) and part[k] for k in PAYLOAD_FIELDS):
+            report.fault(path, root, f"part {number} is not a filename and a sha1")
+            continue
+        expected = f"{path.stem}.{number}.rom"
+        if part["filename"] != expected:
+            report.fault(path, root, f"part {number}'s filename {part['filename']!r} is not {expected}")
+            continue
+        check_payload(path, part["filename"], part["sha1"], found, root, report,
+                      f"part {number}'s 'sha1'")
+
+
+def part_filenames(sidecar: Sidecar) -> set[str]:
+    """The payloads a set's sidecar describes; empty for one that is not a set."""
+    parts = sidecar.data.get("parts")
+    if not isinstance(parts, list):
+        return set()
+    return {p["filename"] for p in parts if isinstance(p, dict) and isinstance(p.get("filename"), str)}
+
+
 def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | None],
                   models: set[str], root: Path, report: Report) -> None:
     try:
@@ -226,24 +280,23 @@ def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | Non
     if directory.kind is not None and kind != directory.kind:
         report.fault(path, root, f"'kind' is {kind!r}, but {directory.relpath} holds {directory.kind}")
     sidecar = Sidecar(path, directory, data, kind)
+    is_set = "parts" in data
     for name in REQUIRED_FIELDS:
+        if is_set and name in PAYLOAD_FIELDS:
+            continue
         if not isinstance(data.get(name), str) or not data[name].strip():
             report.fault(path, root, f"'{name}' is missing or empty")
     filename = data.get("filename")
-    if isinstance(filename, str) and filename:
+    if is_set:
+        check_parts(sidecar, found, root, report)
+    elif isinstance(filename, str) and filename:
         stem, dot, extension = filename.rpartition(".")
         if not dot or stem != path.stem or "/" in filename or "\\" in filename:
             report.fault(path, root, f"'filename' {filename!r} is not {path.stem} with an extension")
         elif f".{extension.lower()}" not in EXTENSIONS[kind]:
             report.fault(path, root, f"'filename' {filename!r} has an extension a {kind} does not take")
-        elif filename not in found:
-            report.fault(path, root, f"its payload {filename} is not there")
         else:
-            payload = found[filename]
-            if payload is None:
-                payload = (path.parent / filename).read_bytes()
-            if hashlib.sha1(payload).hexdigest() != data.get("sha1"):
-                report.fault(path, root, "'sha1' is not its payload's")
+            check_payload(path, filename, data.get("sha1"), found, root, report, "'sha1'")
     listed = data.get("models")
     if listed is None:
         if kind == ROM:
@@ -279,15 +332,17 @@ def validate(root: Path, require_rom_sidecars: bool = False) -> Report:
             continue
         found = payloads(dirpath)
         sidecar_paths = sorted(dirpath.glob("*.json"))
+        first = len(report.sidecars)
         for path in sidecar_paths:
             check_sidecar(path, directory, found, models, root, report)
         described = {p.stem for p in sidecar_paths}
+        described_parts = set().union(*(part_filenames(s) for s in report.sidecars[first:]))
         kinds = EXTENSIONS[directory.kind] if directory.kind else set().union(*EXTENSIONS.values())
         # A plugin's own firmware is not a library item, so it is not counted.
         firmware = plugin_firmware_filenames(dirpath.parent) if directory.kind == ROM else set()
         undescribed = [name for name in found
                        if Path(name).suffix.lower() in kinds and Path(name).stem not in described
-                       and name not in firmware]
+                       and name not in firmware and name not in described_parts]
         if found:
             report.undescribed[directory.relpath] = len(undescribed)
         if require_rom_sidecars and directory.kind == ROM:
