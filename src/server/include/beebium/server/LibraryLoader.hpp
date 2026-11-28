@@ -35,6 +35,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -42,6 +43,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace beebium::server {
@@ -224,6 +226,15 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
         }
     }
     if (!j.is_object()) throw std::runtime_error("it is not a JSON object");
+    static constexpr std::string_view KEYS[] = {
+        "schema",  "kind",     "filename", "sha1",     "title",  "publisher",
+        "version", "date",     "description", "keywords", "source", "licence",
+        "requires", "provides", "models",   "notes"};
+    for (const auto& [key, value] : j.items()) {
+        if (std::find(std::begin(KEYS), std::end(KEYS), key) == std::end(KEYS)) {
+            throw std::runtime_error("it has the key '" + key + "', which a sidecar does not take");
+        }
+    }
     const auto schema = j.find("schema");
     if (schema == j.end() || !schema->is_number_integer() || schema->get<int>() != 1) {
         throw std::runtime_error("its 'schema' is not 1");
@@ -265,13 +276,6 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
             }
             item.models.push_back(model.get<std::string>());
         }
-    }
-    if (const auto offered = j.find("offered"); offered != j.end()) {
-        if (kind != library::Kind::Rom) {
-            throw std::runtime_error("it has 'offered', which only a rom takes");
-        }
-        if (!offered->is_boolean()) throw std::runtime_error("its 'offered' is not true or false");
-        item.offered = offered->get<bool>();
     }
     if (const auto provides = j.find("provides"); provides != j.end()) {
         if (kind != library::Kind::Rom) {

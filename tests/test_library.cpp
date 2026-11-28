@@ -561,70 +561,80 @@ TEST_CASE("A ROM a disc requires is known by its sidecar's SHA-1 and title",
     CHECK(evaluate(disc, facts).usable);
 }
 
-TEST_CASE("A ROM a sidecar says is not offered is listed but never usable",
-          "[library][rom][usability]") {
+TEST_CASE("A sidecar with a key the schema does not have is refused", "[library]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");
-    add_rom(dir.path(), "adfs", 'a', "Acorn ADFS 2.03",
-            R"({"socket": "sideways", "fdc_chip": "WD1770"})",
-            "  \"models\": [\"master-128\"],\n  \"offered\": false,\n"
-            "  \"provides\": {\"filing_system\": \"adfs\"},\n");
-    add_rom(dir.path(), "ample", 'h', "Hybrid AMPLE 1.00", R"({"socket": "sideways"})",
+    add_rom(dir.path(), "basic", 'b', "BBC BASIC II", R"({"socket": "sideways"})",
             "  \"models\": [\"model-b\"],\n  \"offered\": false,\n");
     std::ostringstream complaints;
-    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom, complaints),
-                                         {});
-    CHECK(complaints.str().empty());
-    REQUIRE(roms.items().size() == 2);
-    const auto* adfs = roms.find("adfs");
-    REQUIRE(adfs != nullptr);
-    CHECK_FALSE(adfs->offered);
-    CHECK(adfs->models == std::vector<std::string>{"master-128"});
-    // Judged first: not "Not offered on the BBC Model B." nor "Needs the
-    // WD1770 disc controller".
-    CHECK(evaluate(*adfs, master_128()).reason == "Not offered in the library.");
-    CHECK(evaluate(*adfs, model_b_with_8271()).reason == "Not offered in the library.");
-
-    // Still known by its SHA-1: fitted, it provides its filing system and
-    // meets a disc's requires.rom.
-    using beebium::server::fitted_filing_systems;
-    CHECK(fitted_filing_systems({adfs->sha1}, roms) == std::set<std::string>{"adfs"});
-    const auto disc = floppy_item(R"({"rom": "ample"})");
-    const beebium::library::Library discs({disc}, {});
-    MachineFacts facts = model_b_with_1770();
-    facts.known_roms = beebium::server::known_library_roms(discs, {}, &roms);
-    CHECK(evaluate(disc, facts).reason == "Needs the Hybrid AMPLE 1.00 ROM.");
-    facts.fitted_rom_sha1s.insert(roms.find("ample")->sha1);
-    CHECK(evaluate(disc, facts).usable);
+    CHECK(read_library_dirpath(dir.path(), Kind::Rom, complaints).empty());
+    CHECK(complaints.str().find("item basic is not listed, because it has the key 'offered', "
+                                "which a sidecar does not take.") != std::string::npos);
 }
 
-TEST_CASE("A ROM is offered unless its sidecar says otherwise", "[library][rom]") {
+TEST_CASE("A ROM the machine already has is not offered", "[library][rom][usability]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");
-    add_rom(dir.path(), "dfs", 'd', "Acorn DFS 2.26", R"({"socket": "sideways"})");
-    add_rom(dir.path(), "yes", 'y', "Offered", R"({"socket": "sideways"})",
-            "  \"models\": [\"model-b\"],\n  \"offered\": true,\n");
-    add_rom(dir.path(), "empty", 'e', "Empty Models", R"({"socket": "sideways"})",
-            "  \"models\": [],\n  \"offered\": false,\n");
-    add_rom(dir.path(), "odd", 'o', "Odd Offered", R"({"socket": "sideways"})",
-            "  \"models\": [\"model-b\"],\n  \"offered\": \"no\",\n");
-    std::ostringstream complaints;
-    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom, complaints),
-                                         {});
-    REQUIRE(roms.items().size() == 2);
-    CHECK(roms.find("dfs")->offered);
-    CHECK(roms.find("yes")->offered);
-    const auto text = complaints.str();
-    CHECK(text.find("item empty is not listed, because it names no 'models', which a rom "
-                    "must.") != std::string::npos);
-    CHECK(text.find("item odd is not listed, because its 'offered' is not true or false.") !=
-          std::string::npos);
+    add_rom(dir.path(), "mos", 'm', "Acorn MOS 1.20", R"({"socket": "mos"})");
+    add_rom(dir.path(), "basic", 'b', "BBC BASIC II", R"({"socket": "sideways"})");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    MachineFacts facts = model_b_with_8271();
+    CHECK(evaluate(*roms.find("basic"), facts).usable);
+    CHECK(evaluate(*roms.find("mos"), facts).usable);
+    facts.fitted_rom_sha1s.insert(roms.find("basic")->sha1);
+    CHECK(evaluate(*roms.find("basic"), facts).reason == "Already fitted.");
+    // The MOS socket counts as fitted.
+    facts.mos_sha1 = roms.find("mos")->sha1;
+    CHECK(evaluate(*roms.find("mos"), facts).reason == "Already fitted.");
 }
 
-TEST_CASE("Only a ROM takes offered", "[library][rom]") {
-    beebium::test::ScopedTempDir dir("beebium_library_");
-    add_floppy(dir.path(), "disc", 'a', "{}", "  \"offered\": false,\n");
+TEST_CASE("A ROM providing a filing system the machine has is not offered",
+          "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "adfs", 'a', "Acorn ADFS 1.30", R"({"socket": "sideways"})",
+            "  \"models\": [\"model-b\"],\n  \"provides\": {\"filing_system\": \"adfs\"},\n");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    MachineFacts facts = model_b_with_1770();
+    CHECK(evaluate(*roms.find("adfs"), facts).usable);
+    facts.filing_systems.insert("adfs");
+    CHECK(evaluate(*roms.find("adfs"), facts).reason == "This machine already has an ADFS.");
+}
+
+TEST_CASE("The shipped ROMs are offered on the machines that lack them",
+          "[library][rom][usability][bundled]") {
+#ifdef BEEBIUM_SOURCE_ROM_DIR
     std::ostringstream complaints;
-    CHECK(read_library_dirpath(dir.path(), Kind::FloppyDisc, complaints).empty());
-    CHECK(complaints.str().find("it has 'offered', which only a rom takes") != std::string::npos);
+    const beebium::library::Library roms(
+        read_library_dirpath(BEEBIUM_SOURCE_ROM_DIR, Kind::Rom, complaints), {});
+    REQUIRE(complaints.str().empty());
+    auto rom = [&](std::string_view id) {
+        const auto* found = roms.find(id);
+        REQUIRE(found != nullptr);
+        return found;
+    };
+    auto fitted = [&](MachineFacts facts, std::initializer_list<std::string_view> ids) {
+        for (auto id : ids) facts.fitted_rom_sha1s.insert(rom(id)->sha1);
+        facts.filing_systems =
+            beebium::server::fitted_filing_systems(facts.fitted_rom_sha1s, roms);
+        return facts;
+    };
+
+    // A Model B with BASIC II and DFS 2.26 fitted; and one with no BASIC.
+    const auto model_b = fitted(model_b_with_1770(), {"bbc-basic_2", "acorn-dfs_2_26"});
+    CHECK(evaluate(*rom("bbc-basic_2"), model_b).reason == "Already fitted.");
+    CHECK(evaluate(*rom("acorn-dfs_2_45"), model_b).reason == "This machine already has a DFS.");
+    const auto no_basic = fitted(model_b_with_1770(), {"acorn-dfs_2_26"});
+    CHECK(evaluate(*rom("bbc-basic_2"), no_basic).usable);
+
+    // A Model B with an 8271 and DFS 0.90 is not offered DFS 0.98.
+    const auto dfs_0_90 = fitted(model_b_with_8271(), {"acorn-dfs_0_90"});
+    CHECK(evaluate(*rom("acorn-dfs_0_98"), dfs_0_90).reason == "This machine already has a DFS.");
+
+    // A Master 128 with its DFS 2.24 and ADFS 1.50.
+    const auto master = fitted(master_128(), {"acorn-dfs_2_24", "acorn-adfs_1_50"});
+    CHECK(evaluate(*rom("acorn-dfs_2_45"), master).reason == "This machine already has a DFS.");
+    CHECK(evaluate(*rom("acorn-adfs_1_50"), master).reason == "Already fitted.");
+#else
+    SKIP("BEEBIUM_SOURCE_ROM_DIR is not defined");
+#endif
 }
 
 TEST_CASE("A fitted ROM's filing system is its sidecar's, else the SHA-1 list's",

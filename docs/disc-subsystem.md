@@ -838,6 +838,8 @@ compatibility: BASIC II runs on a Master and is not offered there.
 | Requirement | Reason when it fails |
 |---|---|
 | `models` | Not offered on the BBC Model B. |
+| a ROM, the same image fitted | Already fitted. |
+| a ROM's `provides`, already provided | This machine already has a DFS. (or an ADFS) |
 | any floppy, no controller | This machine has no disc controller. |
 | `recording: mfm` on an 8271 | Needs a double-density controller; this machine has the 8271. |
 | `filing_system` | Needs an ADFS ROM; this machine has none. (or a DFS ROM) |
@@ -857,13 +859,17 @@ directory, and is titled by its id.
 **ROMs.** The ROM library is the rom sidecars in the server's ROM directory
 and in each plugin's `roms/` directory, read at assembly
 (`load_rom_library`). A rom sidecar must give `requires.socket` and
-a non-empty `models`, and may give `provides` and `offered`. `models` is
-decisive and records the machines the ROM is for. `"offered": false` (absent
-means true) says the ROM is shipped but never offered (the BASIC ROMs and the
-Master's bank ROMs, which presets fit): it is listed, never usable, with "Not
-offered in the library.", judged before anything else. It is still known by
-its SHA-1, so fitted it provides its filing system and meets a disc's
-`requires.rom`. Only a ROM takes `offered`. The other
+a non-empty `models`, and may give `provides`. A sidecar with a key the
+schema does not have is refused. `models` is decisive and records the
+machines the ROM is for. Then two checks rest on the machine, not the
+sidecar, so that the library offers what the machine lacks: the same image
+already fitted in any socket, the MOS socket included and matched by SHA-1,
+gives "Already fitted."; and a ROM that `provides` a filing system a fitted
+ROM already provides gives "This machine already has a DFS." (or "an
+ADFS."). So a Model B's BASIC II and a Master's DFS 2.24 are not offered on
+the machine that fitted them, and DFS 2.45 is not offered beside a built-in
+DFS, while a machine without them is offered them. A swap on a machine that
+has one goes by path or `--sideways`. The other
 reasons a ROM is not usable are "Not offered on the BBC Model B.",
 "Needs the WD1770 disc controller; this machine has the 8271." (or "has
 none."), and "Needs Acorn MOS 3.20 as the MOS." for `requires.mos`, matched

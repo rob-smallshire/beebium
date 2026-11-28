@@ -88,12 +88,6 @@ struct Item {
     // useful, not a claim of compatibility. Empty: any model (a ROM's is
     // never empty).
     std::vector<std::string> models;
-    // False for a ROM whose sidecar says "offered": false: a ROM the server
-    // ships and presets fit (BASIC, the Master's bank ROMs), never offered in
-    // the library, though its models still say what it is for. It is still
-    // known by its SHA-1, so it still meets a disc's requires.rom and
-    // provides its filing system.
-    bool offered = true;
     std::string notes;
     std::filesystem::path payload_filepath;  // the read-only master
     // Whether the guest may write it, so that borrowing it gives a working
@@ -147,7 +141,6 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
 
     // The models list is decisive, so it is judged first: an item is not
     // offered on another model, whatever else that machine has fitted.
-    if (!item.offered) return refuse("Not offered in the library.");
     if (!item.models.empty() &&
         std::find(item.models.begin(), item.models.end(), facts.model_id) == item.models.end()) {
         const std::string& model =
@@ -168,6 +161,18 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
         }
     }
     if (item.kind == Kind::Rom) {
+        // What the machine already has, judged on the machine, not the
+        // sidecar: the same image in any socket, the MOS's included, or a
+        // filing system a fitted ROM already provides.
+        if (facts.fitted_rom_sha1s.contains(item.sha1) ||
+            (!facts.mos_sha1.empty() && facts.mos_sha1 == item.sha1)) {
+            return refuse("Already fitted.");
+        }
+        if (!item.provides_filing_system.empty() &&
+            facts.filing_systems.contains(item.provides_filing_system)) {
+            return refuse("This machine already has " +
+                          detail::filing_system_article_name(item.provides_filing_system) + ".");
+        }
         if (!needs.fdc_chip.empty() && needs.fdc_chip != facts.fdc_chip) {
             return refuse("Needs the " + needs.fdc_chip + " disc controller; this machine has " +
                           (facts.fdc_chip.empty() ? std::string("none")
