@@ -69,14 +69,30 @@ def _item(bbc: Beebium, library_id: str):
 
 
 def test_the_library_judges_each_disc_against_the_machine(bbc_b_plus: Beebium) -> None:
+    # Both Music 5000 discs need the board, which a plain B+ lacks.
     amplinex = _item(bbc_b_plus, AMPLINEX)
-    assert amplinex.usable
-    assert amplinex.reason == ""
+    assert not amplinex.usable
+    assert amplinex.reason == "Needs the Hybrid Music 5000 fitted."
     assert amplinex.writable
     assert amplinex.title == "Amplinex 001 and 002"
     music = _item(bbc_b_plus, MUSIC_SYSTEM)
     assert not music.usable
     assert music.reason == "Needs the Hybrid Music 5000 fitted."
+
+
+def test_the_music_5000_discs_are_usable_on_the_music_5000_preset(
+        user_dirpath: Path, beebium_server_filepath: Path | None) -> None:
+    """The preset fits the board and the AMPLE ROM the discs need."""
+    try:
+        bbc = _launch(user_dirpath, beebium_server_filepath, "model-b-plus-128k",
+                      ["--preset", "model-b-plus-128k-music-5000"])
+    except ServerNotFoundError as e:
+        pytest.skip(str(e))
+    with bbc:
+        for library_id in (AMPLINEX, MUSIC_SYSTEM):
+            item = _item(bbc, library_id)
+            assert item.usable, item.reason
+            assert item.reason == ""
 
 
 def test_a_borrowed_disc_is_this_users_working_copy(bbc_b_plus: Beebium,
