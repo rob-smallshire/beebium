@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-adfs_2_03.rom",
+  "sha1": "c81cf13f11d9783efbebebc63f5525f4373f7cd7",
+  "title": "Acorn ADFS 2.03",
+  "publisher": "Acorn",
+  "version": "2.03",
+  "description": "The Master 128's Advanced Disc Filing System under MOS 3.50, bank 13 of that ROM.",
+  "keywords": ["ADFS", "filing system", "1770"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
+  "provides": { "filing_system": "adfs" },
+  "offered": false,
+  "models": ["master-128"],
+  "notes": "A Master ROM. Never offered: the MOS 3.50 preset fits it as part of its set (ruled 2026-11-28). The release date is not recorded here yet."
+}
