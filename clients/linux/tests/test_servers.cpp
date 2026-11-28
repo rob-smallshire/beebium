@@ -333,6 +333,15 @@ TEST_CASE("The ROM library's rows give each item's socket, parts and verdict", "
     CHECK(items[2].parts == 2);  // the parts named, as the wire may give them
 }
 
+TEST_CASE("The ROM library is listed for a draft as its preset, from the ROM directory set",
+          "[servers][roms][library]") {
+    CHECK(rom_library_arguments(QStringLiteral("/tmp/draft.json"), {}) ==
+          QStringList({QStringLiteral("--format"), QStringLiteral("jsonl"), QStringLiteral("list-library"),
+                       QStringLiteral("rom"), QStringLiteral("--preset"), QStringLiteral("/tmp/draft.json")}));
+    CHECK(rom_library_arguments(QStringLiteral("/tmp/draft.json"), QStringLiteral("/home/me/roms"))
+              .mid(6) == QStringList({QStringLiteral("--rom-dir"), QStringLiteral("/home/me/roms")}));
+}
+
 TEST_CASE("A ROM picker offers the usable items for its socket by title, and nothing without a socket",
           "[servers][roms][library]") {
     std::vector<RomLibraryItem> items(5);

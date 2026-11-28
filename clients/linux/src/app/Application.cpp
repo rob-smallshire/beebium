@@ -410,13 +410,8 @@ NewMachineHost Application::new_machine_host() {
         }
         file->write(draft);
         file->close();
-        QStringList arguments{QStringLiteral("--format"), QStringLiteral("jsonl"),
-                              QStringLiteral("list-library"), QStringLiteral("rom"),
-                              QStringLiteral("--preset"), file->fileName()};
-        if (!settings_.rom_dirpath().isEmpty()) {
-            arguments << QStringLiteral("--rom-dir") << settings_.rom_dirpath();
-        }
-        cli_.run(found->executable_filepath(model), arguments,
+        cli_.run(found->executable_filepath(model),
+                 rom_library_arguments(file->fileName(), settings_.rom_dirpath()),
                  [file, done = std::move(done)](const CliResult& result) {
                      done(result.ok() ? parse_rom_library(result.standard_output)
                                       : std::vector<RomLibraryItem>{});

@@ -146,6 +146,9 @@ struct RomLibraryItem {
     bool is_set() const { return parts > 1; }
 };
 
+// The arguments that list the ROM library for a draft written as a preset
+// file, from the ROM directory given or the server's own when empty.
+QStringList rom_library_arguments(const QString& draft_filepath, const QString& rom_dirpath);
 // The listing's ROM rows; any other line is skipped.
 std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl);
 // What a picker for the socket offers: the usable items for it, by title

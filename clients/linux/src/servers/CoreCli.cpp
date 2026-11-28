@@ -209,6 +209,16 @@ std::optional<MachineDescription> parse_machine_description(const QByteArray& js
     return std::nullopt;
 }
 
+QStringList rom_library_arguments(const QString& draft_filepath, const QString& rom_dirpath) {
+    QStringList arguments{QStringLiteral("--format"), QStringLiteral("jsonl"),
+                          QStringLiteral("list-library"), QStringLiteral("rom"),
+                          QStringLiteral("--preset"), draft_filepath};
+    if (!rom_dirpath.isEmpty()) {
+        arguments << QStringLiteral("--rom-dir") << rom_dirpath;
+    }
+    return arguments;
+}
+
 std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl) {
     std::vector<RomLibraryItem> items;
     for (const QByteArray& line : jsonl.split('\n')) {
