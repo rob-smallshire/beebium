@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-bcpl_7_0.rom",
+  "sha1": "09ff6358ff4c58046f4531abe739a888898cb8d3",
+  "title": "BCPL 7.0",
+  "publisher": "Acornsoft and Richards Computer Products Ltd",
+  "version": "7.0",
+  "description": "The BCPL programming language, a systems language from Cambridge and the ancestor of C; the ROM holds the CINTCODE interpreter, with the compiler and utilities supplied on disc.",
+  "keywords": ["BCPL", "language"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs nothing in particular. The ROM's own banner credits Richards Computer Products Ltd, 1982. The release date is not recorded here yet."
+}
