@@ -73,7 +73,6 @@ ROMs use the format `<supplier>-<product>_<version>.rom`:
 | `acorn-dfs_2_26.rom` | DFS 2.26 (1770) | 16 KB |
 | `acorn-dfs_0_90.rom` | Acorn DFS 0.90 (8271) | 8 KB |
 | `acorn-dfs_0_98.rom` | Acorn DFS 0.98 (8271) | 8 KB |
-| `acorn-dnfs_2_00.rom` | Acorn DNFS 2.00: DFS 1.00 + NFS 3.40 + Tube host 1.00 (8271) | 16 KB |
 | `acorn-dnfs_3_00.rom` | Acorn DNFS 3.00: DFS 1.20 + NFS 3.60 + Tube host 1.10 (8271) | 16 KB |
 | `acorn-dnfs_3_02.rom` | Acorn DFS 1.22 + NFS 3.62 (8271) | 16 KB |
 | `acorn-mos_3_20.rom` | MOS 3.20 for BBC Master 128 (the MOS half of the 128K ROM) | 16 KB |
@@ -96,8 +95,9 @@ ROMs use the format `<supplier>-<product>_<version>.rom`:
 | `hybrid-anhf.rom` | Hybrid AMPLE Nucleus Help File, from the same disc, padded to 16 KB | 16 KB |
 
 The combined DFS and NFS ROMs ("DNFS") are named after Acorn's DNFS
-packages: `acorn-dnfs_2_00.rom` holds DFS 1.00 and `acorn-dnfs_3_00.rom` DFS
-1.20. `acorn-dnfs_3_02.rom` holds DFS 1.22.
+packages: `acorn-dnfs_3_00.rom` holds DFS 1.20 and `acorn-dnfs_3_02.rom` DFS
+1.22. (DNFS 2.00, with DFS 1.00, is a test asset in `tests/assets/roms/`, not
+shipped.)
 The 0.9x and 1.xx DFS releases need an Intel 8271 disc controller
 (`--fdc acorn-8271`); DFS 2.26 needs the WD1770 (`--fdc acorn-1770`).
 

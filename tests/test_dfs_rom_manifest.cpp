@@ -46,21 +46,23 @@ TEST_CASE("SHA-1 of the standard test vectors", "[sha1]") {
 
 TEST_CASE("The DFS manifest knows each bundled DFS by its contents", "[rom-manifest]") {
     struct Case {
+        const char* dirpath;
         const char* filename;
         const char* name;
         const char* fdc_chip;
     };
     const std::vector<Case> cases = {
-        {"acorn-dfs_0_90.rom", "Acorn DFS 0.90", "8271"},
-        {"acorn-dfs_0_98.rom", "Acorn DFS 0.98", "8271"},
-        {"acorn-dnfs_2_00.rom", "Acorn DNFS 2.00", "8271"},
-        {"acorn-dnfs_3_00.rom", "Acorn DNFS 3.00", "8271"},
-        {"acorn-dnfs_3_02.rom", "Acorn DFS 1.22 (NFS 3.62)", "8271"},
-        {"acorn-dfs_2_26.rom", "Acorn DFS 2.26", "WD1770"},
+        {BEEBIUM_ROM_DIR, "acorn-dfs_0_90.rom", "Acorn DFS 0.90", "8271"},
+        {BEEBIUM_ROM_DIR, "acorn-dfs_0_98.rom", "Acorn DFS 0.98", "8271"},
+        // Not shipped: a test asset.
+        {BEEBIUM_TEST_ROM_DIR, "acorn-dnfs_2_00.rom", "Acorn DNFS 2.00", "8271"},
+        {BEEBIUM_ROM_DIR, "acorn-dnfs_3_00.rom", "Acorn DNFS 3.00", "8271"},
+        {BEEBIUM_ROM_DIR, "acorn-dnfs_3_02.rom", "Acorn DFS 1.22 (NFS 3.62)", "8271"},
+        {BEEBIUM_ROM_DIR, "acorn-dfs_2_26.rom", "Acorn DFS 2.26", "WD1770"},
     };
     for (const auto& c : cases) {
         INFO(c.filename);
-        auto data = load_file(std::filesystem::path(BEEBIUM_ROM_DIR) / c.filename);
+        auto data = load_file(std::filesystem::path(c.dirpath) / c.filename);
         REQUIRE_FALSE(data.empty());
         const DfsRom* rom = find_dfs_rom(data);
         REQUIRE(rom != nullptr);

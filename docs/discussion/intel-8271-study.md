@@ -407,7 +407,10 @@ combined ROMs then named by their DFS component version, as MAME does:
 `acorn-dfs_0_90.rom`, `acorn-dfs_0_98.rom`, `acorn-dnfs_1_00.rom` and
 `acorn-dnfs_1_20.rom`. The two DNFS ROMs are now named after the Acorn DNFS
 packages they are, since DFS 1.x was only supplied inside a DNFS ROM:
-`acorn-dnfs_2_00.rom` and `acorn-dnfs_3_00.rom`. Each was checked against the SHA-1 below after copying.
+`acorn-dnfs_2_00.rom` and `acorn-dnfs_3_00.rom`. DNFS 2.00 is no longer
+shipped: it is a test asset in `tests/assets/roms/`, for the 8271 DFS tests
+and the DFS manifest's. Each was checked against the SHA-1 below after
+copying.
 
 | Release | Where | Size | SHA-1 | Header | Version strings |
 |---|---|---|---|---|---|

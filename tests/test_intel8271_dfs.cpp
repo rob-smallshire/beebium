@@ -65,7 +65,12 @@ struct DfsMachine {
         const std::filesystem::path rom_dirpath(BEEBIUM_ROM_DIR);
         auto mos = load_file(rom_dirpath / "acorn-mos_1_20.rom");
         auto basic = load_file(rom_dirpath / "bbc-basic_2.rom");
-        auto dfs = load_file(rom_dirpath / dfs_filename);
+        // A test-only DFS (DNFS 2.00) is in tests/assets/roms, not shipped.
+        auto dfs_filepath = rom_dirpath / dfs_filename;
+        if (!std::filesystem::exists(dfs_filepath)) {
+            dfs_filepath = std::filesystem::path(BEEBIUM_TEST_ROM_DIR) / dfs_filename;
+        }
+        auto dfs = load_file(dfs_filepath);
         REQUIRE(mos.size() == 16384);
         REQUIRE_FALSE(dfs.empty());
 
@@ -109,7 +114,7 @@ TEST_CASE("8271 DFS releases boot, catalogue, save and load", "[disc][i8271][dfs
     auto dfs_filename = GENERATE(as<std::string>{},
         "acorn-dfs_0_90.rom",      // DFS 0.90
         "acorn-dfs_0_98.rom",      // DFS 0.98
-        "acorn-dnfs_2_00.rom",     // DNFS 2.00: DFS 1.00 + NFS 3.40
+        "acorn-dnfs_2_00.rom",     // DNFS 2.00: DFS 1.00 + NFS 3.40 (a test asset)
         "acorn-dnfs_3_00.rom",     // DNFS 3.00: DFS 1.20 + NFS 3.60
         "acorn-dnfs_3_02.rom");    // DFS 1.22 + NFS 3.62
     INFO("ROM: " << dfs_filename);

@@ -1146,6 +1146,7 @@ add_executable(test_intel8271_dfs test_intel8271_dfs.cpp)
 target_link_libraries(test_intel8271_dfs PRIVATE beebium_core Catch2::Catch2WithMain)
 target_compile_definitions(test_intel8271_dfs PRIVATE
     BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"
+    BEEBIUM_TEST_ROM_DIR="${BEEBIUM_TEST_ROM_DIR}"
     BEEBIUM_TEST_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
 catch_discover_tests(test_intel8271_dfs)
@@ -2539,6 +2540,7 @@ if(BEEBIUM_BUILD_SERVICE)
     )
     target_compile_definitions(test_dfs_rom_manifest PRIVATE
         BEEBIUM_ROM_DIR="${CMAKE_SOURCE_DIR}/roms"
+        BEEBIUM_TEST_ROM_DIR="${BEEBIUM_TEST_ROM_DIR}"
     )
     catch_discover_tests(test_dfs_rom_manifest)
 
