@@ -5,13 +5,15 @@
   "sha1": "dce7728f3ce3b411e7c60291e905c1b1d4b853ee",
   "title": "Amplinex 001 and 002",
   "publisher": "Amplinex",
-  "description": "The first two issues of Amplinex, the AMPLE Information Exchange disc magazine for Music 5000 users, one on each side.",
+  "description": "The first two issues of Amplinex, the AMPLE Information Exchange disc magazine for Music 5000 users, one on each side. Needs the Music 5000 fitted and the AMPLE ROM in a sideways slot.",
   "keywords": ["AMPLE", "Music 5000", "magazine"],
   "source": "Colin Fraser's Hybrid Music System page (anex0102.dsd), unchanged, as packaging/discs/music5000-parts/PROVENANCE.md records.",
   "licence": "Redistributed by the decision of Beebium's owner (2026-10-26); the source page offers its images for educational use only. To be confirmed during curation.",
   "requires": {
     "recording": "fm",
-    "filing_system": "dfs"
+    "filing_system": "dfs",
+    "extension": "hybrid-music-5000",
+    "rom": "hybrid-ample_1_00"
   },
-  "notes": "Provisional sidecar written for the first slice; to be curated. The issue dates are not known. Whether it should also require hybrid-music-5000 and the AMPLE ROM, as its pieces play through AMPLE, is for curation."
+  "notes": "Provisional sidecar written for the first slice; to be curated. The issue dates are not known. Requires the Music 5000 and the AMPLE ROM, as its pieces play through AMPLE (ruled 2026-11-28)."
 }
