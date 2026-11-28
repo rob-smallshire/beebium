@@ -1129,7 +1129,9 @@ the picker shows its greyed empty line unless the user has browsed to another
 MOS, when MOS 1.20 is offered back.
 
 An occupied slot's Library means "replace what is here", so its listing is
-for the draft with that slot emptied, fetched when its menu opens; otherwise
+for the draft with that slot emptied, fetched when its menu opens or ahead
+of it alongside the draft's listing (latitude; a toolkit without an
+about-to-show hook fetches ahead); otherwise
 a draft whose ROM sockets are all taken would offer nothing on every slot,
 including the one the user is trying to change. The verdict for an empty
 slot is the draft's own listing, fetched as the draft changes.
