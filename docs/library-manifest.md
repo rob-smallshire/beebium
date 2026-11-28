@@ -39,8 +39,9 @@ the files it does not yet describe stay where they are. ROMs are the
 exception: every ROM the server ships has a sidecar, whether or not it is
 offered anywhere, so that its title, hash, provenance and licence are
 recorded in one place and the hard-coded ROM manifests can retire. A ROM
-that is never offered says so with an empty `models` list (the BASIC ROMs,
-which presets fit; the Master's built-in ADFS releases). Such a file may
+that is never offered says so with `"offered": false` (the BASIC ROMs,
+which presets fit; the Master's built-in ADFS releases; the Terminal ROMs,
+which are Master ROMs and still say so in `models`). Such a file may
 still be named on the command line, by bare name for a ROM
 or SCSI master as today and by path for anything, but it is not listed and
 not offered.
@@ -79,7 +80,8 @@ One JSON object per file. Field order is as below by convention.
 | `licence` | all | yes | The terms under which it is shipped, as a sentence, on the precedent of the ROMs already shipped. |
 | `requires` | all | yes (may be `{}`) | What the item needs from the machine, in the owning subsystem's vocabulary; see below. The server evaluates it and reports a reason when it fails. |
 | `provides` | `rom` | no | What the ROM offers to the machine, the mirror of `requires`; see below. Today one key, `filing_system`, which lets a floppy's `requires.filing_system` be matched against the fitted ROMs. |
-| `models` | all | `rom`: yes, may be empty; others: no | Model ids the item is offered on: the curator's choice of where it is useful, drawn from where it works. Not a compatibility claim in either direction; BASIC II runs on a Master but is not offered there, because offering it helps nobody. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." For a ROM an empty list means described but never offered, with the reason "Not offered in the library.": the ROM is in the library for its record, not as a choice. |
+| `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is for: the machines a curator would offer it on, drawn from where it works and where it is useful. Not a compatibility claim in either direction; ADFS 1.30 would run on a Master and is listed for the B and B+ only, because the Master has its own. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says, and only when `offered` is not false. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." |
+| `offered` | `rom` | no | `false` when the library never offers the ROM, whatever `models` says: the BASIC ROMs and the Master's bank ROMs, which presets fit and which would only be noise in a menu. `models` still records what the ROM is for, so a Terminal ROM says it is a Master ROM and that it is not offered. Absent means true. The reason is "Not offered in the library." The ROM is in the library for its record and is still known by its SHA-1, so a never-offered DFS still provides `dfs` and a never-offered AMPLE still meets `requires.rom`. |
 | `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
 
 Model ids are the server's own: `model-b`, `model-b-plus`,
@@ -275,7 +277,7 @@ For every manifest: it parses; `schema` is 1; `kind` matches the directory;
 `filename` is the stem plus a known extension for the kind and the file
 exists; `sha1` matches the file; every required field is present and
 non-empty; `models` holds only known model ids and, for a ROM, is
-present (an empty list is allowed and means never offered); `requires`
+non-empty; `offered`, when present, is a boolean on a ROM; `requires`
 holds only the keys allowed for the kind, with
 allowed values, as does `provides`; `source` and `licence` name no private
 host or path. A disc or tape without a manifest is not checked and not reported:
@@ -341,6 +343,9 @@ rulings are kept here as the record of why.
    bare name or by path today keeps working, so nothing has to be
    described before the feature ships, and the curation can proceed at its
    own pace. Amended 2026-11-28 for ROMs: every shipped ROM has a sidecar,
-   and one that is never offered says so with `models: []`, because a ROM
-   set described in part is messy and the sidecar is also the ROM's record
-   of provenance and licence. CI fails on a ROM without one.
+   and one that is never offered says `"offered": false` while `models`
+   still records what it is for, because a ROM set described in part is
+   messy and the sidecar is also the ROM's record of provenance and
+   licence. An empty `models` list was considered and rejected: it would
+   lose the fact that a Terminal ROM is a Master ROM. CI fails on a ROM
+   without a sidecar.

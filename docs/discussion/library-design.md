@@ -76,9 +76,10 @@ ROMs are the exception: every ROM the server ships has a sidecar, since the
 sidecar is also the ROM's record of title, hash, provenance and licence
 and what lets the hard-coded ROM manifests retire; a ROM that is never
 offered, because presets fit it (the BASIC ROMs) or the machine has it
-built in (the Master's ADFS releases), says so with an empty `models` list
-and is listed with the reason "Not offered in the library." CI fails on a
-ROM without a sidecar.
+built in (the Master's ADFS releases), says `"offered": false` and is
+listed with the reason "Not offered in the library." Its `models` still
+records what it is for, so the Terminal ROM is seen to be a Master ROM; an
+empty list would have lost that. CI fails on a ROM without a sidecar.
 
 **Writability is a property of the item, not the kind**, and the server
 knows it without the manifest saying so. A floppy image and a plain UEF are
@@ -113,9 +114,9 @@ The two halves of the manifest that drive this are `requires`, in the
 owning subsystem's vocabulary (recording format and filing system for a
 disc; socket, controller chip and MOS for a ROM; extension, ROM and Econet
 for anything), and `models`, a positive list of the models the item is
-offered on. The list is the curator's judgement of where the item is
-useful, drawn from where it works, not a compatibility claim: BASIC II
-runs on a Master and is not offered there, because the point of curation
+for. The list is the curator's judgement of where the item would be
+useful, drawn from where it works, not a compatibility claim: ADFS 1.30
+runs on a Master and is not listed for it, because the point of curation
 is to present the useful choices and spare the confusing ones. The reason
 for a model left out is therefore the neutral "Not offered on the BBC
 Master 128." For discs and tapes `models` is an optional restriction
@@ -335,7 +336,7 @@ follow the listing. Shipped in the next minor release with #319.
 | Id | The file stem; not repeated in the manifest |
 | `fdc_chip` vocabulary | Chip names, `8271` and `WD1770` |
 | Description | One per item; two sentences means two items or `notes` |
-| Files without a sidecar | Discs and tapes: ignored, built out progressively. ROMs: every shipped ROM has one; never offered is `models: []` |
+| Files without a sidecar | Discs and tapes: ignored, built out progressively. ROMs: every shipped ROM has one; never offered is `"offered": false`, with `models` still saying what it is for |
 | Any-of requirements | Not expressible; a new key names what is really needed |
 | Presets | Create machines; carry their own disc, copied per machine; never borrow |
 | Release | Minor, with #319 |
