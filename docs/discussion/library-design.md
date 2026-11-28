@@ -83,8 +83,10 @@ sidecar.
 Pascal each fill two sideways sockets and are useless apart, so one
 sidecar lists them as `parts` (`acornsoft-logo_1_0e.1.rom` and `.2.rom`
 under `acornsoft-logo_1_0e.json`), the picker shows one row, and the
-machine fits the pair in adjacent banks, part 1 highest. Two chained
-single-ROM items would have put the ordering back on the user.
+machine fits the pair in adjacent banks, part 1 highest, a convention for
+consistency rather than a demand of the ROMs (Logo's fitting guide allows
+either order). Two chained single-ROM items would have made the user fit
+two things to get one.
 
 **Writability is a property of the item, not the kind**, and the server
 knows it without the manifest saying so. A floppy image and a plain UEF are

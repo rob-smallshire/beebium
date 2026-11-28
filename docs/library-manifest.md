@@ -189,8 +189,10 @@ today.
 
 A ROM with `parts` is fitted as a whole or not at all. It needs as many
 free sideways sockets as it has parts, and the parts go into adjacent
-banks in descending order, part 1 in the highest, which is how Acornsoft's
-two-ROM languages were sold to be fitted; fewer free sockets fails with
+banks in descending order, part 1 in the highest. That order is Beebium's
+convention, so a set is always fitted the same way, not a demand of the
+ROMs: Acornsoft's Logo fitting guide lets its two ROMs sit in either
+order. Fewer free sockets fails with
 "needs two free sideways sockets; this machine has one". `requires.socket`
 is `sideways` for every part, and `requires.rom` elsewhere names the set
 by its id. "Already fitted." holds when every part is present; a machine
