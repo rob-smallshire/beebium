@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "snapper.rom",
+  "sha1": "a778dd053e1f4caf6db6fcbcb5d8b94ff1993ab5",
+  "title": "Snapper",
+  "publisher": "Acornsoft",
+  "description": "Acornsoft's Snapper as a ROM filing system image: *ROM then *RUN or CHAIN it from the ROMFS.",
+  "keywords": ["Snapper", "game", "ROMFS"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs nothing in particular. A ROMFS ROM, not a service ROM: the game is loaded from it through the ROM filing system. No version is recorded. The release date is not recorded here yet."
+}
