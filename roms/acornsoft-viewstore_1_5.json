@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-viewstore_1_5.rom",
+  "sha1": "2bc9f1bfdbe351c132dcb9dd61f2b773eb3aeefb",
+  "title": "ViewStore 1.5",
+  "publisher": "Acornsoft",
+  "version": "1.5",
+  "description": "Acornsoft's ViewStore database, the third member of the View family alongside View and ViewSheet.",
+  "keywords": ["ViewStore", "database"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model, the Master included: ViewStore is not part of the Master's MegaROM. The ROM's own banner is dated 1985. The release date is not recorded here yet."
+}
