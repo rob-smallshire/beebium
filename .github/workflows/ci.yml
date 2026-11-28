@@ -43,7 +43,7 @@ jobs:
         # sidecar and the models-against-ROMs matrix.
         run: |
           pip install pytest
-          python tools/library/validate_sidecars.py
+          python tools/library/validate_sidecars.py --require-rom-sidecars
           python -m pytest -q -p no:cacheprovider tools/library/tests
       - name: Verify the build-env tag ignores release-only version bumps
         # Sub-second bash test; guards the cache invariant (a version bump must

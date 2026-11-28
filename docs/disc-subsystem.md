@@ -922,8 +922,8 @@ models-against-ROMs matrix, and exits 1 on a fault. With `--review` it
 prints every sidecar as one Markdown table for the curator instead. A key the
 schema does not have is a fault. With `--require-rom-sidecars` a ROM in `roms/` or a
 plugin's `roms/` without a sidecar is a fault, unless it is firmware the
-plugin's `manifest.json` names in its `roms`; CI does not pass it until the
-ROM set is described. An empty `models` list is a fault on any kind: a ROM's
+plugin's `manifest.json` names in its `roms`; CI passes it, so every ROM the
+server ships has a sidecar. An empty `models` list is a fault on any kind: a ROM's
 says what the ROM is for, and a disc or tape leaves `models` out to be offered
 on any model.
 
