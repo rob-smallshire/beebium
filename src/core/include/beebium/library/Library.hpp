@@ -84,7 +84,10 @@ struct Item {
     // What a ROM offers a machine (its "provides" block): the filing system
     // it provides, "dfs" or "adfs", or empty (an ANFS, a language).
     std::string provides_filing_system;
-    std::vector<std::string> models;  // empty: any model (a ROM's is never empty)
+    // The models it is offered on, the curator's judgement of where it is
+    // useful, not a claim of compatibility. Empty: any model (a ROM's is
+    // never empty).
+    std::vector<std::string> models;
     std::string notes;
     std::filesystem::path payload_filepath;  // the read-only master
     // Whether the guest may write it, so that borrowing it gives a working
@@ -136,13 +139,13 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
     const Requires& needs = item.requires_;
     auto refuse = [](std::string reason) { return Verdict{false, std::move(reason)}; };
 
-    // The models list is decisive, so it is judged first: an owner of another
-    // model cannot meet the item's other needs by fitting something.
+    // The models list is decisive, so it is judged first: an item is not
+    // offered on another model, whatever else that machine has fitted.
     if (!item.models.empty() &&
         std::find(item.models.begin(), item.models.end(), facts.model_id) == item.models.end()) {
         const std::string& model =
             facts.model_display_name.empty() ? facts.model_id : facts.model_display_name;
-        return refuse("Does not work on the " + model + ".");
+        return refuse("Not offered on the " + model + ".");
     }
     if (item.kind == Kind::FloppyDisc) {
         if (!facts.has_disc_controller) {

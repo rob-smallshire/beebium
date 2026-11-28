@@ -157,7 +157,7 @@ class LibraryItem(_message.Message):
 
     @_builtins.property
     def models(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
-        """Model ids it is known to work on; empty means any model."""
+        """Model ids it is offered on; empty means any model."""
 
     def __init__(
         self,

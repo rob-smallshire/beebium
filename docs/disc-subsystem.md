@@ -831,12 +831,13 @@ running machine keeps: the SHA-1 of every ROM fitted, the filing systems they
 provide, the extensions attached, and the ROMs the items name. LibraryService
 reads the rest from the machine: the model, the disc controller and whether
 Econet is enabled. The first requirement that fails gives the reason. The
-`models` list is judged first, as it is decisive: an owner of another model
-cannot meet the item's other needs by fitting something.
+`models` list is judged first, as it is decisive. It names the models an item
+is offered on, the curator's judgement of where it is useful, not a claim of
+compatibility: BASIC II runs on a Master and is not offered there.
 
 | Requirement | Reason when it fails |
 |---|---|
-| `models` | Does not work on the BBC Model B. |
+| `models` | Not offered on the BBC Model B. |
 | any floppy, no controller | This machine has no disc controller. |
 | `recording: mfm` on an 8271 | Needs a double-density controller; this machine has the 8271. |
 | `filing_system` | Needs an ADFS ROM; this machine has none. (or a DFS ROM) |
@@ -857,7 +858,7 @@ directory, and is titled by its id.
 and in each plugin's `roms/` directory, read at assembly
 (`load_rom_library`). A rom sidecar must give `requires.socket` and a
 non-empty `models`, and may give `provides`. `models` is decisive. The
-reasons a ROM is not usable are "Does not work on the BBC Model B.",
+reasons a ROM is not usable are "Not offered on the BBC Model B.",
 "Needs the WD1770 disc controller; this machine has the 8271." (or "has
 none."), and "Needs Acorn MOS 3.20 as the MOS." for `requires.mos`, matched
 against the fitted MOS's SHA-1. A ROM is never writable and has no working

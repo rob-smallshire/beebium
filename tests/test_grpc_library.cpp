@@ -244,9 +244,9 @@ TEST_CASE("ListLibrary on a Model B with no disc controller lists nothing usable
     LibraryFixture<beebium::ModelB> fixture("", {});
     for (const auto& item : fixture.list()) {
         CHECK_FALSE(item.usable());
-        // A disc for other models says so first, its models being decisive.
+        // A disc not offered on this model says so first, its models being decisive.
         CHECK(item.reason() == (item.id() == "master-only"
-                                    ? "Does not work on the BBC Model B."
+                                    ? "Not offered on the BBC Model B."
                                     : "This machine has no disc controller."));
     }
 }
@@ -256,7 +256,7 @@ TEST_CASE("ListLibrary on a Model B with an 8271 refuses MFM", "[grpc][library]"
     CHECK(fixture.listed("welcome").usable());
     CHECK(fixture.listed("adfs-welcome").reason() ==
           "Needs a double-density controller; this machine has the 8271.");
-    CHECK(fixture.listed("master-only").reason() == "Does not work on the BBC Model B.");
+    CHECK(fixture.listed("master-only").reason() == "Not offered on the BBC Model B.");
 }
 
 TEST_CASE("ListLibrary on a Model B with a 1770 and no ADFS refuses ADFS discs",

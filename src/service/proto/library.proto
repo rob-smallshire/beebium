@@ -46,7 +46,7 @@ message LibraryItem {
     repeated string keywords = 10;      // Words a search should match that the title does not contain.
     string source = 11;                 // Where the image came from, as a sentence.
     string licence = 12;                // The terms it is shipped under, as a sentence.
-    repeated string models = 13;        // Model ids it is known to work on; empty means any model.
+    repeated string models = 13;        // Model ids it is offered on; empty means any model.
 
     bool usable = 14;                   // The running machine can use this item.
     string reason = 15;                 // Why it cannot, as a sentence; empty when usable.

@@ -319,7 +319,7 @@ TEST_CASE("A library disc restricted to some models is not usable on the others"
     const auto item = floppy_item("{}", "  \"models\": [\"master-128\"],\n");
     CHECK(evaluate(item, master_128()).usable);
     CHECK(evaluate(item, model_b_with_1770()).reason ==
-          "Does not work on the BBC Model B.");
+          "Not offered on the BBC Model B.");
 }
 
 TEST_CASE("The fitted ROMs say which filing systems a machine has", "[library][usability]") {
@@ -493,7 +493,7 @@ TEST_CASE("A ROM's models are decisive", "[library][rom][usability]") {
     const auto items = read_library_dirpath(dir.path(), Kind::Rom);
     REQUIRE(items.size() == 1);
     CHECK(evaluate(items[0], master_128()).usable);
-    CHECK(evaluate(items[0], model_b_with_1770()).reason == "Does not work on the BBC Model B.");
+    CHECK(evaluate(items[0], model_b_with_1770()).reason == "Not offered on the BBC Model B.");
 }
 
 TEST_CASE("A ROM's models are judged before its other needs", "[library][rom][usability]") {
@@ -506,13 +506,13 @@ TEST_CASE("A ROM's models are judged before its other needs", "[library][rom][us
     MachineFacts model_b_plus = model_b_with_1770();
     model_b_plus.model_id = "model-b-plus";
     model_b_plus.model_display_name = "BBC Model B+";
-    CHECK(evaluate(items[0], model_b_plus).reason == "Does not work on the BBC Model B+.");
+    CHECK(evaluate(items[0], model_b_plus).reason == "Not offered on the BBC Model B+.");
 }
 
 TEST_CASE("A disc's models are judged before its other needs", "[library][usability]") {
     const auto item = floppy_item(R"({"recording": "mfm", "filing_system": "adfs"})",
                                   "  \"models\": [\"master-128\"],\n");
-    CHECK(evaluate(item, model_b_with_8271()).reason == "Does not work on the BBC Model B.");
+    CHECK(evaluate(item, model_b_with_8271()).reason == "Not offered on the BBC Model B.");
 }
 
 TEST_CASE("A filing system ROM needs the controller it drives", "[library][rom][usability]") {
