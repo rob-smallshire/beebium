@@ -6,7 +6,7 @@
   "title": "Acorn ADFS 1.30",
   "publisher": "Acorn",
   "version": "1.30",
-  "description": "Acorn's Advanced Disc Filing System for the Model B and B+, driving the WD1770 controller.",
+  "description": "Acorn's Advanced Disc Filing System for a Model B or B+ with the WD1770 controller.",
   "keywords": ["ADFS", "filing system", "1770"],
   "source": "To be written during curation.",
   "licence": "To be written during curation.",
@@ -17,5 +17,5 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k"
   ],
-  "notes": "Model B and B+ only (ruled 2026-11-28). Not the Master, whose ADFS is built into its MOS ROM; the Master ADFS releases (1.50, 2.03) are never offered in the library for the same reason. The release date is not recorded here yet."
+  "notes": "Offered on the Model B and B+ (ruled 2026-11-28). Not offered on the Master, whose ADFS is built into its MOS ROM; the Master ADFS releases (1.50, 2.03) are not offered in the library for the same reason. The release date is not recorded here yet."
 }

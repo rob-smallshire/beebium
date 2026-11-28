@@ -6,7 +6,7 @@
   "title": "Acorn DFS 2.26",
   "publisher": "Acorn",
   "version": "2.26",
-  "description": "Acorn's disc filing system for the WD1770 controller. Runs on any machine with a 1770, from the Model B to the Master.",
+  "description": "Acorn's disc filing system for the WD1770 controller, on any machine from the Model B to the Master.",
   "keywords": ["DFS", "filing system", "1770"],
   "source": "To be written during curation.",
   "licence": "To be written during curation.",
@@ -17,5 +17,5 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k", "master-128"
   ],
-  "notes": "WD1770 only; works across the machine range (ruled 2026-11-28; Rob runs DFS 2.45 on a real Master Compact). The release date is not recorded here yet."
+  "notes": "Offered on every model, with the WD1770 (ruled 2026-11-28; Rob uses DFS 2.45 on a real Master Compact). The release date is not recorded here yet."
 }
