@@ -709,6 +709,25 @@ TEST_CASE("A ROM set needs a free sideways socket for every part",
     CHECK(evaluate(*roms.find("logo"), facts).usable);
 }
 
+TEST_CASE("A sideways ROM needs a free sideways socket", "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "basic", 'b', "BBC BASIC II", R"({"socket": "sideways"})");
+    add_rom(dir.path(), "mos", 'm', "Acorn MOS 1.20", R"({"socket": "mos"})");
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom), {});
+    MachineFacts facts = model_b_with_8271();
+    facts.free_sideways_sockets = 0;
+    CHECK(evaluate(*roms.find("basic"), facts).reason ==
+          "Needs a free sideways socket; this machine has none.");
+    // A MOS goes in the MOS socket, not a sideways one.
+    CHECK(evaluate(*roms.find("mos"), facts).usable);
+    facts.free_sideways_sockets = 1;
+    CHECK(evaluate(*roms.find("basic"), facts).usable);
+    // What is already fitted is said first.
+    facts.free_sideways_sockets = 0;
+    facts.fitted_rom_sha1s.insert(roms.find("basic")->sha1);
+    CHECK(evaluate(*roms.find("basic"), facts).reason == "Already fitted.");
+}
+
 TEST_CASE("A disc requiring a ROM set needs every part fitted", "[library][rom][set][usability]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");
     add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e");

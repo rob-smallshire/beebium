@@ -212,12 +212,17 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
             return refuse("This machine already has " +
                           detail::filing_system_article_name(item.provides_filing_system) + ".");
         }
-        // A set is fitted whole: a free sideways socket for every part.
-        if (item.is_set() && facts.free_sideways_sockets &&
-            *facts.free_sideways_sockets < static_cast<int>(item.parts.size())) {
-            return refuse("Needs " + detail::count_in_words(static_cast<int>(item.parts.size())) +
-                          " free sideways sockets; this machine has " +
-                          detail::count_in_words(*facts.free_sideways_sockets) + ".");
+        // A sideways ROM needs a free sideways socket, and a set, fitted
+        // whole, one for every part.
+        const int sockets_needed = item.is_set() ? static_cast<int>(item.parts.size())
+                                   : needs.socket == "sideways" ? 1
+                                                                : 0;
+        if (facts.free_sideways_sockets && *facts.free_sideways_sockets < sockets_needed) {
+            const auto has = detail::count_in_words(*facts.free_sideways_sockets);
+            return refuse(sockets_needed == 1
+                              ? "Needs a free sideways socket; this machine has " + has + "."
+                              : "Needs " + detail::count_in_words(sockets_needed) +
+                                    " free sideways sockets; this machine has " + has + ".");
         }
         if (!needs.fdc_chip.empty() && needs.fdc_chip != facts.fdc_chip) {
             return refuse("Needs the " + needs.fdc_chip + " disc controller; this machine has " +
