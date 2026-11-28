@@ -201,7 +201,11 @@ public:
                   << "<destination>: the original, not your working copy of a disc or tape\n"
                   << "you have borrowed. A destination without an extension gets the item's;\n"
                   << "one with another extension is refused. An existing file is refused\n"
-                  << "unless --overwrite is given. Prints the path of the copy.\n";
+                  << "unless --overwrite is given. Prints the path of the copy.\n"
+                  << "\n"
+                  << "A ROM set's parts are copied to <destination>.1.rom, <destination>.2.rom\n"
+                  << "and so on (a .rom ending on <destination> is dropped first); none is\n"
+                  << "copied if one would be refused. Prints each copy's path.\n";
     }
 
     int invoke(int argc, char* argv[], const GlobalConfig& global) const override {
@@ -254,6 +258,7 @@ public:
                       << "'; list-library lists them.\n";
             return ExitCode::NOINPUT;
         }
+        if (item->is_set()) return copy_set(*item, positional[1], overwrite);
         std::error_code ec;
         const auto size = std::filesystem::file_size(item->payload_filepath, ec);
         const auto result = beebium::copy_blank_template(
@@ -269,6 +274,45 @@ public:
         std::filesystem::permissions(result.created_filepath, std::filesystem::perms::owner_write,
                                      std::filesystem::perm_options::add, ec);
         std::cout << result.created_filepath.string() << "\n";
+        return ExitCode::OK;
+    }
+
+private:
+    // A ROM set's parts, each to `destination` plus its part number and
+    // ".rom". Every destination is checked before any is written.
+    static int copy_set(const library::Item& set, std::string destination, bool overwrite) {
+        if (std::filesystem::path(destination).extension() == ".rom") {
+            destination.resize(destination.size() - 4);
+        }
+        std::vector<std::filesystem::path> destination_filepaths;
+        for (std::size_t i = 0; i < set.parts.size(); ++i) {
+            destination_filepaths.emplace_back(destination + "." + std::to_string(i + 1) + ".rom");
+        }
+        std::error_code ec;
+        for (const auto& filepath : destination_filepaths) {
+            if (!overwrite && std::filesystem::exists(filepath, ec)) {
+                std::cerr << "Error: " << set.title << " cannot be copied: " << filepath.string()
+                          << " already exists.\n";
+                return ExitCode::USAGE;
+            }
+        }
+        for (std::size_t i = 0; i < set.parts.size(); ++i) {
+            const auto& part = set.parts[i];
+            const auto size = std::filesystem::file_size(part.payload_filepath, ec);
+            const auto result = beebium::copy_blank_template(
+                part.payload_filepath, ec ? 0 : size, destination_filepaths[i], overwrite, "rom");
+            if (!result) {
+                std::cerr << "Error: " << set.title << " cannot be copied: " << result.error
+                          << ".\n";
+                return result.kind == beebium::CreateBlankDiscErrorKind::WriteFailed
+                           ? ExitCode::CANTCREAT
+                           : ExitCode::USAGE;
+            }
+            std::filesystem::permissions(result.created_filepath,
+                                         std::filesystem::perms::owner_write,
+                                         std::filesystem::perm_options::add, ec);
+            std::cout << result.created_filepath.string() << "\n";
+        }
         return ExitCode::OK;
     }
 };

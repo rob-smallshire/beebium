@@ -319,3 +319,52 @@ def test_copy_from_library_refuses_an_unknown_id(run, tmp_path: Path) -> None:
     result = run("copy-from-library", "no-such-item", tmp_path / "x")
     assert result.returncode != 0
     assert "there is no library item called 'no-such-item'" in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# ROM sets: one item, fitted whole
+# ---------------------------------------------------------------------------
+
+LOGO = "acornsoft-logo_1_0e"
+
+
+def _rom_rows(run, *machine_options: str) -> dict[str, dict]:
+    listed = run("--format", "jsonl", "list-library", "rom", *machine_options)
+    assert listed.returncode == 0, listed.stderr
+    rows = [json.loads(line) for line in listed.stdout.splitlines() if line]
+    return {row["id"]: row for row in rows}
+
+
+def test_a_rom_set_is_one_row_of_the_listing(run) -> None:
+    rows = _rom_rows(run)
+    if LOGO not in rows:
+        pytest.skip(f"the server's library has no {LOGO}")
+    assert not any(id.startswith(f"{LOGO}.") for id in rows)
+    assert rows[LOGO]["title"] == "Logo 1.0e"
+    assert rows[LOGO]["usable"], rows[LOGO]["reason"]
+
+
+def test_a_rom_set_named_by_its_id_is_fitted_whole(run) -> None:
+    if LOGO not in _rom_rows(run):
+        pytest.skip(f"the server's library has no {LOGO}")
+    rows = _rom_rows(run, "--sideways", f"slot=11:type=rom:image={LOGO}")
+    assert rows[LOGO]["reason"] == "Already fitted."
+    taken = run("list-library", "rom", "--sideways", f"slot=11:type=rom:image={LOGO}",
+                "--sideways", "slot=10:type=empty")
+    assert taken.returncode != 0
+    assert ("Logo 1.0e, fitted from sideways bank 11, needs bank 10 for its part 2, "
+            "which another entry already names.") in taken.stderr
+
+
+def test_copy_from_library_copies_each_part_of_a_rom_set(run, tmp_path: Path) -> None:
+    if LOGO not in _rom_rows(run):
+        pytest.skip(f"the server's library has no {LOGO}")
+    result = run("copy-from-library", LOGO, tmp_path / "logo.rom")
+    assert result.returncode == 0, result.stderr
+    copies = [Path(line) for line in result.stdout.splitlines()]
+    assert copies == [tmp_path / "logo.1.rom", tmp_path / "logo.2.rom"]
+    assert [hashlib.sha1(c.read_bytes()).hexdigest() for c in copies] == [
+        "57fdd30894679400cb7c10b331cefd1a2362aeae", "9a22a865ae594a91f0c3c4a88861ae6050d025c3"]
+    again = run("copy-from-library", LOGO, tmp_path / "logo")
+    assert again.returncode != 0
+    assert "already exists" in again.stderr
