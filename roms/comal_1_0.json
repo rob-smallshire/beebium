@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "comal_1_0.rom",
+  "sha1": "44e28d95b84c53bf267ba32d0b7068241b259e4a",
+  "title": "COMAL 1.0",
+  "publisher": "Acornsoft",
+  "version": "1.0",
+  "description": "The COMAL programming language, a structured BASIC with procedures and Pascal-like control structures.",
+  "keywords": ["COMAL", "language"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs nothing in particular. The publisher is to be confirmed in curation. The release date is not recorded here yet."
+}
