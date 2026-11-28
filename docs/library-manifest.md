@@ -62,6 +62,16 @@ Stems are lower-case ASCII letters, digits, `-` and `_`, by the convention
 the ROM directory already follows: publisher, hyphen, product, underscore,
 version with `_` for the point.
 
+A ROM delivered as several sideways ROMs that must be fitted together
+(Acornsoft's Logo and ISO Pascal each fill two) is one item with one id
+and one sidecar. Its parts carry the id plus a part number in a dotted
+segment of their own, so it cannot be mistaken for a version component:
+`acornsoft-logo_1_0e.1.rom`, `acornsoft-logo_1_0e.2.rom`, described by
+`acornsoft-logo_1_0e.json`. Part 1 is the ROM the publisher labelled
+first. The user chooses the item once and the machine fits every part;
+two rows in a picker, one per half, would put the ordering back on the
+user, which is the confusion curation exists to remove.
+
 ## The schema
 
 One JSON object per file. Field order is as below by convention.
@@ -70,8 +80,9 @@ One JSON object per file. Field order is as below by convention.
 |---|---|---|---|
 | `schema` | all | yes | `1`. Bumped only when a field changes meaning. |
 | `kind` | all | yes | `rom`, `floppy-disc` or `tape`. Must agree with the directory the file is in. |
-| `filename` | all | yes | The payload's file name, so a manifest is readable on its own. Must be the stem plus the payload's extension. |
-| `sha1` | all | yes | Forty lower-case hex digits of the payload. Binds the manifest to one image; CI checks it, and the server reports a mismatch rather than listing the item. The existing ROM manifests already identify a ROM this way. |
+| `filename` | all | yes, unless `parts` | The payload's file name, so a manifest is readable on its own. Must be the stem plus the payload's extension. |
+| `sha1` | all | yes, unless `parts` | Forty lower-case hex digits of the payload. Binds the manifest to one image; CI checks it, and the server reports a mismatch rather than listing the item. The existing ROM manifests already identify a ROM this way. |
+| `parts` | `rom` | no | For a ROM delivered as several sideways ROMs fitted together: an ordered list of `{ "filename", "sha1" }`, one per part, part 1 first, replacing the flat `filename` and `sha1`, which a set does not carry. Each filename is the stem, a dot, the part number from 1 without gaps, and the extension. See "ROM sets" below. |
 | `title` | all | yes | What a user sees: "Acorn ADFS 1.30", "Hybrid Music 5000 System Disc 4". Includes the version, because two versions sit side by side in a menu. |
 | `publisher` | all | yes | "Acorn", "Acornsoft", "Hybrid Technology", "Computech". |
 | `version` | all | no | "1.30". Omitted where the item has none. |
@@ -173,6 +184,19 @@ without BASIC or without a DFS the same ROMs are offered. The curator
 writes nothing for this. An expert who wants to swap one DFS for another
 on a machine that has one does so by path or the sideways option, as
 today.
+
+### ROM sets
+
+A ROM with `parts` is fitted as a whole or not at all. It needs as many
+free sideways sockets as it has parts, and the parts go into adjacent
+banks in descending order, part 1 in the highest, which is how Acornsoft's
+two-ROM languages were sold to be fitted; fewer free sockets fails with
+"needs two free sideways sockets; this machine has one". `requires.socket`
+is `sideways` for every part, and `requires.rom` elsewhere names the set
+by its id. "Already fitted." holds when every part is present; a machine
+with only one half is offered the whole set, since half a language is no
+use. Fitting a set is the machine's business, in the configurator before
+the machine starts, as fitting any ROM is.
 
 ## Examples
 
@@ -292,7 +316,10 @@ a disc and two ROMs) is three items with three sidecars.
 
 For every manifest: it parses; `schema` is 1; `kind` matches the directory;
 `filename` is the stem plus a known extension for the kind and the file
-exists; `sha1` matches the file; every required field is present and
+exists; `sha1` matches the file; a ROM with `parts` carries neither flat
+field, its part filenames are the stem, a dot and the part numbers 1, 2,
+... in order with the kind's extension, each file exists and each hash
+matches; every required field is present and
 non-empty; `models` holds only known model ids and, for a ROM, is
 non-empty; `requires`
 holds only the keys allowed for the kind, with

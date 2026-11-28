@@ -79,6 +79,13 @@ ROM is offered to a machine is the server's judgement from the machine's
 contents, below, not a mark in the sidecar. CI fails on a ROM without a
 sidecar.
 
+**A language sold as two ROMs is one item.** Acornsoft's Logo and ISO
+Pascal each fill two sideways sockets and are useless apart, so one
+sidecar lists them as `parts` (`acornsoft-logo_1_0e.1.rom` and `.2.rom`
+under `acornsoft-logo_1_0e.json`), the picker shows one row, and the
+machine fits the pair in adjacent banks, part 1 highest. Two chained
+single-ROM items would have put the ordering back on the user.
+
 **Writability is a property of the item, not the kind**, and the server
 knows it without the manifest saying so. A floppy image and a plain UEF are
 writable. A ROM, a CSW, a WAV, a UEF whose base frequency changes, and a
@@ -348,6 +355,7 @@ follow the listing. Shipped in the next minor release with #319.
 | Description | One per item; two sentences means two items or `notes` |
 | Files without a sidecar | Discs and tapes: ignored, built out progressively. ROMs: every shipped ROM has one |
 | A ROM the machine already has | Not offered: same SHA-1 fitted, or the same filing system provided. The server's check, not a sidecar field |
+| A ROM delivered as several sideways ROMs | One item, one sidecar with `parts`; files `<id>.1.rom`, `<id>.2.rom`; fitted whole into adjacent banks, part 1 highest |
 | Any-of requirements | Not expressible; a new key names what is really needed |
 | Presets | Create machines; carry their own disc, copied per machine; never borrow |
 | Release | Minor, with #319 |
