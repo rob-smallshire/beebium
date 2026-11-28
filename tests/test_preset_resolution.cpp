@@ -14,6 +14,7 @@
 // services and no built-in extensions -- the manifests here are synthetic.
 
 #include <beebium/Machines.hpp>
+#include <beebium/Sha1.hpp>
 #include <beebium/server/PresetResolution.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -132,6 +133,86 @@ TEST_CASE("fold_in_preset merges the sideways and startup baselines under the CL
     CHECK(config.machine.screen_mode == 1);
     CHECK(config.machine.auto_boot);
     CHECK(config.machine.rom_slots.at(14) == EMPTY_SLOT_MARKER);
+}
+
+namespace {
+
+// A ROM directory holding the two-part set `logo` and the single ROM `basic`,
+// each with its sidecar.
+void write_rom_library(const std::filesystem::path& dirpath) {
+    auto write = [&](const std::string& filename, char fill) {
+        const std::vector<uint8_t> bytes(16384, uint8_t(fill));
+        std::ofstream(dirpath / filename, std::ios::binary)
+            .write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+        return beebium::sha1_hex(bytes);
+    };
+    const std::string common =
+        R"("title": "T", "publisher": "Acornsoft", "description": "D.", "source": "S.",
+           "licence": "L.", "models": ["model-b"], "requires": {"socket": "sideways"})";
+    const auto part1 = write("logo.1.rom", '1');
+    const auto part2 = write("logo.2.rom", '2');
+    std::ofstream(dirpath / "logo.json")
+        << R"({"schema": 1, "kind": "rom", "parts": [{"filename": "logo.1.rom", "sha1": ")"
+        << part1 << R"("}, {"filename": "logo.2.rom", "sha1": ")" << part2 << R"("}], )"
+        << common << "}";
+    const auto basic = write("basic.rom", 'b');
+    std::ofstream(dirpath / "basic.json")
+        << R"({"schema": 1, "kind": "rom", "filename": "basic.rom", "sha1": ")" << basic
+        << R"(", )" << common << "}";
+}
+
+beebium::server::SidewaysConfig rom_at(int slot, const std::string& image) {
+    return {static_cast<std::uint8_t>(slot), SidewaysSlotType::Rom, image};
+}
+
+}  // namespace
+
+TEST_CASE("A ROM set named by its id fills adjacent banks, part 1 highest",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    Config config;
+    config.launch.rom_dirpath = dir.path().string();
+    config.machine.sideways_configs = {rom_at(13, "logo"), rom_at(15, "basic"),
+                                       rom_at(10, "other.rom")};
+    CHECK_FALSE(fit_rom_library_ids(config).has_value());
+    CHECK(config.machine.rom_slots.at(13) == "logo.1.rom");
+    CHECK(config.machine.rom_slots.at(12) == "logo.2.rom");
+    CHECK(config.machine.rom_slots.at(15) == "basic.rom");
+    // A reference that is not a library id is left for the ROM search.
+    CHECK(config.machine.sideways_configs[2].image_filepath == "other.rom");
+    CHECK(config.machine.sideways_configs.size() == 4);
+    CHECK(config.machine.sideways_configs[3].slot == 12);
+}
+
+TEST_CASE("A ROM set cannot be fitted over another entry or below bank 0",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    Config taken;
+    taken.launch.rom_dirpath = dir.path().string();
+    taken.machine.sideways_configs = {rom_at(13, "logo"), rom_at(12, "basic")};
+    CHECK(fit_rom_library_ids(taken) ==
+          "T, fitted from sideways bank 13, needs bank 12 for its part 2, which another "
+          "entry already names.");
+    Config bottom;
+    bottom.launch.rom_dirpath = dir.path().string();
+    bottom.machine.sideways_configs = {rom_at(0, "logo")};
+    CHECK(fit_rom_library_ids(bottom) ==
+          "T fills two adjacent sideways banks, part 1 in the highest, so it cannot start at "
+          "bank 0.");
+}
+
+TEST_CASE("A preset's ROM set is fitted as the command line's is", "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    auto config = config_with_manifests();
+    config.launch.rom_dirpath = dir.path().string();
+    apply_preset(config, load(dir, R"({"sideways_bank": {"slots": [
+        {"slot": 13, "type": "rom", "image_uri": "logo"}]}})"));
+    CHECK(fold_in_preset(config).empty());
+    CHECK(config.machine.rom_slots.at(13) == "logo.1.rom");
+    CHECK(config.machine.rom_slots.at(12) == "logo.2.rom");
 }
 
 TEST_CASE("preset_model_error names both models", "[preset-resolution]") {

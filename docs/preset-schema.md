@@ -306,6 +306,24 @@ highest slot with a language entry wins at reset); a preset does not set it.
 
 The equivalent command-line option is `--sideways slot=N:type=...:image=...[:write-protect]`.
 
+### ROMs named by their library id
+
+A `rom` entry's image may be a ROM library id
+([library-manifest.md](library-manifest.md)): a bare name with no
+extension, such as `bbc-basic_2`, that a ROM sidecar in the ROM directory
+describes. A single ROM's id names its file (`bbc-basic_2.rom`). A ROM
+set's id fits the whole set into adjacent banks in descending order, part 1
+in the bank the entry names and each later part in the bank below, so
+`{"slot": 13, "type": "rom", "image_uri": "acornsoft-logo_1_0e"}` puts
+`acornsoft-logo_1_0e.1.rom` in bank 13 and `acornsoft-logo_1_0e.2.rom` in
+bank 12. This is Beebium's convention for fitting a set, not a need of the
+ROMs, so a machine whose halves are the other way round, fitted by file
+name, is not refused. A part's bank that does not exist (below bank 0) or
+that another entry already names is an error. `--sideways
+slot=13:type=rom:image=acornsoft-logo_1_0e` does the same. `resolve-preset`
+writes each part's bank with its file name. Any other name is looked for as
+a file, as above.
+
 ### Banks a cartridge provides (Master 128)
 
 On the Master, banks 0 and 1 are the rear cartridge slot's and banks 2 and 3

@@ -24,6 +24,7 @@
 #include "beebium/KeyboardMatrix.hpp"
 #include "beebium/MachineModels.hpp"
 #include "beebium/server/DiscPaths.hpp"
+#include "beebium/server/LibraryLoader.hpp"
 #include "beebium/server/PresetLoader.hpp"
 #include "beebium/server/PresetPaths.hpp"
 #include "beebium/server/ResourcePaths.hpp"
@@ -739,6 +740,72 @@ std::optional<std::string> preset_model_error(const PresetConfig& preset) {
     return std::nullopt;
 }
 
+// Sideways banks named by a ROM library id (#321): a bare name with no
+// extension that a ROM sidecar in the ROM directory describes. A single ROM's
+// id names its file. A set's id at bank N fits the whole set into adjacent
+// banks in descending order, part 1 in N, part 2 in N - 1 and so on: Beebium's
+// convention for fitting a set, which nothing else requires of a machine. A
+// bank a part needs that does not exist, or that another entry already names,
+// is an error. Any other reference is left for the ROM search to find.
+template<typename MachineType>
+std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config) {
+    const auto rom_dirpath = config.launch.rom_dirpath.empty()
+                                 ? RomPaths::find_rom_directory()
+                                 : std::optional<std::filesystem::path>(config.launch.rom_dirpath);
+    if (!rom_dirpath) return std::nullopt;
+    auto& configs = config.machine.sideways_configs;
+    std::vector<SidewaysConfig> more_parts;
+    for (auto& c : configs) {
+        if (c.type != SidewaysSlotType::Rom || !is_bare_reference(c.image_filepath) ||
+            std::filesystem::path(c.image_filepath).has_extension()) {
+            continue;
+        }
+        const auto sidecar_filepath = *rom_dirpath / (c.image_filepath + ".json");
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(sidecar_filepath, ec)) continue;
+        library::Item item;
+        try {
+            item = read_library_sidecar(sidecar_filepath, library::Kind::Rom);
+        } catch (const std::exception& e) {
+            return "The ROM " + c.image_filepath + " in sideways bank " + std::to_string(c.slot) +
+                   " cannot be fitted, because " + e.what() + ".";
+        }
+        if (!item.is_set()) {
+            c.image_filepath = item.filename;
+            config.machine.rom_slots[c.slot] = item.filename;
+            continue;
+        }
+        const int top = c.slot;
+        const int parts = static_cast<int>(item.parts.size());
+        if (top - parts + 1 < 0) {
+            return item.title + " fills " + library::detail::count_in_words(parts) +
+                   " adjacent sideways banks, part 1 in the highest, so it cannot start at "
+                   "bank " + std::to_string(top) + ".";
+        }
+        for (int i = 1; i < parts; ++i) {
+            const int bank = top - i;
+            auto names = [bank](const SidewaysConfig& other) { return other.slot == bank; };
+            if (std::any_of(configs.begin(), configs.end(), names) ||
+                std::any_of(more_parts.begin(), more_parts.end(), names)) {
+                return item.title + ", fitted from sideways bank " + std::to_string(top) +
+                       ", needs bank " + std::to_string(bank) + " for its part " +
+                       std::to_string(i + 1) + ", which another entry already names.";
+            }
+            SidewaysConfig part = c;
+            part.slot = static_cast<std::uint8_t>(bank);
+            part.image_filepath = item.parts[static_cast<std::size_t>(i)].filename;
+            more_parts.push_back(std::move(part));
+        }
+        c.image_filepath = item.parts.front().filename;
+        config.machine.rom_slots[c.slot] = c.image_filepath;
+    }
+    for (auto& part : more_parts) {
+        config.machine.rom_slots[part.slot] = part.image_filepath;
+        configs.push_back(std::move(part));
+    }
+    return std::nullopt;
+}
+
 // Fold the preset staged by apply_preset in under the command line, once both
 // are known and the extension resolver is populated: the sideways slots and
 // startup links as baselines the CLI overrides, then the extensions --
@@ -752,6 +819,9 @@ std::optional<std::string> preset_model_error(const PresetConfig& preset) {
 template<typename MachineType>
 std::vector<Diagnostic> fold_in_preset(ServerConfig<MachineType>& config) {
     merge_preset_sideways_configs(config);
+    if (auto error = fit_rom_library_ids(config)) {
+        return {Diagnostic{"/sideways_bank", *error, Diagnostic::Severity::Error}};
+    }
     merge_preset_startup(config);
     if (auto errors = normalise_preset_extensions(config); !errors.empty()) {
         return errors;
