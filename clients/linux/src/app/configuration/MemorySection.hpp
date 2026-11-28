@@ -17,6 +17,7 @@
 #include "preset/SidewaysDraft.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -96,6 +97,27 @@ private:
     // The draft's cartridges, by slot point: a change rebuilds the rows.
     std::vector<std::string> fits() const;
     void set(int row, const SocketContent& content);
+    // Empty the row, and the set it is part of, whole (5.10).
+    void clear(int row);
+    // The library's ROM fitted by its id, a set into the rows below too.
+    void fit_library(int row, const RomLibraryItem& item);
+    void add_library_menu(QMenu* menu, int row);
+    // The library item the row's entry names; null for none.
+    const RomLibraryItem* library_item(int row) const;
+    // The rows below a set fitted from this one that it fills, in part
+    // order from part 2; empty for any other row.
+    std::vector<int> part_rows(int row) const;
+    // The row a set fitted from fills this one, and which part; nullopt
+    // when none does.
+    struct Part {
+        int owner = -1;
+        int number = 0;
+    };
+    std::optional<Part> part_of(int row) const;
+    bool in_set(int row) const { return part_of(row) || !part_rows(row).empty(); }
+    // Whether a set of so many parts fitted from the row finds the rows
+    // below it free.
+    bool fits_set(int row, int parts) const;
     void browse(int row);
     void show_mos();
     void browse_mos();

@@ -1087,3 +1087,167 @@ TEST_CASE("The ROM library is listed for the draft being built, again when the m
     f.settle();
     CHECK(f.listed.size() == 2);  // the resolution changed nothing more
 }
+
+namespace {
+
+RomLibraryItem library_rom(const char* id, const char* title, const char* socket, bool usable = true,
+                           int parts = 1, const char* description = "") {
+    RomLibraryItem item;
+    item.id = QString::fromUtf8(id);
+    item.title = QString::fromUtf8(title);
+    item.socket = QString::fromUtf8(socket);
+    item.usable = usable;
+    item.parts = parts;
+    item.description = QString::fromUtf8(description);
+    if (!usable) {
+        item.reason = QStringLiteral("Already fitted.");
+    }
+    return item;
+}
+
+std::vector<RomLibraryItem> rom_library() {
+    return {library_rom("view_3_0", "View A3.0", "sideways", true, 1, "The word processor."),
+            library_rom("acorn-dfs_2_26", "Acorn DFS 2.26", "sideways", false),
+            library_rom("acorn-mos_1_20", "Acorn MOS 1.20", "mos"),
+            library_rom("acornsoft-logo_1_0e", "Logo 1.0e", "sideways", true, 2),
+            library_rom("ample-nucleus", "AMPLE Nucleus", "")};
+}
+
+QMenu* submenu(QMenu* menu, const QString& text) {
+    for (QAction* a : menu->actions()) {
+        if (a->text() == text && a->menu()) {
+            return a->menu();
+        }
+    }
+    return nullptr;
+}
+
+QStringList action_texts(QMenu* menu) {
+    QStringList texts;
+    for (QAction* a : menu->actions()) {
+        if (!a->isSeparator()) {
+            texts << a->text();
+        }
+    }
+    return texts;
+}
+
+std::optional<ordered_json> entry_at(ConfigurationFixture& f, int slot) {
+    const auto slots = f.dialog->draft().get("/sideways_bank/slots");
+    for (const auto& entry : slots.value_or(ordered_json::array())) {
+        if (entry["slot"] == slot) {
+            return entry;
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+TEST_CASE("A slot's Library offers the usable sideways ROMs by title, and fits the one chosen by its id",
+          "[configuration][memory][library]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) { f.library = rom_library(); });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> menu(memory->row_menu(2));
+    QMenu* library = submenu(menu.get(), QStringLiteral("Library"));
+    REQUIRE(library);
+    CHECK(action_texts(menu.get()).indexOf(QStringLiteral("Library")) ==
+          action_texts(menu.get()).indexOf(QStringLiteral("Browse for ROM Image...")) + 1);
+    // Not the DFS already fitted, nor a MOS, nor what has no socket.
+    CHECK(action_texts(library) == QStringList({QStringLiteral("Logo 1.0e"), QStringLiteral("View A3.0")}));
+    QAction* view = action(library, QStringLiteral("View A3.0"));
+    CHECK(view->toolTip() == QStringLiteral("The word processor."));
+    CHECK(library->toolTipsVisible());
+    view->trigger();
+    CHECK(entry_at(f, 13) == ordered_json::parse(R"({"slot": 13, "type": "rom", "image_uri": "view_3_0"})"));
+    CHECK(memory->row_title(2)->text() == QStringLiteral("View A3.0"));
+    CHECK(memory->row_label(2)->text() == QStringLiteral("IC88 \u2022"));
+}
+
+TEST_CASE("A slot's Library says so when it offers nothing", "[configuration][memory][library]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        f.library = {library_rom("acorn-dfs_2_26", "Acorn DFS 2.26", "sideways", false),
+                     library_rom("acorn-mos_1_20", "Acorn MOS 1.20", "mos")};
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> menu(memory->row_menu(3));
+    QMenu* library = submenu(menu.get(), QStringLiteral("Library"));
+    REQUIRE(library);
+    REQUIRE(library->actions().size() == 1);
+    CHECK(library->actions().front()->text() == QStringLiteral("No library ROMs for this slot"));
+    CHECK_FALSE(library->actions().front()->isEnabled());
+}
+
+TEST_CASE("A ROM set fills its slot and the one below, shown as its part 2, and clears as a pair",
+          "[configuration][memory][library]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) { f.library = rom_library(); });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    {
+        // Slot 12's lower neighbour, 11, holds BASIC: no set there.
+        std::unique_ptr<QMenu> menu(memory->row_menu(3));
+        CHECK(action_texts(submenu(menu.get(), QStringLiteral("Library"))) == QStringList{QStringLiteral("View A3.0")});
+    }
+    {
+        std::unique_ptr<QMenu> menu(memory->row_menu(2));
+        action(submenu(menu.get(), QStringLiteral("Library")), QStringLiteral("Logo 1.0e"))->trigger();
+    }
+    // One entry, which the server fits into banks 13 and 12; none for 12.
+    CHECK(entry_at(f, 13) == ordered_json::parse(R"({"slot": 13, "type": "rom", "image_uri": "acornsoft-logo_1_0e"})"));
+    CHECK_FALSE(entry_at(f, 12));
+    CHECK(memory->row_title(2)->text() == QStringLiteral("Logo 1.0e"));
+    CHECK(memory->row_title(3)->text() == QStringLiteral("Logo 1.0e part 2"));
+    CHECK(memory->row_title(3)->isEnabled());
+    CHECK(memory->row_kind(3)->currentText() == QStringLiteral("ROM"));
+    CHECK_FALSE(memory->row_kind(3)->isEnabled());
+    {
+        // Nothing to choose for a part but to clear the set; the set moves
+        // as a whole or not at all.
+        std::unique_ptr<QMenu> part(memory->row_menu(3));
+        CHECK(action_texts(part.get()) == QStringList{QStringLiteral("Clear")});
+        std::unique_ptr<QMenu> whole(memory->row_menu(2));
+        CHECK_FALSE(action(whole.get(), QStringLiteral("Move Up"))->isEnabled());
+        CHECK_FALSE(action(whole.get(), QStringLiteral("Move Down"))->isEnabled());
+        action(part.get(), QStringLiteral("Clear"))->trigger();
+    }
+    CHECK(memory->row_title(2)->text() == QStringLiteral("Empty"));
+    CHECK(memory->row_title(3)->text() == QStringLiteral("Empty"));
+    CHECK(entry_at(f, 13) == ordered_json::parse(R"({"slot": 13, "type": "empty"})"));
+    CHECK(entry_at(f, 12) == ordered_json::parse(R"({"slot": 12, "type": "empty"})"));
+    CHECK(memory->row_kind(3)->isEnabled());
+}
+
+TEST_CASE("Clearing a set's own slot clears its part too", "[configuration][memory][library]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) { f.library = rom_library(); });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    {
+        std::unique_ptr<QMenu> menu(memory->row_menu(2));
+        action(submenu(menu.get(), QStringLiteral("Library")), QStringLiteral("Logo 1.0e"))->trigger();
+    }
+    Q_EMIT memory->row_kind(2)->activated(memory->row_kind(2)->findData(QStringLiteral("empty")));
+    CHECK(memory->row_title(3)->text() == QStringLiteral("Empty"));
+    CHECK(entry_at(f, 12) == ordered_json::parse(R"({"slot": 12, "type": "empty"})"));
+}
+
+TEST_CASE("A set is not offered where the slot below does not exist", "[configuration][memory][library]") {
+    ConfigurationFixture f(model_b_with_disc(), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        auto schema = ordered_json::parse(f.schema_text);
+        for (auto& section : schema["sections"]) {
+            if (section["type"] == "sideways_bank") {
+                section["has_aliasing"] = false;
+                section["sockets"] = ordered_json::parse(R"([
+                    {"label": "Slot 15", "slots": [15], "capabilities": ["rom", "ram", "empty"]},
+                    {"label": "Slot 14", "slots": [14], "capabilities": ["rom", "ram", "empty"]}])");
+            }
+        }
+        f.schema_text = schema.dump();
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> lowest(memory->row_menu(1));
+    CHECK_FALSE(action_texts(submenu(lowest.get(), QStringLiteral("Library"))).contains(QStringLiteral("Logo 1.0e")));
+}

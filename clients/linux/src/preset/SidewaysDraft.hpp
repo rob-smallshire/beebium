@@ -70,6 +70,13 @@ public:
     void swap(std::size_t a, std::size_t b);
     void revert(std::size_t socket) { set(socket, resolved(socket)); }
 
+    // The draft names nothing for the socket: the server's default holds
+    // there, or a set fitted from the bank above fills it.
+    void remove(std::size_t socket);
+    // The slot the socket's entry names, or would: its own, or its
+    // highest-priority one.
+    int slot(std::size_t socket) const { return entry_slot(socket).value_or(sockets_[socket].priority()); }
+
     // Where the socket's entry is in the draft's slots, if it has one.
     std::optional<std::size_t> entry_index(std::size_t socket) const;
 

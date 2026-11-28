@@ -99,7 +99,7 @@ std::optional<std::size_t> SidewaysDraft::entry_index(std::size_t socket) const 
 }
 
 void SidewaysDraft::set(std::size_t socket, const SocketContent& content) {
-    const int slot = entry_slot(socket).value_or(sockets_[socket].priority());
+    const int slot = this->slot(socket);
     ordered_json slots = draft_.get(SLOTS).value_or(ordered_json::array());
     if (!slots.is_array()) {
         slots = ordered_json::array();
@@ -131,6 +131,22 @@ void SidewaysDraft::set(std::size_t socket, const SocketContent& content) {
         out.push_back(entry);
     }
     draft_.set(SLOTS, out);
+}
+
+void SidewaysDraft::remove(std::size_t socket) {
+    ordered_json slots = draft_.get(SLOTS).value_or(ordered_json::array());
+    if (!slots.is_array()) {
+        return;
+    }
+    ordered_json out = ordered_json::array();
+    for (const auto& existing : slots) {
+        if (!answers(sockets_[socket], existing)) {
+            out.push_back(existing);
+        }
+    }
+    if (out.size() != slots.size()) {
+        draft_.set(SLOTS, out);
+    }
 }
 
 void SidewaysDraft::swap(std::size_t a, std::size_t b) {
