@@ -242,9 +242,9 @@ struct MemorySectionView: View {
                         .help("Changed from the preset's MOS ROM")
                 }
 
-                mosLibraryMenu
-
                 Button("Browse…") { browseForMos() }
+
+                mosLibraryMenu
 
                 Button("Use Default") { draft.mosImageUri = originalDraft.mosImageUri }
                     .disabled(!mosChanged)
@@ -566,12 +566,13 @@ struct MemorySectionView: View {
                 ))
                 Divider()
             }
-            // The library and Browse both load a ROM in one step, so they are
+            // Browse and the library both load a ROM in one step, so they are
             // offered only where the socket can hold a ROM (#300); an
-            // "empty"-only socket shows neither.
+            // "empty"-only socket shows neither. Library sits under Browse, as it
+            // does on the disc and tape menus.
             if caps.contains("rom") {
-                sidewaysLibraryMenu(row)
                 Button("Browse for ROM image…") { browseForImage(row) }
+                sidewaysLibraryMenu(row)
             }
             Button("Clear") {
                 if let setPart {
