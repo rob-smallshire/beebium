@@ -23,7 +23,7 @@ tapes/library/acorn-welcome-cassette.json
 ```
 
 The manifest says what the item is, where it came from, what it needs from
-a machine, and which machines it is known to work on. The server reads the
+a machine, and which machines it is offered on. The server reads the
 manifests, compares them with the running or proposed machine, and lists
 the items a client may offer. Nothing about an image's contents is learned
 from the image; only the manifest speaks.
@@ -74,7 +74,7 @@ One JSON object per file. Field order is as below by convention.
 | `licence` | all | yes | The terms under which it is shipped, as a sentence, on the precedent of the ROMs already shipped. |
 | `requires` | all | yes (may be `{}`) | What the item needs from the machine, in the owning subsystem's vocabulary; see below. The server evaluates it and reports a reason when it fails. |
 | `provides` | `rom` | no | What the ROM offers to the machine, the mirror of `requires`; see below. Today one key, `filing_system`, which lets a floppy's `requires.filing_system` be matched against the fitted ROMs. |
-| `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is known to work on. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. |
+| `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is offered on: the curator's choice of where it is useful, drawn from where it works. Not a compatibility claim in either direction; BASIC II runs on a Master but is not offered there, because offering it helps nobody. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." |
 | `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
 
 Model ids are the server's own: `model-b`, `model-b-plus`,

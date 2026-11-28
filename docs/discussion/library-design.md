@@ -62,8 +62,8 @@ sessions saves the machine and resumes from that; a preset is a starting
 point, not a thing with state.
 
 **The manifest speaks; the image does not.** Nothing is learned from an
-image's contents. Title, version, requirements, the models it is known to
-work on, provenance and licence all come from the sidecar. The server
+image's contents. Title, version, requirements, the models it is offered
+on, provenance and licence all come from the sidecar. The server
 compares the manifest with the running or proposed machine and reports
 whether the item is usable and, if not, why.
 
@@ -106,7 +106,12 @@ The two halves of the manifest that drive this are `requires`, in the
 owning subsystem's vocabulary (recording format and filing system for a
 disc; socket, controller chip and MOS for a ROM; extension, ROM and Econet
 for anything), and `models`, a positive list of the models the item is
-known to work on. For discs and tapes `models` is an optional restriction
+offered on. The list is the curator's judgement of where the item is
+useful, drawn from where it works, not a compatibility claim: BASIC II
+runs on a Master and is not offered there, because the point of curation
+is to present the useful choices and spare the confusing ones. The reason
+for a model left out is therefore the neutral "Not offered on the BBC
+Master 128." For discs and tapes `models` is an optional restriction
 on top of `requires`, for the case where readable is not sensible. For ROMs
 `models` is decisive: a ROM is offered only on the models its manifest
 names, whatever `requires` says, because a ROM that loads may still be the
