@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-viewsheet_1_0.rom",
+  "sha1": "fe794801d6455b2babddcb6d132602667e5370ce",
+  "title": "ViewSheet 1.0",
+  "publisher": "Acornsoft",
+  "version": "1.0",
+  "description": "Acornsoft's ViewSheet spreadsheet for the BBC Model B and B+, the sideways ROM release that preceded the Master's built-in ViewSheet.",
+  "keywords": ["ViewSheet", "spreadsheet"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-plus", "model-b-plus-128k",
+    "model-b-integra-b"
+  ],
+  "notes": "For the Model B, B+ and their variants; the Master has ViewSheet B1.x built into its MegaROM. The ROM's own banner credits Protechnic, 1983. The release date is not recorded here yet."
+}
