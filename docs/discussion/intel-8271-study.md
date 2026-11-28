@@ -403,9 +403,11 @@ The rule for the manifest is clean: **0.9x and 1.xx are 8271-only, 2.xx are
 Identified from each image's header (title, version byte, service entry) and its
 own `*HELP` version strings. The four 8271-era releases found locally are now
 bundled in `roms/`, named `<vendor>-<name>_<major>_<minor>.rom` with the
-combined ROMs named by their DFS component version, as MAME does:
+combined ROMs then named by their DFS component version, as MAME does:
 `acorn-dfs_0_90.rom`, `acorn-dfs_0_98.rom`, `acorn-dnfs_1_00.rom` and
-`acorn-dnfs_1_20.rom`. Each was checked against the SHA-1 below after copying.
+`acorn-dnfs_1_20.rom`. The two DNFS ROMs are now named after the Acorn DNFS
+packages they are, since DFS 1.x was only supplied inside a DNFS ROM:
+`acorn-dnfs_2_00.rom` and `acorn-dnfs_3_00.rom`. Each was checked against the SHA-1 below after copying.
 
 | Release | Where | Size | SHA-1 | Header | Version strings |
 |---|---|---|---|---|---|
@@ -603,8 +605,8 @@ DFS 2.26 on an 8271 finds no controller. Proposal, minimal and server-side:
   |---|---|---|
   | 5cc0f14b8f46855c70eaa653cca4ad079b458732 | Acorn DFS 0.90 | 8271 |
   | 6df3552d5426f3a4625b9a0c7829bdba03f05e84 | Acorn DFS 0.98 | 8271 |
-  | 161f585dc45665ea77433c84afd2f95049f7f5a0 | Acorn DFS 1.00 (NFS 3.40) | 8271 |
-  | 7e3c536baeae84d6498a14e8405319e01ee78232 | Acorn DFS 1.20 (NFS 3.60) | 8271 |
+  | 161f585dc45665ea77433c84afd2f95049f7f5a0 | Acorn DNFS 2.00 | 8271 |
+  | 7e3c536baeae84d6498a14e8405319e01ee78232 | Acorn DNFS 3.00 | 8271 |
   | 822c333526d08ad4582ac0360344210ce4e3f0fb | Acorn DFS 1.22 (NFS 3.62) | 8271 |
   | cf2ebc422a8d24ec6f1a0320520c38a0e704109a | Acorn DFS 2.26 | WD1770 |
 

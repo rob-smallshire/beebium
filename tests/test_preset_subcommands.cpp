@@ -1517,7 +1517,7 @@ TEST_CASE("shipped system presets load, validate, and boot",
     const std::vector<PresetCase> cases = {
         {"beebium-model-b",        "model-b",             ""},                    // bare cassette
         {"beebium-model-b",        "model-b-disc",        "acorn-dfs_2_26.rom"},  // 1770 + DFS via preset
-        {"beebium-model-b",        "model-b-8271-disc",   "acorn-dnfs_1_20.rom"}, // 8271 + DFS 1.20 via preset
+        {"beebium-model-b",        "model-b-8271-disc",   "acorn-dnfs_3_00.rom"}, // 8271 + DFS 1.20 via preset
         {"beebium-model-b-romram", "model-b-romram-disc", "acorn-dfs_2_26.rom"},  // 1770 + DFS via preset
         {"beebium-model-b-plus",   "model-b-plus",        "acorn-dfs_2_26.rom"},  // integral DFS
     };
@@ -2966,7 +2966,7 @@ TEST_CASE("resolve-preset: an 8271 DFS with the 1770 controller is a warning at 
           "[integration][preset][resolve-preset][rom-manifest]") {
     TempDirectory temp_dir;
     auto preset_filepath = temp_dir.path() / "mismatch.preset.beebium";
-    std::ofstream(preset_filepath) << disc_preset("acorn-1770", "acorn-dnfs_1_20.rom");
+    std::ofstream(preset_filepath) << disc_preset("acorn-1770", "acorn-dnfs_3_00.rom");
 
     auto out = resolve_json(EXECUTABLE, preset_filepath.string());
 
@@ -2974,7 +2974,7 @@ TEST_CASE("resolve-preset: an 8271 DFS with the 1770 controller is a warning at 
     REQUIRE(found.size() == 1);
     CHECK(found[0].at("severity") == "warning");
     auto message = found[0].at("message").get<std::string>();
-    CHECK(message.find("DFS 1.20") != std::string::npos);
+    CHECK(message.find("DNFS 3.00") != std::string::npos);
     CHECK(message.find("8271") != std::string::npos);
     CHECK(message.find("WD1770") != std::string::npos);
 }

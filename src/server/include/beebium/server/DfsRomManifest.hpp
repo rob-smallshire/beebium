@@ -41,8 +41,8 @@ struct DfsRom {
 inline constexpr std::array<DfsRom, 6> DFS_ROMS = {{
     {"5cc0f14b8f46855c70eaa653cca4ad079b458732", "Acorn DFS 0.90", "8271"},
     {"6df3552d5426f3a4625b9a0c7829bdba03f05e84", "Acorn DFS 0.98", "8271"},
-    {"161f585dc45665ea77433c84afd2f95049f7f5a0", "Acorn DFS 1.00 (NFS 3.40)", "8271"},
-    {"7e3c536baeae84d6498a14e8405319e01ee78232", "Acorn DFS 1.20 (NFS 3.60)", "8271"},
+    {"161f585dc45665ea77433c84afd2f95049f7f5a0", "Acorn DNFS 2.00", "8271"},
+    {"7e3c536baeae84d6498a14e8405319e01ee78232", "Acorn DNFS 3.00", "8271"},
     {"822c333526d08ad4582ac0360344210ce4e3f0fb", "Acorn DFS 1.22 (NFS 3.62)", "8271"},
     {"cf2ebc422a8d24ec6f1a0320520c38a0e704109a", "Acorn DFS 2.26", "WD1770"},
 }};

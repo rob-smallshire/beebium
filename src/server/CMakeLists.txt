@@ -524,10 +524,11 @@ add_system_preset(model-b "model-b-disc" "Model B (Disc)" "1982"
     DESCRIPTION "32K Model B, 1770 DFS"
     --fdc acorn-1770 --sideways slot=14:type=rom:image=acorn-dfs_2_26.rom)
 # The Model B's original disc interface: the Intel 8271 with Acorn DFS 1.20
-# (combined with NFS 3.60), for software written for the 8271 era.
+# (in Acorn's DNFS 3.00 package, with NFS 3.60), for software written for the
+# 8271 era.
 add_system_preset(model-b "model-b-8271-disc" "Model B (8271 Disc)" "1982"
     DESCRIPTION "32K Model B, 8271 DFS 1.20"
-    --fdc acorn-8271 --sideways slot=14:type=rom:image=acorn-dnfs_1_20.rom)
+    --fdc acorn-8271 --sideways slot=14:type=rom:image=acorn-dnfs_3_00.rom)
 add_system_preset(model-b-romram "model-b-romram-disc"
     "Model B with ROM/RAM Board (Disc)" "1984"
     DESCRIPTION "Model B, ROM/RAM board, 1770 DFS"

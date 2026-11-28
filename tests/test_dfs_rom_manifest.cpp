@@ -53,8 +53,8 @@ TEST_CASE("The DFS manifest knows each bundled DFS by its contents", "[rom-manif
     const std::vector<Case> cases = {
         {"acorn-dfs_0_90.rom", "Acorn DFS 0.90", "8271"},
         {"acorn-dfs_0_98.rom", "Acorn DFS 0.98", "8271"},
-        {"acorn-dnfs_1_00.rom", "Acorn DFS 1.00 (NFS 3.40)", "8271"},
-        {"acorn-dnfs_1_20.rom", "Acorn DFS 1.20 (NFS 3.60)", "8271"},
+        {"acorn-dnfs_2_00.rom", "Acorn DNFS 2.00", "8271"},
+        {"acorn-dnfs_3_00.rom", "Acorn DNFS 3.00", "8271"},
         {"acorn-dnfs_3_02.rom", "Acorn DFS 1.22 (NFS 3.62)", "8271"},
         {"acorn-dfs_2_26.rom", "Acorn DFS 2.26", "WD1770"},
     };
@@ -76,14 +76,14 @@ TEST_CASE("The DFS manifest does not judge other ROMs", "[rom-manifest]") {
 }
 
 TEST_CASE("A DFS that fits the controller has no complaint", "[rom-manifest]") {
-    auto dfs = load_file(std::filesystem::path(BEEBIUM_ROM_DIR) / "acorn-dnfs_1_20.rom");
+    auto dfs = load_file(std::filesystem::path(BEEBIUM_ROM_DIR) / "acorn-dnfs_3_00.rom");
     const DfsRom* rom = find_dfs_rom(dfs);
     REQUIRE(rom != nullptr);
     CHECK_FALSE(dfs_controller_mismatch(*rom, "8271").has_value());
     auto complaint = dfs_controller_mismatch(*rom, "WD1770");
     REQUIRE(complaint.has_value());
-    CHECK(*complaint == "Acorn DFS 1.20 (NFS 3.60) needs the 8271 disc controller; this machine has the WD1770");
+    CHECK(*complaint == "Acorn DNFS 3.00 needs the 8271 disc controller; this machine has the WD1770");
     auto none = dfs_controller_mismatch(*rom, "");
     REQUIRE(none.has_value());
-    CHECK(*none == "Acorn DFS 1.20 (NFS 3.60) needs the 8271 disc controller; this machine has none");
+    CHECK(*none == "Acorn DNFS 3.00 needs the 8271 disc controller; this machine has none");
 }

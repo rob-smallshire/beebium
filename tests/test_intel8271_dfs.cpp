@@ -109,8 +109,8 @@ TEST_CASE("8271 DFS releases boot, catalogue, save and load", "[disc][i8271][dfs
     auto dfs_filename = GENERATE(as<std::string>{},
         "acorn-dfs_0_90.rom",      // DFS 0.90
         "acorn-dfs_0_98.rom",      // DFS 0.98
-        "acorn-dnfs_1_00.rom",     // DFS 1.00 + NFS 3.40
-        "acorn-dnfs_1_20.rom",     // DFS 1.20 + NFS 3.60
+        "acorn-dnfs_2_00.rom",     // DNFS 2.00: DFS 1.00 + NFS 3.40
+        "acorn-dnfs_3_00.rom",     // DNFS 3.00: DFS 1.20 + NFS 3.60
         "acorn-dnfs_3_02.rom");    // DFS 1.22 + NFS 3.62
     INFO("ROM: " << dfs_filename);
 

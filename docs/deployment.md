@@ -73,8 +73,8 @@ ROMs use the format `<supplier>-<product>_<version>.rom`:
 | `acorn-dfs_2_26.rom` | DFS 2.26 (1770) | 16 KB |
 | `acorn-dfs_0_90.rom` | Acorn DFS 0.90 (8271) | 8 KB |
 | `acorn-dfs_0_98.rom` | Acorn DFS 0.98 (8271) | 8 KB |
-| `acorn-dnfs_1_00.rom` | Acorn DFS 1.00 + NFS 3.40 (8271) | 16 KB |
-| `acorn-dnfs_1_20.rom` | Acorn DFS 1.20 + NFS 3.60 (8271) | 16 KB |
+| `acorn-dnfs_2_00.rom` | Acorn DNFS 2.00: DFS 1.00 + NFS 3.40 + Tube host 1.00 (8271) | 16 KB |
+| `acorn-dnfs_3_00.rom` | Acorn DNFS 3.00: DFS 1.20 + NFS 3.60 + Tube host 1.10 (8271) | 16 KB |
 | `acorn-dnfs_3_02.rom` | Acorn DFS 1.22 + NFS 3.62 (8271) | 16 KB |
 | `acorn-mos_3_20.rom` | MOS 3.20 for BBC Master 128 (the MOS half of the 128K ROM) | 16 KB |
 | `acorn-dfs_2_24.rom` | DFS 2.24, Master MOS 3.20 bank 9 | 16 KB |
