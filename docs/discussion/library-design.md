@@ -74,12 +74,10 @@ working by bare name or path. CI prints a count of undescribed files per
 library directory so the remaining curation is visible without blocking.
 ROMs are the exception: every ROM the server ships has a sidecar, since the
 sidecar is also the ROM's record of title, hash, provenance and licence
-and what lets the hard-coded ROM manifests retire; a ROM that is never
-offered, because presets fit it (the BASIC ROMs) or the machine has it
-built in (the Master's ADFS releases), says `"offered": false` and is
-listed with the reason "Not offered in the library." Its `models` still
-records what it is for, so the Terminal ROM is seen to be a Master ROM; an
-empty list would have lost that. CI fails on a ROM without a sidecar.
+and what lets the hard-coded ROM manifests retire. Whether a described
+ROM is offered to a machine is the server's judgement from the machine's
+contents, below, not a mark in the sidecar. CI fails on a ROM without a
+sidecar.
 
 **Writability is a property of the item, not the kind**, and the server
 knows it without the manifest saying so. A floppy image and a plain UEF are
@@ -123,7 +121,20 @@ Master 128." For discs and tapes `models` is an optional restriction
 on top of `requires`, for the case where readable is not sensible. For ROMs
 `models` is decisive: a ROM is offered only on the models its manifest
 names, whatever `requires` says, because a ROM that loads may still be the
-wrong one, as the Model B and Master ANFS releases show. A new model
+wrong one, as the Model B and Master ANFS releases show.
+
+**The library offers what the machine lacks.** Two checks rest on the
+machine rather than the model, so they are the server's and no sidecar
+field carries them: a ROM already fitted anywhere, matched by SHA-1, is
+not offered ("Already fitted."), and a ROM providing something the
+machine already has, today a filing system, is not offered ("This
+machine already has a DFS."). This is what makes DFS 2.45 noise on a
+Master 128, which has DFS 2.24 built in, and welcome on a Master Compact,
+which has none, with one sidecar listing both; and what hides a preset's
+BASIC, ADFS and Terminal ROMs on the machine that fitted them while still
+offering BASIC to a machine built without one. A static mark in the
+sidecar (an empty `models` list, then an `offered` flag) was tried and
+rejected on 2026-11-28 for exactly the Master Compact case. A new model
 variant therefore offers no ROMs until its sidecars are curated, which is
 the honest state; CI prints a matrix of models against the ROMs each
 offers so the gap is seen. The details and the settled questions are in
@@ -285,8 +296,7 @@ the same bump.
 For every manifest: it parses, `schema` is 1, `kind` matches its
 directory, `filename` is the stem plus a known extension and the file
 exists, `sha1` matches, required fields are present, `models` holds only
-known model ids and is present for a ROM (empty means never offered),
-`requires` holds only the keys
+known model ids and is non-empty for a ROM, `requires` holds only the keys
 and values allowed for the kind, and `source` and `licence` name no
 private host or path. A payload without a manifest is not checked and not
 a failure; its count is printed. A ROM without a manifest is a failure.
@@ -336,7 +346,8 @@ follow the listing. Shipped in the next minor release with #319.
 | Id | The file stem; not repeated in the manifest |
 | `fdc_chip` vocabulary | Chip names, `8271` and `WD1770` |
 | Description | One per item; two sentences means two items or `notes` |
-| Files without a sidecar | Discs and tapes: ignored, built out progressively. ROMs: every shipped ROM has one; never offered is `"offered": false`, with `models` still saying what it is for |
+| Files without a sidecar | Discs and tapes: ignored, built out progressively. ROMs: every shipped ROM has one |
+| A ROM the machine already has | Not offered: same SHA-1 fitted, or the same filing system provided. The server's check, not a sidecar field |
 | Any-of requirements | Not expressible; a new key names what is really needed |
 | Presets | Create machines; carry their own disc, copied per machine; never borrow |
 | Release | Minor, with #319 |
