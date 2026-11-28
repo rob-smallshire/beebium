@@ -912,8 +912,11 @@ title, usable, reason and writable.
 tree, as `docs/library-manifest.md` "What CI checks" lists, and CI's
 preflight job runs it. It reads a disc's payload from inside its `.tar.xz`
 master, prints the count of files with no sidecar in each directory and the
-models-against-ROMs matrix, and exits 1 on a fault. With `--review` it prints
-every sidecar as one Markdown table for the curator instead.
+models-against-ROMs matrix with a line for the ROMs never offered, and exits
+1 on a fault. With `--review` it prints every sidecar as one Markdown table
+for the curator instead. With `--require-rom-sidecars` a ROM in `roms/` or a
+plugin's `roms/` without a sidecar is a fault; CI does not pass it until the
+ROM set is described.
 
 `copy-from-library <id> <destination> [--overwrite]` copies an item's master,
 never a working copy, to a file of the user's own. It works for every kind:

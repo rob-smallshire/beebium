@@ -16,16 +16,21 @@
 
     python tools/library/validate_sidecars.py            # check; exit 1 on a fault
     python tools/library/validate_sidecars.py --review   # the Markdown review table
+    python tools/library/validate_sidecars.py --require-rom-sidecars  # every ROM described
 
 Every sidecar in a library directory is checked: it parses; `schema` is 1;
 `kind` is the directory's; `filename` is the stem plus an extension the kind
 takes, and the payload exists (loose in the directory, or a member of one of
 its .tar.xz masters); `sha1` is the payload's; the required fields are present
-and non-empty; `models` holds only known model ids and, for a ROM, is not
-empty; `requires` and `provides` hold only the keys and values the kind takes;
-`source` and `licence` name no private path or host. A payload without a
-sidecar is not a fault: the count of them in each directory is printed, as is
-the matrix of models against the ROMs each is offered.
+and non-empty; `models` holds only known model ids, is present for a ROM (an
+empty list says the ROM is never offered) and, for a disc or tape, is not an
+empty list (leave it out to offer the item on any model); `requires` and
+`provides` hold only the keys and values the kind takes; `source` and
+`licence` name no private path or host. A payload without a sidecar is not a
+fault: the count of them in each directory is printed, as is the matrix of
+models against the ROMs each is offered, and the ROMs never offered. With
+--require-rom-sidecars, a ROM in roms/ or a plugin's roms/ without a sidecar
+is a fault.
 
 The script reads the source tree, standard library only, so it runs before
 anything is built. Run it from anywhere; --root names another tree.
@@ -232,8 +237,9 @@ def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | Non
         for model in listed:
             if model not in models:
                 report.fault(path, root, f"'models' names {model!r}, which is not a model")
-        if kind == ROM and not listed:
-            report.fault(path, root, "'models' is empty, which a rom's may not be")
+        if kind != ROM and not listed:
+            report.fault(path, root, f"'models' is empty, which would offer the {kind} on no "
+                         "model; leave it out to offer it on any")
     check_requires(sidecar, root, report)
     check_provides(sidecar, root, report)
     for name in ("source", "licence"):
@@ -243,7 +249,7 @@ def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | Non
     report.sidecars.append(sidecar)
 
 
-def validate(root: Path) -> Report:
+def validate(root: Path, require_rom_sidecars: bool = False) -> Report:
     report = Report()
     models = known_model_ids(root)
     for directory in library_directories(root):
@@ -260,16 +266,26 @@ def validate(root: Path) -> Report:
                        if Path(name).suffix.lower() in kinds and Path(name).stem not in described]
         if found:
             report.undescribed[directory.relpath] = len(undescribed)
+        if require_rom_sidecars and directory.kind == ROM:
+            for name in sorted(undescribed):
+                report.fault(dirpath / name, root, "has no sidecar, which every shipped rom must")
     return report
 
 
 def rom_matrix(report: Report, models: list[str]) -> list[str]:
-    """One line per model: the ROMs a picker would offer on it."""
+    """One line per model: the ROMs a picker would offer on it; then one line
+    for the ROMs never offered (an empty models list)."""
     roms = [s for s in report.sidecars if s.kind == ROM]
     lines = []
+
+    def line(label: str, ids: list[str]) -> str:
+        return f"  {label}: {len(ids)}" + (f" ({', '.join(ids)})" if ids else "")
+
     for model in models:
-        offered = sorted(s.path.stem for s in roms if model in (s.data.get("models") or []))
-        lines.append(f"  {model}: {len(offered)}" + (f" ({', '.join(offered)})" if offered else ""))
+        lines.append(line(model, sorted(s.path.stem for s in roms
+                                        if model in (s.data.get("models") or []))))
+    lines.append(line("never offered", sorted(s.path.stem for s in roms
+                                              if s.data.get("models") == [])))
     return lines
 
 
@@ -297,7 +313,7 @@ def review_table(report: Report) -> str:
         d = s.data
         lines.append("| " + " | ".join([
             _cell(s.path.stem), _cell(s.kind), _cell(d.get("title", "")),
-            _cell(_summarise(d.get("models"))) or "any",
+            "never offered" if d.get("models") == [] else _cell(_summarise(d.get("models"))) or "any",
             _cell(_summarise(d.get("requires"))), _cell(_summarise(d.get("provides"))),
             _cell(d.get("date", "")), _cell(d.get("licence", ""), limit=60),
         ]) + " |")
@@ -308,11 +324,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--review", action="store_true",
                         help="print every sidecar as one Markdown review table, and check nothing")
+    parser.add_argument("--require-rom-sidecars", action="store_true",
+                        help="fault every ROM in roms/ or a plugin's roms/ that has no sidecar")
     parser.add_argument("--root", type=Path, default=REPO_ROOT,
                         help="the source tree (default: this repository)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
-    report = validate(root)
+    report = validate(root, require_rom_sidecars=args.require_rom_sidecars)
     if args.review:
         sys.stdout.write(review_table(report))
         return 0
