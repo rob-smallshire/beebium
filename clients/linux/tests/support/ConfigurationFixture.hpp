@@ -64,6 +64,8 @@ struct ConfigurationFixture {
     // A real server to judge the draft's edits; the preset's own
     // resolution stays the one given.
     QString resolving_filepath;
+    // A real server to list the ROM library for the draft.
+    QString listing_filepath;
     CoreCli cli;
     std::unique_ptr<NewMachineDialog> dialog;
 
@@ -97,7 +99,25 @@ struct ConfigurationFixture {
         host.list_rom_library = [this](const QString&, const QByteArray& draft,
                                        NewMachineHost::RomLibrary done) {
             listed.push_back(nlohmann::ordered_json::parse(draft.toStdString()));
-            done(library);
+            if (listing_filepath.isEmpty()) {
+                done(library);
+                return;
+            }
+            // The real server's listing, as the application asks for it.
+            const QString draft_filepath =
+                directory.filePath(QStringLiteral("listed-%1.json").arg(listed.size()));
+            QFile file(draft_filepath);
+            if (!file.open(QIODevice::WriteOnly)) {
+                done({});
+                return;
+            }
+            file.write(draft);
+            file.close();
+            cli.run(listing_filepath, rom_library_arguments(draft_filepath, {}),
+                    [done = std::move(done)](const CliResult& result) {
+                        done(result.ok() ? parse_rom_library(result.standard_output)
+                                         : std::vector<RomLibraryItem>{});
+                    });
         };
         host.resolve_runner = [this](const QString&, const QStringList& arguments, CoreCli::Done done) {
             ++resolutions;
