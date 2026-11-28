@@ -1121,9 +1121,17 @@ Logo 1.0e, slot 10 shows Logo 1.0e part 2; launch -> *HELP lists LOGO twice,
 and `list-library rom` on the running machine says Logo 1.0e is "Already
 fitted.".
 
-Scenario: New Machine, Master 128, Memory, MOS field's picker -> MOS 3.20 and
-MOS 3.50 only; choose 3.50 -> the field shows "Acorn MOS 3.50" and banks 9-15
-re-derive to the 3.50 set.
+Scenario: New Machine, Master 128, Memory, MOS field's picker -> MOS 3.50 only,
+since the fitted 3.20 is "Already fitted." and so not offered; choose 3.50 ->
+the field shows "Acorn MOS 3.50" and banks 9-15 re-derive to the 3.50 set; Use
+Default restores 3.20. On a Model B, whose only library MOS is the one fitted,
+the picker shows its greyed empty line unless the user has browsed to another
+MOS, when MOS 1.20 is offered back.
+
+The rows a set fills move together, or not at all: in a Memory list that
+reorders banks by dragging, a set's parts are anchors like an unfitted
+cartridge bank, so the pair cannot be split into non-adjacent banks and
+refused at launch.
 
 ## 6. Display
 
