@@ -319,7 +319,7 @@ TEST_CASE("A library disc restricted to some models is not usable on the others"
     const auto item = floppy_item("{}", "  \"models\": [\"master-128\"],\n");
     CHECK(evaluate(item, master_128()).usable);
     CHECK(evaluate(item, model_b_with_1770()).reason ==
-          "Not known to work on the BBC Model B.");
+          "Does not work on the BBC Model B.");
 }
 
 TEST_CASE("The fitted ROMs say which filing systems a machine has", "[library][usability]") {
@@ -493,7 +493,7 @@ TEST_CASE("A ROM's models are decisive", "[library][rom][usability]") {
     const auto items = read_library_dirpath(dir.path(), Kind::Rom);
     REQUIRE(items.size() == 1);
     CHECK(evaluate(items[0], master_128()).usable);
-    CHECK(evaluate(items[0], model_b_with_1770()).reason == "Not known to work on the BBC Model B.");
+    CHECK(evaluate(items[0], model_b_with_1770()).reason == "Does not work on the BBC Model B.");
 }
 
 TEST_CASE("A filing system ROM needs the controller it drives", "[library][rom][usability]") {

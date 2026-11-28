@@ -253,7 +253,7 @@ TEST_CASE("ListLibrary on a Model B with an 8271 refuses MFM", "[grpc][library]"
     CHECK(fixture.listed("welcome").usable());
     CHECK(fixture.listed("adfs-welcome").reason() ==
           "Needs a double-density controller; this machine has the 8271.");
-    CHECK(fixture.listed("master-only").reason() == "Not known to work on the BBC Model B.");
+    CHECK(fixture.listed("master-only").reason() == "Does not work on the BBC Model B.");
 }
 
 TEST_CASE("ListLibrary on a Model B with a 1770 and no ADFS refuses ADFS discs",

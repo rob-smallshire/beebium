@@ -837,7 +837,7 @@ Econet is enabled. The first requirement that fails gives the reason:
 | any floppy, no controller | This machine has no disc controller. |
 | `recording: mfm` on an 8271 | Needs a double-density controller; this machine has the 8271. |
 | `filing_system` | Needs an ADFS ROM; this machine has none. (or a DFS ROM) |
-| `models` | Not known to work on the BBC Model B. |
+| `models` | Does not work on the BBC Model B. |
 | `extension` | Needs the Hybrid Music 5000 fitted. (the plugin's display name) |
 | `rom` | Needs the hybrid-ample_1_00 ROM. (the ROM's title once ROMs have sidecars) |
 | `econet` | Needs Econet enabled. |
@@ -855,7 +855,7 @@ directory, and is titled by its id.
 and in each plugin's `roms/` directory, read at assembly
 (`load_rom_library`). A rom sidecar must give `requires.socket` and a
 non-empty `models`, and may give `provides`. `models` is decisive. The
-reasons a ROM is not usable are "Not known to work on the BBC Model B.",
+reasons a ROM is not usable are "Does not work on the BBC Model B.",
 "Needs the WD1770 disc controller; this machine has the 8271." (or "has
 none."), and "Needs Acorn MOS 3.20 as the MOS." for `requires.mos`, matched
 against the fitted MOS's SHA-1. A ROM is never writable and has no working

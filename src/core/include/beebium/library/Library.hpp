@@ -173,7 +173,7 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
         std::find(item.models.begin(), item.models.end(), facts.model_id) == item.models.end()) {
         const std::string& model =
             facts.model_display_name.empty() ? facts.model_id : facts.model_display_name;
-        return refuse("Not known to work on the " + model + ".");
+        return refuse("Does not work on the " + model + ".");
     }
     for (const auto& extension : needs.extensions) {
         if (facts.attached_extensions.contains(extension)) continue;
