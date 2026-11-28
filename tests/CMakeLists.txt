@@ -123,8 +123,10 @@ target_link_libraries(test_library PRIVATE
 )
 target_compile_definitions(test_library PRIVATE
     BEEBIUM_FLOPPY_LIBRARY_DIR="${CMAKE_BINARY_DIR}/src/server/discs/library"
+    BEEBIUM_SOURCE_ROM_DIR="${BEEBIUM_ROM_DIR}"
+    BEEBIUM_STAGED_ROM_DIR="${CMAKE_BINARY_DIR}/roms"
 )
-add_dependencies(test_library beebium-floppy-library)
+add_dependencies(test_library beebium-floppy-library beebium-bundled-roms)
 catch_discover_tests(test_library)
 
 # DiscPaths: what a machine opens for a disc a launch names, and what it copies.

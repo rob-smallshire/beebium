@@ -386,8 +386,10 @@ file(MAKE_DIRECTORY ${ROM_OUTPUT_DIR})
 # (Tube coprocessor ROMs are not here: they ship inside each coprocessor
 # plugin's roms/ directory and load via the extension.) Staged by one target
 # the server depends on, like the blank templates below, so building
-# beebium-server alone stages the ROMs it boots.
-file(GLOB BUNDLED_ROM_FILEPATHS CONFIGURE_DEPENDS "${BEEBIUM_ROM_DIR}/*.rom")
+# beebium-server alone stages the ROMs it boots. Each ROM's library sidecar
+# (<id>.json, #321) is staged beside it, as LibraryService reads it there.
+file(GLOB BUNDLED_ROM_FILEPATHS CONFIGURE_DEPENDS
+    "${BEEBIUM_ROM_DIR}/*.rom" "${BEEBIUM_ROM_DIR}/*.json")
 add_custom_target(beebium-bundled-roms
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${BUNDLED_ROM_FILEPATHS}
@@ -790,7 +792,7 @@ if(NOT WIN32)
 endif()
 install(DIRECTORY ${BEEBIUM_ROM_DIR}/
     DESTINATION share/beebium/roms
-    FILES_MATCHING PATTERN "*.rom"
+    FILES_MATCHING PATTERN "*.rom" PATTERN "*.json"
 )
 install(DIRECTORY ${PRESETS_OUTPUT_DIR}/
     DESTINATION share/beebium/presets

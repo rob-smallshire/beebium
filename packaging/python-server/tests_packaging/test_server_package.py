@@ -70,6 +70,8 @@ def test_bundle_and_rom_dir_exist_under_the_bundle():
     assert roms.is_dir(), f"no ROM directory in the bundle: {roms}"
     assert bundle in roms.parents
     assert any(roms.glob("*mos*.rom")), f"no MOS ROM in {roms}"
+    # The library's ROM sidecars (#321) ship beside their ROMs.
+    assert any(roms.glob("*.json")), f"no ROM library sidecar in {roms}"
     # Presets live under the bundle too (their presence is checked separately);
     # this only pins the path, which holds whether or not the dir exists.
     assert bundle in beebium.server.preset_dirpath().parents

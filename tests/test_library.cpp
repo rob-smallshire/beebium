@@ -22,6 +22,7 @@
 #include "beebium/library/Library.hpp"
 #include "beebium/server/LibraryLoader.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -379,6 +380,25 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
     }
 #else
     SKIP("BEEBIUM_FLOPPY_LIBRARY_DIR is not defined");
+#endif
+}
+
+TEST_CASE("The ROM sidecars are staged beside their ROMs", "[library][bundled]") {
+#if defined(BEEBIUM_SOURCE_ROM_DIR) && defined(BEEBIUM_STAGED_ROM_DIR)
+    std::vector<std::string> source_ids;
+    for (const auto& entry : std::filesystem::directory_iterator(BEEBIUM_SOURCE_ROM_DIR)) {
+        if (entry.path().extension() == ".json") source_ids.push_back(entry.path().stem().string());
+    }
+    std::sort(source_ids.begin(), source_ids.end());
+    std::ostringstream complaints;
+    const auto items = read_library_dirpath(BEEBIUM_STAGED_ROM_DIR, Kind::Rom, complaints);
+    CHECK(complaints.str().empty());
+    std::vector<std::string> staged_ids;
+    for (const auto& item : items) staged_ids.push_back(item.id);
+    std::sort(staged_ids.begin(), staged_ids.end());
+    CHECK(staged_ids == source_ids);
+#else
+    SKIP("BEEBIUM_SOURCE_ROM_DIR or BEEBIUM_STAGED_ROM_DIR is not defined");
 #endif
 }
 
