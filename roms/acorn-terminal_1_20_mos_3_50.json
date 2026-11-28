@@ -12,5 +12,5 @@
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways", "mos": "acorn-mos_3_50" },
   "models": ["master-128"],
-  "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set. The mos requirement is real: the bank carries MOS 3.50's overflow code, so it is not interchangeable with the other MOS's Terminal. The release date is not recorded here yet."
+  "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set. The mos requirement is real: the bank carries MOS 3.50's overflow code, so it is not interchangeable with the other MOS's Terminal."
 }

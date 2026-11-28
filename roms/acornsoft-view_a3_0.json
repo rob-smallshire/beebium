@@ -16,5 +16,5 @@
     "model-b-watford-rom-ram", "model-b-plus", "model-b-plus-128k",
     "model-b-integra-b"
   ],
-  "notes": "For the Model B, B+ and their variants; the Master has View B3.x built into its MegaROM. The release date is not recorded here yet."
+  "notes": "For the Model B, B+ and their variants; the Master has View B3.x built into its MegaROM."
 }

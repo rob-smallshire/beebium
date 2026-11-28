@@ -12,5 +12,5 @@
   "licence": "To be written during curation.",
   "requires": { "socket": "mos" },
   "models": ["model-b-plus", "model-b-plus-128k"],
-  "notes": "For the B+ and B+ 128K. The release date is not recorded here yet."
+  "notes": "For the B+ and B+ 128K."
 }

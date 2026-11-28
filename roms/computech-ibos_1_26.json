@@ -12,5 +12,5 @@
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways" },
   "models": ["model-b-integra-b"],
-  "notes": "For the Integra-B only, which requires it and fits it in slot 15, so the library never has occasion to offer it: on an Integra-B it is already fitted, and no other model takes it. The release date is not recorded here yet."
+  "notes": "For the Integra-B only, which requires it and fits it in slot 15, so the library never has occasion to offer it: on an Integra-B it is already fitted, and no other model takes it."
 }

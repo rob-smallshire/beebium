@@ -12,5 +12,5 @@
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways" },
   "models": ["master-128"],
-  "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set. The release date is not recorded here yet."
+  "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set."
 }

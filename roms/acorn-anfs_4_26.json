@@ -12,5 +12,5 @@
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways", "econet": true },
   "models": ["master-128"],
-  "notes": "For the Master 128 and the Master Compact; the Compact is added to models when that model exists. Every ANFS needs Econet fitted. Provides no disc filing system. The release date is not recorded here yet."
+  "notes": "For the Master 128 and the Master Compact; the Compact is added to models when that model exists. Every ANFS needs Econet fitted. Provides no disc filing system."
 }

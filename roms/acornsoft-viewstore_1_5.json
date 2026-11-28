@@ -16,5 +16,5 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k", "master-128"
   ],
-  "notes": "For every model, the Master included: ViewStore is not part of the Master's MegaROM. The ROM's own banner is dated 1985. The release date is not recorded here yet."
+  "notes": "For every model, the Master included: ViewStore is not part of the Master's MegaROM. The ROM's own banner is dated 1985."
 }

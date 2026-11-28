@@ -12,5 +12,5 @@
   "licence": "To be written during curation.",
   "requires": { "socket": "mos" },
   "models": ["master-128"],
-  "notes": "For the Master 128. The release date is not recorded here yet."
+  "notes": "For the Master 128."
 }

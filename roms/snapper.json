@@ -15,5 +15,5 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k", "master-128"
   ],
-  "notes": "For every model; needs nothing in particular. A ROMFS ROM, not a service ROM: the game is loaded from it through the ROM filing system. No version is recorded. The release date is not recorded here yet."
+  "notes": "For every model; needs nothing in particular. A ROMFS ROM, not a service ROM: the game is loaded from it through the ROM filing system. No version is recorded."
 }

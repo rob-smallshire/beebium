@@ -16,5 +16,5 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k", "master-128"
   ],
-  "notes": "For every model. The Music 5000 does not need AMPLE to be used, but AMPLE needs the Music 5000, so the board is required. The Music 5000 presets fit it in slot 4. The release date is not recorded here yet."
+  "notes": "For every model. The Music 5000 does not need AMPLE to be used, but AMPLE needs the Music 5000, so the board is required. The Music 5000 presets fit it in slot 4."
 }

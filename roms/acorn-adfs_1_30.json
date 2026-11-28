@@ -17,5 +17,5 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k"
   ],
-  "notes": "Offered on the Model B and B+. Not offered on the Master, whose ADFS is built into its MOS ROM; the Master ADFS releases (1.50, 2.03) are not offered in the library for the same reason. The release date is not recorded here yet."
+  "notes": "Offered on the Model B and B+. Not offered on the Master, whose ADFS is built into its MOS ROM; the Master ADFS releases (1.50, 2.03) are not offered in the library for the same reason."
 }

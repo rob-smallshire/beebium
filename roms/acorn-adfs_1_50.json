@@ -13,5 +13,5 @@
   "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
   "provides": { "filing_system": "adfs" },
   "models": ["master-128"],
-  "notes": "A Master ROM, bank 13 of the MOS 3.20 set. The release date is not recorded here yet."
+  "notes": "A Master ROM, bank 13 of the MOS 3.20 set."
 }
