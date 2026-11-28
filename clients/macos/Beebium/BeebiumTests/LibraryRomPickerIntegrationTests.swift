@@ -1,0 +1,121 @@
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+import Foundation
+import XCTest
+@testable import Beebium
+
+/// Real-server integration test for the #321 configurator ROM pickers (spec
+/// 5.10): the macOS client lists the server's ROM library for a draft through
+/// the same CLI path the New Machine dialog uses (`CoreCLI.listLibraryRoms` over
+/// `list-library rom --format jsonl --preset`), and the picker's pure rules
+/// split it into the MOS and sideways menus the way the configurator shows them.
+/// It runs the real server subcommand, not the GUI, so it is not GUI automation.
+///
+/// Skipped unless BEEBIUM_LIBRARY_INTEGRATION=1 (note the TEST_RUNNER_ prefix,
+/// which Xcode strips before the host process sees it):
+///   TEST_RUNNER_BEEBIUM_LIBRARY_INTEGRATION=1 xcodebuild test -scheme Beebium \
+///     -configuration Debug -destination 'platform=macOS' \
+///     -only-testing:BeebiumTests/LibraryRomPickerIntegrationTests
+@MainActor
+final class LibraryRomPickerIntegrationTests: XCTestCase {
+
+    /// List the ROM library for a bare draft of `model`, through the client's own
+    /// CLI wrapper, against the server `serverName` and the repository's ROMs.
+    private func listRoms(model: String, serverName: String) async throws -> [LibraryEntry] {
+        guard ProcessInfo.processInfo.environment["BEEBIUM_LIBRARY_INTEGRATION"] == "1" else {
+            throw XCTSkip("set BEEBIUM_LIBRARY_INTEGRATION=1 to run the #321 ROM picker test")
+        }
+        guard let serverPath = Self.findServer(serverName) else {
+            throw XCTSkip("\(serverName) executable not found")
+        }
+        let romDirpath = Self.repoRoot(from: serverPath).appendingPathComponent("roms").path
+        guard FileManager.default.fileExists(atPath: romDirpath) else {
+            throw XCTSkip("the repository roms directory was not found")
+        }
+        let url = try PresetManager.writeTemporaryPreset(MachineDraft(model: model))
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cli = CoreCLI()
+        guard let entries = await cli.listLibraryRoms(
+            presetPath: url.path, executablePath: serverPath, romDirpath: romDirpath) else {
+            XCTFail("list-library rom did not run")
+            return []
+        }
+        return entries
+    }
+
+    /// A Model B offers the ROM sets (Logo, ISO Pascal) and the languages in its
+    /// sideways menu; choosing a set yields the part files that classify back to
+    /// it, so both banks read as the set.
+    func testModelBSidewaysMenuOffersSetsAndLanguages() async throws {
+        let entries = try await listRoms(model: "model-b", serverName: "beebium-model-b")
+
+        // With the whole machine's banks free, a set is offered.
+        let sideways = RomLibraryMenu.sidewaysItems(from: entries, consecutiveFreeBanksBelow: 8)
+        let ids = Set(sideways.map(\.id))
+        XCTAssertTrue(ids.contains("acornsoft-logo_1_0e"), "Logo should be offered")
+        XCTAssertTrue(ids.contains("acornsoft-iso-pascal_1_10"), "ISO Pascal should be offered")
+        XCTAssertTrue(ids.contains("acornsoft-forth_1_03"), "a language should be offered")
+
+        // BASIC is never offered (presets fit it), and the menu only lists usable
+        // items, so a DFS (which needs a controller this draft lacks) is absent.
+        XCTAssertFalse(ids.contains("acorn-dfs_2_45"), "a DFS needs a controller, so it is hidden")
+
+        // A set chosen at a bank writes its parts as <id>.n.rom, which classify
+        // back to the set across the banks it fills.
+        guard let logo = sideways.first(where: { $0.id == "acornsoft-logo_1_0e" }) else {
+            return XCTFail("Logo missing")
+        }
+        let images = RomLibraryMenu.partImages(forSet: logo)
+        XCTAssertEqual(images, ["acornsoft-logo_1_0e.1.rom", "acornsoft-logo_1_0e.2.rom"])
+        XCTAssertEqual(RomLibraryMenu.setPart(ofImage: images[0], in: entries)?.partNumber, 1)
+        XCTAssertEqual(RomLibraryMenu.setPart(ofImage: images[1], in: entries)?.partNumber, 2)
+
+        // With no free bank below, the set is dropped but the languages stay.
+        let tight = Set(RomLibraryMenu.sidewaysItems(
+            from: entries, consecutiveFreeBanksBelow: 0).map(\.id))
+        XCTAssertFalse(tight.contains("acornsoft-logo_1_0e"), "no room for a set with no free bank")
+        XCTAssertTrue(tight.contains("acornsoft-forth_1_03"), "a single ROM still fits")
+    }
+
+    /// A Master 128 (default MOS 3.20) offers only the MOS it does not already
+    /// have in its MOS picker: 3.50, not the fitted 3.20, and not the B / B+ MOSes.
+    func testMasterMosPickerOffersOnlyTheUnfittedMos() async throws {
+        let entries = try await listRoms(model: "master-128", serverName: "beebium-master-128")
+        let mos = RomLibraryMenu.mosItems(from: entries)
+        XCTAssertEqual(mos.map(\.id), ["acorn-mos_3_50"],
+                       "the fitted 3.20 is 'Already fitted' and hidden; the B/B+ MOSes are not offered")
+        // The fitted MOS is still in the raw listing, just not usable.
+        XCTAssertEqual(entries.first { $0.id == "acorn-mos_3_20" }?.usable, false)
+    }
+
+    // MARK: - Helpers
+
+    private static func findServer(_ name: String) -> String? {
+        if let frameworks = Bundle.main.privateFrameworksPath {
+            let path = "\(frameworks)/\(name)"
+            if FileManager.default.isExecutableFile(atPath: path) { return path }
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let build = home.appendingPathComponent("Code/beebium/build/src/server/\(name)").path
+        if FileManager.default.isExecutableFile(atPath: build) { return build }
+        return nil
+    }
+
+    /// The repository root from a server path .../build/src/server/<name>.
+    private static func repoRoot(from serverPath: String) -> URL {
+        URL(fileURLWithPath: (serverPath as NSString).deletingLastPathComponent)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+}

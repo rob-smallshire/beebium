@@ -115,6 +115,7 @@
 		44CFFA37FCA909B67E296E53 /* RomTitleCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89D4F5285CFD741418E4365C /* RomTitleCache.swift */; };
 		44FF38917718C8C09556A62A /* indicator.grpc.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03C4898953F0003B85113EC0 /* indicator.grpc.swift */; };
 		459E43892ABC4B7BD46E2F08 /* LiveAudioInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A5E04E69549C0592476FEBE /* LiveAudioInputTests.swift */; };
+		467780D0D56477B7EAC9D7CF /* RomLibraryMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25E95FE0ED7FB50E5883637 /* RomLibraryMenuTests.swift */; };
 		47FD133746DA2EEA77B73EDC /* econet.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = D969BBA00E4077B69BBCACAF /* econet.pb.swift */; };
 		49FEE51472DA8FB96B3587EA /* econet_transport.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6020BCD62F9F79F3019AB3D /* econet_transport.pb.swift */; };
 		4AD0CF022E27D94F9FB1FEDC /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FAB928B6093490D60EECA734 /* MetalKit.framework */; };
@@ -272,6 +273,7 @@
 		CC184BBA4B126032E36F04DB /* FocusDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9D42AD7DD904E1B5B80617 /* FocusDiagnostics.swift */; };
 		CC3CDA8C1FB5B978B592EADE /* EconetClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 115851A5C42EB33AAB063B35 /* EconetClientTests.swift */; };
 		CCF53B2BFF28A41B641DEA7A /* FileReferenceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74BC34119DE428F9D633CD8 /* FileReferenceView.swift */; };
+		CD5CD7640905B2DCEC62CE65 /* LibraryRomPickerIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CDB5B00D805913C61B55106 /* LibraryRomPickerIntegrationTests.swift */; };
 		CFE3E67E8128083CCC839C89 /* ScsiDiscEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0C6F5673F086F459EA3FDC /* ScsiDiscEditor.swift */; };
 		D0360065AC6EC0990736FA5F /* MetalRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76BA8A6733683FD5607B8A29 /* MetalRenderer.swift */; };
 		D36CEEAAE7E54882BCC36508 /* EmulatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2D7FC4E0D4B86900F8E309A /* EmulatorView.swift */; };
@@ -562,6 +564,7 @@
 		9B12B8134D637D81FD9FD50D /* StructuredListAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructuredListAdapterTests.swift; sourceTree = "<group>"; };
 		9C2BCB8ED24D409A21A27A8C /* PopoverTextField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverTextField.swift; sourceTree = "<group>"; };
 		9CD03C0FA5A6E6032A953101 /* SelectionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionCoordinatorTests.swift; sourceTree = "<group>"; };
+		9CDB5B00D805913C61B55106 /* LibraryRomPickerIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryRomPickerIntegrationTests.swift; sourceTree = "<group>"; };
 		9D274273D6C4A71E5872C6F7 /* WelcomePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomePage.swift; sourceTree = "<group>"; };
 		9D59B36AC9E2A59CA68F4FD3 /* ExtensionViewRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionViewRenderer.swift; sourceTree = "<group>"; };
 		9D659BB72716A3C416153CE4 /* MachinePackageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachinePackageTests.swift; sourceTree = "<group>"; };
@@ -573,6 +576,7 @@
 		9E2D986E738350D95B4C5BFA /* MachineManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachineManagerTests.swift; sourceTree = "<group>"; };
 		A16BD17340EC98E2C5EF1127 /* audio.proto */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.protobuf; path = audio.proto; sourceTree = "<group>"; };
 		A23791D4D4E455D1E91ADF78 /* SavedMachinesModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedMachinesModelTests.swift; sourceTree = "<group>"; };
+		A25E95FE0ED7FB50E5883637 /* RomLibraryMenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RomLibraryMenuTests.swift; sourceTree = "<group>"; };
 		A2D7FC4E0D4B86900F8E309A /* EmulatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorView.swift; sourceTree = "<group>"; };
 		A32A705682AF714B2B54471F /* aun.grpc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aun.grpc.swift; sourceTree = "<group>"; };
 		A3BEAA83FA16284B08EE75DC /* ProtocolFingerprint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtocolFingerprint.swift; sourceTree = "<group>"; };
@@ -1114,6 +1118,7 @@
 				BBFC7394EF4EAF43B7BB1EC8 /* LevelMeterStateTests.swift */,
 				390F2884141A2FEC792A4099 /* LibraryDiscIntegrationTests.swift */,
 				F76F20ABC5974FC7CAF68A3F /* LibraryItemMenuTests.swift */,
+				9CDB5B00D805913C61B55106 /* LibraryRomPickerIntegrationTests.swift */,
 				833F757449A292736F988105 /* LibraryTapeIntegrationTests.swift */,
 				9A5E04E69549C0592476FEBE /* LiveAudioInputTests.swift */,
 				E5A62AF12B5CCCD29932F981 /* LiveStarveDetectorTests.swift */,
@@ -1150,6 +1155,7 @@
 				0A634C79BE6154BBDAA516A5 /* RecentDiscsTests.swift */,
 				D94F0D823798B1C497D7EE18 /* RecentTapesTests.swift */,
 				27B55904FC39C19A0F853B46 /* ReconnectCoordinatorTests.swift */,
+				A25E95FE0ED7FB50E5883637 /* RomLibraryMenuTests.swift */,
 				A6BFD7398FCBA9FE674D15E9 /* SaveClientTests.swift */,
 				A23791D4D4E455D1E91ADF78 /* SavedMachinesModelTests.swift */,
 				58D505651495B05B9E0A01F5 /* ScreenSelectionGeometryTests.swift */,
@@ -1355,6 +1361,7 @@
 				737C4460D8C599707C5A9573 /* LevelMeterStateTests.swift in Sources */,
 				6C096967C32A523D7A7973FF /* LibraryDiscIntegrationTests.swift in Sources */,
 				97E54185A2B25D1D0F7D7221 /* LibraryItemMenuTests.swift in Sources */,
+				CD5CD7640905B2DCEC62CE65 /* LibraryRomPickerIntegrationTests.swift in Sources */,
 				44B37369FDF38984513C017A /* LibraryTapeIntegrationTests.swift in Sources */,
 				459E43892ABC4B7BD46E2F08 /* LiveAudioInputTests.swift in Sources */,
 				7AECB654A87F6188BDCD3AA6 /* LiveStarveDetectorTests.swift in Sources */,
@@ -1391,6 +1398,7 @@
 				03172AD1E0B845745E898635 /* RecentDiscsTests.swift in Sources */,
 				4411EAC5C231A84B8A6222F6 /* RecentTapesTests.swift in Sources */,
 				4324F1B48C46D8B71A0D31B5 /* ReconnectCoordinatorTests.swift in Sources */,
+				467780D0D56477B7EAC9D7CF /* RomLibraryMenuTests.swift in Sources */,
 				B311C396F3F537A2B430147A /* SaveClientTests.swift in Sources */,
 				ECE1E145C8CE64CCADB2A9BD /* SavedMachinesModelTests.swift in Sources */,
 				AC8547463BFF17B483A076FA /* ScreenSelectionGeometryTests.swift in Sources */,
