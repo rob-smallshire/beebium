@@ -11,7 +11,6 @@
   "source": "To be written during curation.",
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways" },
-  "offered": false,
   "models": ["model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram", "model-b-integra-b", "model-b-plus", "model-b-plus-128k"],
-  "notes": "Never offered: every Model B and B+ preset fits it (ruled 2026-11-28). The release date is not recorded here yet."
+  "notes": "For the Model B and B+, which every preset fits it on (ruled 2026-11-28). The release date is not recorded here yet."
 }

@@ -12,7 +12,6 @@
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
   "provides": { "filing_system": "adfs" },
-  "offered": false,
   "models": ["master-128"],
-  "notes": "A Master ROM. Never offered: the Master 128 preset fits it as part of its MOS 3.20 set (ruled 2026-11-28). The release date is not recorded here yet."
+  "notes": "A Master ROM, bank 13 of the MOS 3.20 set (ruled 2026-11-28). The release date is not recorded here yet."
 }

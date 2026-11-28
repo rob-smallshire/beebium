@@ -11,7 +11,6 @@
   "source": "To be written during curation.",
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways" },
-  "offered": false,
   "models": ["master-128"],
-  "notes": "A Master ROM: the code needs the 65C02. Never offered: the MOS 3.50 preset fits it as bank 12 of its set (ruled 2026-11-28). No mos requirement: a Master may fit it under either MOS. The release date is not recorded here yet."
+  "notes": "A Master ROM: the code needs the 65C02 (ruled 2026-11-28). Bank 12 of the MOS 3.50 set; no mos requirement, a Master may fit it under either MOS. The release date is not recorded here yet."
 }
