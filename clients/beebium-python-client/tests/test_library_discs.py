@@ -404,3 +404,14 @@ def test_the_library_facade_gives_a_sets_parts(bbc_b_plus: Beebium) -> None:
     assert (logo.parts, logo.part_filenames, logo.filename) == (
         2, (f"{LOGO}.1.rom", f"{LOGO}.2.rom"), "")
     assert (roms["bbc-basic_2"].parts, roms["bbc-basic_2"].part_filenames) == (0, ())
+
+
+def test_a_rom_row_carries_what_a_tooltip_shows(run) -> None:
+    rows = _rom_rows(run)
+    if LOGO not in rows:
+        pytest.skip(f"the server's library has no {LOGO}")
+    logo = rows[LOGO]
+    assert (logo["publisher"], logo["version"]) == ("Acornsoft", "1.0e")
+    assert logo["description"].startswith("Acornsoft's Logo")
+    assert list(logo) == ["id", "title", "kind", "description", "publisher", "version",
+                          "usable", "reason", "writable", "socket", "parts"]
