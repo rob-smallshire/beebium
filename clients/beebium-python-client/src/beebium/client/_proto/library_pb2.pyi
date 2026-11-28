@@ -126,6 +126,8 @@ class LibraryItem(_message.Message):
     REASON_FIELD_NUMBER: _builtins.int
     WRITABLE_FIELD_NUMBER: _builtins.int
     SOCKET_FIELD_NUMBER: _builtins.int
+    PARTS_FIELD_NUMBER: _builtins.int
+    PART_FILENAMES_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     """The payload's file stem; what InsertDisc takes as its url."""
     kind: Global___LibraryItemKind.ValueType
@@ -154,6 +156,11 @@ class LibraryItem(_message.Message):
     """Inserting it gives this user a working copy the guest may write."""
     socket: _builtins.str
     """A ROM's socket: "mos", "sideways", "phrom" or "cartridge"; empty for a disc or tape."""
+    parts: _builtins.int
+    """A ROM set's parts, several sideways ROMs fitted together into adjacent
+    banks, part 1 in the bank chosen and each later part in the bank below.
+    How many: 0 for an item that is not a set.
+    """
     @_builtins.property
     def keywords(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """Words a search should match that the title does not contain."""
@@ -161,6 +168,10 @@ class LibraryItem(_message.Message):
     @_builtins.property
     def models(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """Model ids it is offered on; empty means any model."""
+
+    @_builtins.property
+    def part_filenames(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """Their file names, part 1 first; filename is empty for a set."""
 
     def __init__(
         self,
@@ -182,10 +193,12 @@ class LibraryItem(_message.Message):
         reason: _builtins.str = ...,
         writable: _builtins.bool = ...,
         socket: _builtins.str = ...,
+        parts: _builtins.int = ...,
+        part_filenames: _abc.Iterable[_builtins.str] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "socket", b"socket", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "part_filenames", b"part_filenames", "parts", b"parts", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "socket", b"socket", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

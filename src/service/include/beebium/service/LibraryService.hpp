@@ -126,6 +126,8 @@ private:
         out.set_reason(verdict.reason);
         out.set_writable(item.writable());
         out.set_socket(item.requires_.socket);
+        out.set_parts(static_cast<uint32_t>(item.parts.size()));
+        for (const auto& part : item.parts) out.add_part_filenames(part.filename);
     }
 
     MachineType& machine_;

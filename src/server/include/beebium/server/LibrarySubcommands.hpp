@@ -172,7 +172,8 @@ private:
                                      {"usable", row.verdict.usable},
                                      {"reason", row.verdict.reason},
                                      {"writable", row.item->writable()},
-                                     {"socket", row.item->requires_.socket}}
+                                     {"socket", row.item->requires_.socket},
+                                     {"parts", row.item->parts.size()}}
                                      .dump()
                               << "\n";
                 }

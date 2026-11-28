@@ -52,4 +52,8 @@ message LibraryItem {
     string reason = 15;                 // Why it cannot, as a sentence; empty when usable.
     bool writable = 16;                 // Inserting it gives this user a working copy the guest may write.
     string socket = 17;                 // A ROM's socket: "mos", "sideways", "phrom" or "cartridge"; empty for a disc or tape.
+    // A ROM set's parts, several sideways ROMs fitted together into adjacent
+    // banks, part 1 in the bank chosen and each later part in the bank below.
+    uint32 parts = 18;                  // How many: 0 for an item that is not a set.
+    repeated string part_filenames = 19; // Their file names, part 1 first; filename is empty for a set.
 }

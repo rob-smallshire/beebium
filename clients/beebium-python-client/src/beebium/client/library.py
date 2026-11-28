@@ -59,6 +59,10 @@ class LibraryItem:
     reason: str  # a sentence; empty when usable
     writable: bool
     socket: str  # a ROM's: "mos", "sideways", "phrom" or "cartridge"; empty otherwise
+    # A ROM set's parts, fitted into adjacent banks, part 1 highest: how
+    # many (0 for an item that is not a set) and their file names.
+    parts: int
+    part_filenames: tuple[str, ...]
 
 
 class Library:
@@ -94,6 +98,8 @@ class Library:
                 reason=item.reason,
                 writable=item.writable,
                 socket=item.socket,
+                parts=item.parts,
+                part_filenames=tuple(item.part_filenames),
             )
             for item in response.items
         )

@@ -386,3 +386,21 @@ def test_the_library_facade_gives_each_rom_its_socket(bbc_b_plus: Beebium) -> No
         pytest.skip("the server's library has no bbc-basic_2")
     assert roms["bbc-basic_2"].socket == "sideways"
     assert all(item.socket == "" for item in bbc_b_plus.library.floppy_discs())
+
+
+def test_a_rom_set_row_gives_its_part_count(run) -> None:
+    rows = _rom_rows(run)
+    if LOGO not in rows:
+        pytest.skip(f"the server's library has no {LOGO}")
+    assert rows[LOGO]["parts"] == 2
+    assert rows["bbc-basic_2"]["parts"] == 0
+
+
+def test_the_library_facade_gives_a_sets_parts(bbc_b_plus: Beebium) -> None:
+    roms = {item.id: item for item in bbc_b_plus.library.items(LibraryItemKind.ROM)}
+    if LOGO not in roms:
+        pytest.skip(f"the server's library has no {LOGO}")
+    logo = roms[LOGO]
+    assert (logo.parts, logo.part_filenames, logo.filename) == (
+        2, (f"{LOGO}.1.rom", f"{LOGO}.2.rom"), "")
+    assert (roms["bbc-basic_2"].parts, roms["bbc-basic_2"].part_filenames) == (0, ())
