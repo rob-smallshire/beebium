@@ -6,16 +6,16 @@
   "title": "Acorn DNFS 3.02",
   "publisher": "Acorn",
   "version": "3.02",
-  "description": "Acorn's DFS 1.22 and NFS 3.62 in one ROM, for a Model B or B+ with the Intel 8271 on Econet.",
+  "description": "Acorn's DFS 1.22 and NFS 3.62 in one ROM, for a Model B or B+ with the Intel 8271; the NFS half is used when Econet is fitted.",
   "keywords": ["DNFS", "DFS", "NFS", "Econet", "filing system", "8271"],
   "source": "To be written during curation.",
   "licence": "To be written during curation.",
-  "requires": { "socket": "sideways", "fdc_chip": "8271", "econet": true },
+  "requires": { "socket": "sideways", "fdc_chip": "8271" },
   "provides": { "filing_system": "dfs" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k"
   ],
-  "notes": "For the Model B and B+ and their board variants. The DFS half drives the 8271 only and the NFS half needs Econet, so both are required. The release date is not recorded here yet."
+  "notes": "For the Model B and B+ and their board variants. The DFS half drives the 8271 only. Econet is not required: DFS 1.2x was only ever supplied inside a DNFS ROM, so this is also how a machine without Econet gets that DFS. The release date is not recorded here yet."
 }
