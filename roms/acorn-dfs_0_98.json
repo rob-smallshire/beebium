@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-dfs_0_98.rom",
+  "sha1": "6df3552d5426f3a4625b9a0c7829bdba03f05e84",
+  "title": "Acorn DFS 0.98",
+  "publisher": "Acorn",
+  "version": "0.98",
+  "description": "Acorn's disc filing system for the Model B's Intel 8271 controller.",
+  "keywords": ["DFS", "filing system", "8271"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "fdc_chip": "8271" },
+  "provides": { "filing_system": "dfs" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b"
+  ],
+  "notes": "Model B only, 8271 (ruled 2026-11-28). The release date is not recorded here yet."
+}
