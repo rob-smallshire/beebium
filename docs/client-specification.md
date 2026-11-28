@@ -1128,6 +1128,12 @@ Default restores 3.20. On a Model B, whose only library MOS is the one fitted,
 the picker shows its greyed empty line unless the user has browsed to another
 MOS, when MOS 1.20 is offered back.
 
+An occupied slot's Library means "replace what is here", so its listing is
+for the draft with that slot emptied, fetched when its menu opens; otherwise
+a draft whose ROM sockets are all taken would offer nothing on every slot,
+including the one the user is trying to change. The verdict for an empty
+slot is the draft's own listing, fetched as the draft changes.
+
 The rows a set fills move together, or not at all: in a Memory list that
 reorders banks by dragging, a set's parts are anchors like an unfitted
 cartridge bank, so the pair cannot be split into non-adjacent banks and
