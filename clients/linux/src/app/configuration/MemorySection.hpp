@@ -78,6 +78,10 @@ public:
     QLabel* mos_caption() const { return mos_caption_; }
     QPushButton* mos_browse() const { return mos_browse_; }
     QPushButton* mos_default() const { return mos_default_; }
+    // The library's MOS ROMs for the draft, beside Browse... (5.10).
+    QPushButton* mos_library() const { return mos_library_; }
+    // Its menu, as the button opens it; the caller owns it.
+    QMenu* mos_library_menu();
 
 private:
     struct Row {
@@ -133,6 +137,7 @@ private:
     QLabel* mos_caption_;
     QPushButton* mos_browse_;
     QPushButton* mos_default_;
+    QPushButton* mos_library_;
     DiagnosticLine* mos_diagnostic_;
     QWidget* mos_rule_;
     QLabel* heading_;

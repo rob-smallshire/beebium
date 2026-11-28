@@ -95,6 +95,9 @@ MemorySection::MemorySection(NewMachineDialog& dialog) : dialog_(dialog) {
     mos_browse_ = new QPushButton(tr("Browse..."), mos_);
     mos_browse_->setObjectName(QStringLiteral("mosBrowse"));
     mos_line->addWidget(mos_browse_);
+    mos_library_ = new QPushButton(tr("Library"), mos_);
+    mos_library_->setObjectName(QStringLiteral("mosLibrary"));
+    mos_line->addWidget(mos_library_);
     mos_default_ = new QPushButton(tr("Use Default"), mos_);
     mos_default_->setObjectName(QStringLiteral("mosDefault"));
     mos_line->addWidget(mos_default_);
@@ -136,6 +139,11 @@ MemorySection::MemorySection(NewMachineDialog& dialog) : dialog_(dialog) {
         }
     });
     connect(mos_browse_, &QPushButton::clicked, this, [this] { browse_mos(); });
+    connect(mos_library_, &QPushButton::clicked, this, [this] {
+        QMenu* menu = mos_library_menu();
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->popup(mos_library_->mapToGlobal(QPoint(0, mos_library_->height())));
+    });
     // Use Default returns to the preset's MOS, as resolved (5.8).
     connect(mos_default_, &QPushButton::clicked, this, [this] {
         if (!dialog_.draft().changed("/mos_image_uri")) {
@@ -416,17 +424,24 @@ void MemorySection::show_mos() {
     const QString path = QDir::isAbsolutePath(QString::fromStdString(reference))
                              ? QString::fromStdString(reference)
                              : QString();
-    const RomDescription* rom = dialog_.rom_description(reference);
-    const QString title = rom && rom->recognised ? rom->display_title() : QString();
-    if (title.isEmpty()) {
+    // A library id by the library's title, which is the whole of it.
+    if (const RomLibraryItem* item = find_rom(dialog_.rom_library(), QString::fromStdString(reference))) {
+        mos_title_->setText(item->title);
+        mos_caption_->clear();
+        mos_caption_->setVisible(false);
+        mos_title_->setToolTip(item->description);
+    } else if (const RomDescription* rom = dialog_.rom_description(reference);
+               !rom || !rom->recognised || rom->display_title().isEmpty()) {
         mos_title_->setText(name);
         mos_caption_->clear();
+        mos_caption_->setVisible(false);
+        mos_title_->setToolTip(path);
     } else {
-        mos_title_->setText(title);
+        mos_title_->setText(rom->display_title());
         mos_caption_->setText(name);
+        mos_caption_->setVisible(true);
+        mos_title_->setToolTip(path);
     }
-    mos_caption_->setVisible(!title.isEmpty());
-    mos_title_->setToolTip(path);
     mos_default_->setEnabled(dialog_.draft().changed("/mos_image_uri"));
     const auto& preset_mos = dialog_.draft().baseline().value("mos_image_uri", ordered_json());
     mos_default_->setToolTip(preset_mos.is_string() ? QString::fromStdString(preset_mos.get<std::string>())
@@ -457,6 +472,22 @@ void MemorySection::set_mos(const std::string& reference) {
     dialog_.draft().set("/mos_image_uri", reference);
     show_mos();
     Q_EMIT edited();
+}
+
+QMenu* MemorySection::mos_library_menu() {
+    auto* menu = new QMenu;
+    menu->setToolTipsVisible(true);
+    // The server's MOS ROMs for the draft: its socket field alone says
+    // which ROM is a MOS.
+    for (const RomLibraryItem& item : offered_roms(dialog_.rom_library(), QStringLiteral("mos"))) {
+        QAction* choose = menu->addAction(item.title);
+        choose->setToolTip(item.description);
+        connect(choose, &QAction::triggered, this, [this, id = item.id] { set_mos(id.toStdString()); });
+    }
+    if (menu->isEmpty()) {
+        menu->addAction(tr("No library MOS ROMs for this machine"))->setEnabled(false);
+    }
+    return menu;
 }
 
 QMenu* MemorySection::row_menu(int number) {

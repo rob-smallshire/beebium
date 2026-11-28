@@ -1251,3 +1251,39 @@ TEST_CASE("A set is not offered where the slot below does not exist", "[configur
     std::unique_ptr<QMenu> lowest(memory->row_menu(1));
     CHECK_FALSE(action_texts(submenu(lowest.get(), QStringLiteral("Library"))).contains(QStringLiteral("Logo 1.0e")));
 }
+
+TEST_CASE("The MOS field's Library offers the server's MOS ROMs by title, and carries the one chosen by its id",
+          "[configuration][memory][mos][library]") {
+    auto document = model_b_with_disc();
+    document["mos_image_uri"] = "acorn-mos_1_20.rom";
+    ConfigurationFixture f(document, [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        f.library.push_back(library_rom("acorn-mos_2_0", "Acorn MOS 2.00", "mos", true, 1, "The American MOS."));
+        f.library.push_back(library_rom("acorn-mos_3_50", "Acorn MOS 3.50", "mos", false));
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    REQUIRE(memory->mos_library());
+    CHECK(memory->mos_library()->isVisibleTo(memory));
+    std::unique_ptr<QMenu> menu(memory->mos_library_menu());
+    CHECK(action_texts(menu.get()) == QStringList({QStringLiteral("Acorn MOS 1.20"), QStringLiteral("Acorn MOS 2.00")}));
+    QAction* chosen = action(menu.get(), QStringLiteral("Acorn MOS 2.00"));
+    CHECK(chosen->toolTip() == QStringLiteral("The American MOS."));
+    chosen->trigger();
+    CHECK(f.dialog->draft().get("/mos_image_uri") == ordered_json("acorn-mos_2_0"));
+    CHECK(memory->mos_title()->text() == QStringLiteral("Acorn MOS 2.00"));
+    CHECK_FALSE(memory->mos_caption()->isVisibleTo(memory));
+    CHECK(memory->mos_default()->isEnabled());
+}
+
+TEST_CASE("The MOS field's Library says so when it offers nothing", "[configuration][memory][mos][library]") {
+    ConfigurationFixture f(model_b_with_disc(), [](ConfigurationFixture& f) {
+        f.library = {library_rom("view_3_0", "View A3.0", "sideways")};
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> menu(memory->mos_library_menu());
+    REQUIRE(menu->actions().size() == 1);
+    CHECK(menu->actions().front()->text() == QStringLiteral("No library MOS ROMs for this machine"));
+    CHECK_FALSE(menu->actions().front()->isEnabled());
+}
