@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-forth_1_03.rom",
+  "sha1": "65b6b33ce196578b7de2696b068199da5cbc7aa8",
+  "title": "Forth 1.03",
+  "publisher": "Acornsoft",
+  "version": "1.03",
+  "description": "Acornsoft's FORTH, a FORTH-79 standard implementation of the stack-based threaded language, with a built-in 6502 assembler.",
+  "keywords": ["Forth", "language"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs nothing in particular. The ROM's own banner is dated 1983. The release date is not recorded here yet."
+}
