@@ -124,7 +124,7 @@ _ADFS_FLOPPY = dict(
 ROWS = [
     Row(
         id="dfs-8271-ssd",
-        sideways={14: "acorn-dnfs_3_00.rom"},
+        sideways={14: "acorn-dnfs_3_02.rom"},
         args=("--fdc", "acorn-8271"),
         select="*DISC\r",
         big_names=("BIG",),
@@ -135,7 +135,7 @@ ROWS = [
     ),
     Row(
         id="dfs-8271-ssd-formatted",
-        sideways={14: "acorn-dnfs_3_00.rom"},
+        sideways={14: "acorn-dnfs_3_02.rom"},
         args=("--fdc", "acorn-8271"),
         select="*DISC\r",
         big_names=("BIG",),
