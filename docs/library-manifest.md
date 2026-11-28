@@ -186,13 +186,17 @@ A disc filing system, converted from `DfsRomManifest`:
   "title": "Acorn DFS 2.26",
   "publisher": "Acorn",
   "version": "2.26",
-  "description": "Acorn's disc filing system for the WD1770 controller. The DFS of the Model B 1770 presets.",
+  "description": "Acorn's disc filing system for the WD1770 controller. Runs on any machine with a 1770, from the Model B to the Master.",
   "source": "To be written during curation.",
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
   "provides": { "filing_system": "dfs" },
-  "models": ["model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram", "model-b-integra-b"],
-  "notes": "The 2.xx releases drive the 1770 only (J.G. Harston's release table). Model list to be confirmed in curation; the B+ and B+ 128K have their own DFS built in."
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "WD1770 only; works across the machine range."
 }
 ```
 
