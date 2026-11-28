@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-anfs_4_26.rom",
+  "sha1": "a74318e29a26818d5349cbf8077d929fab61a328",
+  "title": "Acorn ANFS 4.26",
+  "publisher": "Acorn",
+  "version": "4.26",
+  "description": "Acorn's Advanced Network Filing System for the Master on Econet.",
+  "keywords": ["ANFS", "Econet", "network", "filing system"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "econet": true },
+  "models": ["master-128"],
+  "notes": "For the Master 128 and the Master Compact (ruled 2026-11-28); the Compact is added to models when that model exists. Every ANFS needs Econet fitted. Provides no disc filing system. The release date is not recorded here yet."
+}
