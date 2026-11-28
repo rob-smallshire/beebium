@@ -51,4 +51,5 @@ message LibraryItem {
     bool usable = 14;                   // The running machine can use this item.
     string reason = 15;                 // Why it cannot, as a sentence; empty when usable.
     bool writable = 16;                 // Inserting it gives this user a working copy the guest may write.
+    string socket = 17;                 // A ROM's socket: "mos", "sideways", "phrom" or "cartridge"; empty for a disc or tape.
 }

@@ -36,21 +36,21 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rlibrary.proto\x12\x07\x62\x65\x65\x62ium\"<\n\x12ListLibraryRequest\x12&\n\x04kind\x18\x01 \x01(\x0e\x32\x18.beebium.LibraryItemKind\":\n\x13ListLibraryResponse\x12#\n\x05items\x18\x01 \x03(\x0b\x32\x14.beebium.LibraryItem\"\xac\x02\n\x0bLibraryItem\x12\n\n\x02id\x18\x01 \x01(\t\x12&\n\x04kind\x18\x02 \x01(\x0e\x32\x18.beebium.LibraryItemKind\x12\x10\n\x08\x66ilename\x18\x03 \x01(\t\x12\x0c\n\x04sha1\x18\x04 \x01(\t\x12\r\n\x05title\x18\x05 \x01(\t\x12\x11\n\tpublisher\x18\x06 \x01(\t\x12\x0f\n\x07version\x18\x07 \x01(\t\x12\x0c\n\x04\x64\x61te\x18\x08 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\t \x01(\t\x12\x10\n\x08keywords\x18\n \x03(\t\x12\x0e\n\x06source\x18\x0b \x01(\t\x12\x0f\n\x07licence\x18\x0c \x01(\t\x12\x0e\n\x06models\x18\r \x03(\t\x12\x0e\n\x06usable\x18\x0e \x01(\x08\x12\x0e\n\x06reason\x18\x0f \x01(\t\x12\x10\n\x08writable\x18\x10 \x01(\x08*\x8e\x01\n\x0fLibraryItemKind\x12!\n\x1dLIBRARY_ITEM_KIND_UNSPECIFIED\x10\x00\x12\x19\n\x15LIBRARY_ITEM_KIND_ROM\x10\x01\x12!\n\x1dLIBRARY_ITEM_KIND_FLOPPY_DISC\x10\x02\x12\x1a\n\x16LIBRARY_ITEM_KIND_TAPE\x10\x03\x32Z\n\x0eLibraryService\x12H\n\x0bListLibrary\x12\x1b.beebium.ListLibraryRequest\x1a\x1c.beebium.ListLibraryResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rlibrary.proto\x12\x07\x62\x65\x65\x62ium\"<\n\x12ListLibraryRequest\x12&\n\x04kind\x18\x01 \x01(\x0e\x32\x18.beebium.LibraryItemKind\":\n\x13ListLibraryResponse\x12#\n\x05items\x18\x01 \x03(\x0b\x32\x14.beebium.LibraryItem\"\xbc\x02\n\x0bLibraryItem\x12\n\n\x02id\x18\x01 \x01(\t\x12&\n\x04kind\x18\x02 \x01(\x0e\x32\x18.beebium.LibraryItemKind\x12\x10\n\x08\x66ilename\x18\x03 \x01(\t\x12\x0c\n\x04sha1\x18\x04 \x01(\t\x12\r\n\x05title\x18\x05 \x01(\t\x12\x11\n\tpublisher\x18\x06 \x01(\t\x12\x0f\n\x07version\x18\x07 \x01(\t\x12\x0c\n\x04\x64\x61te\x18\x08 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\t \x01(\t\x12\x10\n\x08keywords\x18\n \x03(\t\x12\x0e\n\x06source\x18\x0b \x01(\t\x12\x0f\n\x07licence\x18\x0c \x01(\t\x12\x0e\n\x06models\x18\r \x03(\t\x12\x0e\n\x06usable\x18\x0e \x01(\x08\x12\x0e\n\x06reason\x18\x0f \x01(\t\x12\x10\n\x08writable\x18\x10 \x01(\x08\x12\x0e\n\x06socket\x18\x11 \x01(\t*\x8e\x01\n\x0fLibraryItemKind\x12!\n\x1dLIBRARY_ITEM_KIND_UNSPECIFIED\x10\x00\x12\x19\n\x15LIBRARY_ITEM_KIND_ROM\x10\x01\x12!\n\x1dLIBRARY_ITEM_KIND_FLOPPY_DISC\x10\x02\x12\x1a\n\x16LIBRARY_ITEM_KIND_TAPE\x10\x03\x32Z\n\x0eLibraryService\x12H\n\x0bListLibrary\x12\x1b.beebium.ListLibraryRequest\x1a\x1c.beebium.ListLibraryResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'library_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_LIBRARYITEMKIND']._serialized_start=452
-  _globals['_LIBRARYITEMKIND']._serialized_end=594
+  _globals['_LIBRARYITEMKIND']._serialized_start=468
+  _globals['_LIBRARYITEMKIND']._serialized_end=610
   _globals['_LISTLIBRARYREQUEST']._serialized_start=26
   _globals['_LISTLIBRARYREQUEST']._serialized_end=86
   _globals['_LISTLIBRARYRESPONSE']._serialized_start=88
   _globals['_LISTLIBRARYRESPONSE']._serialized_end=146
   _globals['_LIBRARYITEM']._serialized_start=149
-  _globals['_LIBRARYITEM']._serialized_end=449
-  _globals['_LIBRARYSERVICE']._serialized_start=596
-  _globals['_LIBRARYSERVICE']._serialized_end=686
+  _globals['_LIBRARYITEM']._serialized_end=465
+  _globals['_LIBRARYSERVICE']._serialized_start=612
+  _globals['_LIBRARYSERVICE']._serialized_end=702
 # @@protoc_insertion_point(module_scope)

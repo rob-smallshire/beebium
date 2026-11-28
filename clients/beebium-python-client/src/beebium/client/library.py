@@ -58,6 +58,7 @@ class LibraryItem:
     usable: bool
     reason: str  # a sentence; empty when usable
     writable: bool
+    socket: str  # a ROM's: "mos", "sideways", "phrom" or "cartridge"; empty otherwise
 
 
 class Library:
@@ -92,6 +93,7 @@ class Library:
                 usable=item.usable,
                 reason=item.reason,
                 writable=item.writable,
+                socket=item.socket,
             )
             for item in response.items
         )

@@ -125,6 +125,7 @@ class LibraryItem(_message.Message):
     USABLE_FIELD_NUMBER: _builtins.int
     REASON_FIELD_NUMBER: _builtins.int
     WRITABLE_FIELD_NUMBER: _builtins.int
+    SOCKET_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     """The payload's file stem; what InsertDisc takes as its url."""
     kind: Global___LibraryItemKind.ValueType
@@ -151,6 +152,8 @@ class LibraryItem(_message.Message):
     """Why it cannot, as a sentence; empty when usable."""
     writable: _builtins.bool
     """Inserting it gives this user a working copy the guest may write."""
+    socket: _builtins.str
+    """A ROM's socket: "mos", "sideways", "phrom" or "cartridge"; empty for a disc or tape."""
     @_builtins.property
     def keywords(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """Words a search should match that the title does not contain."""
@@ -178,10 +181,11 @@ class LibraryItem(_message.Message):
         usable: _builtins.bool = ...,
         reason: _builtins.str = ...,
         writable: _builtins.bool = ...,
+        socket: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "socket", b"socket", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

@@ -171,7 +171,8 @@ private:
                                      {"kind", library::kind_name(row.item->kind)},
                                      {"usable", row.verdict.usable},
                                      {"reason", row.verdict.reason},
-                                     {"writable", row.item->writable()}}
+                                     {"writable", row.item->writable()},
+                                     {"socket", row.item->requires_.socket}}
                                      .dump()
                               << "\n";
                 }

@@ -125,6 +125,7 @@ private:
         out.set_usable(verdict.usable);
         out.set_reason(verdict.reason);
         out.set_writable(item.writable());
+        out.set_socket(item.requires_.socket);
     }
 
     MachineType& machine_;

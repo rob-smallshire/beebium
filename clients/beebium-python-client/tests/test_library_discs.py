@@ -26,6 +26,7 @@ import pytest
 
 from beebium.client import Beebium
 from beebium.client.disc import DiscError, DiscErrorKind
+from beebium.client.library import LibraryItemKind
 from beebium.client.exceptions import ServerNotFoundError
 from beebium.client.installation import ServerInstallation
 
@@ -368,3 +369,20 @@ def test_copy_from_library_copies_each_part_of_a_rom_set(run, tmp_path: Path) ->
     again = run("copy-from-library", LOGO, tmp_path / "logo")
     assert again.returncode != 0
     assert "already exists" in again.stderr
+
+
+def test_each_rom_row_says_its_socket(run) -> None:
+    rows = _rom_rows(run)
+    if "bbc-basic_2" not in rows:
+        pytest.skip("the server's library has no bbc-basic_2")
+    assert rows["bbc-basic_2"]["socket"] == "sideways"
+    assert rows["acorn-mos_2_0"]["socket"] == "mos"
+    assert {row["socket"] for row in rows.values()} <= {"mos", "sideways", "phrom", "cartridge"}
+
+
+def test_the_library_facade_gives_each_rom_its_socket(bbc_b_plus: Beebium) -> None:
+    roms = {item.id: item for item in bbc_b_plus.library.items(LibraryItemKind.ROM)}
+    if "bbc-basic_2" not in roms:
+        pytest.skip("the server's library has no bbc-basic_2")
+    assert roms["bbc-basic_2"].socket == "sideways"
+    assert all(item.socket == "" for item in bbc_b_plus.library.floppy_discs())
