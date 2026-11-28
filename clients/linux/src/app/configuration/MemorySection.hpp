@@ -106,6 +106,8 @@ private:
     // The library's ROM fitted by its id, a set into the rows below too.
     void fit_library(int row, const RomLibraryItem& item);
     void add_library_menu(QMenu* menu, int row);
+    // The Library submenu's items from the listing; null for one not yet in.
+    void fill_library_menu(QMenu* library, int row, const std::vector<RomLibraryItem>* items);
     // The library item the row's entry names; null for none.
     const RomLibraryItem* library_item(int row) const;
     // The rows below a set fitted from this one that it fills, in part

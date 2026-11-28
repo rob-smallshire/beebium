@@ -1132,6 +1132,15 @@ QStringList action_texts(QMenu* menu) {
     return texts;
 }
 
+std::optional<ordered_json> entry_slot_in(const ordered_json& draft, int slot) {
+    for (const auto& entry : draft["sideways_bank"]["slots"]) {
+        if (entry["slot"] == slot) {
+            return std::optional<ordered_json>(std::in_place, entry);
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<ordered_json> entry_at(ConfigurationFixture& f, int slot) {
     const auto slots = f.dialog->draft().get("/sideways_bank/slots");
     for (const auto& entry : slots.value_or(ordered_json::array())) {
@@ -1286,4 +1295,50 @@ TEST_CASE("The MOS field's Library says so when it offers nothing", "[configurat
     REQUIRE(menu->actions().size() == 1);
     CHECK(menu->actions().front()->text() == QStringLiteral("No library MOS ROMs for this machine"));
     CHECK_FALSE(menu->actions().front()->isEnabled());
+}
+
+TEST_CASE("An occupied slot's Library is listed with that slot emptied, to replace what is there",
+          "[configuration][memory][library]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        // A free socket only where the DFS was: View fits only in its place.
+        f.librarian = [](const ordered_json& draft) {
+            bool freed = false;
+            for (const auto& entry : draft["sideways_bank"]["slots"]) {
+                freed = freed || (entry["slot"] == 14 && entry["type"] == "empty");
+            }
+            auto view = library_rom("view_3_0", "View A3.0", "sideways", freed);
+            if (!freed) {
+                view.reason = QStringLiteral("Needs a free sideways socket; this machine has none.");
+            }
+            return std::vector<RomLibraryItem>{view};
+        };
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    const auto asked = f.listed.size();
+    {
+        // An empty slot has the draft's own verdict, asked for nothing more.
+        std::unique_ptr<QMenu> menu(memory->row_menu(2));
+        CHECK(action_texts(submenu(menu.get(), QStringLiteral("Library"))) ==
+              QStringList{QStringLiteral("No library ROMs for this slot")});
+        CHECK(f.listed.size() == asked);
+    }
+    {
+        std::unique_ptr<QMenu> menu(memory->row_menu(1));
+        QMenu* library = submenu(menu.get(), QStringLiteral("Library"));
+        REQUIRE(wait_until([&] { return action_texts(library) == QStringList{QStringLiteral("View A3.0")}; }));
+    }
+    REQUIRE(f.listed.size() == asked + 1);
+    // The draft with slot 14 emptied, the rest as it is.
+    CHECK(entry_slot_in(f.listed.back(), 14) == ordered_json::parse(R"({"slot": 14, "type": "empty"})"));
+    CHECK(entry_slot_in(f.listed.back(), 15) == entry_at(f, 15));
+    CHECK(entry_at(f, 14) == ordered_json::parse(R"({"slot": 14, "type": "rom", "image_uri": "acorn-dfs_2_26.rom"})"));
+    {
+        // Asked once while the draft stays as it is.
+        std::unique_ptr<QMenu> menu(memory->row_menu(1));
+        CHECK(action_texts(submenu(menu.get(), QStringLiteral("Library"))) == QStringList{QStringLiteral("View A3.0")});
+        action(submenu(menu.get(), QStringLiteral("Library")), QStringLiteral("View A3.0"))->trigger();
+    }
+    CHECK(f.listed.size() == asked + 2);  // and the edited draft listed afresh
+    CHECK(entry_at(f, 14) == ordered_json::parse(R"({"slot": 14, "type": "rom", "image_uri": "view_3_0"})"));
 }

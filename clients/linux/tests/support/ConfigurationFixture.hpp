@@ -61,6 +61,8 @@ struct ConfigurationFixture {
     // list-library rom's answer, and each draft it was asked for.
     std::vector<RomLibraryItem> library;
     std::vector<nlohmann::ordered_json> listed;
+    // When set, list-library rom's answer for the draft asked about.
+    std::function<std::vector<RomLibraryItem>(const nlohmann::ordered_json& draft)> librarian;
     // A real server to judge the draft's edits; the preset's own
     // resolution stays the one given.
     QString resolving_filepath;
@@ -99,6 +101,10 @@ struct ConfigurationFixture {
         host.list_rom_library = [this](const QString&, const QByteArray& draft,
                                        NewMachineHost::RomLibrary done) {
             listed.push_back(nlohmann::ordered_json::parse(draft.toStdString()));
+            if (librarian) {
+                done(librarian(listed.back()));
+                return;
+            }
             if (listing_filepath.isEmpty()) {
                 done(library);
                 return;

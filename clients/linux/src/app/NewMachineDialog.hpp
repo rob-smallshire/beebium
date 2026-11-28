@@ -166,6 +166,11 @@ public:
     // when the draft's machine changes; rom_library_listed() follows each
     // answer (5.10).
     const std::vector<RomLibraryItem>& rom_library() const { return rom_library_; }
+    // The ROM library for a variant of the draft (an occupied slot
+    // emptied, for its "replace what is here"), asked once per variant
+    // while the draft stays as it is: null until answered, and
+    // rom_library_listed() follows the answer.
+    const std::vector<RomLibraryItem>* rom_library_for(const MachineDraft& variant);
 
     // The sections are built for each schema by these makers, in turn:
     // the built-in ones (configuration_section_makers) and any added.
@@ -233,6 +238,8 @@ private:
     std::vector<RomLibraryItem> rom_library_;
     std::string rom_library_machine_;  // the draft last asked about, as sent
     unsigned rom_library_generation_ = 0;
+    // By variant, as sent; present once asked.
+    std::map<std::string, std::optional<std::vector<RomLibraryItem>>> variant_libraries_;
 
     QLabel* banner_;
     QComboBox* picker_;

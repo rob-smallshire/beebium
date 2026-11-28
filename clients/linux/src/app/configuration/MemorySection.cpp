@@ -578,9 +578,33 @@ void MemorySection::add_library_menu(QMenu* menu, int number) {
     QMenu* library = menu->addMenu(tr("Library"));
     library->setToolTipsVisible(true);
     library->menuAction()->setEnabled(sideways_->sockets()[i].can("rom"));
-    // The server's verdict for the draft; a set only where the rows below
-    // are free to take its other parts.
-    for (const RomLibraryItem& item : offered_roms(dialog_.rom_library(), QStringLiteral("sideways"))) {
+    if (sideways_->content(i).type == "empty") {
+        fill_library_menu(library, number, &dialog_.rom_library());
+        return;
+    }
+    // An occupied slot's Library is "replace what is here": the verdict is
+    // for the draft with the slot emptied, asked as the menu opens (5.10).
+    MachineDraft variant = dialog_.draft();
+    SidewaysDraft(variant, sideways_->sockets()).set(i, SocketContent{});
+    // Only while the draft is the one the menu was opened on.
+    const auto refill = [this, library, number, variant, opened = dialog_.draft().serialise()] {
+        if (dialog_.draft().serialise() == opened) {
+            fill_library_menu(library, number, dialog_.rom_library_for(variant));
+        }
+    };
+    refill();
+    connect(&dialog_, &NewMachineDialog::rom_library_listed, library, refill);
+}
+
+void MemorySection::fill_library_menu(QMenu* library, int number, const std::vector<RomLibraryItem>* items) {
+    library->clear();
+    if (!items) {
+        library->addAction(tr("Checking the library..."))->setEnabled(false);
+        return;
+    }
+    // The server's verdict; a set only where the rows below are free to
+    // take its other parts.
+    for (const RomLibraryItem& item : offered_roms(*items, QStringLiteral("sideways"))) {
         if (item.is_set() && !fits_set(number, item.parts)) {
             continue;
         }

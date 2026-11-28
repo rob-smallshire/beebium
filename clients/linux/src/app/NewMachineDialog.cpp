@@ -358,20 +358,55 @@ void NewMachineDialog::draft_edited() {
     list_rom_library();
 }
 
+namespace {
+
+// The machine a draft describes, without what names or describes it, which
+// no verdict reads.
+std::string machine_key(const MachineDraft& draft) {
+    nlohmann::ordered_json machine = draft.json();
+    machine.erase("name");
+    machine.erase("machine_description");
+    return machine.dump();
+}
+
+}  // namespace
+
+const std::vector<RomLibraryItem>* NewMachineDialog::rom_library_for(const MachineDraft& variant) {
+    const std::string key = machine_key(variant);
+    if (const auto found = variant_libraries_.find(key); found != variant_libraries_.end()) {
+        return found->second ? &*found->second : nullptr;
+    }
+    variant_libraries_.emplace(key, std::nullopt);
+    if (!host_.list_rom_library || !preset_) {
+        return nullptr;
+    }
+    QPointer<NewMachineDialog> guard(this);
+    host_.list_rom_library(preset_->model, QByteArray::fromStdString(variant.serialise()),
+                           [guard, key](std::vector<RomLibraryItem> items) {
+                               if (!guard) {
+                                   return;
+                               }
+                               const auto asked = guard->variant_libraries_.find(key);
+                               if (asked == guard->variant_libraries_.end()) {
+                                   return;  // the draft has changed since
+                               }
+                               asked->second = std::move(items);
+                               Q_EMIT guard->rom_library_listed();
+                           });
+    const auto answered = variant_libraries_.find(key);
+    return answered != variant_libraries_.end() && answered->second ? &*answered->second : nullptr;
+}
+
 void NewMachineDialog::list_rom_library() {
     if (!host_.list_rom_library || !preset_) {
         return;
     }
-    // The machine, without what names or describes it, which no verdict
-    // reads.
-    nlohmann::ordered_json machine = draft_.json();
-    machine.erase("name");
-    machine.erase("machine_description");
-    const std::string sent = machine.dump();
+    const std::string sent = machine_key(draft_);
     if (sent == rom_library_machine_) {
         return;
     }
     rom_library_machine_ = sent;
+    variant_libraries_.clear();  // each was a variant of the draft as it was
     const unsigned generation = ++rom_library_generation_;
     QPointer<NewMachineDialog> guard(this);
     host_.list_rom_library(preset_->model, QByteArray::fromStdString(draft_.serialise()),
