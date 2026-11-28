@@ -113,6 +113,18 @@ struct MemorySectionView: View {
         return result
     }
 
+    /// The indices (into `rows`) of the rows a drag may neither move nor cross:
+    /// the unfitted cartridge banks (no ROM belongs there) and a ROM set's part
+    /// rows (moving one would split the pair, which the server would then refuse
+    /// to launch). Both are fixed anchors, so a set stays whole.
+    private var reorderAnchorRowIndices: Set<Int> {
+        var result = cartridgeAbsentRowIndices
+        for (index, row) in rows.enumerated() where romSetPart(row) != nil {
+            result.insert(index)
+        }
+        return result
+    }
+
     /// Whether a drag-to-reorder move is allowed: a move may not include or cross
     /// an anchor row (an unfitted cartridge bank), since that would displace the
     /// anchor or discard a dragged ROM into it. A move entirely above, or entirely
@@ -163,12 +175,13 @@ struct MemorySectionView: View {
                     }
                     .onMove { source, destination in
                         guard let editor else { return }
-                        // An unfitted cartridge bank ("No cartridge") is a fixed
-                        // anchor: it is not a drag source and takes no drop, and a
-                        // move may not cross it (that would discard a ROM). Reject
-                        // any move touching one.
+                        // An unfitted cartridge bank ("No cartridge") and a ROM
+                        // set's part rows are fixed anchors: not a drag source,
+                        // taking no drop, and a move may not cross one (that would
+                        // discard a ROM, or split a set). Reject any move touching
+                        // one.
                         guard Self.reorderAllowed(source: source, destination: destination,
-                                                  anchorRowIndices: cartridgeAbsentRowIndices)
+                                                  anchorRowIndices: reorderAnchorRowIndices)
                         else { return }
                         let newSlots = editor.slots(
                             movingContentsFromOffsets: source, toOffset: destination,
@@ -372,11 +385,20 @@ struct MemorySectionView: View {
         let setPart = romSetPart(row)
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                    .frame(width: 14)
-                    .help("Drag to reorder this socket's contents")
+                // A set's part rows are reorder anchors (the pair must stay
+                // whole), so they show no drag handle, as an unfitted cartridge
+                // bank shows none.
+                Group {
+                    if setPart == nil {
+                        Image(systemName: "line.3.horizontal")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .help("Drag to reorder this socket's contents")
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 14)
 
                 Text(row.label)
                     .font(.subheadline)

@@ -119,7 +119,7 @@ final class RomLibraryMenuTests: XCTestCase {
     func testAPathIsNotASetPart() {
         // A browsed file named like a part is still a file, not a library set.
         XCTAssertNil(RomLibraryMenu.setPart(
-            ofImage: "/Users/someone/acornsoft-logo_1_0e.1.rom", in: listing))
+            ofImage: "/Users/me/acornsoft-logo_1_0e.1.rom", in: listing))
     }
 
     func testAPartNumberBeyondTheSetIsNotASetPart() {
