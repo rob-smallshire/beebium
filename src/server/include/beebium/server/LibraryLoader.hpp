@@ -266,6 +266,13 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
             item.models.push_back(model.get<std::string>());
         }
     }
+    if (const auto offered = j.find("offered"); offered != j.end()) {
+        if (kind != library::Kind::Rom) {
+            throw std::runtime_error("it has 'offered', which only a rom takes");
+        }
+        if (!offered->is_boolean()) throw std::runtime_error("its 'offered' is not true or false");
+        item.offered = offered->get<bool>();
+    }
     if (const auto provides = j.find("provides"); provides != j.end()) {
         if (kind != library::Kind::Rom) {
             throw std::runtime_error("it has a 'provides' block, which only a rom takes");
@@ -287,11 +294,9 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
         if (item.requires_.socket.empty()) {
             throw std::runtime_error("its requires has no 'socket'");
         }
-        // An empty list is allowed: the ROM is shipped but never offered.
-        if (!j.contains("models")) {
+        if (item.models.empty()) {
             throw std::runtime_error("it names no 'models', which a rom must");
         }
-        item.offered = !item.models.empty();
     }
     item.notes = optional_string(j, "notes");
     item.payload_filepath = sidecar_filepath.parent_path() / item.filename;

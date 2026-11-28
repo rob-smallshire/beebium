@@ -561,14 +561,15 @@ TEST_CASE("A ROM a disc requires is known by its sidecar's SHA-1 and title",
     CHECK(evaluate(disc, facts).usable);
 }
 
-TEST_CASE("A ROM with an empty models list is listed but never offered",
+TEST_CASE("A ROM a sidecar says is not offered is listed but never usable",
           "[library][rom][usability]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");
     add_rom(dir.path(), "adfs", 'a', "Acorn ADFS 2.03",
             R"({"socket": "sideways", "fdc_chip": "WD1770"})",
-            "  \"models\": [],\n  \"provides\": {\"filing_system\": \"adfs\"},\n");
+            "  \"models\": [\"master-128\"],\n  \"offered\": false,\n"
+            "  \"provides\": {\"filing_system\": \"adfs\"},\n");
     add_rom(dir.path(), "ample", 'h', "Hybrid AMPLE 1.00", R"({"socket": "sideways"})",
-            "  \"models\": [],\n");
+            "  \"models\": [\"model-b\"],\n  \"offered\": false,\n");
     std::ostringstream complaints;
     const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom, complaints),
                                          {});
@@ -577,7 +578,9 @@ TEST_CASE("A ROM with an empty models list is listed but never offered",
     const auto* adfs = roms.find("adfs");
     REQUIRE(adfs != nullptr);
     CHECK_FALSE(adfs->offered);
-    // Judged first: not "Needs the WD1770 disc controller" on an 8271.
+    CHECK(adfs->models == std::vector<std::string>{"master-128"});
+    // Judged first: not "Not offered on the BBC Model B." nor "Needs the
+    // WD1770 disc controller".
     CHECK(evaluate(*adfs, master_128()).reason == "Not offered in the library.");
     CHECK(evaluate(*adfs, model_b_with_8271()).reason == "Not offered in the library.");
 
@@ -594,12 +597,34 @@ TEST_CASE("A ROM with an empty models list is listed but never offered",
     CHECK(evaluate(disc, facts).usable);
 }
 
-TEST_CASE("A ROM with models is offered", "[library][rom]") {
+TEST_CASE("A ROM is offered unless its sidecar says otherwise", "[library][rom]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");
     add_rom(dir.path(), "dfs", 'd', "Acorn DFS 2.26", R"({"socket": "sideways"})");
-    const auto items = read_library_dirpath(dir.path(), Kind::Rom);
-    REQUIRE(items.size() == 1);
-    CHECK(items[0].offered);
+    add_rom(dir.path(), "yes", 'y', "Offered", R"({"socket": "sideways"})",
+            "  \"models\": [\"model-b\"],\n  \"offered\": true,\n");
+    add_rom(dir.path(), "empty", 'e', "Empty Models", R"({"socket": "sideways"})",
+            "  \"models\": [],\n  \"offered\": false,\n");
+    add_rom(dir.path(), "odd", 'o', "Odd Offered", R"({"socket": "sideways"})",
+            "  \"models\": [\"model-b\"],\n  \"offered\": \"no\",\n");
+    std::ostringstream complaints;
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom, complaints),
+                                         {});
+    REQUIRE(roms.items().size() == 2);
+    CHECK(roms.find("dfs")->offered);
+    CHECK(roms.find("yes")->offered);
+    const auto text = complaints.str();
+    CHECK(text.find("item empty is not listed, because it names no 'models', which a rom "
+                    "must.") != std::string::npos);
+    CHECK(text.find("item odd is not listed, because its 'offered' is not true or false.") !=
+          std::string::npos);
+}
+
+TEST_CASE("Only a ROM takes offered", "[library][rom]") {
+    beebium::test::ScopedTempDir dir("beebium_library_");
+    add_floppy(dir.path(), "disc", 'a', "{}", "  \"offered\": false,\n");
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::FloppyDisc, complaints).empty());
+    CHECK(complaints.str().find("it has 'offered', which only a rom takes") != std::string::npos);
 }
 
 TEST_CASE("A fitted ROM's filing system is its sidecar's, else the SHA-1 list's",

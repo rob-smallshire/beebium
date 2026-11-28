@@ -86,12 +86,13 @@ struct Item {
     std::string provides_filing_system;
     // The models it is offered on, the curator's judgement of where it is
     // useful, not a claim of compatibility. Empty: any model (a ROM's is
-    // never absent; an empty one says it is never offered).
+    // never empty).
     std::vector<std::string> models;
-    // False for a ROM whose sidecar gives an empty models list: a ROM the
-    // server ships and presets fit (BASIC, the Master's built-in ADFS), never
-    // offered in the library. It is still known by its SHA-1, so it still
-    // meets a disc's requires.rom and provides its filing system.
+    // False for a ROM whose sidecar says "offered": false: a ROM the server
+    // ships and presets fit (BASIC, the Master's bank ROMs), never offered in
+    // the library, though its models still say what it is for. It is still
+    // known by its SHA-1, so it still meets a disc's requires.rom and
+    // provides its filing system.
     bool offered = true;
     std::string notes;
     std::filesystem::path payload_filepath;  // the read-only master
