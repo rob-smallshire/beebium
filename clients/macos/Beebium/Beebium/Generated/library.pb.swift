@@ -99,60 +99,129 @@ struct Beebium_ListLibraryResponse: Sendable {
 
 /// One library item: its manifest's fields, then the server's verdict on it
 /// for the running machine.
-struct Beebium_LibraryItem: Sendable {
+struct Beebium_LibraryItem: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// The payload's file stem; what InsertDisc takes as its url.
-  var id: String = String()
+  var id: String {
+    get {return _storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
-  var kind: Beebium_LibraryItemKind = .unspecified
+  var kind: Beebium_LibraryItemKind {
+    get {return _storage._kind}
+    set {_uniqueStorage()._kind = newValue}
+  }
 
   /// The payload's file name, the id plus its extension.
-  var filename: String = String()
+  var filename: String {
+    get {return _storage._filename}
+    set {_uniqueStorage()._filename = newValue}
+  }
 
   /// Forty lower-case hex digits of the payload.
-  var sha1: String = String()
+  var sha1: String {
+    get {return _storage._sha1}
+    set {_uniqueStorage()._sha1 = newValue}
+  }
 
   /// What a user sees, with the version: "Hybrid Music 5000 System Disc 4".
-  var title: String = String()
+  var title: String {
+    get {return _storage._title}
+    set {_uniqueStorage()._title = newValue}
+  }
 
-  var publisher: String = String()
+  var publisher: String {
+    get {return _storage._publisher}
+    set {_uniqueStorage()._publisher = newValue}
+  }
 
   /// Empty when the item has none.
-  var version: String = String()
+  var version: String {
+    get {return _storage._version}
+    set {_uniqueStorage()._version = newValue}
+  }
 
   /// An ISO date prefix ("1986", "1986-08"); empty when unknown.
-  var date: String = String()
+  var date: String {
+    get {return _storage._date}
+    set {_uniqueStorage()._date = newValue}
+  }
 
   /// One or two sentences, for a tooltip or a detail pane.
-  var description_p: String = String()
+  var description_p: String {
+    get {return _storage._description_p}
+    set {_uniqueStorage()._description_p = newValue}
+  }
 
   /// Words a search should match that the title does not contain.
-  var keywords: [String] = []
+  var keywords: [String] {
+    get {return _storage._keywords}
+    set {_uniqueStorage()._keywords = newValue}
+  }
 
   /// Where the image came from, as a sentence.
-  var source: String = String()
+  var source: String {
+    get {return _storage._source}
+    set {_uniqueStorage()._source = newValue}
+  }
 
   /// The terms it is shipped under, as a sentence.
-  var licence: String = String()
+  var licence: String {
+    get {return _storage._licence}
+    set {_uniqueStorage()._licence = newValue}
+  }
 
-  /// Model ids it is known to work on; empty means any model.
-  var models: [String] = []
+  /// Model ids it is offered on; empty means any model.
+  var models: [String] {
+    get {return _storage._models}
+    set {_uniqueStorage()._models = newValue}
+  }
 
   /// The running machine can use this item.
-  var usable: Bool = false
+  var usable: Bool {
+    get {return _storage._usable}
+    set {_uniqueStorage()._usable = newValue}
+  }
 
   /// Why it cannot, as a sentence; empty when usable.
-  var reason: String = String()
+  var reason: String {
+    get {return _storage._reason}
+    set {_uniqueStorage()._reason = newValue}
+  }
 
   /// Inserting it gives this user a working copy the guest may write.
-  var writable: Bool = false
+  var writable: Bool {
+    get {return _storage._writable}
+    set {_uniqueStorage()._writable = newValue}
+  }
+
+  /// A ROM's socket: "mos", "sideways", "phrom" or "cartridge"; empty for a disc or tape.
+  var socket: String {
+    get {return _storage._socket}
+    set {_uniqueStorage()._socket = newValue}
+  }
+
+  /// A ROM set's parts, several sideways ROMs fitted together into adjacent
+  /// banks, part 1 in the bank chosen and each later part in the bank below.
+  var parts: UInt32 {
+    get {return _storage._parts}
+    set {_uniqueStorage()._parts = newValue}
+  }
+
+  /// Their file names, part 1 first; filename is empty for a set.
+  var partFilenames: [String] {
+    get {return _storage._partFilenames}
+    set {_uniqueStorage()._partFilenames = newValue}
+  }
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
@@ -225,104 +294,191 @@ extension Beebium_ListLibraryResponse: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".LibraryItem"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}kind\0\u{1}filename\0\u{1}sha1\0\u{1}title\0\u{1}publisher\0\u{1}version\0\u{1}date\0\u{1}description\0\u{1}keywords\0\u{1}source\0\u{1}licence\0\u{1}models\0\u{1}usable\0\u{1}reason\0\u{1}writable\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}kind\0\u{1}filename\0\u{1}sha1\0\u{1}title\0\u{1}publisher\0\u{1}version\0\u{1}date\0\u{1}description\0\u{1}keywords\0\u{1}source\0\u{1}licence\0\u{1}models\0\u{1}usable\0\u{1}reason\0\u{1}writable\0\u{1}socket\0\u{1}parts\0\u{3}part_filenames\0")
+
+  fileprivate class _StorageClass {
+    var _id: String = String()
+    var _kind: Beebium_LibraryItemKind = .unspecified
+    var _filename: String = String()
+    var _sha1: String = String()
+    var _title: String = String()
+    var _publisher: String = String()
+    var _version: String = String()
+    var _date: String = String()
+    var _description_p: String = String()
+    var _keywords: [String] = []
+    var _source: String = String()
+    var _licence: String = String()
+    var _models: [String] = []
+    var _usable: Bool = false
+    var _reason: String = String()
+    var _writable: Bool = false
+    var _socket: String = String()
+    var _parts: UInt32 = 0
+    var _partFilenames: [String] = []
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _kind = source._kind
+      _filename = source._filename
+      _sha1 = source._sha1
+      _title = source._title
+      _publisher = source._publisher
+      _version = source._version
+      _date = source._date
+      _description_p = source._description_p
+      _keywords = source._keywords
+      _source = source._source
+      _licence = source._licence
+      _models = source._models
+      _usable = source._usable
+      _reason = source._reason
+      _writable = source._writable
+      _socket = source._socket
+      _parts = source._parts
+      _partFilenames = source._partFilenames
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.filename) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.sha1) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.title) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.publisher) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.version) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.date) }()
-      case 9: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
-      case 10: try { try decoder.decodeRepeatedStringField(value: &self.keywords) }()
-      case 11: try { try decoder.decodeSingularStringField(value: &self.source) }()
-      case 12: try { try decoder.decodeSingularStringField(value: &self.licence) }()
-      case 13: try { try decoder.decodeRepeatedStringField(value: &self.models) }()
-      case 14: try { try decoder.decodeSingularBoolField(value: &self.usable) }()
-      case 15: try { try decoder.decodeSingularStringField(value: &self.reason) }()
-      case 16: try { try decoder.decodeSingularBoolField(value: &self.writable) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularEnumField(value: &_storage._kind) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._filename) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._sha1) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._title) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._publisher) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._version) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._date) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._description_p) }()
+        case 10: try { try decoder.decodeRepeatedStringField(value: &_storage._keywords) }()
+        case 11: try { try decoder.decodeSingularStringField(value: &_storage._source) }()
+        case 12: try { try decoder.decodeSingularStringField(value: &_storage._licence) }()
+        case 13: try { try decoder.decodeRepeatedStringField(value: &_storage._models) }()
+        case 14: try { try decoder.decodeSingularBoolField(value: &_storage._usable) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._reason) }()
+        case 16: try { try decoder.decodeSingularBoolField(value: &_storage._writable) }()
+        case 17: try { try decoder.decodeSingularStringField(value: &_storage._socket) }()
+        case 18: try { try decoder.decodeSingularUInt32Field(value: &_storage._parts) }()
+        case 19: try { try decoder.decodeRepeatedStringField(value: &_storage._partFilenames) }()
+        default: break
+        }
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if !self.id.isEmpty {
-      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
-    }
-    if self.kind != .unspecified {
-      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 2)
-    }
-    if !self.filename.isEmpty {
-      try visitor.visitSingularStringField(value: self.filename, fieldNumber: 3)
-    }
-    if !self.sha1.isEmpty {
-      try visitor.visitSingularStringField(value: self.sha1, fieldNumber: 4)
-    }
-    if !self.title.isEmpty {
-      try visitor.visitSingularStringField(value: self.title, fieldNumber: 5)
-    }
-    if !self.publisher.isEmpty {
-      try visitor.visitSingularStringField(value: self.publisher, fieldNumber: 6)
-    }
-    if !self.version.isEmpty {
-      try visitor.visitSingularStringField(value: self.version, fieldNumber: 7)
-    }
-    if !self.date.isEmpty {
-      try visitor.visitSingularStringField(value: self.date, fieldNumber: 8)
-    }
-    if !self.description_p.isEmpty {
-      try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 9)
-    }
-    if !self.keywords.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.keywords, fieldNumber: 10)
-    }
-    if !self.source.isEmpty {
-      try visitor.visitSingularStringField(value: self.source, fieldNumber: 11)
-    }
-    if !self.licence.isEmpty {
-      try visitor.visitSingularStringField(value: self.licence, fieldNumber: 12)
-    }
-    if !self.models.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.models, fieldNumber: 13)
-    }
-    if self.usable != false {
-      try visitor.visitSingularBoolField(value: self.usable, fieldNumber: 14)
-    }
-    if !self.reason.isEmpty {
-      try visitor.visitSingularStringField(value: self.reason, fieldNumber: 15)
-    }
-    if self.writable != false {
-      try visitor.visitSingularBoolField(value: self.writable, fieldNumber: 16)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      if !_storage._id.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._id, fieldNumber: 1)
+      }
+      if _storage._kind != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._kind, fieldNumber: 2)
+      }
+      if !_storage._filename.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._filename, fieldNumber: 3)
+      }
+      if !_storage._sha1.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sha1, fieldNumber: 4)
+      }
+      if !_storage._title.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._title, fieldNumber: 5)
+      }
+      if !_storage._publisher.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._publisher, fieldNumber: 6)
+      }
+      if !_storage._version.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._version, fieldNumber: 7)
+      }
+      if !_storage._date.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._date, fieldNumber: 8)
+      }
+      if !_storage._description_p.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._description_p, fieldNumber: 9)
+      }
+      if !_storage._keywords.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._keywords, fieldNumber: 10)
+      }
+      if !_storage._source.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._source, fieldNumber: 11)
+      }
+      if !_storage._licence.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._licence, fieldNumber: 12)
+      }
+      if !_storage._models.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._models, fieldNumber: 13)
+      }
+      if _storage._usable != false {
+        try visitor.visitSingularBoolField(value: _storage._usable, fieldNumber: 14)
+      }
+      if !_storage._reason.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._reason, fieldNumber: 15)
+      }
+      if _storage._writable != false {
+        try visitor.visitSingularBoolField(value: _storage._writable, fieldNumber: 16)
+      }
+      if !_storage._socket.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._socket, fieldNumber: 17)
+      }
+      if _storage._parts != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._parts, fieldNumber: 18)
+      }
+      if !_storage._partFilenames.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._partFilenames, fieldNumber: 19)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: Beebium_LibraryItem, rhs: Beebium_LibraryItem) -> Bool {
-    if lhs.id != rhs.id {return false}
-    if lhs.kind != rhs.kind {return false}
-    if lhs.filename != rhs.filename {return false}
-    if lhs.sha1 != rhs.sha1 {return false}
-    if lhs.title != rhs.title {return false}
-    if lhs.publisher != rhs.publisher {return false}
-    if lhs.version != rhs.version {return false}
-    if lhs.date != rhs.date {return false}
-    if lhs.description_p != rhs.description_p {return false}
-    if lhs.keywords != rhs.keywords {return false}
-    if lhs.source != rhs.source {return false}
-    if lhs.licence != rhs.licence {return false}
-    if lhs.models != rhs.models {return false}
-    if lhs.usable != rhs.usable {return false}
-    if lhs.reason != rhs.reason {return false}
-    if lhs.writable != rhs.writable {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._kind != rhs_storage._kind {return false}
+        if _storage._filename != rhs_storage._filename {return false}
+        if _storage._sha1 != rhs_storage._sha1 {return false}
+        if _storage._title != rhs_storage._title {return false}
+        if _storage._publisher != rhs_storage._publisher {return false}
+        if _storage._version != rhs_storage._version {return false}
+        if _storage._date != rhs_storage._date {return false}
+        if _storage._description_p != rhs_storage._description_p {return false}
+        if _storage._keywords != rhs_storage._keywords {return false}
+        if _storage._source != rhs_storage._source {return false}
+        if _storage._licence != rhs_storage._licence {return false}
+        if _storage._models != rhs_storage._models {return false}
+        if _storage._usable != rhs_storage._usable {return false}
+        if _storage._reason != rhs_storage._reason {return false}
+        if _storage._writable != rhs_storage._writable {return false}
+        if _storage._socket != rhs_storage._socket {return false}
+        if _storage._parts != rhs_storage._parts {return false}
+        if _storage._partFilenames != rhs_storage._partFilenames {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
