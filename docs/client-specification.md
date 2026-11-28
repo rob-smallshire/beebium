@@ -1003,9 +1003,9 @@ Conformance:
   has no title; let the user
   browse for a ROM image and use the default; carry the choice into the draft,
   the written preset and the launch.
-- LATITUDE: the field's presentation and where the title is shown; whether a
-  by-name ROM picker (#297) is offered beyond Browse. Its home in the Memory
-  section, above the sideways banks, is not latitude.
+- LATITUDE: the field's presentation and where the title is shown. Its home in
+  the Memory section, above the sideways banks, is not latitude. The library
+  picker beside Browse is section 5.10.
 
 Scenario: on the Master, set the MOS to acorn-mos_3_50.rom and launch -> the
 machine boots MOS 3.50 (its *HELP reports OS 3.50), with banks 9-15 re-derived to
@@ -1065,6 +1065,65 @@ Scenario: a Master 128 draft with nothing at cartridge-rear -> banks 0 and 1 rea
 `{"slot": 0, "type": "rom", "image_uri": ...}` and the launched machine shows it in
 the Memory sidebar; remove the cartridge -> `resolve-preset` reports the orphaned
 entry with its sentence and the configurator shows it under the row.
+
+### 5.10 Library ROM pickers in the configurator
+
+Profile: Core. Binding document: `discussion/library-design.md`; the manifest
+schema is `library-manifest.md`.
+
+Behaviour. The ROMs the server ships are library items (section 9.8 is the
+same library's discs and tapes), and the configurator offers them where a ROM
+is chosen: the MOS field (section 5.8) and each sideways slot entry of the
+Memory section. A ROM is fitted when a machine is made, never on a running
+machine, so the library surfaces as pickers in the configurator, not on a
+sidebar menu. The listing is the server's, obtained before launch as every
+pre-launch fact is, from the CLI: `--format jsonl list-library rom` with the
+draft's own machine options (model, MOS, disc controller, sideways entries,
+extensions), so the verdict is for the machine being built, and re-fetched
+when the draft changes in a way that bears on it (the MOS, the controller, a
+slot filled or emptied, an extension added or removed). Each item carries its
+id, title, description, `socket` (`mos`, `sideways`, `phrom`, `cartridge`),
+its `parts` count for a set, `usable` and `reason`.
+
+The MOS picker, beside Browse... and Use Default, lists the usable items whose
+socket is `mos`, by title: on a Model B, MOS 1.20 and 2.00; on a Master, 3.20
+and 3.50. Choosing one carries its bare id into `mos_image_uri`, as a browsed
+path would carry the path. A sideways slot's menu gains Library, listing the
+usable items whose socket is `sideways`, sorted by title as the disc menus
+are, with one greyed line "No library ROMs for this slot" when there are none;
+unusable items are dropped, not shown disabled, as in section 9.8. Choosing
+one sets the slot's image to the bare id (`slot=N:type=rom:image=<id>`). A ROM
+set (Logo, ISO Pascal: two ROMs fitted together) is one row; choosing it for
+slot N fills N with part 1 and N-1 with part 2, the server's rule, and the
+configurator shows both rows taken, the second as the set's part 2, so the
+user sees the pair before launch; a slot whose lower neighbour is taken or
+does not exist does not offer a set. The server refuses the launch with a
+sentence if a clash gets through regardless. The library never appears on
+a running machine's Memory sidebar; fitting a ROM there is #77 and is not
+part of this capability.
+
+Rests on: `list-library rom` in jsonl with the draft's options; `socket` and
+`parts` on each item; `--mos`, `mos_image_uri` and the sideways `image` key
+accepting a bare library id.
+
+Conformance:
+
+- MANDATORY: the MOS picker and the sideways Library submenu, filled from the
+  server's listing for the draft, usable items only, choosing by bare id; a set
+  shown across the banks it fills; the empty line when nothing is offered.
+- LATITUDE: the pickers' presentation (a popup, a submenu, a sheet) and where
+  the description is shown (a tooltip is enough).
+
+Scenario: New Machine, Model B+, Memory, slot 11's menu, Library -> Logo 1.0e,
+ISO Pascal 1.10, View A3.0, ViewSheet 1.0, ViewStore 1.5, GXR 2.00, the
+languages and the rest offered on a B+; choose Logo 1.0e -> slot 11 shows
+Logo 1.0e, slot 10 shows Logo 1.0e part 2; launch -> *HELP lists LOGO twice,
+and `list-library rom` on the running machine says Logo 1.0e is "Already
+fitted.".
+
+Scenario: New Machine, Master 128, Memory, MOS field's picker -> MOS 3.20 and
+MOS 3.50 only; choose 3.50 -> the field shows "Acorn MOS 3.50" and banks 9-15
+re-derive to the 3.50 set.
 
 ## 6. Display
 
