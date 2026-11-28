@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "commstar_1_40_SN882A.rom",
+  "sha1": "eef55453de9e3f832c6e28cce81d5c0d8ce5b2a8",
+  "title": "Commstar 1.40",
+  "publisher": "Pace",
+  "version": "1.40",
+  "description": "The Commstar terminal and file-transfer ROM for the RS423 serial port.",
+  "keywords": ["Commstar", "terminal", "serial", "RS423", "communications"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs nothing in particular. SN882A in the file name is the serial number of the ROM this image was read from. The release date is not recorded here yet."
+}
