@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-dnfs_3_00.rom",
+  "sha1": "7e3c536baeae84d6498a14e8405319e01ee78232",
+  "title": "Acorn DNFS 3.00",
+  "publisher": "Acorn",
+  "version": "3.00",
+  "description": "Acorn's DFS 1.20, NFS 3.60 and Tube host 1.10 in one ROM, for a Model B or B+ with the Intel 8271; the NFS half is used when Econet is fitted.",
+  "keywords": ["DNFS", "DFS", "NFS", "Econet", "filing system", "8271"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways", "fdc_chip": "8271" },
+  "provides": { "filing_system": "dfs" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "For the Model B and B+ and their board variants. The DFS half drives the 8271 only. Econet is not required: DFS 1.x was only ever supplied inside a DNFS ROM, so this is also how a machine without Econet gets that DFS. The release date is not recorded here yet."
+}
