@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-lisp_5_01.rom",
+  "sha1": "ad88279058f0b82803342a9402d1986dfe11c50b",
+  "title": "Lisp 5.01",
+  "publisher": "Acornsoft",
+  "version": "5.01",
+  "description": "Acornsoft's LISP, an interpreter for the list-processing language descended from Owl Computers' Acorn System LISP.",
+  "keywords": ["Lisp", "language"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k", "master-128"
+  ],
+  "notes": "For every model; needs nothing in particular. The ROM's own banner reads 1983 Acornsoft and 1979 Owl Computers. The release date is not recorded here yet."
+}
