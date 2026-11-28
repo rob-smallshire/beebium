@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-view_a3_0.rom",
+  "sha1": "773f7c7ac82f1beb4abf7566a4de0411e6b0e920",
+  "title": "View A3.0",
+  "publisher": "Acornsoft",
+  "version": "A3.0",
+  "description": "Acornsoft's View word processor for the BBC Model B and B+, the sideways ROM release that preceded the Master's built-in View.",
+  "keywords": ["View", "word processor"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-plus", "model-b-plus-128k",
+    "model-b-integra-b"
+  ],
+  "notes": "For the Model B, B+ and their variants; the Master has View B3.x built into its MegaROM. The release date is not recorded here yet."
+}
