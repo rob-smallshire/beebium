@@ -856,8 +856,14 @@ directory, and is titled by its id.
 
 **ROMs.** The ROM library is the rom sidecars in the server's ROM directory
 and in each plugin's `roms/` directory, read at assembly
-(`load_rom_library`). A rom sidecar must give `requires.socket` and a
-non-empty `models`, and may give `provides`. `models` is decisive. The
+(`load_rom_library`). A rom sidecar must give `requires.socket` and
+`models`, and may give `provides`. `models` is decisive. An empty `models`
+list says the ROM is shipped but never offered (the BASIC ROMs, which presets
+fit; the Master's built-in ADFS releases): it is listed, never usable, with
+"Not offered in the library.", judged before anything else. It is still known
+by its SHA-1, so fitted it provides its filing system and meets a disc's
+`requires.rom`. On a disc or tape an empty list is a fault, as it would offer
+the item nowhere; leave `models` out to offer it on any model. The other
 reasons a ROM is not usable are "Not offered on the BBC Model B.",
 "Needs the WD1770 disc controller; this machine has the 8271." (or "has
 none."), and "Needs Acorn MOS 3.20 as the MOS." for `requires.mos`, matched

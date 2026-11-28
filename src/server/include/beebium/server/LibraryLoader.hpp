@@ -287,9 +287,11 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
         if (item.requires_.socket.empty()) {
             throw std::runtime_error("its requires has no 'socket'");
         }
-        if (item.models.empty()) {
+        // An empty list is allowed: the ROM is shipped but never offered.
+        if (!j.contains("models")) {
             throw std::runtime_error("it names no 'models', which a rom must");
         }
+        item.offered = !item.models.empty();
     }
     item.notes = optional_string(j, "notes");
     item.payload_filepath = sidecar_filepath.parent_path() / item.filename;

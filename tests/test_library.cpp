@@ -561,6 +561,47 @@ TEST_CASE("A ROM a disc requires is known by its sidecar's SHA-1 and title",
     CHECK(evaluate(disc, facts).usable);
 }
 
+TEST_CASE("A ROM with an empty models list is listed but never offered",
+          "[library][rom][usability]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "adfs", 'a', "Acorn ADFS 2.03",
+            R"({"socket": "sideways", "fdc_chip": "WD1770"})",
+            "  \"models\": [],\n  \"provides\": {\"filing_system\": \"adfs\"},\n");
+    add_rom(dir.path(), "ample", 'h', "Hybrid AMPLE 1.00", R"({"socket": "sideways"})",
+            "  \"models\": [],\n");
+    std::ostringstream complaints;
+    const beebium::library::Library roms(read_library_dirpath(dir.path(), Kind::Rom, complaints),
+                                         {});
+    CHECK(complaints.str().empty());
+    REQUIRE(roms.items().size() == 2);
+    const auto* adfs = roms.find("adfs");
+    REQUIRE(adfs != nullptr);
+    CHECK_FALSE(adfs->offered);
+    // Judged first: not "Needs the WD1770 disc controller" on an 8271.
+    CHECK(evaluate(*adfs, master_128()).reason == "Not offered in the library.");
+    CHECK(evaluate(*adfs, model_b_with_8271()).reason == "Not offered in the library.");
+
+    // Still known by its SHA-1: fitted, it provides its filing system and
+    // meets a disc's requires.rom.
+    using beebium::server::fitted_filing_systems;
+    CHECK(fitted_filing_systems({adfs->sha1}, roms) == std::set<std::string>{"adfs"});
+    const auto disc = floppy_item(R"({"rom": "ample"})");
+    const beebium::library::Library discs({disc}, {});
+    MachineFacts facts = model_b_with_1770();
+    facts.known_roms = beebium::server::known_library_roms(discs, {}, &roms);
+    CHECK(evaluate(disc, facts).reason == "Needs the Hybrid AMPLE 1.00 ROM.");
+    facts.fitted_rom_sha1s.insert(roms.find("ample")->sha1);
+    CHECK(evaluate(disc, facts).usable);
+}
+
+TEST_CASE("A ROM with models is offered", "[library][rom]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom(dir.path(), "dfs", 'd', "Acorn DFS 2.26", R"({"socket": "sideways"})");
+    const auto items = read_library_dirpath(dir.path(), Kind::Rom);
+    REQUIRE(items.size() == 1);
+    CHECK(items[0].offered);
+}
+
 TEST_CASE("A fitted ROM's filing system is its sidecar's, else the SHA-1 list's",
           "[library][rom][usability]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");

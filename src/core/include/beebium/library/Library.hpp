@@ -86,8 +86,13 @@ struct Item {
     std::string provides_filing_system;
     // The models it is offered on, the curator's judgement of where it is
     // useful, not a claim of compatibility. Empty: any model (a ROM's is
-    // never empty).
+    // never absent; an empty one says it is never offered).
     std::vector<std::string> models;
+    // False for a ROM whose sidecar gives an empty models list: a ROM the
+    // server ships and presets fit (BASIC, the Master's built-in ADFS), never
+    // offered in the library. It is still known by its SHA-1, so it still
+    // meets a disc's requires.rom and provides its filing system.
+    bool offered = true;
     std::string notes;
     std::filesystem::path payload_filepath;  // the read-only master
     // Whether the guest may write it, so that borrowing it gives a working
@@ -141,6 +146,7 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
 
     // The models list is decisive, so it is judged first: an item is not
     // offered on another model, whatever else that machine has fitted.
+    if (!item.offered) return refuse("Not offered in the library.");
     if (!item.models.empty() &&
         std::find(item.models.begin(), item.models.end(), facts.model_id) == item.models.end()) {
         const std::string& model =
