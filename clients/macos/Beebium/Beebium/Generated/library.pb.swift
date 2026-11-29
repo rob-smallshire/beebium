@@ -71,6 +71,49 @@ enum Beebium_LibraryItemKind: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+/// Where a library item comes from.
+enum Beebium_LibraryItemOrigin: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case unspecified // = 0
+
+  /// The built-in library the server ships ("builtin").
+  case builtin // = 1
+
+  /// The machine's own library, copied from its preset ("preset").
+  case preset // = 2
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .unspecified
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .builtin
+    case 2: self = .preset
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .builtin: return 1
+    case .preset: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Beebium_LibraryItemOrigin] = [
+    .unspecified,
+    .builtin,
+    .preset,
+  ]
+
+}
+
 struct Beebium_ListLibraryRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -89,7 +132,7 @@ struct Beebium_ListLibraryResponse: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// Sorted by title.
+  /// The machine's own first, then the built-in ones; each by title.
   var items: [Beebium_LibraryItem] = []
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -217,6 +260,12 @@ struct Beebium_LibraryItem: @unchecked Sendable {
     set {_uniqueStorage()._partFilenames = newValue}
   }
 
+  /// A client draws a separator between the machine's items and the built-in ones.
+  var origin: Beebium_LibraryItemOrigin {
+    get {return _storage._origin}
+    set {_uniqueStorage()._origin = newValue}
+  }
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -230,6 +279,10 @@ fileprivate let _protobuf_package = "beebium"
 
 extension Beebium_LibraryItemKind: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0LIBRARY_ITEM_KIND_UNSPECIFIED\0\u{1}LIBRARY_ITEM_KIND_ROM\0\u{1}LIBRARY_ITEM_KIND_FLOPPY_DISC\0\u{1}LIBRARY_ITEM_KIND_TAPE\0")
+}
+
+extension Beebium_LibraryItemOrigin: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0LIBRARY_ITEM_ORIGIN_UNSPECIFIED\0\u{1}LIBRARY_ITEM_ORIGIN_BUILTIN\0\u{1}LIBRARY_ITEM_ORIGIN_PRESET\0")
 }
 
 extension Beebium_ListLibraryRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -294,7 +347,7 @@ extension Beebium_ListLibraryResponse: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".LibraryItem"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}kind\0\u{1}filename\0\u{1}sha1\0\u{1}title\0\u{1}publisher\0\u{1}version\0\u{1}date\0\u{1}description\0\u{1}keywords\0\u{1}source\0\u{1}licence\0\u{1}models\0\u{1}usable\0\u{1}reason\0\u{1}writable\0\u{1}socket\0\u{1}parts\0\u{3}part_filenames\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}kind\0\u{1}filename\0\u{1}sha1\0\u{1}title\0\u{1}publisher\0\u{1}version\0\u{1}date\0\u{1}description\0\u{1}keywords\0\u{1}source\0\u{1}licence\0\u{1}models\0\u{1}usable\0\u{1}reason\0\u{1}writable\0\u{1}socket\0\u{1}parts\0\u{3}part_filenames\0\u{1}origin\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -316,6 +369,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     var _socket: String = String()
     var _parts: UInt32 = 0
     var _partFilenames: [String] = []
+    var _origin: Beebium_LibraryItemOrigin = .unspecified
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -345,6 +399,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       _socket = source._socket
       _parts = source._parts
       _partFilenames = source._partFilenames
+      _origin = source._origin
     }
   }
 
@@ -382,6 +437,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         case 17: try { try decoder.decodeSingularStringField(value: &_storage._socket) }()
         case 18: try { try decoder.decodeSingularUInt32Field(value: &_storage._parts) }()
         case 19: try { try decoder.decodeRepeatedStringField(value: &_storage._partFilenames) }()
+        case 20: try { try decoder.decodeSingularEnumField(value: &_storage._origin) }()
         default: break
         }
       }
@@ -447,6 +503,9 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       if !_storage._partFilenames.isEmpty {
         try visitor.visitRepeatedStringField(value: _storage._partFilenames, fieldNumber: 19)
       }
+      if _storage._origin != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._origin, fieldNumber: 20)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -475,6 +534,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         if _storage._socket != rhs_storage._socket {return false}
         if _storage._parts != rhs_storage._parts {return false}
         if _storage._partFilenames != rhs_storage._partFilenames {return false}
+        if _storage._origin != rhs_storage._origin {return false}
         return true
       }
       if !storagesAreEqual {return false}
