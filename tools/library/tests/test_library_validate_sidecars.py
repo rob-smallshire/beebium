@@ -87,6 +87,16 @@ def test_a_payload_in_a_tarball_master_is_found(root: Path) -> None:
     assert faults(root) == []
 
 
+def test_a_presets_own_library_is_checked_and_may_hold_any_kind(root: Path) -> None:
+    relpath = "discs/preset-libraries/some-preset"
+    (root / relpath).mkdir(parents=True)
+    add(root, relpath, "issue_001", "floppy-disc", ".ssd",
+        requires={"recording": "fm", "filing_system": "dfs"})
+    add(root, relpath, "cassette", "tape", ".uef", sha1="0" * 40)
+    assert faults(root) == [f"{relpath}/cassette.json: 'sha1' is not its payload's"]
+    assert validate_sidecars.validate(root).undescribed[relpath] == 0
+
+
 @pytest.mark.parametrize("change, expected", [
     ({"schema": 2}, "'schema' is not 1"),
     ({"kind": "tape"}, "'kind' is 'tape', but discs/library holds floppy-disc"),

@@ -18,7 +18,8 @@
     python tools/library/validate_sidecars.py --review   # the Markdown review table
     python tools/library/validate_sidecars.py --require-rom-sidecars  # every ROM described
 
-Every sidecar in a library directory is checked: it parses; `schema` is 1;
+Every sidecar in a library directory (the built-in library's, a plugin's, and
+each preset's own under discs/preset-libraries/<preset id>/) is checked: it parses; `schema` is 1;
 `kind` is the directory's; `filename` is the stem plus an extension the kind
 takes, and the payload exists (loose in the directory, or a member of one of
 its .tar.xz masters); `sha1` is the payload's; a ROM set's `parts`, in place
@@ -121,6 +122,12 @@ def library_directories(root: Path) -> Iterator[Directory]:
     yield Directory("discs/library", FLOPPY)
     yield Directory("tapes/library", TAPE)
     yield Directory("roms", ROM)
+    # A preset's own library, built into the preset it is named after; it
+    # may hold any kind.
+    preset_libraries = root / "discs" / "preset-libraries"
+    if preset_libraries.is_dir():
+        for preset in sorted(p for p in preset_libraries.iterdir() if p.is_dir()):
+            yield Directory(f"discs/preset-libraries/{preset.name}", None)
     extensions = root / "src" / "extensions"
     if extensions.is_dir():
         for plugin in sorted(p for p in extensions.iterdir() if p.is_dir()):
