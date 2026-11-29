@@ -27,6 +27,7 @@ writes its results back to the same disc.
 | `build_disc.py` | Builds the disc |
 | `decode_results.py` | Turns a returned disc into a report and `reads.csv` |
 | `selftest_beebium.py` | Runs the whole disc on a Beebium Master 128, as a tester would |
+| `tube-probe-trials.ssd` | The disc, built from these sources, ready to send to a tester |
 
 The sources are 7-bit ASCII BBC BASIC with inline assembler. The machine code
 uses only NMOS 6502 instructions.
@@ -40,7 +41,10 @@ and call `uvx oaknut-basic` and `uvx oaknut-disc` (12.10.0 or later).
 python3 tools/hardware-trials/tube-probe/build_disc.py OUTPUT_DIRPATH
 ```
 
-This writes `OUTPUT_DIRPATH/tube-probe-trials.ssd`. Never commit the `.ssd`.
+This writes `OUTPUT_DIRPATH/tube-probe-trials.ssd`. A built copy is kept here,
+`tube-probe-trials.ssd`, so a tester can be sent it without building. It must
+be the build of the sources beside it: after changing a source, rebuild it
+into this directory, run the self-test on it, and commit both together.
 
 The builder also checks one detail of `TUBE`. After Break, Beebium's external
 Tube probe reads the bytes at &0E02 and &0E03, which are the start of `TUBE`
