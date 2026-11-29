@@ -11,10 +11,11 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 // The disc library against a real server (client specification 9.8): a
-// beebium-model-b-plus-128k on the Music 5000 preset, where the server
-// judges both shipped discs usable. It spawns a server and leaves a working
-// copy behind, so it runs only when BEEBIUM_LIBRARY_INTEGRATION is set, and
-// keeps everything per-user in a temporary directory.
+// beebium-model-b-plus-128k on the Music 5000 preset, whose own library of
+// Amplinex discs is all the server lists, the built-in discs hidden. It
+// spawns a server and leaves a working copy behind, so it runs only when
+// BEEBIUM_LIBRARY_INTEGRATION is set, and keeps everything per-user in a
+// temporary directory.
 
 #include "app/ClientSettings.hpp"
 #include "app/SessionDiscs.hpp"
@@ -34,6 +35,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,9 +45,8 @@ using namespace beebium::linux_client::testing;
 
 namespace {
 
-const QString AMPLINEX_ID = QStringLiteral("amplinex-001-002");
-const QString AMPLINEX_TITLE = QStringLiteral("Amplinex 001 and 002");
-const QString SYSTEM_DISC_TITLE = QStringLiteral("Hybrid Music 5000 System Disc 4");
+const QString AMPLINEX_ID = QStringLiteral("amplinex_001");
+const QString AMPLINEX_TITLE = QStringLiteral("Amplinex 001");
 
 QString plus_128k_filepath() {
     const QString model_b = RealServer::executable_filepath();
@@ -120,14 +121,14 @@ TEST_CASE("A real server's library disc is lent by id, shown borrowed, saved and
     REQUIRE(wait_until([&] { return sidebar.rows().size() == 2 && !discs.library_discs().empty(); },
                        std::chrono::seconds(10)));
 
-    // Both shipped discs are usable here, sorted by title.
-    QStringList titles;
-    for (const LibraryEntry& disc : visible_library_entries(discs.library_discs())) {
-        titles << disc.title;
-    }
-    CHECK(titles == QStringList{AMPLINEX_TITLE, SYSTEM_DISC_TITLE});
+    // The preset's seventeen discs, usable here, sorted by title; no built-in ones.
+    const std::vector<LibraryEntry> visible = visible_library_entries(discs.library_discs());
+    CHECK(visible.size() == 17);
+    CHECK(std::all_of(visible.begin(), visible.end(), [](const LibraryEntry& disc) { return disc.from_preset; }));
+    REQUIRE_FALSE(visible.empty());
+    CHECK(visible.front().title == AMPLINEX_TITLE);
 
-    // The preset boots with its own disc in a drive; start from two empty ones.
+    // The preset boots with Amplinex 001 in a drive; start from two empty ones.
     for (const DriveInfo& drive : discs.drives()) {
         if (drive.state != DriveInfo::State::empty) {
             discs.eject(drive.number, true);
