@@ -408,7 +408,9 @@ Taken with Rob on 2026-11-19; the plan for the first round follows from them.
    gives ADFS with no 1770 fitted. That thread's aim, "a bootable, usable system", is this
    seed's aim too; its NOTUBE preference is not followed because a Beebium preset that fits a
    coprocessor should find it without a `*CONFIGURE`, and with nothing fitted the probe reads
-   the stale bus and moves on. Encodings confirmed by `*STATUS` on the emulated MOS 3.20:
+   the stale bus and moves on. Measured since (#322): an empty external Tube reads &FF, so its
+   probe always fails; the empty internal socket reads the stale bus and can pass the probe
+   while a program runs, but at Break on a real Master with TUBE configured it did not. Encodings confirmed by `*STATUS` on the emulated MOS 3.20:
    BAUD n is stored as n-1 in byte 15 bits 2-4; byte 11 bit 7 set is FLOPPY; byte 16 bit 2 set
    is EXTUBE, so INTUBE is the bit clear. The persistence unit is `Mc146818BatteryUnit` with a Master name and seed; R held at
    power-on zeroes bytes 1-49 and sets 6-7 to &FF exactly as the MOS does, because that is the

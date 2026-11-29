@@ -370,7 +370,7 @@ TEST_CASE("Master 128 unmapped SHEILA and empty banks read as the last video fet
     CHECK(hw->stale_bus() == 0x20);
     for (uint16_t addr : {uint16_t{0xFE24}, uint16_t{0xFE2F}, uint16_t{0xFE38}, uint16_t{0xFE3C},
                           uint16_t{0xFE80}, uint16_t{0xFE9F}, uint16_t{0xFEC0}, uint16_t{0xFEDF},
-                          uint16_t{0xFEA0}, uint16_t{0xFEE0}}) {
+                          uint16_t{0xFEA0}}) {
         INFO("address " << std::hex << addr);
         CHECK(hw->read(addr) == 0x20);
     }
@@ -521,14 +521,44 @@ TEST_CASE("Master 128 ITU steers &FEE0 and the Tube IRQ to one of two Tubes",
     hw->internal_tube_socket.install_backend(nullptr);
 }
 
-TEST_CASE("Master 128 an empty Tube reads as the stale bus on either side",
+// Measured on real Masters (#322, tools/hardware-trials/tube-probe/results):
+// with nothing fitted, the external Tube reads &FF whatever the video
+// fetched, and the internal socket, wired straight to the CPU's data bus,
+// reads the last video fetch.
+TEST_CASE("Master 128 an empty external Tube reads &FF, an empty internal one the stale bus",
           "[master128][hardware][tube][stale_bus]") {
     auto hw = std::make_unique<HW>();
-    hw->main_ram.write(0x7C00, 0x20);
+    for (uint8_t fetched : {uint8_t{0x20}, uint8_t{0x00}, uint8_t{0x01}}) {
+        INFO("video fetched " << int{fetched});
+        hw->main_ram.write(0x7C00, fetched);
+        hw->note_video_fetch(VideoFetch{0x2000, 0});
+        hw->write(0xFE34, 0x00);  // ITU clear: the external Tube
+        for (uint16_t addr = 0xFEE0; addr <= 0xFEFF; ++addr) {
+            INFO("address " << std::hex << addr);
+            CHECK(hw->read(addr) == 0xFF);
+        }
+        hw->write(0xFE34, HW::ACCCON_ITU);  // the internal socket
+        CHECK(hw->read(0xFEE0) == fetched);
+        CHECK(hw->read(0xFEE7) == fetched);
+    }
+}
+
+TEST_CASE("Master 128 MOS 3.20's Tube probe never passes on an empty external Tube",
+          "[master128][hardware][tube][stale_bus]") {
+    // The probe at &E375: write 1, read, write &81, read; a Tube is bit 0
+    // clear on the first read and set on the second. The video fetches &00
+    // then &01 between them, as in the Welcome disc hang.
+    auto hw = std::make_unique<HW>();
+    hw->main_ram.write(0x7C00, 0x00);
+    hw->main_ram.write(0x7C01, 0x01);
+    hw->write(0xFE34, 0x00);
+    hw->write(0xFEE0, 0x01);
     hw->note_video_fetch(VideoFetch{0x2000, 0});
-    CHECK(hw->read(0xFEE0) == 0x20);
-    hw->write(0xFE34, HW::ACCCON_ITU);
-    CHECK(hw->read(0xFEE0) == 0x20);
+    const uint8_t first = hw->read(0xFEE0);
+    hw->write(0xFEE0, 0x81);
+    hw->note_video_fetch(VideoFetch{0x2001, 0});
+    const uint8_t second = hw->read(0xFEE0);
+    CHECK((((first ^ 0x01) & second) & 0x01) == 0);
 }
 
 namespace {

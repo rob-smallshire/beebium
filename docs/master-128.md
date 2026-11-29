@@ -144,7 +144,7 @@ no Mode 7 alias at &3C00: teletext addresses are &7C00-&7FFF, as on every model.
 | &FE80-&FE9F | the modem connector's select (nMODEM): nothing fitted, the stale bus, A0-A3 mirroring |
 | &FEA0-&FEBF | Econet ADLC (the stale bus with no Econet fitted) |
 | &FEC0-&FEDF | unmapped: the stale bus |
-| &FEE0-&FEFF | the Tube ITU selects (the stale bus with nothing fitted) |
+| &FEE0-&FEFF | the Tube ITU selects; with nothing fitted, &FF on the external Tube and the stale bus on the internal one (measured, #322) |
 
 ### The 1 MHz map
 
@@ -157,9 +157,13 @@ the same, so Beebium's stretching stands for it.
 
 ### The stale data bus
 
-A read of an unmapped SHEILA address, the 1770 latch, an empty Tube or ADLC, or an empty
-sideways bank returns the byte the video system last fetched (`stale_bus()`): &20 across a
-Mode 7 screen of spaces, &00 in a cleared Mode 0. `VideoBinding` reports every character
+A read of an unmapped SHEILA address, the 1770 latch, the empty internal Tube socket, an
+empty ADLC, or an empty sideways bank returns the byte the video system last fetched
+(`stale_bus()`): &20 across a Mode 7 screen of spaces, &00 in a cleared Mode 0. The empty
+external Tube is the exception: its connector's data lines are buffered and read high, so
+&FEE0-&FEFF with ITU clear return &FF (`EMPTY_EXTERNAL_TUBE_READ`). Both were measured on
+real Masters with the Tube probe trial disc (#322, `tools/hardware-trials/tube-probe`):
+&FEC0 and the internal socket follow the screen, the external Tube reads &FF every time. `VideoBinding` reports every character
 fetch to the policy (`note_video_fetch`), whether or not the picture is rendered. ANFS's
 ADLC probe and read-invert-write RAM detection depend on it (research section 1.2).
 
@@ -392,7 +396,7 @@ can change it (research section 5):
 - Y does not suppress E (`Y_SUPPRESSES_E`, item 1).
 - TST reads &FC00-&FFFF from the MOS ROM (item 10).
 - D with screen addresses below &3000 shows ANDY and HAZEL (item 9).
-- The stale bus is the last video fetch, and &FE2C-&FE2F is undecoded (item 3).
+- &FE2C-&FE2F is undecoded (item 3). That the stale bus is the video system's fetch is measured for &FEC0 and the internal Tube socket (#322); which fetch, to the cycle, is not.
 - The 1770's registers are 1 MHz (item 4).
 - The keypad's matrix positions are the manual's (item 8).
 - The 65C12 timing passes dp111's 1 MHz suite; the extra IRQ entry cycle, the 2 MHz build and

@@ -541,7 +541,7 @@ public:
         econet_socket.set_last_bus_value_ptr(&stale_bus_);
         serial_socket.set_last_bus_value_ptr(memory_map_.last_bus_value_ptr());
         serial_socket.ula().set_deck(&cassette_deck);
-        tube_socket.set_last_bus_value_ptr(&stale_bus_);
+        tube_socket.set_last_bus_value_ptr(&EMPTY_EXTERNAL_TUBE_READ);
         internal_tube_socket.set_last_bus_value_ptr(&stale_bus_);
         disc_controller.attach_drive(0, &disc_drive_0);
         disc_controller.attach_drive(1, &disc_drive_1);
@@ -1115,6 +1115,11 @@ private:
     bool vdu_latch_ = false;           // see note_opcode_fetch()
     bool last_access_shadow_ = false;  // where the last access went (shadow_access)
     uint8_t stale_bus_ = 0;            // see stale_bus()
+    // With nothing on the external Tube, a read of &FEE0-&FEFF returns &FF:
+    // the connector's buffered data lines read high. Measured on real
+    // Masters (#322); the internal socket, wired straight to the CPU's data
+    // bus, reads the stale bus instead.
+    static constexpr uint8_t EMPTY_EXTERNAL_TUBE_READ = 0xFF;
     MotherboardLinks links_{};
 
     static constexpr std::string_view bank_names_[16] = {
