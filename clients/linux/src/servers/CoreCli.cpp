@@ -241,6 +241,7 @@ std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl) {
         }
         item.usable = row.value(QStringLiteral("usable")).toBool();
         item.reason = row.value(QStringLiteral("reason")).toString();
+        item.from_preset = row.value(QStringLiteral("origin")).toString() == QLatin1String("preset");
         items.push_back(item);
     }
     return items;
@@ -254,6 +255,9 @@ std::vector<RomLibraryItem> offered_roms(const std::vector<RomLibraryItem>& item
         }
     }
     std::stable_sort(offered.begin(), offered.end(), [](const RomLibraryItem& a, const RomLibraryItem& b) {
+        if (a.from_preset != b.from_preset) {
+            return a.from_preset;
+        }
         const int order = a.title.compare(b.title, Qt::CaseInsensitive);
         return order != 0 ? order < 0 : a.id < b.id;
     });

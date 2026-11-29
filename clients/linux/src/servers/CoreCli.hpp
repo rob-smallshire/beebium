@@ -142,6 +142,7 @@ struct RomLibraryItem {
     int parts = 1;   // more for a set, fitted into adjacent banks
     bool usable = false;
     QString reason;
+    bool from_preset = false;  // the machine's own library's, from its preset
 
     bool is_set() const { return parts > 1; }
 };

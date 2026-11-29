@@ -1122,6 +1122,21 @@ QMenu* submenu(QMenu* menu, const QString& text) {
     return nullptr;
 }
 
+RomLibraryItem preset_rom(const char* id, const char* title, const char* socket) {
+    RomLibraryItem item = library_rom(id, title, socket);
+    item.from_preset = true;
+    return item;
+}
+
+// A menu's items with a separator as "-".
+QStringList menu_layout(QMenu* menu) {
+    QStringList texts;
+    for (QAction* a : menu->actions()) {
+        texts << (a->isSeparator() ? QStringLiteral("-") : a->text());
+    }
+    return texts;
+}
+
 QStringList action_texts(QMenu* menu) {
     QStringList texts;
     for (QAction* a : menu->actions()) {
@@ -1172,6 +1187,26 @@ TEST_CASE("A slot's Library offers the usable sideways ROMs by title, and fits t
     CHECK(entry_at(f, 13) == ordered_json::parse(R"({"slot": 13, "type": "rom", "image_uri": "view_3_0"})"));
     CHECK(memory->row_title(2)->text() == QStringLiteral("View A3.0"));
     CHECK(memory->row_label(2)->text() == QStringLiteral("IC88 \u2022"));
+}
+
+TEST_CASE("A slot's Library lists the machine's own ROMs, a separator, then the built-in ones",
+          "[configuration][memory][library]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        f.library.push_back(preset_rom("house-rom", "House ROM", "sideways"));
+        f.library.push_back(preset_rom("house-mos", "House MOS", "mos"));
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> menu(memory->row_menu(2));
+    QMenu* library = submenu(menu.get(), QStringLiteral("Library"));
+    REQUIRE(library);
+    CHECK(menu_layout(library) ==
+          QStringList({QStringLiteral("House ROM"), QStringLiteral("-"), QStringLiteral("Logo 1.0e"),
+                       QStringLiteral("View A3.0")}));
+    std::unique_ptr<QMenu> mos(memory->mos_library_menu());
+    CHECK(menu_layout(mos.get()) ==
+          QStringList({QStringLiteral("House MOS"), QStringLiteral("-"), QStringLiteral("Acorn MOS 1.20")}));
 }
 
 TEST_CASE("A slot's Library says so when it offers nothing", "[configuration][memory][library]") {

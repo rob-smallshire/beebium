@@ -362,6 +362,34 @@ TEST_CASE("A ROM picker offers the usable items for its socket by title, and not
     CHECK(find_rom(items, QStringLiteral("gone")) == nullptr);
 }
 
+TEST_CASE("A ROM's row says whether it is the machine's own or built in", "[servers][roms][library]") {
+    const auto items = parse_rom_library(
+        R"({"id":"house-mos","title":"House MOS","kind":"rom","usable":true,"socket":"mos","origin":"preset"})"
+        "\n"
+        R"({"id":"acorn-mos_1_20","title":"Acorn MOS 1.20","kind":"rom","usable":true,"socket":"mos","origin":"builtin"})"
+        "\n"
+        R"({"id":"acorn-mos_2_0","title":"Acorn MOS 2.00","kind":"rom","usable":true,"socket":"mos"})");
+    REQUIRE(items.size() == 3);
+    CHECK(items[0].from_preset);
+    CHECK_FALSE(items[1].from_preset);
+    CHECK_FALSE(items[2].from_preset);
+}
+
+TEST_CASE("A ROM picker offers the machine's own ROMs first, then the built-in ones, each by title",
+          "[servers][roms][library]") {
+    std::vector<RomLibraryItem> items(4);
+    items[0] = {QStringLiteral("view_3_0"), QStringLiteral("View A3.0"), {}, QStringLiteral("sideways"), 1, true, {}};
+    items[1] = {QStringLiteral("zeta"), QStringLiteral("Zeta"), {}, QStringLiteral("sideways"), 1, true, {}, true};
+    items[2] = {QStringLiteral("acorn-dfs_2_26"), QStringLiteral("Acorn DFS 2.26"), {}, QStringLiteral("sideways"), 1, true, {}};
+    items[3] = {QStringLiteral("house"), QStringLiteral("House ROM"), {}, QStringLiteral("sideways"), 1, true, {}, true};
+    QStringList order;
+    for (const RomLibraryItem& item : offered_roms(items, QStringLiteral("sideways"))) {
+        order << item.id;
+    }
+    CHECK(order == QStringList({QStringLiteral("house"), QStringLiteral("zeta"), QStringLiteral("acorn-dfs_2_26"),
+                                QStringLiteral("view_3_0")}));
+}
+
 TEST_CASE("A ROM's description gives its title and roles as shown", "[servers][roms]") {
     const auto dfs = parse_rom_description(
         R"({"recognised":true,"title":"DFS","version":"2.26","copyright":"(C)1985 Acorn","kinds":["service"]})");

@@ -13,6 +13,7 @@
 #include "app/configuration/MemorySection.hpp"
 
 #include "app/FileReveal.hpp"
+#include "app/LibraryListing.hpp"
 #include "app/configuration/SectionWidgets.hpp"
 
 #include <QApplication>
@@ -479,7 +480,9 @@ QMenu* MemorySection::mos_library_menu() {
     menu->setToolTipsVisible(true);
     // The server's MOS ROMs for the draft: its socket field alone says
     // which ROM is a MOS.
+    LibraryMenuSections sections(menu);
     for (const RomLibraryItem& item : offered_roms(dialog_.rom_library(), QStringLiteral("mos"))) {
+        sections.before_item(item.from_preset);
         QAction* choose = menu->addAction(item.title);
         choose->setToolTip(item.description);
         connect(choose, &QAction::triggered, this, [this, id = item.id] { set_mos(id.toStdString()); });
@@ -604,10 +607,12 @@ void MemorySection::fill_library_menu(QMenu* library, int number, const std::vec
     }
     // The server's verdict; a set only where the rows below are free to
     // take its other parts.
+    LibraryMenuSections sections(library);
     for (const RomLibraryItem& item : offered_roms(*items, QStringLiteral("sideways"))) {
         if (item.is_set() && !fits_set(number, item.parts)) {
             continue;
         }
+        sections.before_item(item.from_preset);
         QAction* fit = library->addAction(item.title);
         fit->setToolTip(item.description);
         connect(fit, &QAction::triggered, this, [this, number, item] { fit_library(number, item); });
