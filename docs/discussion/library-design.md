@@ -325,6 +325,64 @@ B, B+ and Master 128, the Welcome cassette, the Econet utilities, and the
 discs and ROMs already shipped (L3FS, Music 5000, the thirty-odd ROMs).
 Complete coverage is somebody else's job.
 
+## A preset's own library
+
+A preset is already Beebium's unit for distributing a software system: a
+machine and the discs it carries, copied into the machine's directory at
+creation. A system that comes on six discs, though, can start with only two
+of them in the drives, and the other four were unreachable once the machine
+ran. The answer is not to let a preset edit the shipped library but to let
+it carry a library of its own.
+
+**The preset carries a `library/` directory** in exactly the shipped
+library's form: `<id>.ssd` beside `<id>.json`, the same sidecar schema, the
+same kinds, checked by the same validator. The server treats it as a second
+library root for machines made from that preset. A preset author curates
+sidecars as the shipped library's curator does; nothing new to learn.
+
+**The machine borrows only from its own library.** At creation the preset's
+library masters are copied into the machine's directory, under `library/`,
+beside the discs the preset mounts. Inserting one makes a per-machine working
+copy, so Save a Copy... and Restore Original work unchanged, a saved machine
+is self-contained, and two machines made from one preset never share state.
+The per-user working copy remains the shipped library's rule, where the same
+disc is expected in many machines; a preset's disc belongs to one system.
+This replaces "presets never borrow": the discs a preset mounts at launch may
+now be named by their bare id from the preset's own library, so disc 1 in
+drive 0 is the same item the Library menu shows, badge and all.
+
+**A preset item shadows a shipped item of the same id**, with a one-line
+notice at load, as a per-user ROM takes the place of a system ROM of the same
+name. Shipped ids carry versions, so a clash is rare and deliberate.
+
+**The preset may hide the shipped library, one kind at a time.** A focused
+environment wants nothing else offered: a B+ with a 32016 coprocessor whose
+preset carries the Panos discs and no 6502 software, a Z80 preset carrying
+CP/M discs only, even though every disc in the shipped library is notionally
+compatible with the machine. The preset says
+
+```json
+"library": { "hide_shipped": ["floppy-disc", "tape"] }
+```
+
+and machines made from it see only the preset's items of those kinds. The
+preset's own items always show. Hiding `rom` also hides the shipped ROMs
+from the configurator pickers when a draft starts from that preset. The
+default hides nothing: a preset that carries a library and says nothing
+supplements the shipped one.
+
+**Presentation.** A Library menu lists the machine's own items first, a
+separator, then the shipped items; no section headers. `LibraryItem` gains
+an `origin` (shipped or machine) and the jsonl row an `origin` column; the
+clients sort on it and otherwise change nothing. The Storage sidebar's
+Library badge covers both. `create-preset` from a running machine bundles
+the machine's library into the archive, so a saved environment can be handed
+on as a preset.
+
+A multi-disc title in the shipped library has the same reachability problem
+with no preset involved; a `collection` key grouping items into a submenu
+would address it and is deferred until a title needs it.
+
 ## Scope and sequencing
 
 First round: floppy discs, tapes and ROMs (MOS and sideways), the schema,
@@ -359,5 +417,7 @@ follow the listing. Shipped in the next minor release with #319.
 | A ROM the machine already has | Not offered: same SHA-1 fitted, or the same filing system provided. The server's check, not a sidecar field |
 | A ROM delivered as several sideways ROMs | One item, one sidecar with `parts`; files `<id>.1.rom`, `<id>.2.rom`; fitted whole into adjacent banks, part 1 highest |
 | Any-of requirements | Not expressible; a new key names what is really needed |
-| Presets | Create machines; carry their own disc, copied per machine; never borrow |
+| Presets | Create machines; may carry a `library/` of their own, copied into the machine's directory, borrowed per machine; borrow nothing from the shipped library |
+| A preset hiding the shipped library | Per kind, `library.hide_shipped`; the preset's own items always show; default hides nothing |
+| Library menu sections | The machine's own items, a separator, the shipped items; `origin` on the wire |
 | Release | Minor, with #319 |
