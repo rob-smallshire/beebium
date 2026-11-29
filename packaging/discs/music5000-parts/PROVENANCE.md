@@ -2,11 +2,13 @@
 
 The disc images here are the originals, committed byte for byte as
 downloaded: the Music 5000 System Disk, and the Amplinex cover discs that
-the `model-b-plus-128k-music-5000` preset carries in its library. `../build-music5000-discs.sh` builds the bundled masters from them
-(`discs/library/hybrid-music-5000-system-4.tar.xz` and
-`discs/library/amplinex-001-002.tar.xz`, each holding its disc alone), which
-ship inside the `model-b-plus-128k-music-5000` preset and in the disc
-library, and the two ROM images taken from the system disc
+the `model-b-plus-128k-music-5000` preset carries in its library.
+`../build-music5000-discs.sh` builds the bundled masters from them, each
+tarball holding one disc alone: `discs/library/hybrid-music-5000-system-4.tar.xz`,
+which ships inside the preset and in the built-in disc library, and the
+seventeen Amplinex items under
+`discs/preset-libraries/model-b-plus-128k-music-5000/`, which ship in the
+preset's own library; and the two ROM images taken from the system disc
 (`roms/hybrid-ample_1_00.rom` and `roms/hybrid-anhf.rom`), which ship in the
 server's ROM directory with every other ROM.
 
@@ -58,7 +60,7 @@ Its catalogue:
 ### What the build changes
 
 `hybrid-music-5000-system-4.ssd` is `M5000-4.ssd` with two changes, made with
-oaknut-disc 13.5.0 (pinned in the script) so they are reproducible from the
+oaknut-disc 13.6.1 (pinned in the script) so they are reproducible from the
 original:
 
 1. `$.!BOOT` is replaced by a copy of `$.runner` without its `"M4" INSTALL`
@@ -125,8 +127,9 @@ banks stay free for AMPLE.
 | Format | Acorn DFS, double-sided 80 track (interleaved), boot option 0 on both sides |
 
 Amplinex (AMPLE Information Exchange) was a disc magazine for Music 5000 users.
-It is bundled unchanged as `amplinex-001-002.dsd`. In drive 1, side 0 is drive
-1 and side 1 is drive 3.
+This image was first bundled unchanged as `amplinex-001-002.dsd`; the split
+described under "The Amplinex issues" below now makes `amplinex_001.ssd` and
+`amplinex_002.ssd` from it instead.
 
 Side 0, "AMPLINEX 001":
 
