@@ -5,7 +5,7 @@
   "sha1": "04f470e4109af6a3f0a56f9442869f1bfcaf37a1",
   "title": "Welcome",
   "publisher": "Acorn",
-  "description": "The Welcome and utilities disc of the BBC Master 128, reconstructed: boot it with Shift+Break for the Utilities Menu. CHAIN \"Welcome80\" converts it to 80-track use; Shift+Break straight after converting hangs Beebium (issue #322), so switch off and on first.",
+  "description": "The Welcome and utilities disc of the BBC Master 128, reconstructed: boot it with Shift+Break for the Utilities Menu. CHAIN \"Welcome80\" converts it to 80-track use, and CHAIN \"Welcome40\" converts it back.",
   "keywords": ["Master 128", "Welcome disc", "Utilities", "ADFS Tutor", "TimPaint", "Database", "Control Panel"],
   "source": "acheton1984's reconstruction of the Master 128 Welcome disc, release 3 (master_welcome_rel3_mw01.adl, SHA-1 as above), posted to the stardot thread \"Anyone Have any Real Master Compact Welcome Discs?\" (post 491395, attachment 120794).",
   "licence": "Acorn's disc, reconstructed and shared on stardot by acheton1984; redistributed by the decision of Beebium's owner (2026-11-29). To be confirmed during curation.",
@@ -14,5 +14,5 @@
     "filing_system": "adfs"
   },
   "models": ["master-128"],
-  "notes": "A reconstruction, not a factory dump; no Master 128 dump is known. Master 128 only: the Master Compact's Welcome disc is a different one. The 640K ADFS-L image holds two old-map filesystems, as the factory discs did: 40T (map and root at sectors 0-6, files on side 0 cylinders 0-39) and 80T (sectors 7-13, files on side 1). It ships in the 40T layout; Welcome80 and Welcome40 swap sectors 0-13 in the user's working copy, byte-exactly. Both layouts boot to the Utilities Menu on Beebium. The hang after Welcome80 is Beebium's Tube probe reading the stale bus (#322), not the disc; a power cycle recovers."
+  "notes": "A reconstruction, not a factory dump; no Master 128 dump is known. Master 128 only: the Master Compact's Welcome disc is a different one. The 640K ADFS-L image holds two old-map filesystems, as the factory discs did: 40T (map and root at sectors 0-6, files on side 0 cylinders 0-39) and 80T (sectors 7-13, files on side 1). It ships in the 40T layout; Welcome80 and Welcome40 swap sectors 0-13 in the user's working copy, byte-exactly. Both layouts boot to the Utilities Menu on Beebium."
 }
