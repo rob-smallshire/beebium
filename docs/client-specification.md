@@ -2353,7 +2353,11 @@ title carries the server's drive number; a running motor is shown from the motor
 events; a loaded disc shows its name and, where the server shares the filesystem, a
 reveal affordance (Copy Path is always available). A write-protected disc shows a
 read-only mark. A disc borrowed from the library (section 9.8) shows its library
-title and a Library badge in place of a path, and no path affordances. Peripheral
+title and a Library badge in place of a path, and where a file-backed disc offers
+Copy Path and the reveal it offers Save a Copy... and Restore Original instead, on
+the same control (the name's context menu on macOS, the loaded disc's menu on
+Linux); the two pairs are mutually exclusive and a row never grows a second
+actions menu for the library. Peripheral
 storage devices (hard discs) show activity from the
 indicator stream (section 10). All of this is mirrored from the disc event stream,
 never sampled.
@@ -2400,7 +2404,8 @@ persistent working copy on the server, created from the read-only master on firs
 use and kept across eject and relaunch; a borrowed read-only item (a CSW, a WAV, a
 UEF whose base frequency changes) is the master itself. The occupied row shows the
 library title with a Library badge in place of a path. For a borrowed writable
-item, and only then, the row offers Save a Copy... (the working copy as it now
+item, and only then, the row offers, on the control where a file-backed item
+offers Copy Path and the reveal (section 9.7), Save a Copy... (the working copy as it now
 stands, flushed, to a path the user chooses; gated on a shared filesystem because
 a path crosses) and Restore Original (discard the working copy and reinsert a
 fresh one, after a confirmation naming the item). A file-backed item offers
@@ -2430,13 +2435,14 @@ Conformance:
   knowledge of files; only usable items are offered, hidden not disabled; the
   empty state is a greyed line; insert is by bare id; the borrowed row is
   distinguishable from a file-backed one and never treats the id as a path;
-  Save a Copy and Restore Original appear only for a borrowed writable item;
-  library inserts are not recorded in Recent; Library is not gated on a shared
+  Save a Copy and Restore Original appear only for a borrowed writable item, on
+  the row's one actions control in place of the path actions, never on a menu
+  of their own; library inserts are not recorded in Recent; Library is not gated on a shared
   filesystem, Save a Copy is; preset-origin items precede built-in items with a
   separator between the groups, and no headers.
 - LATITUDE: the badge's form; whether the description is shown (a tooltip, a
   detail pane, or not at all); the Save flow and the confirmation's wording.
-- MACOS-ONLY: the Save panel, the menu placement, the capsule badge.
+- MACOS-ONLY: the Save panel, the capsule badge.
 
 Scenarios: a Model B with a DFS -> Library offers the discs whose requirements it
 meets, sorted by title. A Model B with no disc controller -> the single greyed
