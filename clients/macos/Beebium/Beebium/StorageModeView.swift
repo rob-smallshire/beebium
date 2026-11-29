@@ -396,20 +396,16 @@ private struct DriveRowView: View {
         VStack(alignment: .leading, spacing: 4) {
             if drive.isBorrowedFromLibrary {
                 // A borrowed disc shows its library title and a small Library
-                // badge where a file-backed disc shows its path. The path
-                // affordances (Copy Path, Reveal in Finder) do not apply: the
-                // working copy is the library's, not a file the user chose.
+                // badge where a file-backed disc shows its path. Its actions --
+                // Save a Copy... and Restore Original -- sit on the name's
+                // context menu, in place of Copy Path and Reveal in Finder,
+                // which a borrowed disc does not have: the working copy is the
+                // library's, not a file the user chose. A read-only borrowed
+                // disc has no actions and so no context menu.
                 HStack(spacing: 6) {
-                    Text(drive.borrowedDiscTitle)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
+                    borrowedDiscName
                     LibraryBadge()
                         .help("Borrowed from the library")
-                    if showsBorrowedActions {
-                        Spacer(minLength: 4)
-                        borrowedActionsMenu
-                    }
                 }
             } else if !drive.discName.isEmpty {
                 // Disc name with path tooltip and context menu
@@ -774,26 +770,28 @@ private struct DriveRowView: View {
             libraryID: drive.libraryID, in: discClient.libraryDiscs)
     }
 
-    /// The occupied borrowed-disc row's actions. Save a Copy... writes the
-    /// working copy, as it now stands, to a path the user picks, and so is gated
-    /// on a local server; Restore Original discards the user's changes and needs
-    /// no path, so it works against a remote server too.
+    /// The borrowed disc's name, with its actions on a context menu. Save a
+    /// Copy... writes the working copy, as it now stands, to a path the user
+    /// picks, and so is gated on a local server; Restore Original discards the
+    /// user's changes and needs no path, so it works against a remote server
+    /// too. A read-only borrowed disc offers neither, so it gets no context
+    /// menu at all -- never a second menu beside the name.
     @ViewBuilder
-    private var borrowedActionsMenu: some View {
-        Menu {
-            Button("Save a Copy...") { saveDiscCopy() }
-                .disabled(!isServerLocal)
-            Button("Restore Original") { confirmRestoreOriginal() }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 14))
-                .foregroundColor(.primary.opacity(0.6))
+    private var borrowedDiscName: some View {
+        let name = Text(drive.borrowedDiscTitle)
+            .font(.subheadline)
+            .fontWeight(.medium)
+            .lineLimit(1)
+        if showsBorrowedActions {
+            name.contextMenu {
+                Button("Save a Copy...") { saveDiscCopy() }
+                    .disabled(!isServerLocal || isProcessing)
+                Button("Restore Original") { confirmRestoreOriginal() }
+                    .disabled(isProcessing)
+            }
+        } else {
+            name
         }
-        .menuStyle(.button)
-        .buttonStyle(.borderless)
-        .fixedSize()
-        .disabled(isProcessing)
-        .help("Save a copy of this disc, or restore it to its original contents")
     }
 
     /// Save the working copy, as it now stands, to a path the user picks. The

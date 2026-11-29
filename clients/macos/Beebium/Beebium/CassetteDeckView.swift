@@ -378,18 +378,14 @@ struct CassetteDeckView: View {
             if cassetteClient.isBorrowedFromLibrary {
                 // A borrowed tape shows its library title and a Library badge
                 // where a file-backed tape shows its name and path affordances.
+                // Its actions -- Save a Copy... and Restore Original -- sit on
+                // the name's context menu, in place of Copy Path and Reveal in
+                // Finder, which a borrowed tape does not have. A read-only
+                // borrowed tape has no actions and so no context menu.
                 HStack(spacing: 6) {
-                    Text(cassetteClient.borrowedTapeTitle)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    borrowedTapeName
                     LibraryBadge()
                         .help("Borrowed from the library")
-                    if showsBorrowedActions {
-                        Spacer(minLength: 4)
-                        borrowedActionsMenu
-                    }
                 }
             } else if let tape = cassetteClient.tape, !tape.name.isEmpty {
                 Text(tape.name)
@@ -662,26 +658,29 @@ struct CassetteDeckView: View {
             libraryID: cassetteClient.libraryID, in: cassetteClient.libraryTapes)
     }
 
-    /// The occupied borrowed-tape row's actions, mirroring the floppy drive.
-    /// Save a Copy... writes the working copy to a path the user picks and is
-    /// gated on a local server; Restore Original discards the user's changes and
-    /// works against a remote server too.
+    /// The borrowed tape's name, with its actions on a context menu, mirroring
+    /// the floppy drive. Save a Copy... writes the working copy to a path the
+    /// user picks and is gated on a local server; Restore Original discards the
+    /// user's changes and works against a remote server too. A read-only
+    /// borrowed tape offers neither, so it gets no context menu at all -- never
+    /// a second menu beside the name.
     @ViewBuilder
-    private var borrowedActionsMenu: some View {
-        Menu {
-            Button("Save a Copy...") { saveTapeCopy() }
-                .disabled(!isServerLocal)
-            Button("Restore Original") { confirmRestoreOriginal() }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 14))
-                .foregroundColor(.primary.opacity(0.6))
+    private var borrowedTapeName: some View {
+        let name = Text(cassetteClient.borrowedTapeTitle)
+            .font(.subheadline)
+            .fontWeight(.medium)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        if showsBorrowedActions {
+            name.contextMenu {
+                Button("Save a Copy...") { saveTapeCopy() }
+                    .disabled(!isServerLocal || isProcessing)
+                Button("Restore Original") { confirmRestoreOriginal() }
+                    .disabled(isProcessing)
+            }
+        } else {
+            name
         }
-        .menuStyle(.button)
-        .buttonStyle(.borderless)
-        .fixedSize()
-        .disabled(isProcessing)
-        .help("Save a copy of this tape, or restore it to its original contents")
     }
 
     /// The New Blank Tape submenu: one entry per shipped template, labelled by
