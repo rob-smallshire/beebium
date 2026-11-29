@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "tape",
+  "filename": "acorn-welcome-cassette.uef",
+  "sha1": "a19c4be9e1bb9034fcc405e68f8b5ad949b21bbc",
+  "title": "Welcome",
+  "publisher": "Acorn",
+  "description": "The Welcome cassette supplied with the BBC Micro: an introduction, the keyboard, and sixteen short programs from Sketch and Bat'n'Ball to Kingdom and Biorhythms. Type *TAPE, then CHAIN \"\" and play the tape.",
+  "keywords": ["Welcome tape", "Intro", "Kingdom", "Bat'n'Ball", "Biorhythms", "Sketch", "Calculator", "Poem", "Music", "Clock"],
+  "source": "The Stairway to Hell archive's UEF (Welcome_B.uef, made with MakeUEF 0.3b, gzipped as published).",
+  "licence": "Acorn's tape, as archived by The Stairway to Hell; redistributed by the decision of Beebium's owner (2026-11-29). To be confirmed during curation.",
+  "requires": {},
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram", "model-b-integra-b",
+    "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "The Model B and B+ Welcome tape; the Master 128 had its own Welcome disc (acorn-master-128-welcome-rel3), so it is not offered there. Seventeen files: INTRO, INDEX, KEYBOARD, SKETCH, CALCULATOR, ALPHASORT, POEM, TELEPHONE, BAT'N'BALL, MUSIC, CLOCK, PHOTO, PATTERNS, KINGDOM, BIORHYTHMS, BIO, MESSAGE."
+}

@@ -503,6 +503,19 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
 #endif
 }
 
+TEST_CASE("The shipped tape sidecars describe their payloads", "[library][bundled]") {
+#ifdef BEEBIUM_TAPE_LIBRARY_DIR
+    std::ostringstream complaints;
+    const auto items = read_library_dirpath(BEEBIUM_TAPE_LIBRARY_DIR, Kind::Tape, complaints);
+    CHECK(complaints.str().empty());
+    std::vector<std::string> ids;
+    for (const auto& item : items) ids.push_back(item.id);
+    CHECK(ids == std::vector<std::string>{"acorn-welcome-cassette"});
+#else
+    SKIP("BEEBIUM_TAPE_LIBRARY_DIR is not defined");
+#endif
+}
+
 TEST_CASE("The ROM sidecars are staged beside their ROMs", "[library][bundled]") {
 #if defined(BEEBIUM_SOURCE_ROM_DIR) && defined(BEEBIUM_STAGED_ROM_DIR)
     std::vector<std::string> source_ids;

@@ -10,9 +10,9 @@
 # You should have received a copy of the GNU General Public License along with Beebium.
 # If not, see <https://www.gnu.org/licenses/>.
 
-"""The tape library (#321) against a real server. Nothing is committed to
-tapes/library yet, so each test gives the server a library of its own
-through BEEBIUM_SERVERS_DIRPATH: a plain UEF, made from a blank template."""
+"""The tape library (#321) against a real server. Each test gives the server
+a library of its own through BEEBIUM_SERVERS_DIRPATH, a plain UEF made from a
+blank template, so what tapes/library ships does not decide the results."""
 
 from __future__ import annotations
 
