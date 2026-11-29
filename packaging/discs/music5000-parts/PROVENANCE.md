@@ -1,7 +1,8 @@
 # Music 5000 discs: provenance
 
-The two disc images here are the originals, committed byte for byte as
-downloaded. `../build-music5000-discs.sh` builds the bundled masters from them
+The disc images here are the originals, committed byte for byte as
+downloaded: the Music 5000 System Disk, and the Amplinex cover discs that
+the `model-b-plus-128k-music-5000` preset carries in its library. `../build-music5000-discs.sh` builds the bundled masters from them
 (`discs/library/hybrid-music-5000-system-4.tar.xz` and
 `discs/library/amplinex-001-002.tar.xz`, each holding its disc alone), which
 ship inside the `model-b-plus-128k-music-5000` preset and in the disc
@@ -145,3 +146,60 @@ On side 0 the pieces, AMPLE programs saved with exec address `&30100`, are
 `ALIEN`, `AMPLINX`, `BYSTAND`, `CONCERT` and `TOBLIN`. Files such as `VIOLA4`,
 `BELL4` and `CLARIN` are instrument definitions, and `INDEX` is a
 supplementary index to the Music 5000 User Guide.
+
+## The Amplinex issues: anex*.dsd
+
+All sixteen issues of Amplinex, and its music compilation, come from the same
+page, http://www.colinfraser.com/m5000/disks/<name>.zip, fetched 2026-11-29
+by Beebium's owner; the images are committed as downloaded. Every image is an
+interleaved double-sided 80-track DFS disc stored truncated after its last
+used sector, with boot option 0 on both sides. Each side has its own DFS title.
+
+| Image | Image SHA-256 | Side 0 | Side 2 (drive 2) |
+|-|-|-|-|
+| `anex0102.dsd` | `3433a63ebd66d367c3cbe2f494b6a415ed1784dbe1749f3c5a891bd5e8790356` | AMPLINEX 001, 30 files | AMPLINEX 002, 31 files |
+| `anex0304.dsd` | `eac97584c8cc1a28c5d46b4c889ec0be451ad9cfc1dee795b0cd4b24212aebb2` | AMPLINEX 003, 31 | AMPLINEX 004, 31 |
+| `anex05.dsd` | `544e074265f7f393be9bf3397efe06a93e772f623c0606bf4f514d8e12a20141` | AMPLINEX 005, 31 | AMPLINEX 005, 17 |
+| `anex06.dsd` | `85d85ae3b8d1443b7e8811c2f723cadb00a3c476cb3beefa2376489c00d3584f` | AMPLINEX 006, 31 | MUSIC 006, 19 |
+| `anex0708.dsd` | `4ca77191da91bac22d6ad03f95d2d6ac1cf3e0f477f8eba1d70e5b1c241f94bb` | AMPLINEX 007, 30 | AMPLINEX 008, 27 |
+| `anex09.dsd` | `0f0cec8f9601852539b6af949ccdbca19880a1700a664462339dccd000283067` | AMPLINEX 009, 31 | MUSIC 009, 18 |
+| `anex1012.dsd` | `589fcdbeb8b94893ea5e684338b1869c23254b1fc79c47795443daf771c073fd` | AMPLINEX 010, 30 | AMPLINEX 012, 31 |
+| `anex11.dsd` | `1fce17d11a7d871ab3b0a13d8ff682d8090ffb9e91a903c64cc6c4f3ef29fa70` | AMPLINEX 011, 31 | UTILITY 011, 6 |
+| `anex13.dsd` | `c94de09727e8a56702bd59ff58c25e33a74ceb1d9ea1fa6f85af15acb66eb08a` | AMPLINEX 013, 31 | MUSIC 13, 18 |
+| `anex1415.dsd` | `b697b0fc2bbb2e4226f30530c827c3b2db3e77413add7d555d6a430f7dca2bcb` | AMPLINEX 014, 31 | AMPLINEX 015, 31 |
+| `anex16.dsd` | `265d23d610e03ed1e72c400a25933cfca2a08366bcf7202b6430f2c2794cc065` | AMPLINEX 016, 31 | AMPLINEX 016, 0 |
+| `anex1-5m.dsd` | `0ca6e3c7fbb20d49dfa32dce5b079c457a724bef4f72c54510c3395696433470` | MUSIC 123, 27 | MUSIC 45, 18 |
+
+Issue 001's menu program dates it September 1987; the other issues carry no
+date in that form.
+
+### What the build makes of them
+
+One library item per issue, under `discs/preset-libraries/model-b-plus-128k-music-5000/`,
+each with its sidecar:
+
+- A **double-issue image** (`anex0102`, `anex0304`, `anex0708`, `anex1012`,
+  `anex1415`) carries one issue per side, so it is split into two
+  single-sided images, `amplinex_<issue>.ssd`, each a fresh 80-track SSD
+  created by oaknut-disc with the side's own title, into which every DFS
+  directory of that side is copied:
+
+  ```
+  oaknut-disc create amplinex_002.ssd --title "$(oaknut-disc title source.dsd::2)"
+  for each directory D that `oaknut-disc ls source.dsd::2` lists:
+      oaknut-disc cp 'source.dsd::2.D.*' 'amplinex_002.ssd:D/'
+  ```
+
+  (side 0 is `source.dsd:D.*`). The split was checked entry by entry: every
+  directory's catalogue, with load, exec, length and lock, and every file's
+  bytes are identical to the source side, and two runs produce identical
+  images. The copies lay the files out afresh, so the sector layout and free
+  space differ from the original; nothing a program reads does.
+- A **single-issue image** (`anex05`, `anex06`, `anex09`, `anex11`, `anex13`,
+  `anex16`) uses its second side for the same issue, so it is kept
+  double-sided and unchanged as `amplinex_<issue>.dsd`.
+- `anex1-5m.dsd`, the compilation of the pieces from issues 1 to 5, is kept
+  unchanged as `amplinex-music_001-005.dsd`.
+
+The earlier `amplinex-001-002.dsd` in the disc library, the unchanged
+double-issue image, is retired by the split.

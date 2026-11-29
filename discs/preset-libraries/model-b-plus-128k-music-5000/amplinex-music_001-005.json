@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amplinex-music_001-005.dsd",
+  "sha1": "b7a1dc886e2b9359af826a7e75feaf7f6c923160",
+  "title": "Amplinex Music, issues 1 to 5",
+  "publisher": "Amplinex",
+  "description": "The pieces from Amplinex issues 1 to 5 gathered on one disc, with a JUKEBOX player and a playlist for each issue; the first side (titled MUSIC 123) holds issues 1 to 3, the second (MUSIC 45) issues 4 and 5. Needs the Music 5000 fitted and the AMPLE ROM in a sideways slot.",
+  "keywords": [
+    "AMPLE",
+    "Music 5000",
+    "magazine",
+    "jukebox"
+  ],
+  "source": "Colin Fraser's Hybrid Music System page (anex1-5m.dsd), unchanged, as packaging/discs/music5000-parts/PROVENANCE.md records.",
+  "licence": "Redistributed by the decision of Beebium's owner (2026-10-26); the source page offers its images for educational use only. To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "hybrid-music-5000",
+    "rom": "hybrid-ample_1_00"
+  },
+  "notes": "A compilation, not an issue, so its title is Beebium's rather than the disc's. Both sides belong together, so the image stays double-sided."
+}

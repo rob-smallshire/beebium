@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amplinex_005.dsd",
+  "sha1": "d71477064d6df6690471775369e5e2982d8182b6",
+  "title": "Amplinex 005",
+  "publisher": "Amplinex",
+  "description": "Issue 5 of Amplinex, the AMPLE Information Exchange disc magazine for Music 5000 users: articles, hints, instruments and pieces, read from the AMPLINX menu program; the second side continues the issue. Needs the Music 5000 fitted and the AMPLE ROM in a sideways slot.",
+  "keywords": [
+    "AMPLE",
+    "Music 5000",
+    "magazine"
+  ],
+  "source": "Colin Fraser's Hybrid Music System page (anex05.dsd), unchanged, as packaging/discs/music5000-parts/PROVENANCE.md records.",
+  "licence": "Redistributed by the decision of Beebium's owner (2026-10-26); the source page offers its images for educational use only. To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "hybrid-music-5000",
+    "rom": "hybrid-ample_1_00"
+  },
+  "notes": "Both sides belong to this issue, so the image stays double-sided; in drive 1 the second side is drive 3."
+}
