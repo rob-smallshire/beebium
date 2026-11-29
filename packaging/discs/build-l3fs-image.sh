@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 #
 # Rebuild the bundled Level 3 File Server master disc image from component
-# parts, producing discs/library/l3fs-v1_26b.tar.xz -- the committed artifact
-# that the CMake build decompresses and ships (see DiscPaths / deployment.md).
+# parts, producing discs/library/l3fs-v1_26b.dat and its geometry descriptor
+# l3fs-v1_26b.dsc -- the committed artifacts that the CMake build copies into
+# the preset that ships them (see DiscPaths / deployment.md).
 #
-#   build-l3fs-image.sh [OUT_TARBALL]   build (default: the committed path)
-#   build-l3fs-image.sh --check         build twice; fail unless both tarballs
-#                                       are byte-identical and their image is
-#                                       byte-identical to the committed one
+#   build-l3fs-image.sh [OUT_DIRPATH]   build (default: discs/library/)
+#   build-l3fs-image.sh --check         build twice; fail unless both builds
+#                                       are byte-identical and match the
+#                                       committed image
 #
-# This restores the "regenerable from parts, don't commit a raw blob"
-# convention while keeping a committed xz for hermetic CI: the parts +
-# this script are the source of truth; the xz is what builds consume.
+# The parts + this script are the source of truth; the committed image is
+# what builds consume, and --check proves it is the one the parts make. The
+# image is mostly zeros, which git's own compression packs small.
 #
 # Only TWO parts are committed under l3fs-parts/:
 #   * FS3v126 (+ .inf)  -- the Acorn Level 3 File Server v1.26 binary
@@ -19,7 +20,7 @@
 # Everything else is generated: oaknut's --emplace ships the Library and
 # Library1 trees, and afs init creates the users and the L3DATA volume.
 #
-# DETERMINISM: the image and the tarball are byte-reproducible.
+# DETERMINISM: the image is byte-reproducible.
 #   * oaknut stamps "today" into the AFS partition -- its creation date (in
 #     both info sectors) and every file and directory entry -- and has no
 #     option to set any of them directly. Every oaknut command therefore runs
@@ -34,20 +35,15 @@
 #     see deployment.md). The ADFS side is date-free.
 #   * oaknut and its dependencies are pinned to exact versions, so a newer
 #     release cannot change the bytes it writes.
-#   * The tarball is written with numeric owner 0, empty user and group names,
-#     mode 0644 and EPOCH as every mtime, so it records nothing about the
-#     builder. Its xz stream is reproducible for a given Python and liblzma;
-#     the image inside it is reproducible everywhere.
 # Verify with `build-l3fs-image.sh --check`.
 #
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PARTS="$HERE/l3fs-parts"
-COMMITTED_TARBALL="$HERE/../../discs/library/l3fs-v1_26b.tar.xz"
+COMMITTED_DIRPATH="$HERE/../../discs/library"
 IMAGE_ID="l3fs-v1_26b"          # disc-image revision (FS software stays v1.26)
 EPOCH="1987-01-01T00:00:00"     # FIXED file datestamp -- L3FS v1.26 era; see note above
-EPOCH_SECONDS=536457600         # the same instant, as a Unix time (UTC)
 CREATED="2026-09-15T00:00:00"   # FIXED "today" for oaknut; see note above
 
 # The tool set, pinned in full. oaknut-disc's dependencies are listed because
@@ -84,28 +80,8 @@ with freeze_time(epoch):
 oakdisc()  { "${OAKNUT[@]}" -c "$FROZEN_CLI" disc  "$CREATED" "$@"; }
 oakbasic() { "${OAKNUT[@]}" -c "$FROZEN_CLI" basic "$CREATED" "$@"; }
 
-# Write <id>.dat + <id>.dsc from WORK into OUT_TARBALL (the names DiscPaths
-# expects after decompression), recording nothing about the builder.
-write_tarball() {
-    local work="$1" out="$2"
-    "${OAKNUT[@]}" -c '
-import lzma, sys, tarfile
-work, out, epoch_seconds, *names = sys.argv[1:]
-with lzma.open(out, "wb", preset=6) as xz:
-    with tarfile.open(fileobj=xz, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-        for name in names:
-            info = tar.gettarinfo(f"{work}/{name}", arcname=name)
-            info.uid = info.gid = 0
-            info.uname = info.gname = ""
-            info.mode = 0o644
-            info.mtime = int(epoch_seconds)
-            with open(f"{work}/{name}", "rb") as f:
-                tar.addfile(info, f)
-' "$work" "$out" "$EPOCH_SECONDS" "$IMAGE_ID.dat" "$IMAGE_ID.dsc"
-}
-
 build() {
-    local out_tarball="$1"
+    local out_dirpath="$1"
     local work
     work="$(mktemp -d)"
     # shellcheck disable=SC2064  # expand $work now, for this call's directory
@@ -166,30 +142,30 @@ build() {
     #    above). This runs AFTER 5b so the user files are pinned too.
     oakdisc set-datestamp "$dat:afs:\$" "$EPOCH" -r
 
-    # 7. Package.
-    mkdir -p "$(dirname "$out_tarball")"
-    write_tarball "$work" "$out_tarball"
-    echo "wrote $out_tarball ($(wc -c < "$out_tarball") bytes)"
+    # 7. The image and its descriptor, readable by all, as they ship.
+    mkdir -p "$out_dirpath"
+    local name
+    for name in "$IMAGE_ID.dat" "$IMAGE_ID.dsc"; do
+        cp "$work/$name" "$out_dirpath/$name"
+        chmod 0644 "$out_dirpath/$name"
+    done
+    echo "wrote $out_dirpath/$IMAGE_ID.dat ($(wc -c < "$out_dirpath/$IMAGE_ID.dat") bytes)" \
+         "and $IMAGE_ID.dsc"
 }
 
-# Build twice and compare: the two tarballs must be byte-identical, and the
-# image inside them byte-identical to the committed tarball's.
+# Build twice and compare: the two builds must be byte-identical, and
+# byte-identical to the committed image and descriptor.
 check() {
     local check_dirpath
     check_dirpath="$(mktemp -d)"
     # shellcheck disable=SC2064
     trap "rm -rf '$check_dirpath'" EXIT
-    build "$check_dirpath/first.tar.xz"
-    build "$check_dirpath/second.tar.xz"
-    cmp "$check_dirpath/first.tar.xz" "$check_dirpath/second.tar.xz"
+    build "$check_dirpath/first"
+    build "$check_dirpath/second"
     local name
-    for name in built committed; do
-        mkdir "$check_dirpath/$name"
-    done
-    tar -xJf "$check_dirpath/first.tar.xz" -C "$check_dirpath/built"
-    tar -xJf "$COMMITTED_TARBALL" -C "$check_dirpath/committed"
     for name in "$IMAGE_ID.dat" "$IMAGE_ID.dsc"; do
-        cmp "$check_dirpath/built/$name" "$check_dirpath/committed/$name"
+        cmp "$check_dirpath/first/$name" "$check_dirpath/second/$name"
+        cmp "$check_dirpath/first/$name" "$COMMITTED_DIRPATH/$name"
     done
     echo "reproducible: two builds are byte-identical, and match the committed image"
 }
@@ -197,5 +173,5 @@ check() {
 if [ "${1:-}" = "--check" ]; then
     check
 else
-    build "${1:-$COMMITTED_TARBALL}"
+    build "${1:-$COMMITTED_DIRPATH}"
 fi

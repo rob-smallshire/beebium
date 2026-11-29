@@ -19,13 +19,12 @@
     python tools/library/validate_sidecars.py --require-rom-sidecars  # every ROM described
 
 Every sidecar in a library directory (the built-in library's, a plugin's, and
-each preset's own under discs/preset-libraries/<preset id>/) is checked: it parses; `schema` is 1;
-`kind` is the directory's; `filename` is the stem plus an extension the kind
-takes, and the payload exists (loose in the directory, or a member of one of
-its .tar.xz masters); `sha1` is the payload's; a ROM set's `parts`, in place
-of those two, name the stem, a dot and the part numbers 1, 2, ... in order,
-and each part exists and hashes; the required fields are present
-and non-empty; `models` holds only known model ids, is never an empty list,
+each preset's own under discs/preset-libraries/<preset id>/) is checked: it
+parses; `schema` is 1; `kind` is the directory's; `filename` is the stem plus
+an extension the kind takes, and the payload exists in the directory; `sha1`
+is the payload's; a ROM set's `parts`, in place of those two, name the stem,
+a dot and the part numbers 1, 2, ... in order, and each part exists and
+hashes; the required fields are present and non-empty; `models` holds only known model ids, is never an empty list,
 and is present for a ROM; no key is one the schema does not have;
 `requires` and `provides` hold only the keys and values the kind takes;
 `source` and `licence` name no private path or host. A payload without a
@@ -46,7 +45,6 @@ import hashlib
 import json
 import re
 import sys
-import tarfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -157,22 +155,9 @@ def plugin_firmware_filenames(plugin_dirpath: Path) -> set[str]:
 
 
 def payloads(dirpath: Path) -> dict[str, bytes | None]:
-    """Every payload in `dirpath` by file name: the loose files (read when
-    asked) and the members of its .tar.xz masters, read now."""
-    found: dict[str, bytes | None] = {}
-    for path in sorted(dirpath.iterdir()):
-        if not path.is_file() or path.suffix == ".json":
-            continue
-        if path.name.endswith(".tar.xz"):
-            with tarfile.open(path, "r:xz") as tar:
-                for member in tar.getmembers():
-                    if member.isfile():
-                        extracted = tar.extractfile(member)
-                        if extracted is not None:
-                            found[Path(member.name).name] = extracted.read()
-        else:
-            found[path.name] = None
-    return found
+    """Every payload in `dirpath` by file name, each read when asked."""
+    return {path.name: None for path in sorted(dirpath.iterdir())
+            if path.is_file() and path.suffix != ".json"}
 
 
 def check_requires(sidecar: Sidecar, root: Path, report: Report) -> None:

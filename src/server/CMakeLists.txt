@@ -20,10 +20,10 @@ target_link_libraries(beebium_server_headers INTERFACE beebium_zip)
 set(PRESETS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/presets")
 file(MAKE_DIRECTORY ${PRESETS_OUTPUT_DIR})
 
-# Bundled discs: a disc a system preset carries, committed compressed
-# (discs/library/<id>.tar.xz, ~55 KB for the 99%-sparse L3FS image, carrying
-# <id>.dat + <id>.dsc) and extracted into the preset as it is put together,
-# so it ships inside the preset's archive and nowhere else.
+# Bundled discs: a disc a system preset carries, committed as it ships
+# (discs/library/<id>.<ext>: the L3FS hard disc is <id>.dat + <id>.dsc, a
+# floppy its one image) and copied into the preset as it is put together, so
+# it ships inside the preset's archive.
 # l3fs-v1_26b is the auto-starting revision (see packaging/discs/build-l3fs-image.sh).
 set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # hybrid-music-5000-system-4 (the Music 5000 System Disk, adapted; the AMPLE
@@ -51,36 +51,34 @@ function(preset_library_items PRESET_ID OUT_SOURCES OUT_ARGS)
     set(${OUT_ARGS} "${args}" PARENT_SCOPE)
 endfunction()
 
-# Set OUT_VAR to the committed tarball of each bundled disc that a preset's
-# create-preset arguments name. The preset carries the disc: its master is
-# extracted from the tarball into the preset before it is archived, so the
-# preset depends on the tarball itself -- derived from the arguments, not
-# listed by hand.
-function(bundled_disc_tarballs_named OUT_VAR)
-    set(tarballs "")
+# Set OUT_VAR to the committed files of each bundled disc that a preset's
+# create-preset arguments name (every discs/library/<id>.* but its sidecar).
+# The preset carries the disc: its files are copied into the preset before it
+# is archived, so the preset depends on them -- derived from the arguments,
+# not listed by hand.
+function(bundled_disc_files_named OUT_VAR)
+    set(files "")
     foreach(disc_id ${BUNDLED_DISC_IDS})
         foreach(arg ${ARGN})
             string(FIND "${arg}" "${disc_id}." position)
             if(NOT position EQUAL -1)
-                list(APPEND tarballs "${BUNDLED_DISCS_SRC_DIR}/${disc_id}.tar.xz")
+                file(GLOB disc_files CONFIGURE_DEPENDS "${BUNDLED_DISCS_SRC_DIR}/${disc_id}.*")
+                list(FILTER disc_files EXCLUDE REGEX "\\.json$")
+                list(APPEND files ${disc_files})
                 break()
             endif()
         endforeach()
     endforeach()
-    set(${OUT_VAR} "${tarballs}" PARENT_SCOPE)
+    set(${OUT_VAR} "${files}" PARENT_SCOPE)
 endfunction()
 
-# Set OUT_VAR to the commands that extract each of `tarballs` into the
-# preset directory `source_dirpath`, where the preset names it by bare name.
-function(bundled_disc_extract_commands OUT_VAR source_dirpath)
+# Set OUT_VAR to the commands that copy each of the files into the preset
+# directory `source_dirpath`, where the preset names the disc by bare name.
+function(bundled_disc_copy_commands OUT_VAR source_dirpath)
     set(commands "")
-    foreach(tarball ${ARGN})
-        list(APPEND commands
-            COMMAND ${CMAKE_COMMAND}
-                -DTARBALL=${tarball}
-                -DOUTDIR=${source_dirpath}
-                -P ${CMAKE_SOURCE_DIR}/cmake/DecompressBundledDisc.cmake)
-    endforeach()
+    if(ARGN)
+        list(APPEND commands COMMAND ${CMAKE_COMMAND} -E copy ${ARGN} "${source_dirpath}/")
+    endif()
     set(${OUT_VAR} "${commands}" PARENT_SCOPE)
 endfunction()
 
@@ -110,9 +108,9 @@ function(add_system_preset MODEL PRESET_ID PRESET_NAME RELEASE_DATE)
     if(DEFINED PRESET_DESCRIPTION)
         set(description_args --description "${PRESET_DESCRIPTION}")
     endif()
-    # A bundled disc the arguments name is extracted into the preset, from
-    # its committed tarball (a source file, so always there for POST_BUILD).
-    bundled_disc_tarballs_named(disc_tarballs ${PRESET_UNPARSED_ARGUMENTS})
+    # A bundled disc the arguments name is copied into the preset from its
+    # committed files (source files, so always there for POST_BUILD).
+    bundled_disc_files_named(disc_files ${PRESET_UNPARSED_ARGUMENTS})
     # Generate into the config-independent PRESETS_OUTPUT_DIR that install()
     # reads. (Writing to $<TARGET_FILE_DIR:...>/presets instead put the presets
     # in a per-config Release/presets on multi-config generators, where the
@@ -120,7 +118,7 @@ function(add_system_preset MODEL PRESET_ID PRESET_NAME RELEASE_DATE)
     # an empty share/beebium/presets.)
     set(preset_filepath "${PRESETS_OUTPUT_DIR}/${PRESET_ID}.beebium-preset")
     set(source_dirpath "${PRESET_SOURCES_DIR}/${PRESET_ID}")
-    bundled_disc_extract_commands(extract_commands "${source_dirpath}" ${disc_tarballs})
+    bundled_disc_copy_commands(copy_disc_commands "${source_dirpath}" ${disc_files})
     preset_library_items(${PRESET_ID} library_sources library_args)
     add_custom_command(TARGET beebium-server POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${PRESETS_OUTPUT_DIR}" "${PRESET_SOURCES_DIR}"
@@ -133,7 +131,7 @@ function(add_system_preset MODEL PRESET_ID PRESET_NAME RELEASE_DATE)
             ${library_args}
             ${PRESET_UNPARSED_ARGUMENTS}
             --output "${source_dirpath}" --unpack
-        ${extract_commands}
+        ${copy_disc_commands}
         # Capture boots the preset: a disc it carries is copied into the
         # capture's own machine directory, so every build boots a pristine
         # image (deterministic thumbnail).
@@ -180,7 +178,7 @@ endfunction()
 function(add_plugin_preset MODEL PLUGIN_TARGET PRESET_ID PRESET_NAME RELEASE_DATE)
     # EXTRA_DEPENDS: further coprocessor/peripheral plugin targets, beyond the
     # primary PLUGIN_TARGET, that create-preset/capture need. Bundled discs the
-    # arguments name are found by bundled_disc_tarballs_named. CAPTURE_ARGS go
+    # arguments name are found by bundled_disc_files_named. CAPTURE_ARGS go
     # to capture-screenshot only, never into the preset: what the thumbnail
     # needs fixed so that every build captures the same image (a clock the
     # screen shows), where the preset itself follows the host.
@@ -194,10 +192,10 @@ function(add_plugin_preset MODEL PLUGIN_TARGET PRESET_ID PRESET_NAME RELEASE_DAT
     if(DEFINED PRESET_DESCRIPTION)
         set(description_args --description "${PRESET_DESCRIPTION}")
     endif()
-    bundled_disc_tarballs_named(disc_tarballs ${PRESET_UNPARSED_ARGUMENTS})
+    bundled_disc_files_named(disc_files ${PRESET_UNPARSED_ARGUMENTS})
     set(preset_filepath "${PRESETS_OUTPUT_DIR}/${PRESET_ID}.beebium-preset")
     set(source_dirpath "${PRESET_SOURCES_DIR}/${PRESET_ID}")
-    bundled_disc_extract_commands(extract_commands "${source_dirpath}" ${disc_tarballs})
+    bundled_disc_copy_commands(copy_disc_commands "${source_dirpath}" ${disc_files})
     preset_library_items(${PRESET_ID} library_sources library_args)
     set(copy_commands "")
     if(CMAKE_CONFIGURATION_TYPES)
@@ -222,7 +220,7 @@ function(add_plugin_preset MODEL PLUGIN_TARGET PRESET_ID PRESET_NAME RELEASE_DAT
             ${library_args}
             ${PRESET_UNPARSED_ARGUMENTS}
             --output "${source_dirpath}" --unpack
-        ${extract_commands}
+        ${copy_disc_commands}
         # A disc the preset carries boots from a pristine copy in the
         # capture's own machine directory (see add_system_preset).
         COMMAND ${CMAKE_COMMAND} -E env
@@ -239,8 +237,8 @@ function(add_plugin_preset MODEL PLUGIN_TARGET PRESET_ID PRESET_NAME RELEASE_DAT
             $<TARGET_FILE:beebium-server> ${MODEL} export-preset "${source_dirpath}"
             --output "${preset_filepath}"
         ${copy_commands}
-        DEPENDS beebium-server ${PLUGIN_TARGET} ${PRESET_EXTRA_DEPENDS} ${disc_tarballs}
-            ${library_sources} ${CMAKE_SOURCE_DIR}/cmake/DecompressBundledDisc.cmake
+        DEPENDS beebium-server ${PLUGIN_TARGET} ${PRESET_EXTRA_DEPENDS} ${disc_files}
+            ${library_sources}
         COMMENT "Generating plugin preset ${PRESET_ID}"
         VERBATIM
     )
@@ -473,7 +471,7 @@ if(server_output_dirpath)
         "beebium-blank-templates stages into ${CMAKE_CURRENT_BINARY_DIR} and must follow it.")
 endif()
 # The floppy disc library (#321): each bundled disc that has a sidecar
-# manifest (discs/library/<id>.json beside <id>.tar.xz), extracted with its
+# manifest (discs/library/<id>.json beside its image), copied with its
 # sidecar into discs/library/ beside the servers, where LibraryService finds
 # it, and installed read-only to share/beebium/discs/library. A bundled disc
 # without a sidecar is not a library item and is not staged. The directory is
@@ -485,12 +483,9 @@ foreach(disc_id ${BUNDLED_DISC_IDS})
     set(sidecar_filepath "${BUNDLED_DISCS_SRC_DIR}/${disc_id}.json")
     if(EXISTS "${sidecar_filepath}")
         list(APPEND floppy_library_sidecar_filepaths "${sidecar_filepath}")
+        file(GLOB disc_files CONFIGURE_DEPENDS "${BUNDLED_DISCS_SRC_DIR}/${disc_id}.*")
         list(APPEND floppy_library_commands
-            COMMAND ${CMAKE_COMMAND}
-                -DTARBALL=${BUNDLED_DISCS_SRC_DIR}/${disc_id}.tar.xz
-                -DOUTDIR=${FLOPPY_LIBRARY_STAGE_DIRPATH}
-                -P ${CMAKE_SOURCE_DIR}/cmake/DecompressBundledDisc.cmake
-            COMMAND ${CMAKE_COMMAND} -E copy "${sidecar_filepath}" "${FLOPPY_LIBRARY_STAGE_DIRPATH}/")
+            COMMAND ${CMAKE_COMMAND} -E copy ${disc_files} "${FLOPPY_LIBRARY_STAGE_DIRPATH}/")
     endif()
 endforeach()
 set(floppy_library_config_copy "")

@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-import io
 import json
 import sys
-import tarfile
 from pathlib import Path
 
 import pytest
@@ -72,18 +70,6 @@ def test_a_good_tree_has_no_faults(root: Path) -> None:
     add(root, "tapes/library", "tape", "tape", ".uef")
     add(root, "roms", "dfs", "rom", ".rom", models=["model-b"],
         requires={"socket": "sideways", "fdc_chip": "WD1770"}, provides={"filing_system": "dfs"})
-    assert faults(root) == []
-
-
-def test_a_payload_in_a_tarball_master_is_found(root: Path) -> None:
-    payload = b"disc in a tarball"
-    buffer = io.BytesIO(payload)
-    with tarfile.open(root / "discs/library/packed.tar.xz", "w:xz") as tar:
-        info = tarfile.TarInfo("packed.ssd")
-        info.size = len(payload)
-        tar.addfile(info, buffer)
-    (root / "discs/library/packed.json").write_text(
-        json.dumps(sidecar("packed", "floppy-disc", ".ssd", payload)))
     assert faults(root) == []
 
 
