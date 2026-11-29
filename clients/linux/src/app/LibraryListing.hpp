@@ -17,6 +17,8 @@
 
 #include <QString>
 
+class QMenu;
+
 #include <vector>
 
 namespace grpc {
@@ -35,11 +37,29 @@ struct LibraryEntry {
     QString filename;     // the id with its extension: a copy's name
     bool usable = false;
     bool writable = false;
+    bool from_preset = false;  // the machine's own library's, from its preset
 };
 
-// What a Library menu offers, in its order: the usable items only, by
-// title as a person reads it, case aside, the id settling equal titles.
+// What a Library menu offers, in its order: the usable items only, the
+// machine's own before the built-in ones, each by title as a person reads
+// it, case aside, the id settling equal titles.
 std::vector<LibraryEntry> visible_library_entries(const std::vector<LibraryEntry>& entries);
+
+// Draws a Library menu's two groups, given its items in order: a separator
+// where the built-in items start after the machine's own, and none where
+// either group is empty (client specification 9.8).
+class LibraryMenuSections {
+public:
+    explicit LibraryMenuSections(QMenu* menu) : menu_(menu) {}
+
+    // Called before each item is added to the menu.
+    void before_item(bool from_preset);
+
+private:
+    QMenu* menu_;
+    bool preset_added_ = false;
+    bool separated_ = false;
+};
 
 // The entry with this id, or none.
 const LibraryEntry* find_library_entry(const std::vector<LibraryEntry>& entries, const QString& id);

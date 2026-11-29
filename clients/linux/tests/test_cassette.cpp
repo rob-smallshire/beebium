@@ -542,6 +542,30 @@ TEST_CASE("With no usable library tape the Library menu says so, and a remote se
     CHECK_FALSE(library->menu()->actions().front()->isEnabled());
 }
 
+TEST_CASE("The deck's Library lists the machine's own tapes, a separator, then the built-in tapes",
+          "[cassette][deck][library]") {
+    Deck d;
+    {
+        std::lock_guard lock(d.server.library.mutex);
+        d.server.library.tapes.push_back(
+            {"music-5000-tutorial", "Music 5000 Tutorial", true, "", true, "", ".uef", true});
+    }
+    d.cassette.start(channel_to(d.server));
+    REQUIRE(wait_until([&] { return d.server.library.list_requests == 2; }));
+    REQUIRE(wait_until([&] { return d.cassette.library_tapes().size() == 4; }));
+    QMenu* menu = d.row.browse_menu();
+    Q_EMIT menu->aboutToShow();
+    QMenu* library = action_named(menu, QStringLiteral("Library"))->menu();
+    REQUIRE(library);
+    QStringList texts;
+    for (QAction* action : library->actions()) {
+        texts << (action->isSeparator() ? QStringLiteral("-") : action->text());
+    }
+    CHECK(texts == QStringList{QStringLiteral("Music 5000 Tutorial"), QStringLiteral("-"),
+                               QStringLiteral("Acorn Demonstration Tape"),
+                               QStringLiteral("Acorn Welcome Tape")});
+}
+
 TEST_CASE("A borrowed tape shows its title and a Library badge, and no path to copy",
           "[cassette][deck][library]") {
     Deck d;

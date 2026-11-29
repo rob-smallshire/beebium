@@ -1082,7 +1082,9 @@ void CassetteDeckRow::rebuild_menu() {
     QMenu* library = menu_->addMenu(tr("Library"));
     library->setToolTipsVisible(true);
     const std::vector<LibraryEntry> lendable = visible_library_entries(cassette_.library_tapes());
+    LibraryMenuSections sections(library);
     for (const LibraryEntry& tape : lendable) {
+        sections.before_item(tape.from_preset);
         QAction* action = library->addAction(tape.title, this, [this, tape] {
             clear_message();
             cassette_.insert_from_library(tape.id, tape.title);

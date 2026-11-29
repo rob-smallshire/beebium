@@ -12,6 +12,8 @@
 
 #include "app/LibraryListing.hpp"
 
+#include <QMenu>
+
 #include <grpcpp/grpcpp.h>
 
 #include <algorithm>
@@ -24,10 +26,21 @@ std::vector<LibraryEntry> visible_library_entries(const std::vector<LibraryEntry
     std::copy_if(entries.begin(), entries.end(), std::back_inserter(visible),
                  [](const LibraryEntry& entry) { return entry.usable; });
     std::stable_sort(visible.begin(), visible.end(), [](const LibraryEntry& a, const LibraryEntry& b) {
+        if (a.from_preset != b.from_preset) {
+            return a.from_preset;
+        }
         const int order = QString::compare(a.title, b.title, Qt::CaseInsensitive);
         return order != 0 ? order < 0 : a.id < b.id;
     });
     return visible;
+}
+
+void LibraryMenuSections::before_item(bool from_preset) {
+    if (!from_preset && preset_added_ && !separated_) {
+        menu_->addSeparator();
+        separated_ = true;
+    }
+    preset_added_ = preset_added_ || from_preset;
 }
 
 const LibraryEntry* find_library_entry(const std::vector<LibraryEntry>& entries, const QString& id) {
@@ -51,7 +64,8 @@ std::vector<LibraryEntry> list_library(beebium::LibraryService::Stub& stub,
     for (const auto& item : response.items()) {
         entries.push_back({QString::fromStdString(item.id()), QString::fromStdString(item.title()),
                            QString::fromStdString(item.description()),
-                           QString::fromStdString(item.filename()), item.usable(), item.writable()});
+                           QString::fromStdString(item.filename()), item.usable(), item.writable(),
+                           item.origin() == beebium::LIBRARY_ITEM_ORIGIN_PRESET});
     }
     return entries;
 }

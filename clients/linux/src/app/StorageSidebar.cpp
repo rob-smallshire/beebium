@@ -510,7 +510,9 @@ void DriveRow::rebuild_menu() {
     QMenu* library = menu_->addMenu(tr("Library"));
     library->setToolTipsVisible(true);
     const std::vector<LibraryEntry> lendable = visible_library_entries(discs_.library_discs());
+    LibraryMenuSections sections(library);
     for (const LibraryEntry& disc : lendable) {
+        sections.before_item(disc.from_preset);
         QAction* action = library->addAction(disc.title, this, [this, disc] {
             clear_message();
             discs_.insert_from_library(number_, disc.id, disc.title);

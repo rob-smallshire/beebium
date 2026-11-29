@@ -213,6 +213,44 @@ TEST_CASE("The Library menu holds the usable discs only, sorted by title as read
     CHECK(visible_library_entries({}).empty());
 }
 
+TEST_CASE("The Library menu holds the machine's own discs first, then the built-in ones, each by title",
+          "[storage][library]") {
+    const std::vector<LibraryEntry> listed{
+        {QStringLiteral("welcome"), QStringLiteral("Acorn Welcome Disc"), {}, {}, true, true, false},
+        {QStringLiteral("amplinex_002"), QStringLiteral("Amplinex 002"), {}, {}, true, true, true},
+        {QStringLiteral("econet"), QStringLiteral("Acorn Econet Utilities"), {}, {}, true, true, false},
+        {QStringLiteral("amplinex_001"), QStringLiteral("Amplinex 001"), {}, {}, true, true, true},
+        {QStringLiteral("amplinex_003"), QStringLiteral("Amplinex 003"), {}, {}, false, true, true},
+    };
+    QStringList order;
+    for (const LibraryEntry& disc : visible_library_entries(listed)) {
+        order << disc.id;
+    }
+    CHECK(order == QStringList{QStringLiteral("amplinex_001"), QStringLiteral("amplinex_002"),
+                               QStringLiteral("econet"), QStringLiteral("welcome")});
+}
+
+TEST_CASE("A Library menu separates the machine's own items from the built-in ones only when it has both",
+          "[storage][library]") {
+    const auto layout = [](std::initializer_list<bool> from_preset) {
+        QMenu menu;
+        LibraryMenuSections sections(&menu);
+        for (bool preset : from_preset) {
+            sections.before_item(preset);
+            menu.addAction(preset ? QStringLiteral("p") : QStringLiteral("b"));
+        }
+        QString texts;
+        for (QAction* action : menu.actions()) {
+            texts += action->isSeparator() ? QStringLiteral("-") : action->text();
+        }
+        return texts;
+    };
+    CHECK(layout({true, true, false, false}) == QStringLiteral("pp-bb"));
+    CHECK(layout({true, true}) == QStringLiteral("pp"));
+    CHECK(layout({false, false}) == QStringLiteral("bb"));
+    CHECK(layout({}).isEmpty());
+}
+
 TEST_CASE("A library disc is inserted by its bare id, never as a file URL",
           "[storage][library]") {
     Connected c;
@@ -423,6 +461,31 @@ TEST_CASE("An empty drive's menu ends in Library: the usable discs by title, ins
     // Recent is for the user's own files.
     wait_until([] { return false; }, std::chrono::milliseconds(100));
     CHECK(s.settings.recent_discs().isEmpty());
+}
+
+TEST_CASE("A drive's Library lists the machine's own discs, a separator, then the built-in discs",
+          "[storage][sidebar][library]") {
+    Shown s;
+    {
+        std::lock_guard lock(s.c.server.library.mutex);
+        auto& discs = s.c.server.library.floppy_discs;
+        discs.push_back({"amplinex_002", "Amplinex 002", true, "", true, "", ".ssd", true});
+        discs.push_back({"amplinex_001", "Amplinex 001", true, "", true, "", ".ssd", true});
+    }
+    s.c.discs.start(channel_to(s.c.server));
+    REQUIRE(wait_until([&] { return s.c.server.library.list_requests == 2; }));
+    REQUIRE(wait_until([&] { return !s.sidebar.rows().empty() && s.c.discs.library_discs().size() == 5; }));
+    QMenu* menu = s.row(0)->browse_menu();
+    Q_EMIT menu->aboutToShow();
+    QMenu* library = menu_action(menu, QStringLiteral("Library"))->menu();
+    REQUIRE(library);
+    QStringList texts;
+    for (QAction* action : library->actions()) {
+        texts << (action->isSeparator() ? QStringLiteral("-") : action->text());
+    }
+    CHECK(texts == QStringList{QStringLiteral("Amplinex 001"), QStringLiteral("Amplinex 002"),
+                               QStringLiteral("-"), QStringLiteral("Acorn Econet Utilities"),
+                               QStringLiteral("Acorn Welcome Disc 1.22")});
 }
 
 TEST_CASE("A borrowed disc's row shows its title and a Library badge, and no path to copy",

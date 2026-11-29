@@ -769,6 +769,7 @@ public:
         bool writable = true;
         std::string description;
         std::string extension = ".ssd";
+        bool from_preset = false;  // the machine's own library's, not the built-in one's
     };
 
     std::mutex mutex;
@@ -819,6 +820,8 @@ private:
             listed->set_usable(item.usable);
             listed->set_reason(item.reason);
             listed->set_writable(item.writable);
+            listed->set_origin(item.from_preset ? beebium::LIBRARY_ITEM_ORIGIN_PRESET
+                                                : beebium::LIBRARY_ITEM_ORIGIN_BUILTIN);
         }
     }
 };
