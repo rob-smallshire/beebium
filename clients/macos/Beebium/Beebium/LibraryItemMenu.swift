@@ -54,8 +54,15 @@ struct LibraryEntry: Equatable {
     /// a sideways slot's Library submenu; choosing it for bank N fills N and N-1.
     let parts: Int
 
+    /// Which library the item comes from: the machine's own (copied from its
+    /// preset) or the server's built-in one. A Library menu lists the preset
+    /// items first, then a separator, then the built-in ones. Defaults to
+    /// `.builtin`, which is the server's and an older listing's implicit origin.
+    let origin: LibraryOrigin
+
     init(id: String, title: String, usable: Bool, description: String = "",
-         writable: Bool = true, socket: String = "", parts: Int = 0) {
+         writable: Bool = true, socket: String = "", parts: Int = 0,
+         origin: LibraryOrigin = .builtin) {
         self.id = id
         self.title = title
         self.usable = usable
@@ -63,7 +70,37 @@ struct LibraryEntry: Equatable {
         self.writable = writable
         self.socket = socket
         self.parts = parts
+        self.origin = origin
     }
+}
+
+/// Which library a `LibraryEntry` comes from (the server's `LibraryItemOrigin`):
+/// the built-in library the server ships, or the machine's own, copied from its
+/// preset. A Library menu draws the preset items first, then the built-in ones.
+enum LibraryOrigin: Equatable {
+    case builtin
+    case preset
+}
+
+/// A Library menu's visible items split into the two groups it draws in order:
+/// the machine's own (origin `.preset`) items first, then the built-in ones,
+/// each already sorted by title. The view draws a separator between the groups
+/// only when both are non-empty (`hasSeparator`); an empty group contributes no
+/// rows and no separator. When both are empty (`isEmpty`) the caller shows its
+/// single greyed "No library ... " line.
+struct LibraryMenuGroups: Equatable {
+    let preset: [LibraryEntry]
+    let builtin: [LibraryEntry]
+
+    /// Every visible item, preset first then built-in, for callers that render
+    /// one flat list without a separator (and for the ordering tests).
+    var all: [LibraryEntry] { preset + builtin }
+
+    /// True when both groups are empty, so the caller shows its greyed line.
+    var isEmpty: Bool { preset.isEmpty && builtin.isEmpty }
+
+    /// True when a separator sits between the groups: both groups are non-empty.
+    var hasSeparator: Bool { !preset.isEmpty && !builtin.isEmpty }
 }
 
 /// Which actions a borrowed item's occupied row offers (a disc drive, a cassette
@@ -101,16 +138,36 @@ enum LibraryItemMenu {
     /// and a disabled row only invites "how do I enable it?". When the result
     /// is empty the caller shows the single greyed "No library discs/tapes for
     /// this machine" line, as Recent shows its own empty line.
+    ///
+    /// The order is the one a menu draws: the machine's own (preset) items
+    /// first, then the built-in ones, so a flat consumer and the grouped one
+    /// agree. `visibleGroups` returns the same items split at that boundary, for
+    /// a menu that draws a separator between the groups.
     static func visibleItems(from items: [LibraryEntry]) -> [LibraryEntry] {
-        items
-            .filter { $0.usable }
-            .sorted { lhs, rhs in
-                switch lhs.title.localizedCaseInsensitiveCompare(rhs.title) {
-                case .orderedAscending: return true
-                case .orderedDescending: return false
-                case .orderedSame: return lhs.id < rhs.id
-                }
+        visibleGroups(from: items).all
+    }
+
+    /// The usable items split into the preset group and the built-in group, each
+    /// sorted by title the way a user reads it (case- and diacritic-insensitive,
+    /// with the id as a stable tie-break). A Library menu draws the preset rows,
+    /// a separator when both groups are non-empty, then the built-in rows.
+    static func visibleGroups(from items: [LibraryEntry]) -> LibraryMenuGroups {
+        let usable = items.filter { $0.usable }
+        return LibraryMenuGroups(
+            preset: sortedByTitle(usable.filter { $0.origin == .preset }),
+            builtin: sortedByTitle(usable.filter { $0.origin == .builtin }))
+    }
+
+    /// Sort by title as a user reads it, with the id as a stable tie-break so
+    /// equal titles do not reorder between listings.
+    private static func sortedByTitle(_ items: [LibraryEntry]) -> [LibraryEntry] {
+        items.sorted { lhs, rhs in
+            switch lhs.title.localizedCaseInsensitiveCompare(rhs.title) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            case .orderedSame: return lhs.id < rhs.id
             }
+        }
     }
 }
 
@@ -122,10 +179,16 @@ enum LibraryItemMenu {
 /// banks); these rules add only the picker-specific splits the server cannot
 /// make, since it does not know which field or slot the user opened.
 enum RomLibraryMenu {
-    /// The items for the MOS field's picker: the usable "mos"-socket ones, by
-    /// title (MOS 1.20 and 2.00 on a Model B; 3.20 and 3.50 on a Master).
+    /// The items for the MOS field's picker, split into the preset and built-in
+    /// groups a menu draws in order: the usable "mos"-socket ones, by title (MOS
+    /// 1.20 and 2.00 on a Model B; 3.20 and 3.50 on a Master).
+    static func mosGroups(from items: [LibraryEntry]) -> LibraryMenuGroups {
+        LibraryItemMenu.visibleGroups(from: items.filter { $0.socket == "mos" })
+    }
+
+    /// The MOS picker's items as one flat list, preset first then built-in.
     static func mosItems(from items: [LibraryEntry]) -> [LibraryEntry] {
-        LibraryItemMenu.visibleItems(from: items.filter { $0.socket == "mos" })
+        mosGroups(from: items).all
     }
 
     /// The items for a sideways slot's Library submenu: the usable
@@ -136,11 +199,18 @@ enum RomLibraryMenu {
     /// lower neighbour is taken or does not exist offers no set. An empty result
     /// means the caller shows the single greyed "No library ROMs for this slot"
     /// line, as the disc and tape menus show their own empty line.
-    static func sidewaysItems(from items: [LibraryEntry],
-                              consecutiveFreeBanksBelow: Int) -> [LibraryEntry] {
+    static func sidewaysGroups(from items: [LibraryEntry],
+                               consecutiveFreeBanksBelow: Int) -> LibraryMenuGroups {
         let sideways = items.filter { $0.socket == "sideways" }
         let offered = sideways.filter { $0.parts < 2 || ($0.parts - 1) <= consecutiveFreeBanksBelow }
-        return LibraryItemMenu.visibleItems(from: offered)
+        return LibraryItemMenu.visibleGroups(from: offered)
+    }
+
+    /// A sideways slot's offered items as one flat list, preset first then
+    /// built-in.
+    static func sidewaysItems(from items: [LibraryEntry],
+                              consecutiveFreeBanksBelow: Int) -> [LibraryEntry] {
+        sidewaysGroups(from: items, consecutiveFreeBanksBelow: consecutiveFreeBanksBelow).all
     }
 
     /// The library item whose id is `id` (a bare library reference held by a

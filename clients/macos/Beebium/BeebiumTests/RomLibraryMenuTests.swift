@@ -18,8 +18,10 @@ import XCTest
 /// classification of a bank's image as a set part.
 final class RomLibraryMenuTests: XCTestCase {
     private func rom(_ id: String, _ title: String, socket: String,
-                     usable: Bool = true, parts: Int = 0) -> LibraryEntry {
-        LibraryEntry(id: id, title: title, usable: usable, socket: socket, parts: parts)
+                     usable: Bool = true, parts: Int = 0,
+                     origin: LibraryOrigin = .builtin) -> LibraryEntry {
+        LibraryEntry(id: id, title: title, usable: usable, socket: socket,
+                     parts: parts, origin: origin)
     }
 
     // MARK: - MOS picker
@@ -85,6 +87,56 @@ final class RomLibraryMenuTests: XCTestCase {
         XCTAssertEqual(
             RomLibraryMenu.sidewaysItems(from: items, consecutiveFreeBanksBelow: 2).map(\.id),
             ["big-set"])
+    }
+
+    // MARK: - Origin grouping (the preset's own library, #321)
+
+    func testMosGroupsSplitPresetBeforeBuiltinEachByTitle() {
+        let items = [
+            rom("builtin-3_20", "Acorn MOS 3.20", socket: "mos", origin: .builtin),
+            rom("preset-custom", "Custom MOS", socket: "mos", origin: .preset),
+            rom("builtin-3_50", "Acorn MOS 3.50", socket: "mos", origin: .builtin),
+            rom("acorn-dfs_2_45", "Acorn DFS 2.45", socket: "sideways", origin: .preset),
+        ]
+        let groups = RomLibraryMenu.mosGroups(from: items)
+        XCTAssertEqual(groups.preset.map(\.id), ["preset-custom"])
+        XCTAssertEqual(groups.builtin.map(\.id), ["builtin-3_20", "builtin-3_50"])
+        XCTAssertTrue(groups.hasSeparator)
+        // The flat list stays preset-first then built-in.
+        XCTAssertEqual(RomLibraryMenu.mosItems(from: items).map(\.id),
+                       ["preset-custom", "builtin-3_20", "builtin-3_50"])
+    }
+
+    func testSidewaysGroupsSplitPresetBeforeBuiltinAndHonourTheSetGate() {
+        let items = [
+            rom("builtin-dfs", "Acorn DFS 2.45", socket: "sideways", origin: .builtin),
+            rom("preset-logo", "Acornsoft Logo 1.0e", socket: "sideways",
+                parts: 2, origin: .preset),
+            rom("preset-forth", "Acornsoft Forth 1.03", socket: "sideways", origin: .preset),
+        ]
+        // With a free lower bank the preset set is offered and leads its group.
+        let groups = RomLibraryMenu.sidewaysGroups(from: items, consecutiveFreeBanksBelow: 1)
+        XCTAssertEqual(groups.preset.map(\.id), ["preset-forth", "preset-logo"])
+        XCTAssertEqual(groups.builtin.map(\.id), ["builtin-dfs"])
+        XCTAssertTrue(groups.hasSeparator)
+
+        // With no free lower bank the preset set drops out; the separator stays
+        // because a single preset ROM remains.
+        let tight = RomLibraryMenu.sidewaysGroups(from: items, consecutiveFreeBanksBelow: 0)
+        XCTAssertEqual(tight.preset.map(\.id), ["preset-forth"])
+        XCTAssertEqual(tight.builtin.map(\.id), ["builtin-dfs"])
+        XCTAssertTrue(tight.hasSeparator)
+    }
+
+    func testSidewaysGroupsNoSeparatorWhenOnlyBuiltin() {
+        let items = [
+            rom("builtin-dfs", "Acorn DFS 2.45", socket: "sideways", origin: .builtin),
+            rom("builtin-bcpl", "Acornsoft BCPL 7.0", socket: "sideways", origin: .builtin),
+        ]
+        let groups = RomLibraryMenu.sidewaysGroups(from: items, consecutiveFreeBanksBelow: 0)
+        XCTAssertTrue(groups.preset.isEmpty)
+        XCTAssertFalse(groups.hasSeparator)
+        XCTAssertEqual(groups.builtin.map(\.id), ["builtin-dfs", "builtin-bcpl"])
     }
 
     // MARK: - Set part classification
@@ -215,9 +267,10 @@ final class LibraryRomListingDecodeTests: XCTestCase {
     }
 
     func testDecodesAnOlderServersRowsWithoutTheNewFields() {
-        // socket, parts and description are optional, so a server that predates
-        // them still yields a usable entry (the pickers simply split on empty
-        // sockets, offering nothing, which is correct against such a server).
+        // socket, parts, description and origin are optional, so a server that
+        // predates them still yields a usable entry (the pickers simply split on
+        // empty sockets, offering nothing, which is correct against such a
+        // server). A missing origin reads as .builtin.
         let jsonl = """
         {"id":"a","title":"A","kind":"rom","usable":true,"reason":"","writable":false}
         """
@@ -226,5 +279,16 @@ final class LibraryRomListingDecodeTests: XCTestCase {
         XCTAssertEqual(entries[0].socket, "")
         XCTAssertEqual(entries[0].parts, 0)
         XCTAssertEqual(entries[0].description, "")
+        XCTAssertEqual(entries[0].origin, .builtin)
+    }
+
+    func testDecodesOrigin() {
+        // "preset" rows read as .preset; "builtin" and anything else as .builtin.
+        let jsonl = """
+        {"id":"p","title":"P","kind":"rom","usable":true,"reason":"","writable":false,"socket":"sideways","parts":0,"origin":"preset"}
+        {"id":"b","title":"B","kind":"rom","usable":true,"reason":"","writable":false,"socket":"sideways","parts":0,"origin":"builtin"}
+        """
+        let entries = CoreCLI.decodeLibraryRoms(jsonl)
+        XCTAssertEqual(entries.map(\.origin), [.preset, .builtin])
     }
 }

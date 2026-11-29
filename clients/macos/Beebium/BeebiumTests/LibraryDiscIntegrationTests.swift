@@ -21,10 +21,11 @@ import XCTest
 /// client lists the server's floppy library, inserts a disc by its bare id, and
 /// the drive then reads as a borrowed disc. It drives the real DiscClient (which
 /// calls LibraryService.ListLibrary and InsertDisc) against a real
-/// beebium-model-b-plus-128k launched on the Music 5000 preset, where the server
-/// lists both shipped discs as usable. It never drives the app's views -- only
-/// the clients beneath them -- so it is not GUI automation; the on-screen boot
-/// is for a person to eyeball.
+/// beebium-model-b-plus-128k launched on the Music 5000 preset, whose own
+/// library carries the Amplinex issues (origin preset) and lists them before any
+/// built-in disc -- here there are none, so the menu is all preset. It never
+/// drives the app's views -- only the clients beneath them -- so it is not GUI
+/// automation; the on-screen boot is for a person to eyeball.
 ///
 /// It spawns a server, so it is skipped unless BEEBIUM_LIBRARY_INTEGRATION=1.
 /// Run (from clients/macos/Beebium); note the TEST_RUNNER_ prefix, which Xcode
@@ -36,9 +37,8 @@ import XCTest
 final class LibraryDiscIntegrationTests: XCTestCase {
 
     private let port = 49291
-    private let amplinexID = "amplinex-001-002"
-    private let amplinexTitle = "Amplinex 001 and 002"
-    private let systemDiscTitle = "Hybrid Music 5000 System Disc 4"
+    private let amplinexID = "amplinex_001"
+    private let amplinexTitle = "Amplinex 001"
 
     func testListsInsertsAndBadgesALibraryDisc() async throws {
         guard ProcessInfo.processInfo.environment["BEEBIUM_LIBRARY_INTEGRATION"] == "1" else {
@@ -62,8 +62,8 @@ final class LibraryDiscIntegrationTests: XCTestCase {
                           + "build the beebium-floppy-library target")
         }
 
-        // Launch the B+ 128K on the Music 5000 preset, where the server judges
-        // both shipped discs usable.
+        // Launch the B+ 128K on the Music 5000 preset, whose own library carries
+        // the Amplinex issues, all usable on this machine.
         let process = Process()
         process.executableURL = URL(fileURLWithPath: serverPath)
         process.arguments = ["start", "--port", "\(port)",
@@ -88,19 +88,25 @@ final class LibraryDiscIntegrationTests: XCTestCase {
         discClient.connect(channel: channel)
         defer { discClient.disconnect() }
 
-        // --- Listing: both discs usable, flat and sorted by title ---
+        // --- Listing: the preset's own Amplinex discs, all usable ---
 
         await assertEventually(10, "the drive status and library listing should arrive") {
             discClient.isLoaded && !discClient.libraryDiscs.isEmpty
         }
         XCTAssertTrue(discClient.hasDiscController, "the B+ 128K has a built-in 1770")
 
-        let visible = LibraryItemMenu.visibleItems(from: discClient.libraryDiscs)
-        XCTAssertEqual(visible.map(\.title), [amplinexTitle, systemDiscTitle],
-                       "both discs are usable on the Music 5000 preset, sorted by title")
-        XCTAssertTrue(visible.allSatisfy { $0.usable })
+        // The preset's library is all preset-origin, so the menu is one group
+        // with no separator and no built-in discs below it.
+        let groups = LibraryItemMenu.visibleGroups(from: discClient.libraryDiscs)
+        XCTAssertTrue(groups.builtin.isEmpty, "this preset lists no built-in discs")
+        XCTAssertFalse(groups.hasSeparator, "with no built-in group there is no separator")
+        XCTAssertTrue(groups.preset.allSatisfy { $0.usable && $0.origin == .preset })
+        XCTAssertEqual(groups.preset.first?.title, amplinexTitle,
+                       "Amplinex 001 sorts first by title")
+        XCTAssertTrue(groups.preset.map(\.title).contains("Amplinex Music, issues 1 to 5"),
+                      "the gathered-music disc is in the preset's library too")
 
-        // The preset boots with the system disc in a drive. Start from a clean
+        // The preset boots with an Amplinex disc in a drive. Start from a clean
         // slate so the insert tests below own the drives.
         for index in discClient.drives.indices where discClient.drives[index].state == .loaded {
             _ = await discClient.ejectDisc(drive: index, immediate: true)

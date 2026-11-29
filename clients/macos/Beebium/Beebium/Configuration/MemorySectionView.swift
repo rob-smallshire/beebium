@@ -317,19 +317,25 @@ struct MemorySectionView: View {
     /// When none is offered the menu holds the single greyed line, so it still
     /// opens and explains itself.
     private var mosLibraryMenu: some View {
-        let items = RomLibraryMenu.mosItems(from: romLibrary)
+        let groups = RomLibraryMenu.mosGroups(from: romLibrary)
         return Menu("Library") {
-            if items.isEmpty {
+            if groups.isEmpty {
                 Button("No library MOS ROMs for this machine") { }
                     .disabled(true)
             } else {
-                ForEach(items, id: \.id) { item in
-                    Button(item.title) { chooseLibraryMos(item) }
-                        .help(item.description)
-                }
+                // The machine's own (preset) MOS ROMs first, then a separator,
+                // then the built-in ones; the separator only when both present.
+                ForEach(groups.preset, id: \.id, content: mosLibraryButton)
+                if groups.hasSeparator { Divider() }
+                ForEach(groups.builtin, id: \.id, content: mosLibraryButton)
             }
         }
         .fixedSize()
+    }
+
+    private func mosLibraryButton(_ item: LibraryEntry) -> some View {
+        Button(item.title) { chooseLibraryMos(item) }
+            .help(item.description)
     }
 
     /// Set the draft's MOS to a library item by its bare id.
@@ -670,20 +676,27 @@ struct MemorySectionView: View {
     /// When none is offered the submenu holds the single greyed line, so it still
     /// opens and explains itself, as the disc and tape menus do.
     private func sidewaysLibraryMenu(_ row: SidewaysSocketEditor.Row) -> some View {
-        let items = RomLibraryMenu.sidewaysItems(
+        let groups = RomLibraryMenu.sidewaysGroups(
             from: libraryListing(for: row),
             consecutiveFreeBanksBelow: consecutiveFreeBanksBelow(row))
         return Menu("Library") {
-            if items.isEmpty {
+            if groups.isEmpty {
                 Button("No library ROMs for this slot") { }
                     .disabled(true)
             } else {
-                ForEach(items, id: \.id) { item in
-                    Button(libraryItemLabel(item)) { chooseLibraryItem(item, for: row) }
-                        .help(item.description)
-                }
+                // The machine's own (preset) ROMs first, then a separator, then
+                // the built-in ones; the separator only when both are present.
+                ForEach(groups.preset, id: \.id) { sidewaysLibraryButton($0, for: row) }
+                if groups.hasSeparator { Divider() }
+                ForEach(groups.builtin, id: \.id) { sidewaysLibraryButton($0, for: row) }
             }
         }
+    }
+
+    private func sidewaysLibraryButton(_ item: LibraryEntry,
+                                       for row: SidewaysSocketEditor.Row) -> some View {
+        Button(libraryItemLabel(item)) { chooseLibraryItem(item, for: row) }
+            .help(item.description)
     }
 
     /// The listing a slot's Library submenu reads: for an occupied slot, the

@@ -612,7 +612,8 @@ final class CassetteClient: ObservableObject, Disconnectable {
                 let tapes = response.items.map {
                     LibraryEntry(id: $0.id, title: $0.title,
                                  usable: $0.usable, description: $0.description_p,
-                                 writable: $0.writable)
+                                 writable: $0.writable,
+                                 origin: $0.origin == .preset ? .preset : .builtin)
                 }
                 await MainActor.run { self?.libraryTapes = tapes }
             } catch {

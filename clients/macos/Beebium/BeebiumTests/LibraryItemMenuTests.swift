@@ -16,8 +16,9 @@ import XCTest
 /// Tests for the pure rules behind the Library submenu: unusable items hidden,
 /// the rest sorted by title, and an empty result when nothing is usable.
 final class LibraryItemMenuTests: XCTestCase {
-    private func disc(_ id: String, _ title: String, usable: Bool = true) -> LibraryEntry {
-        LibraryEntry(id: id, title: title, usable: usable)
+    private func disc(_ id: String, _ title: String, usable: Bool = true,
+                      origin: LibraryOrigin = .builtin) -> LibraryEntry {
+        LibraryEntry(id: id, title: title, usable: usable, origin: origin)
     }
 
     func testUsableDiscsAreSortedByTitle() {
@@ -74,6 +75,71 @@ final class LibraryItemMenuTests: XCTestCase {
             disc("y", "Y", usable: false),
         ]
         XCTAssertTrue(LibraryItemMenu.visibleItems(from: discs).isEmpty)
+    }
+
+    // MARK: - Origin grouping (the preset's own library, #321)
+
+    func testVisibleGroupsSplitsOnOriginEachSortedByTitle() {
+        // Preset and built-in each sort by title inside their own group, and the
+        // preset group leads; the input order and the cross-group titles do not
+        // mix the two.
+        let discs = [
+            disc("builtin-welcome", "Acorn Welcome Disc 1.22", origin: .builtin),
+            disc("preset-zeta", "Zeta preset disc", origin: .preset),
+            disc("builtin-l3fs", "Level 3 File Server", origin: .builtin),
+            disc("preset-alpha", "Alpha preset disc", origin: .preset),
+        ]
+        let groups = LibraryItemMenu.visibleGroups(from: discs)
+        XCTAssertEqual(groups.preset.map(\.id), ["preset-alpha", "preset-zeta"])
+        XCTAssertEqual(groups.builtin.map(\.id), ["builtin-welcome", "builtin-l3fs"])
+    }
+
+    func testFlatVisibleItemsPutPresetBeforeBuiltin() {
+        // The flat list a plain menu or a test reads is preset-first then
+        // built-in, even when a built-in title would sort ahead of a preset one.
+        let discs = [
+            disc("builtin-a", "Aardvark", origin: .builtin),
+            disc("preset-z", "Zulu", origin: .preset),
+        ]
+        XCTAssertEqual(
+            LibraryItemMenu.visibleItems(from: discs).map(\.id),
+            ["preset-z", "builtin-a"])
+    }
+
+    func testSeparatorOnlyWhenBothGroupsPresent() {
+        let both = LibraryItemMenu.visibleGroups(from: [
+            disc("p", "P", origin: .preset),
+            disc("b", "B", origin: .builtin),
+        ])
+        XCTAssertTrue(both.hasSeparator)
+
+        let presetOnly = LibraryItemMenu.visibleGroups(from: [
+            disc("p", "P", origin: .preset),
+        ])
+        XCTAssertFalse(presetOnly.hasSeparator)
+        XCTAssertFalse(presetOnly.isEmpty)
+
+        let builtinOnly = LibraryItemMenu.visibleGroups(from: [
+            disc("b", "B", origin: .builtin),
+        ])
+        XCTAssertFalse(builtinOnly.hasSeparator)
+        XCTAssertFalse(builtinOnly.isEmpty)
+    }
+
+    func testUnusableItemsDoNotCountTowardsEitherGroup() {
+        // An unusable preset item must not keep the preset group non-empty (and
+        // so must not force a separator); the server drops it either way.
+        let groups = LibraryItemMenu.visibleGroups(from: [
+            disc("p", "P", usable: false, origin: .preset),
+            disc("b", "B", usable: true, origin: .builtin),
+        ])
+        XCTAssertTrue(groups.preset.isEmpty)
+        XCTAssertEqual(groups.builtin.map(\.id), ["b"])
+        XCTAssertFalse(groups.hasSeparator)
+    }
+
+    func testBothEmptyGivesEmptyGroups() {
+        XCTAssertTrue(LibraryItemMenu.visibleGroups(from: []).isEmpty)
     }
 }
 

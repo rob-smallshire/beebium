@@ -589,18 +589,25 @@ private struct DriveRowView: View {
     /// server: the insert is by id, with no path crossing the connection.
     @ViewBuilder
     private var libraryMenu: some View {
-        let discs = LibraryItemMenu.visibleItems(from: discClient.libraryDiscs)
+        let groups = LibraryItemMenu.visibleGroups(from: discClient.libraryDiscs)
         Menu("Library") {
-            if discs.isEmpty {
+            if groups.isEmpty {
                 Button("No library discs for this machine") { }
                     .disabled(true)
             } else {
-                ForEach(discs, id: \.id) { disc in
-                    Button(disc.title) { insertLibraryDisc(id: disc.id) }
-                        .help(disc.description)
-                }
+                // The machine's own (preset) discs first, then a separator, then
+                // the built-in ones; the separator is drawn only when both
+                // groups are present.
+                ForEach(groups.preset, id: \.id, content: libraryDiscButton)
+                if groups.hasSeparator { Divider() }
+                ForEach(groups.builtin, id: \.id, content: libraryDiscButton)
             }
         }
+    }
+
+    private func libraryDiscButton(_ disc: LibraryEntry) -> some View {
+        Button(disc.title) { insertLibraryDisc(id: disc.id) }
+            .help(disc.description)
     }
 
     private var browseHelp: String {

@@ -634,18 +634,24 @@ struct CassetteDeckView: View {
     /// the insert is by id, with no path crossing the connection.
     @ViewBuilder
     private var libraryMenu: some View {
-        let tapes = LibraryItemMenu.visibleItems(from: cassetteClient.libraryTapes)
+        let groups = LibraryItemMenu.visibleGroups(from: cassetteClient.libraryTapes)
         Menu("Library") {
-            if tapes.isEmpty {
+            if groups.isEmpty {
                 Button("No library tapes for this machine") { }
                     .disabled(true)
             } else {
-                ForEach(tapes, id: \.id) { tape in
-                    Button(tape.title) { insertLibraryTape(id: tape.id) }
-                        .help(tape.description)
-                }
+                // The machine's own (preset) tapes first, then a separator, then
+                // the built-in ones; the separator only when both are present.
+                ForEach(groups.preset, id: \.id, content: libraryTapeButton)
+                if groups.hasSeparator { Divider() }
+                ForEach(groups.builtin, id: \.id, content: libraryTapeButton)
             }
         }
+    }
+
+    private func libraryTapeButton(_ tape: LibraryEntry) -> some View {
+        Button(tape.title) { insertLibraryTape(id: tape.id) }
+            .help(tape.description)
     }
 
     /// Whether the borrowed tape offers Save a Copy... and Restore Original:

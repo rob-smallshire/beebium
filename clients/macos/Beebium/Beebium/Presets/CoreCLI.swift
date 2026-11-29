@@ -278,8 +278,9 @@ struct CoreCLI {
     /// Decode `list-library rom --format jsonl`: one LibraryEntry per line that
     /// decodes, skipping any that does not. A pure, side-effect-free seam, so the
     /// decode is pinned against sample rows without running a server. `socket`,
-    /// `parts` and `description` are optional so an older server's rows (which
-    /// carried none of them) still decode to a usable entry.
+    /// `parts`, `description` and `origin` are optional so an older server's rows
+    /// (which carried none of them) still decode to a usable entry; a missing or
+    /// unrecognised `origin` reads as `.builtin`, the server's implicit default.
     nonisolated static func decodeLibraryRoms(_ text: String) -> [LibraryEntry] {
         struct Row: Decodable {
             let id: String
@@ -289,6 +290,7 @@ struct CoreCLI {
             let socket: String?
             let parts: Int?
             let description: String?
+            let origin: String?
         }
         let decoder = JSONDecoder()
         var out: [LibraryEntry] = []
@@ -300,7 +302,8 @@ struct CoreCLI {
             out.append(LibraryEntry(id: row.id, title: row.title, usable: row.usable,
                                     description: row.description ?? "",
                                     writable: row.writable,
-                                    socket: row.socket ?? "", parts: row.parts ?? 0))
+                                    socket: row.socket ?? "", parts: row.parts ?? 0,
+                                    origin: row.origin == "preset" ? .preset : .builtin))
         }
         return out
     }
