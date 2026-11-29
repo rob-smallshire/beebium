@@ -490,8 +490,11 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
     CHECK(complaints.str().empty());
     std::vector<std::string> ids;
     for (const auto& item : items) ids.push_back(item.id);
-    CHECK(ids == std::vector<std::string>{"hybrid-music-5000-system-4"});
+    std::sort(ids.begin(), ids.end());
+    CHECK(ids == std::vector<std::string>{"acorn-master-128-welcome-rel3",
+                                          "hybrid-music-5000-system-4"});
     for (const auto& item : items) {
+        if (item.id != "hybrid-music-5000-system-4") continue;
         CHECK(item.notes.find("Provisional sidecar written for the first slice; to be curated.") !=
               std::string::npos);
     }

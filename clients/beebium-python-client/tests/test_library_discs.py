@@ -134,9 +134,13 @@ def test_a_machine_with_no_disc_controller_can_use_no_library_disc(
             items = bbc.library.floppy_discs()
             if not items:
                 pytest.skip("the server's library is empty")
+            # `models` is judged first, so an item not offered on the model
+            # gives that reason; every other item, the missing controller.
             for item in items:
                 assert not item.usable
-                assert item.reason == "This machine has no disc controller."
+                assert item.reason in ("Not offered on the BBC Model B.",
+                                       "This machine has no disc controller.")
+            assert any(item.reason == "This machine has no disc controller." for item in items)
     except ServerNotFoundError as e:
         pytest.skip(str(e))
 

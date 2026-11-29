@@ -28,8 +28,10 @@ file(MAKE_DIRECTORY ${PRESETS_OUTPUT_DIR})
 set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # hybrid-music-5000-system-4 (the Music 5000 System Disk, adapted; the AMPLE
 # ROMs extracted from it go to roms/) is built by
-# packaging/discs/build-music5000-discs.sh.
-set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4)
+# packaging/discs/build-music5000-discs.sh. acorn-master-128-welcome-rel3 is
+# a library item only (acheton1984's reconstruction of the Master 128 Welcome
+# disc, as downloaded); no preset carries it.
+set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4 acorn-master-128-welcome-rel3)
 
 # A preset's own library (#321): discs/preset-libraries/<preset id>/, a
 # directory in the built-in library's form (each <id>.json beside its
