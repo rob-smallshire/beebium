@@ -23,6 +23,11 @@ Elite Server.beebium-machine/
   nvram/stale/                  contents that could not be restored, kept
   extensions/<id>/nvram/<unit>.bin
                                 an extension instance's battery-backed units
+  library/<id>.<ext>, <id>.json the preset's own library, copied once when the
+                                machine is made (library-manifest.md)
+  library/working-copies/<filename>
+                                this machine's working copies of the items it
+                                has borrowed from that library
   lock                          held by the server running the machine
   Elite Server.beebium-machine  the document file
   desktop.ini, .directory       folder metadata (Windows, KDE)
@@ -32,7 +37,9 @@ Elite Server.beebium-machine/
 The core defines the files above and nothing else. Everything else is the
 machine's own media and files, laid out as the preset it was made from laid
 them out; the core prescribes no `discs/` or `roms/`. A transient directory
-holds only the copies of the media its preset named, and its lock.
+holds only the copies of the media its preset named, its library if the
+preset carried one, and its lock. A preset made `--from` a saved machine
+carries the machine's `library/` without `working-copies/`.
 
 A directory is a machine directory because it holds `machine.json`; neither
 the `.beebium-machine` suffix nor the document file plays any part, so a

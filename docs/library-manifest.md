@@ -306,6 +306,7 @@ A tape:
 | `floppy-disc` | `discs/library/` | `share/beebium/discs/library/` |
 | `tape` | `tapes/library/` | `share/beebium/tapes/library/` |
 | any, from a plugin | `src/extensions/<plugin>/roms/`, `.../library/` | beside the plugin |
+| any, a preset's own | `discs/preset-libraries/<preset id>/` | `library/` inside the preset's archive, then `library/` in each machine made from it |
 
 A plugin's `manifest.json` already has a `roms` array naming the firmware
 the plugin itself loads (the AES Executive). That is not the library: a

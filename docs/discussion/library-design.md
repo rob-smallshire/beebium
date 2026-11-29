@@ -341,9 +341,10 @@ library root for machines made from that preset. A preset author curates
 sidecars as the built-in library's curator does; nothing new to learn.
 
 **The machine borrows only from its own library.** At creation the preset's
-library masters are copied into the machine's directory, under `library/`,
-beside the discs the preset mounts. Inserting one makes a per-machine working
-copy, so Save a Copy... and Restore Original work unchanged, a saved machine
+library masters and sidecars are copied into the machine's directory, under
+`library/`, beside the discs the preset mounts. Inserting one makes a
+per-machine working copy in `library/working-copies/`, so Save a Copy... and
+Restore Original work unchanged, a saved machine
 is self-contained, and two machines made from one preset never share state.
 The per-user working copy remains the built-in library's rule, where the same
 disc is expected in many machines; a preset's disc belongs to one system.
@@ -365,7 +366,8 @@ compatible with the machine. The preset says
 "library": { "hide_builtin": ["floppy-disc", "tape"] }
 ```
 
-and machines made from it see only the preset's items of those kinds. The
+and machines made from it see only the preset's items of those kinds. Hiding
+is a matter of listings: a hidden built-in item can still be named by id. The
 preset's own items always show. Hiding `rom` also hides the built-in ROMs
 from the configurator pickers when a draft starts from that preset. The
 default hides nothing: a preset that carries a library and says nothing

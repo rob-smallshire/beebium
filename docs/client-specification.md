@@ -1083,7 +1083,9 @@ extensions), so the verdict is for the machine being built, and re-fetched
 when the draft changes in a way that bears on it (the MOS, the controller, a
 slot filled or emptied, an extension added or removed). Each item carries its
 id, title, description, `socket` (`mos`, `sideways`, `phrom`, `cartridge`),
-its `parts` count for a set, `usable` and `reason`.
+its `parts` count for a set, `usable`, `reason` and `origin`. A draft started
+from a preset that carries a library passes `--preset` too, so the preset's
+own ROMs are listed, first, with the separator rule of section 9.8.
 
 The MOS picker, beside Browse... and Use Default, lists the usable items whose
 socket is `mos`, by title: on a Model B, MOS 1.20 and 2.00; on a Master, 3.20
@@ -2402,8 +2404,18 @@ item, and only then, the row offers Save a Copy... (the working copy as it now
 stands, flushed, to a path the user chooses; gated on a shared filesystem because
 a path crosses) and Restore Original (discard the working copy and reinsert a
 fresh one, after a confirmation naming the item). A file-backed item offers
-neither. Library inserts are not recorded in Recent. Presets never borrow: a
-preset carries its own disc, copied per machine, and shows as file-backed.
+neither. Library inserts are not recorded in Recent.
+
+A preset may carry a library of its own, copied into the machine's directory
+when the machine is made, so a machine made from the Music 5000 preset offers
+the sixteen Amplinex issues and borrows them per machine. Each item's `origin`
+says which library it is from, `PRESET` or `BUILTIN`. A Library menu lists the
+preset's items first, sorted by title, then a separator, then the built-in
+items sorted by title; no headers, no separator when either group is empty.
+A preset may also hide built-in kinds, in which case the server simply does
+not list them; the client does nothing for that. A disc a preset mounts at
+launch from its own library is a borrowed item like any other, badge and all;
+one it carries as a plain file is file-backed.
 
 Rests on: `library.proto LibraryService.ListLibrary`; `disc.proto
 DiscService.InsertDisc` with a bare id, `DriveStatus.library_id` and
@@ -2420,7 +2432,8 @@ Conformance:
   distinguishable from a file-backed one and never treats the id as a path;
   Save a Copy and Restore Original appear only for a borrowed writable item;
   library inserts are not recorded in Recent; Library is not gated on a shared
-  filesystem, Save a Copy is.
+  filesystem, Save a Copy is; preset-origin items precede built-in items with a
+  separator between the groups, and no headers.
 - LATITUDE: the badge's form; whether the description is shown (a tooltip, a
   detail pane, or not at all); the Save flow and the confirmation's wording.
 - MACOS-ONLY: the Save panel, the menu placement, the capsule badge.
@@ -2430,9 +2443,12 @@ meets, sorted by title. A Model B with no disc controller -> the single greyed
 line. Insert a library disc -> the row shows its title and the badge, Recent is
 unchanged. Write to it, eject, relaunch, insert again -> the write is still there.
 Restore Original -> a confirmation names the disc, then the pristine image is in
-the drive. Save a Copy... on a remote server -> disabled, as every path-exchanging control is. A preset's own disc
--> file-backed, no badge. The same library id in both drives -> refused by the
-server with its sentence.
+the drive. Save a Copy... on a remote server -> disabled, as every path-exchanging control is. A disc a preset
+carries as a plain file -> file-backed, no badge. The Music 5000 preset ->
+drive 1 holds Amplinex 001 with the badge, and either drive's Library lists
+Amplinex 001 to 016 and the music compilation, no separator and no built-in
+discs because the preset hides them. The same library id in both drives ->
+refused by the server with its sentence.
 
 
 ## 10. Indicators (real LEDs only)
