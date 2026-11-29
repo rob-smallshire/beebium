@@ -1237,6 +1237,71 @@ struct AssemblyOutcome {
 // `with_audio` enables audio output in addition to video (video is always on);
 // the screenshot path passes false. Machine assembly runs on the calling
 // thread before the emulation loop starts.
+// Copy the library the preset `config` was read from carries (its library/
+// members, every kind, sidecars beside payloads) into the machine's directory
+// at `machine_dirpath`, as <machine dir>/library/, the machine's own library.
+// A machine that already has one (a saved machine, whose preset is its own
+// directory) keeps it. Returns an exit code on error, or std::nullopt.
+template<typename MachineType>
+std::optional<int> copy_preset_library(const ServerConfig<MachineType>& config,
+                                       const std::filesystem::path& machine_dirpath) {
+    if (!config.launch.preset || config.launch.preset->form() == PresetSource::Form::File) {
+        return std::nullopt;
+    }
+    const auto library_dirpath = machine_dirpath / PRESET_LIBRARY_DIRNAME;
+    std::error_code ec;
+    if (std::filesystem::exists(library_dirpath, ec)) return std::nullopt;
+    const auto& container = config.launch.preset->container();
+    const std::string prefix = std::string(PRESET_LIBRARY_DIRNAME) + "/";
+    const std::string working_copies_prefix =
+        prefix + std::string(LIBRARY_WORKING_COPIES_DIRNAME) + "/";
+    try {
+        for (const auto& name : config.launch.preset->file_names()) {
+            if (!name.starts_with(prefix) || name.starts_with(working_copies_prefix)) continue;
+            const auto relative = std::filesystem::path(name.substr(prefix.size()));
+            if (relative.has_parent_path()) continue;  // the library is one directory
+            std::filesystem::create_directories(library_dirpath);
+            container.copy_file(container.dirpath() / name, library_dirpath / relative);
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "Error: the preset's library cannot be copied into the machine: " << e.what()
+                  << "\n";
+        return ExitCode::CANTCREAT;
+    }
+    return std::nullopt;
+}
+
+// Add the machine's own library, <machine dir>/library/ under
+// `machine_dirpath`, to the built-in `floppies`, `tapes` and `roms`: each
+// kind to its own, listed first, with the working copies of its writable
+// items in the machine's directory; one that takes a built-in item's place
+// is noted on stderr, as a per-user ROM is. The built-in kinds `hide_builtin`
+// names are then not listed.
+inline void add_machine_library(const std::filesystem::path& machine_dirpath,
+                                const std::vector<std::string>& hide_builtin,
+                                library::Library& floppies, library::Library& tapes,
+                                library::Library& roms) {
+    const auto library_dirpath = machine_dirpath / PRESET_LIBRARY_DIRNAME;
+    const auto working_copies_dirpath = library_dirpath / LIBRARY_WORKING_COPIES_DIRNAME;
+    std::vector<library::Item> by_kind[3];
+    for (auto& item : read_machine_library_dirpath(library_dirpath)) {
+        by_kind[static_cast<int>(item.kind)].push_back(std::move(item));
+    }
+    floppies.add_machine_items(std::move(by_kind[static_cast<int>(library::Kind::FloppyDisc)]),
+                               working_copies_dirpath, std::cerr);
+    tapes.add_machine_items(std::move(by_kind[static_cast<int>(library::Kind::Tape)]),
+                            working_copies_dirpath, std::cerr);
+    roms.add_machine_items(std::move(by_kind[static_cast<int>(library::Kind::Rom)]), {},
+                           std::cerr);
+    for (const auto& name : hide_builtin) {
+        switch (library::parse_kind(name).value_or(library::Kind::Rom)) {
+            case library::Kind::FloppyDisc: floppies.hide_builtin(library::Kind::FloppyDisc); break;
+            case library::Kind::Tape: tapes.hide_builtin(library::Kind::Tape); break;
+            case library::Kind::Rom: roms.hide_builtin(library::Kind::Rom); break;
+        }
+    }
+}
+
 template<typename MachineType>
 AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
                                               bool with_audio,
@@ -1383,7 +1448,11 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
             ? std::optional(config.launch.reference_container().dirpath())
             : std::nullopt};
 
-    // Load disc images, a library disc among them by its id.
+    // Load disc images, a library disc among them by its id: the machine's
+    // own library, copied from its preset, and the built-in one.
+    if (auto exit_code = copy_preset_library(config, am->machine_directory->dirpath())) {
+        return {nullptr, *exit_code};
+    }
     am->floppy_library = load_floppy_library();
     am->tape_library = load_tape_library();
     {
@@ -1395,6 +1464,8 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
         }
         am->rom_library = load_rom_library(plugin_dirpaths);
     }
+    add_machine_library(am->machine_directory->dirpath(), config.machine.library_hide_builtin,
+                        am->floppy_library, am->tape_library, am->rom_library);
     if (auto exit_code = load_disc_images(machine, config, disc_destination,
                                           &am->floppy_library)) {
         return {nullptr, *exit_code};

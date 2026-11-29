@@ -236,6 +236,62 @@ TEST_CASE("A preset's ROM set is fitted as the command line's is", "[preset-reso
     CHECK(config.machine.rom_slots.at(12) == "logo.2.rom");
 }
 
+TEST_CASE("A ROM of the preset's own library is fitted by its id from the preset",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-preset-library-");
+    const auto preset_dirpath = dir.path() / "preset";
+    const auto library_dirpath = preset_dirpath / "library";
+    std::filesystem::create_directories(library_dirpath);
+    std::filesystem::create_directories(dir.path() / "roms");
+    write_rom_library(library_dirpath);
+    std::ofstream(preset_dirpath / "preset.json") << R"({"model": "model-b"})";
+    Config config;
+    config.launch.rom_dirpath = (dir.path() / "roms").string();
+    std::string error;
+    config.launch.preset = PresetSource::open(preset_dirpath, error);
+    REQUIRE(config.launch.preset);
+    config.machine.sideways_configs = {rom_at(13, "logo"), rom_at(15, "basic")};
+    config.machine.mos_filepath = "mos";
+    CHECK_FALSE(fit_rom_library_ids(config).has_value());
+    const auto in_preset = [&](const char* filename) {
+        return (std::filesystem::absolute(preset_dirpath) / "library" / filename).string();
+    };
+    CHECK(config.machine.rom_slots.at(15) == in_preset("basic.rom"));
+    CHECK(config.machine.rom_slots.at(13) == in_preset("logo.1.rom"));
+    CHECK(config.machine.rom_slots.at(12) == in_preset("logo.2.rom"));
+    CHECK(config.machine.mos_filepath == in_preset("mos.rom"));
+}
+
+TEST_CASE("library.hide_builtin is read in order, folded in under the command line",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-preset-library-");
+    const auto preset = load(dir, R"({"library": {"hide_builtin": ["tape", "floppy-disc", "tape"]}})");
+    CHECK(preset.library_hide_builtin == std::vector<std::string>{"floppy-disc", "tape"});
+    Config config;
+    apply_preset(config, preset);
+    CHECK(config.machine.library_hide_builtin == std::vector<std::string>{"floppy-disc", "tape"});
+    Config given;
+    given.machine.library_hide_builtin = {"rom"};
+    apply_preset(given, preset);
+    CHECK(given.machine.library_hide_builtin == std::vector<std::string>{"rom"});
+}
+
+TEST_CASE("library.hide_builtin names only the library's kinds", "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-preset-library-");
+    auto filepath = dir / "test.preset.beebium";
+    std::ofstream(filepath) << R"({"library": {"hide_builtin": ["cartridge"]}})";
+    auto result = load_preset(filepath);
+    REQUIRE_FALSE(result.success());
+    CHECK(result.error()->path == "/library/hide_builtin");
+    CHECK_THAT(result.error()->message,
+               ContainsSubstring("'cartridge' is not a library kind; the kinds are floppy-disc, "
+                                 "tape and rom."));
+    std::string error;
+    CHECK(parse_library_hide_builtin("rom,floppy-disc", error) ==
+          std::vector<std::string>{"floppy-disc", "rom"});
+    CHECK_FALSE(parse_library_hide_builtin("floppy-disc,", error).has_value());
+}
+
 TEST_CASE("preset_model_error names both models", "[preset-resolution]") {
     PresetConfig preset;
     CHECK_FALSE(preset_model_error<MachineType::Memory>(preset).has_value());
@@ -302,6 +358,7 @@ Config populated_config() {
     Config::ExtensionInstance net{"net", {{"port", "0"}}, {}, false, {"port"}};
     Config::ExtensionInstance serial{"serial", {{"baud", "9600"}}, {}, false, {"baud"}};
     config.machine.extension_instances = {net, serial};
+    config.machine.library_hide_builtin = {"floppy-disc"};
     return config;
 }
 
@@ -320,7 +377,7 @@ TEST_CASE("preset_document writes every key in the one order, Given a subsequenc
 
     const std::vector<std::string> all_keys{
         "model", "name", "release_date", "description", "machine_description", "speed", "startup",
-        "mos_image_uri", "storage", "sideways_bank", "econet", "extensions",
+        "mos_image_uri", "storage", "sideways_bank", "econet", "extensions", "library",
         "thumbnail_capture_delay_seconds"};
     CHECK(keys_of(*every) == all_keys);
     // A fully populated configuration gives every key in both modes.

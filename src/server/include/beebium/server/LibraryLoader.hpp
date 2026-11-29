@@ -95,13 +95,32 @@ inline bool is_tape_library_id(const std::string& reference) {
     return library_detail::has_sidecar(find_tape_library_dirpath(), reference);
 }
 
+// A preset's own library: the directory of items, in the built-in library's
+// form, a preset carries beside its document, and the machine made from it
+// has a copy of in its own directory. Every kind may be there.
+inline constexpr std::string_view PRESET_LIBRARY_DIRNAME = "library";
+// Where, within a machine's library, the working copies of its writable
+// items are kept: never part of a preset made from the machine.
+inline constexpr std::string_view LIBRARY_WORKING_COPIES_DIRNAME = "working-copies";
+
+// True when `reference` is a bare name that the library of the preset held
+// in `container` has a sidecar for: an id of the preset's own library.
+inline bool is_preset_library_id(const ReferenceContainer* container,
+                                 const std::string& reference) {
+    if (!container || !is_bare_reference(reference)) return false;
+    return container->has_file(container->dirpath() / PRESET_LIBRARY_DIRNAME /
+                               (reference + ".json"));
+}
+
 // Why a preset may not name the floppy references `references`, or nullopt
-// when it may. A preset creates machines and never borrows (#321): its discs
-// are files, copied into each machine it makes, so a library id is refused.
-// A saved machine, an instance and not a preset, may borrow.
+// when it may. A preset borrows only from its own library (#321), the one in
+// `container`: an id of that library is the preset's to name, and any other
+// library id is refused. A saved machine, an instance and not a preset, may
+// borrow.
 inline std::optional<std::string> preset_library_disc_error(
-    const std::vector<std::string>& references) {
+    const std::vector<std::string>& references, const ReferenceContainer* container = nullptr) {
     for (const auto& reference : references) {
+        if (is_preset_library_id(container, reference)) continue;
         if (is_floppy_library_id(reference)) {
             return "A preset names its disc file; '" + reference + "' is a library id.";
         }
@@ -110,7 +129,9 @@ inline std::optional<std::string> preset_library_disc_error(
 }
 
 // The same rule for a preset's tape.
-inline std::optional<std::string> preset_library_tape_error(const std::string& reference) {
+inline std::optional<std::string> preset_library_tape_error(
+    const std::string& reference, const ReferenceContainer* container = nullptr) {
+    if (is_preset_library_id(container, reference)) return std::nullopt;
     if (is_tape_library_id(reference)) {
         return "A preset names its tape file; '" + reference + "' is a library id.";
     }
@@ -210,23 +231,45 @@ inline library::Requires parse_requires(const nlohmann::json& j, library::Kind k
 
 }  // namespace library_detail
 
-// The item the sidecar at `sidecar_filepath` describes, in a directory of
-// `kind`. Throws std::runtime_error with a clause saying what is wrong ("its
-// sha1 is not its payload's"), for read_library_dirpath to report.
-inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_filepath,
-                                          library::Kind kind) {
-    using namespace library_detail;
+namespace library_detail {
+
+inline nlohmann::json parse_sidecar(std::istream& in) {
     nlohmann::json j;
-    {
-        std::ifstream in(sidecar_filepath);
-        if (!in) throw std::runtime_error("it cannot be read");
-        try {
-            j = nlohmann::json::parse(in);
-        } catch (const nlohmann::json::parse_error&) {
-            throw std::runtime_error("it is not valid JSON");
-        }
+    try {
+        j = nlohmann::json::parse(in);
+    } catch (const nlohmann::json::parse_error&) {
+        throw std::runtime_error("it is not valid JSON");
     }
     if (!j.is_object()) throw std::runtime_error("it is not a JSON object");
+    return j;
+}
+
+inline nlohmann::json read_sidecar_json(const std::filesystem::path& sidecar_filepath) {
+    std::ifstream in(sidecar_filepath);
+    if (!in) throw std::runtime_error("it cannot be read");
+    return parse_sidecar(in);
+}
+
+// The kind a sidecar says it is, for a directory that may hold any.
+inline library::Kind sidecar_kind(const nlohmann::json& j) {
+    const auto it = j.find("kind");
+    const auto kind = it != j.end() && it->is_string() ? library::parse_kind(it->get<std::string>())
+                                                       : std::nullopt;
+    if (!kind) throw std::runtime_error("its kind is not one of 'rom', 'floppy-disc', 'tape'");
+    return *kind;
+}
+
+}  // namespace library_detail
+
+// The item the sidecar `j` for the id `id` describes, as a `kind`, with its
+// payloads in `dirpath`; checked against them when `check_payloads`, and
+// otherwise taken at its word. Throws std::runtime_error with a clause
+// saying what is wrong ("its sha1 is not its payload's").
+inline library::Item library_item_from_sidecar(const nlohmann::json& j, const std::string& id,
+                                               library::Kind kind,
+                                               const std::filesystem::path& dirpath,
+                                               bool check_payloads = true) {
+    using namespace library_detail;
     static constexpr std::string_view KEYS[] = {
         "schema",  "kind",     "filename", "sha1",     "parts",  "title",  "publisher",
         "version", "date",     "description", "keywords", "source", "licence",
@@ -241,7 +284,7 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
         throw std::runtime_error("its 'schema' is not 1");
     }
     library::Item item;
-    item.id = sidecar_filepath.stem().string();
+    item.id = id;
     const auto kind_text = required_string(j, "kind");
     if (library::parse_kind(kind_text) != kind) {
         throw std::runtime_error("its kind is '" + kind_text + "', not '" +
@@ -272,7 +315,7 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
                 throw std::runtime_error("its part " + number + "'s filename '" + part.filename +
                                          "' is not " + item.id + "." + number + ".rom");
             }
-            part.payload_filepath = sidecar_filepath.parent_path() / part.filename;
+            part.payload_filepath = dirpath / part.filename;
             item.parts.push_back(std::move(part));
         }
     } else {
@@ -333,6 +376,8 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
         }
     }
     item.notes = optional_string(j, "notes");
+    if (!item.is_set()) item.payload_filepath = dirpath / item.filename;
+    if (!check_payloads) return item;
     std::error_code ec;
     for (std::size_t i = 0; i < item.parts.size(); ++i) {
         const auto& part = item.parts[i];
@@ -345,7 +390,6 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
         }
     }
     if (!item.is_set()) {
-        item.payload_filepath = sidecar_filepath.parent_path() / item.filename;
         if (!std::filesystem::is_regular_file(item.payload_filepath, ec)) {
             throw std::runtime_error("its payload " + item.filename + " is not there");
         }
@@ -373,12 +417,24 @@ inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_f
     return item;
 }
 
-// Every item of `kind` the sidecars in `dirpath` describe, in file name
-// order. A sidecar that cannot be an item is reported on `complaints`, once,
-// and left out.
-inline std::vector<library::Item> read_library_dirpath(const std::filesystem::path& dirpath,
-                                                       library::Kind kind,
-                                                       std::ostream& complaints = std::cerr) {
+// The item the sidecar at `sidecar_filepath` describes, in a directory of
+// `kind`. Throws std::runtime_error with a clause saying what is wrong ("its
+// sha1 is not its payload's"), for read_library_dirpath to report.
+inline library::Item read_library_sidecar(const std::filesystem::path& sidecar_filepath,
+                                          library::Kind kind) {
+    return library_item_from_sidecar(library_detail::read_sidecar_json(sidecar_filepath),
+                                     sidecar_filepath.stem().string(), kind,
+                                     sidecar_filepath.parent_path());
+}
+
+namespace library_detail {
+
+// Every item the sidecars in `dirpath` describe, in file name order: of
+// `kind`, or, given none, of whatever kind each says it is. A sidecar that
+// cannot be an item is reported on `complaints`, once, and left out.
+inline std::vector<library::Item> read_items(const std::filesystem::path& dirpath,
+                                             std::optional<library::Kind> kind,
+                                             std::ostream& complaints) {
     std::vector<std::filesystem::path> sidecar_filepaths;
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(dirpath, ec)) {
@@ -390,13 +446,55 @@ inline std::vector<library::Item> read_library_dirpath(const std::filesystem::pa
     std::vector<library::Item> items;
     for (const auto& filepath : sidecar_filepaths) {
         try {
-            items.push_back(read_library_sidecar(filepath, kind));
+            const auto j = read_sidecar_json(filepath);
+            items.push_back(library_item_from_sidecar(j, filepath.stem().string(),
+                                                      kind ? *kind : sidecar_kind(j),
+                                                      filepath.parent_path()));
         } catch (const std::exception& e) {
             complaints << "Warning: the library item " << filepath.stem().string()
                        << " is not listed, because " << e.what() << ".\n";
         }
     }
     return items;
+}
+
+}  // namespace library_detail
+
+// Every item of `kind` the sidecars in `dirpath` describe, in file name
+// order. A sidecar that cannot be an item is reported on `complaints`, once,
+// and left out.
+inline std::vector<library::Item> read_library_dirpath(const std::filesystem::path& dirpath,
+                                                       library::Kind kind,
+                                                       std::ostream& complaints = std::cerr) {
+    return library_detail::read_items(dirpath, kind, complaints);
+}
+
+// Every item of a machine's library, `dirpath` (<machine dir>/library/),
+// of whatever kind each sidecar says, in file name order; none when there
+// is no such directory. Reported as read_library_dirpath reports.
+inline std::vector<library::Item> read_machine_library_dirpath(
+    const std::filesystem::path& dirpath, std::ostream& complaints = std::cerr) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dirpath, ec)) return {};
+    return library_detail::read_items(dirpath, std::nullopt, complaints);
+}
+
+// The ROM the library of the preset in `container` holds as `reference`,
+// with its payloads where the container has them, or nullopt when its
+// library has no such item or it is not a ROM. Throws std::runtime_error, as
+// read_library_sidecar does, when the sidecar cannot be an item.
+inline std::optional<library::Item> preset_library_rom_named(
+    const std::string& reference, const ReferenceContainer* container) {
+    if (!is_preset_library_id(container, reference)) return std::nullopt;
+    const auto dirpath = container->dirpath() / PRESET_LIBRARY_DIRNAME;
+    const auto bytes = container->read_file(dirpath / (reference + ".json"));
+    std::istringstream in(std::string(bytes.begin(), bytes.end()));
+    const auto j = library_detail::parse_sidecar(in);
+    if (library_detail::sidecar_kind(j) != library::Kind::Rom) return std::nullopt;
+    auto item = library_item_from_sidecar(j, reference, library::Kind::Rom, dirpath,
+                                          /*check_payloads=*/false);
+    item.origin = library::Origin::Preset;
+    return item;
 }
 
 // The floppy disc library this server ships, with this user's working copies.

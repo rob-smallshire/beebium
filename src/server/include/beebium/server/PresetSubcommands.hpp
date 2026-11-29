@@ -201,6 +201,17 @@ public:
         // the registry's order.
         std::map<PresetKey, ojson> section_for;
 
+        {
+            ojson hideable = ojson::array();
+            for (auto kind : kLibraryHideableKinds) hideable.push_back(std::string(kind));
+            section_for[PresetKey::Library] = ojson{
+                {"type", "library"},
+                {"hide_builtin", {{"kinds", hideable}, {"default", ojson::array()}}},
+                {"description",
+                 "The preset's own library, its library/ directory of items in the built-in "
+                 "library's form, is listed first; hide_builtin names the built-in library's "
+                 "kinds a machine made from the preset does not offer"}};
+        }
         section_for[PresetKey::Speed] = ojson{
             {"type", "speed"},
             {"default", 1.0},
@@ -523,6 +534,7 @@ private:
             case PresetKey::SidewaysBank:
             case PresetKey::Econet:
             case PresetKey::Extensions:
+            case PresetKey::Library:
                 return true;
             case PresetKey::Model:
             case PresetKey::Name:
@@ -931,6 +943,50 @@ std::optional<nlohmann::ordered_json> recorded_preset_document(
     return document_out;
 }
 
+// The members of a preset's own library, library/<file>, read from the
+// directory `library_dirpath`: every sidecar there and the payloads they
+// name, each item checked as the server reads one. False, with `error` a
+// sentence, when the directory cannot be read or an item is not sound.
+inline bool read_preset_library_members(const std::filesystem::path& library_dirpath,
+                                        std::vector<beebium::zip::ZipMember>& members,
+                                        std::string& error) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(library_dirpath, ec)) {
+        error = "The library " + library_dirpath.string() + " is not a directory.";
+        return false;
+    }
+    std::ostringstream complaints;
+    const auto items = read_machine_library_dirpath(library_dirpath, complaints);
+    if (!complaints.str().empty()) {
+        // The first complaint, as this command's: "Warning: the library item
+        // X is not listed, because ..." says what is wrong with X.
+        auto line = complaints.str().substr(0, complaints.str().find('\n'));
+        const std::string_view prefix = "Warning: the library item ";
+        const std::string_view listed = " is not listed, ";
+        if (line.starts_with(prefix)) line.replace(0, prefix.size(), "The library item ");
+        if (const auto at = line.find(listed); at != std::string::npos) {
+            line.replace(at, listed.size(), " cannot be carried, ");
+        }
+        error = line;
+        return false;
+    }
+    const std::string prefix = std::string(PRESET_LIBRARY_DIRNAME) + "/";
+    auto add = [&](const std::filesystem::path& filepath) {
+        std::ifstream in(filepath, std::ios::binary);
+        members.push_back({prefix + filepath.filename().string(),
+                           std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {})});
+    };
+    for (const auto& item : items) {
+        add(library_dirpath / (item.id + ".json"));
+        if (item.is_set()) {
+            for (const auto& part : item.parts) add(part.payload_filepath);
+        } else {
+            add(item.payload_filepath);
+        }
+    }
+    return true;
+}
+
 // Every file the preset `config` was read from holds beside its document,
 // named as it names them (its thumbnail too when `with_thumbnail`); none for
 // a lone file or no preset. Throws when one cannot be read.
@@ -941,9 +997,14 @@ std::vector<zip::ZipMember> carried_preset_members(const ServerConfig<MachineTyp
     if (!config.launch.preset || config.launch.preset->form() == PresetSource::Form::File) {
         return members;
     }
+    // A machine's working copies of its library's items are its own, never
+    // a preset's.
+    const std::string working_copies_prefix = std::string(PRESET_LIBRARY_DIRNAME) + "/" +
+                                              std::string(LIBRARY_WORKING_COPIES_DIRNAME) + "/";
     for (auto& member : preset_members(*config.launch.preset)) {
         if (member.name == PresetSource::DOCUMENT_FILENAME ||
-            (!with_thumbnail && member.name == PresetSource::THUMBNAIL_FILENAME)) {
+            (!with_thumbnail && member.name == PresetSource::THUMBNAIL_FILENAME) ||
+            member.name.starts_with(working_copies_prefix)) {
             continue;
         }
         members.push_back(std::move(member));
@@ -997,13 +1058,19 @@ public:
                   << "  --output <path>       Write to this path instead of the user directory\n"
                   << "  --unpack              With --output, write a directory laid out as the\n"
                   << "                        archive is, for editing\n"
+                  << "  --library <dirpath>   The preset's own library: the items in <dirpath>,\n"
+                  << "                        each a payload beside its sidecar as in the\n"
+                  << "                        built-in library, carried as library/ in place\n"
+                  << "                        of any the --from preset has. The drives and\n"
+                  << "                        the deck may name them by id\n"
                   << "\n"
                   << "Machine options, as for 'start' (see 'start --help'):\n"
                   << "  --machine-description, --speed, --screen-mode, --auto-boot, --links, --mos,\n"
                   << "  --language-rom (recorded as the model's language slot), --fdc,\n"
                   << "  --floppy (a relative path is taken from the working directory),\n"
-                  << "  --sideways, --station, and --<extension> [k=v:...] for any extension\n"
-                  << "  (an Econet transport such as --aun is recorded as the station's).\n"
+                  << "  --sideways, --station, --hide-builtin-library, and --<extension>\n"
+                  << "  [k=v:...] for any extension (an Econet transport such as --aun is\n"
+                  << "  recorded as the station's).\n"
                   << "Options that configure the launch rather than the machine (--port,\n"
                   << "--wait, --advertise, ...) and those with no preset form\n"
                   << "(--write-protect, --hide, --motherboard-link, a board RTC) are refused.\n"
@@ -1027,6 +1094,7 @@ public:
         std::string preset_description;
         std::string release_date;
         std::string output_filepath;
+        std::optional<std::filesystem::path> library_dirpath;
         bool unpack = false;
         std::vector<std::string> machine_args{argv[0]};
         for (int i = global.subcommand_argv_start; i < argc; ++i) {
@@ -1044,6 +1112,8 @@ public:
                 output_filepath = argv[++i];
             } else if (arg == "--unpack") {
                 unpack = true;
+            } else if (arg == "--library" && i + 1 < argc) {
+                library_dirpath = std::filesystem::path(argv[++i]);
             } else if (arg == "--from" && i + 1 < argc) {
                 machine_args.push_back("--preset");
                 machine_args.push_back(argv[++i]);
@@ -1077,14 +1147,41 @@ public:
             std::cerr << "Error: " << *err << "\n";
             return ExitCode::USAGE;
         }
-        if (auto err = preset_library_disc_error(
-                {config.machine.floppy_filepaths.begin(), config.machine.floppy_filepaths.end()})) {
+        // The preset's own library: the one --library gives, checked item by
+        // item, or the one the --from preset carries.
+        std::vector<beebium::zip::ZipMember> library_members;
+        if (library_dirpath) {
+            std::string library_error;
+            if (!read_preset_library_members(*library_dirpath, library_members, library_error)) {
+                std::cerr << "Error: " << library_error << "\n";
+                return ExitCode::DATAERR;
+            }
+        }
+        std::optional<ReferenceContainer> library_container;
+        if (config.launch.preset) library_container.emplace(config.launch.preset->container());
+        auto is_own = [&](const std::string& reference) {
+            if (library_dirpath) {
+                std::error_code ec;
+                return is_bare_reference(reference) &&
+                       std::filesystem::is_regular_file(*library_dirpath / (reference + ".json"),
+                                                        ec);
+            }
+            return is_preset_library_id(library_container ? &*library_container : nullptr,
+                                        reference);
+        };
+        std::vector<std::string> disc_references;
+        for (const auto& reference : config.machine.floppy_filepaths) {
+            if (!is_own(reference)) disc_references.push_back(reference);
+        }
+        if (auto err = preset_library_disc_error(disc_references)) {
             std::cerr << "Error: " << *err << "\n";
             return ExitCode::USAGE;
         }
-        if (auto err = preset_library_tape_error(config.machine.tape_filepath)) {
-            std::cerr << "Error: " << *err << "\n";
-            return ExitCode::USAGE;
+        if (!is_own(config.machine.tape_filepath)) {
+            if (auto err = preset_library_tape_error(config.machine.tape_filepath)) {
+                std::cerr << "Error: " << *err << "\n";
+                return ExitCode::USAGE;
+            }
         }
 
         // Determine output path
@@ -1132,6 +1229,11 @@ public:
         if (!members) {
             std::cerr << "Error: " << members_error << "\n";
             return members_exit_code;
+        }
+        if (library_dirpath) {
+            const std::string prefix = std::string(PRESET_LIBRARY_DIRNAME) + "/";
+            std::erase_if(*members, [&](const auto& m) { return m.name.starts_with(prefix); });
+            for (auto& member : library_members) members->push_back(std::move(member));
         }
         const auto store_error = unpack ? write_preset_directory(*members, target_filepath)
                                         : write_preset(std::move(*members), target_filepath);
@@ -1724,7 +1826,7 @@ public:
             return ExitCode::DATAERR;
         }
 
-        // A preset never borrows a library disc (#321).
+        // A preset borrows only from its own library (#321).
         if (preset.contains("storage") && preset["storage"].is_object() &&
             preset["storage"].contains("floppy_drives") &&
             preset["storage"]["floppy_drives"].is_array()) {
@@ -1735,7 +1837,7 @@ public:
                     references.push_back(drive["image_uri"].get<std::string>());
                 }
             }
-            if (auto err = preset_library_disc_error(references)) {
+            if (auto err = preset_library_disc_error(references, &source->container())) {
                 std::cerr << "Error: " << *err << "\n";
                 return ExitCode::DATAERR;
             }
@@ -1745,7 +1847,8 @@ public:
             preset["storage"]["cassette"].contains("image_uri") &&
             preset["storage"]["cassette"]["image_uri"].is_string()) {
             if (auto err = preset_library_tape_error(
-                    preset["storage"]["cassette"]["image_uri"].get<std::string>())) {
+                    preset["storage"]["cassette"]["image_uri"].get<std::string>(),
+                    &source->container())) {
                 std::cerr << "Error: " << *err << "\n";
                 return ExitCode::DATAERR;
             }

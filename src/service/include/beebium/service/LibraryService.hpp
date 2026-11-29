@@ -56,6 +56,11 @@ library::MachineFacts current_library_facts(MachineType& machine,
     return facts;
 }
 
+inline LibraryItemOrigin to_wire_origin(library::Origin origin) {
+    return origin == library::Origin::Preset ? LIBRARY_ITEM_ORIGIN_PRESET
+                                             : LIBRARY_ITEM_ORIGIN_BUILTIN;
+}
+
 inline LibraryItemKind to_wire_kind(library::Kind kind) {
     switch (kind) {
         case library::Kind::Rom: return LIBRARY_ITEM_KIND_ROM;
@@ -66,7 +71,8 @@ inline LibraryItemKind to_wire_kind(library::Kind kind) {
 }
 
 // LibraryService: the library's items, each judged against the running
-// machine. Only floppy discs are in the library so far.
+// machine: the machine's own library's first, then the built-in library's,
+// less the kinds the machine hides.
 template<typename MachineType>
 class LibraryServiceImpl final : public LibraryService::Service {
 public:
@@ -84,18 +90,20 @@ public:
         const auto wanted = request->kind();
         const auto facts = current_library_facts(machine_, launch_facts_);
         std::vector<const library::Item*> items;
-        if (floppy_library_) {
-            for (const auto& item : floppy_library_->items()) items.push_back(&item);
-        }
+        auto add = [&items](const library::Library* library) {
+            if (!library) return;
+            for (const auto& item : library->items()) {
+                if (library->listed(item)) items.push_back(&item);
+            }
+        };
+        add(floppy_library_);
         // A machine with no cassette interface has no deck, so no tape is
         // listed for it.
-        if (tape_library_ && HasCassette<typename MachineType::Memory>) {
-            for (const auto& item : tape_library_->items()) items.push_back(&item);
-        }
-        if (rom_library_) {
-            for (const auto& item : rom_library_->items()) items.push_back(&item);
-        }
+        if (HasCassette<typename MachineType::Memory>) add(tape_library_);
+        add(rom_library_);
+        // The machine's own items first, then the built-in ones.
         std::stable_sort(items.begin(), items.end(), [](const auto* a, const auto* b) {
+            if (a->origin != b->origin) return a->origin < b->origin;
             return a->title < b->title;
         });
         for (const auto* item : items) {
@@ -128,6 +136,7 @@ private:
         out.set_socket(item.requires_.socket);
         out.set_parts(static_cast<uint32_t>(item.parts.size()));
         for (const auto& part : item.parts) out.add_part_filenames(part.filename);
+        out.set_origin(to_wire_origin(item.origin));
     }
 
     MachineType& machine_;

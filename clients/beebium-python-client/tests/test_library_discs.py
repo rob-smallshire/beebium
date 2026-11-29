@@ -26,12 +26,13 @@ import pytest
 
 from beebium.client import Beebium
 from beebium.client.disc import DiscError, DiscErrorKind
-from beebium.client.library import LibraryItemKind
+from beebium.client.library import LibraryItemKind, LibraryItemOrigin
 from beebium.client.exceptions import ServerNotFoundError
 from beebium.client.installation import ServerInstallation
 
-AMPLINEX = "amplinex-001-002"
 MUSIC_SYSTEM = "hybrid-music-5000-system-4"
+MUSIC_SYSTEM_TITLE = "Hybrid Music 5000 System Disc 4"
+MUSIC_PRESET = "model-b-plus-128k-music-5000"
 
 
 def _launch(user_dirpath: Path, beebium_server_filepath: Path | None, variant: str,
@@ -70,43 +71,26 @@ def _item(bbc: Beebium, library_id: str):
 
 
 def test_the_library_judges_each_disc_against_the_machine(bbc_b_plus: Beebium) -> None:
-    # Both Music 5000 discs need the board, which a plain B+ lacks.
-    amplinex = _item(bbc_b_plus, AMPLINEX)
-    assert not amplinex.usable
-    assert amplinex.reason == "Needs the Hybrid Music 5000 fitted."
-    assert amplinex.writable
-    assert amplinex.title == "Amplinex 001 and 002"
+    # The Music 5000 disc needs the board, which a plain B+ lacks.
     music = _item(bbc_b_plus, MUSIC_SYSTEM)
     assert not music.usable
     assert music.reason == "Needs the Hybrid Music 5000 fitted."
-
-
-def test_the_music_5000_discs_are_usable_on_the_music_5000_preset(
-        user_dirpath: Path, beebium_server_filepath: Path | None) -> None:
-    """The preset fits the board and the AMPLE ROM the discs need."""
-    try:
-        bbc = _launch(user_dirpath, beebium_server_filepath, "model-b-plus-128k",
-                      ["--preset", "model-b-plus-128k-music-5000"])
-    except ServerNotFoundError as e:
-        pytest.skip(str(e))
-    with bbc:
-        for library_id in (AMPLINEX, MUSIC_SYSTEM):
-            item = _item(bbc, library_id)
-            assert item.usable, item.reason
-            assert item.reason == ""
+    assert music.writable
+    assert music.title == MUSIC_SYSTEM_TITLE
+    assert music.origin is LibraryItemOrigin.BUILTIN
 
 
 def test_a_borrowed_disc_is_this_users_working_copy(bbc_b_plus: Beebium,
                                                     user_dirpath: Path) -> None:
-    item = _item(bbc_b_plus, AMPLINEX)
-    metadata = bbc_b_plus.disc.drive(0).insert_from_library(AMPLINEX)
+    item = _item(bbc_b_plus, MUSIC_SYSTEM)
+    metadata = bbc_b_plus.disc.drive(0).insert_from_library(MUSIC_SYSTEM)
     assert metadata.name == item.title
 
     status = bbc_b_plus.disc.status.drives[0]
-    assert status.library_id == AMPLINEX
+    assert status.library_id == MUSIC_SYSTEM
     assert status.library_title == item.title
     assert status.disc_name == item.title
-    assert status.disc_url == AMPLINEX
+    assert status.disc_url == MUSIC_SYSTEM
 
     copy_filepath = user_dirpath / "library" / "discs" / item.filename
     assert copy_filepath.is_file()
@@ -114,12 +98,12 @@ def test_a_borrowed_disc_is_this_users_working_copy(bbc_b_plus: Beebium,
 
 
 def test_the_same_library_disc_cannot_be_in_both_drives(bbc_b_plus: Beebium) -> None:
-    _item(bbc_b_plus, AMPLINEX)
-    bbc_b_plus.disc.drive(0).insert_from_library(AMPLINEX)
+    _item(bbc_b_plus, MUSIC_SYSTEM)
+    bbc_b_plus.disc.drive(0).insert_from_library(MUSIC_SYSTEM)
     with pytest.raises(DiscError) as excinfo:
-        bbc_b_plus.disc.drive(1).insert_from_library(AMPLINEX)
+        bbc_b_plus.disc.drive(1).insert_from_library(MUSIC_SYSTEM)
     assert excinfo.value.kind is DiscErrorKind.LIBRARY_DISC_IN_OTHER_DRIVE
-    assert "Amplinex 001 and 002 is already in drive 0." in str(excinfo.value)
+    assert f"{MUSIC_SYSTEM_TITLE} is already in drive 0." in str(excinfo.value)
 
 
 def test_an_unknown_library_id_is_refused(bbc_b_plus: Beebium) -> None:
@@ -133,12 +117,12 @@ def test_a_launch_disc_named_by_library_id_is_borrowed(
         user_dirpath: Path, beebium_server_filepath: Path | None) -> None:
     try:
         with _launch(user_dirpath, beebium_server_filepath, "model-b-plus",
-                     ["--floppy", f"0:{AMPLINEX}"]) as bbc:
-            _item(bbc, AMPLINEX)
+                     ["--floppy", f"0:{MUSIC_SYSTEM}"]) as bbc:
+            _item(bbc, MUSIC_SYSTEM)
             status = bbc.disc.status.drives[0]
-            assert status.library_id == AMPLINEX
-            assert status.disc_url == AMPLINEX
-            assert (user_dirpath / "library" / "discs" / f"{AMPLINEX}.dsd").is_file()
+            assert status.library_id == MUSIC_SYSTEM
+            assert status.disc_url == MUSIC_SYSTEM
+            assert (user_dirpath / "library" / "discs" / f"{MUSIC_SYSTEM}.ssd").is_file()
     except ServerNotFoundError as e:
         pytest.skip(str(e))
 
@@ -161,7 +145,7 @@ def test_a_machine_with_no_disc_controller_can_use_no_library_disc(
 # A preset never borrows; a saved machine may
 # ---------------------------------------------------------------------------
 
-PRESET_REFUSAL = f"A preset names its disc file; '{AMPLINEX}' is a library id."
+PRESET_REFUSAL = f"A preset names its disc file; '{MUSIC_SYSTEM}' is a library id."
 
 
 @pytest.fixture
@@ -193,7 +177,7 @@ def _preset_naming(dirpath: Path, image_uri: str) -> Path:
 
 
 def test_create_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
-    result = run("create-preset", "--name", "Borrowing", "--floppy", f"0:{AMPLINEX}",
+    result = run("create-preset", "--name", "Borrowing", "--floppy", f"0:{MUSIC_SYSTEM}",
                  "--output", tmp_path / "borrowing.beebium-preset")
     assert result.returncode != 0
     assert PRESET_REFUSAL in result.stderr
@@ -201,14 +185,14 @@ def test_create_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
 
 
 def test_a_preset_naming_a_library_id_is_refused_at_load(run, tmp_path: Path) -> None:
-    preset = _preset_naming(tmp_path / "borrowing", AMPLINEX)
+    preset = _preset_naming(tmp_path / "borrowing", MUSIC_SYSTEM)
     result = run("start", "--preset", preset, "--port", "0", "--wait=api")
     assert result.returncode != 0
     assert PRESET_REFUSAL in result.stderr
 
 
 def test_import_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
-    preset = _preset_naming(tmp_path / "borrowing", AMPLINEX)
+    preset = _preset_naming(tmp_path / "borrowing", MUSIC_SYSTEM)
     result = run("import-preset", preset)
     assert result.returncode != 0
     assert PRESET_REFUSAL in result.stderr
@@ -219,18 +203,18 @@ def test_a_saved_machine_launched_with_a_library_disc_borrows_it_again(
     machine = tmp_path / "Borrower.beebium-machine"
     try:
         with _launch(user_dirpath, beebium_server_filepath, "model-b-plus",
-                     ["--floppy", f"0:{AMPLINEX}"]) as bbc:
-            _item(bbc, AMPLINEX)
+                     ["--floppy", f"0:{MUSIC_SYSTEM}"]) as bbc:
+            _item(bbc, MUSIC_SYSTEM)
             bbc.run_until_or_timeout(lambda: False, 0.5, chunk_seconds=0.5)
             bbc.debugger.ensure_running()
             bbc.system.save_machine(machine)
         recorded = json.loads((machine / "preset.json").read_text())
-        assert recorded["storage"]["floppy_drives"][0]["image_uri"] == AMPLINEX
+        assert recorded["storage"]["floppy_drives"][0]["image_uri"] == MUSIC_SYSTEM
         with _launch(user_dirpath, beebium_server_filepath, "model-b-plus",
                      ["--machine", str(machine)]) as bbc:
             status = bbc.disc.status.drives[0]
-            assert status.library_id == AMPLINEX
-            assert status.disc_url == AMPLINEX
+            assert status.library_id == MUSIC_SYSTEM
+            assert status.disc_url == MUSIC_SYSTEM
     except ServerNotFoundError as e:
         pytest.skip(str(e))
 
@@ -274,11 +258,11 @@ def test_a_saved_copy_holds_what_the_guest_wrote_and_restore_brings_back_the_mas
 
 
 def test_save_copy_refuses_your_own_file(bbc_b_plus: Beebium, tmp_path: Path) -> None:
-    item = _item(bbc_b_plus, AMPLINEX)
+    item = _item(bbc_b_plus, MUSIC_SYSTEM)
     working = bbc_b_plus.disc.drive(0)
-    working.insert_from_library(AMPLINEX)
+    working.insert_from_library(MUSIC_SYSTEM)
     own = working.save_copy(tmp_path / "own")
-    assert own.name == item.filename.replace(AMPLINEX, "own")
+    assert own.name == item.filename.replace(MUSIC_SYSTEM, "own")
     drive = bbc_b_plus.disc.drive(1)
     drive.insert(own)
     with pytest.raises(DiscError) as excinfo:
@@ -296,24 +280,24 @@ def test_save_copy_refuses_your_own_file(bbc_b_plus: Beebium, tmp_path: Path) ->
 
 def test_copy_from_library_copies_the_master(run, tmp_path: Path) -> None:
     listed = run("--format", "jsonl", "list-library", "floppy-disc")
-    if AMPLINEX not in listed.stdout:
-        pytest.skip(f"the server's library has no {AMPLINEX}")
-    result = run("copy-from-library", AMPLINEX, tmp_path / "mine")
+    if MUSIC_SYSTEM not in listed.stdout:
+        pytest.skip(f"the server's library has no {MUSIC_SYSTEM}")
+    result = run("copy-from-library", MUSIC_SYSTEM, tmp_path / "mine")
     assert result.returncode == 0, result.stderr
     copy = Path(result.stdout.strip())
-    assert copy == tmp_path / "mine.dsd"
+    assert copy == tmp_path / "mine.ssd"
     sha1 = hashlib.sha1(copy.read_bytes()).hexdigest()
-    assert sha1 == "dce7728f3ce3b411e7c60291e905c1b1d4b853ee"  # the master, as its sidecar says
+    assert sha1 == "610adb59b970db94105bf303921bbb61d2eee97f"  # the master, as its sidecar says
     assert os.access(copy, os.W_OK)
 
-    again = run("copy-from-library", AMPLINEX, copy)
+    again = run("copy-from-library", MUSIC_SYSTEM, copy)
     assert again.returncode != 0
-    assert "Amplinex 001 and 002 cannot be copied: destination already exists" in again.stderr
-    assert run("copy-from-library", AMPLINEX, copy, "--overwrite").returncode == 0
+    assert f"{MUSIC_SYSTEM_TITLE} cannot be copied: destination already exists" in again.stderr
+    assert run("copy-from-library", MUSIC_SYSTEM, copy, "--overwrite").returncode == 0
 
-    wrong = run("copy-from-library", AMPLINEX, tmp_path / "mine.ssd")
+    wrong = run("copy-from-library", MUSIC_SYSTEM, tmp_path / "mine.dsd")
     assert wrong.returncode != 0
-    assert "destination must end in .dsd" in wrong.stderr
+    assert "destination must end in .ssd" in wrong.stderr
 
 
 def test_copy_from_library_refuses_an_unknown_id(run, tmp_path: Path) -> None:
@@ -414,4 +398,213 @@ def test_a_rom_row_carries_what_a_tooltip_shows(run) -> None:
     assert (logo["publisher"], logo["version"]) == ("Acornsoft", "1.0e")
     assert logo["description"].startswith("Acornsoft's Logo")
     assert list(logo) == ["id", "title", "kind", "description", "publisher", "version",
-                          "usable", "reason", "writable", "socket", "parts"]
+                          "usable", "reason", "writable", "socket", "parts", "origin"]
+
+
+# ---------------------------------------------------------------------------
+# A preset's own library: the Music 5000 preset's Amplinex discs
+# ---------------------------------------------------------------------------
+
+AMPLINEX_IDS = [f"amplinex_{issue:03d}" for issue in range(1, 17)] + ["amplinex-music_001-005"]
+
+
+@pytest.fixture
+def music_5000(user_dirpath: Path, beebium_server_filepath: Path | None) -> Iterator[Beebium]:
+    """A machine made from the Music 5000 preset, which carries a library."""
+    try:
+        with _launch(user_dirpath, beebium_server_filepath, "model-b-plus-128k",
+                     ["--preset", MUSIC_PRESET]) as bbc:
+            if not any(item.origin is LibraryItemOrigin.PRESET
+                       for item in bbc.library.floppy_discs()):
+                pytest.skip(f"the {MUSIC_PRESET} preset carries no library")
+            yield bbc
+    except ServerNotFoundError as e:
+        pytest.skip(str(e))
+
+
+def test_the_preset_lists_its_own_discs_and_hides_the_built_in_ones(music_5000: Beebium) -> None:
+    discs = music_5000.library.floppy_discs()
+    assert [item.id for item in discs] == AMPLINEX_IDS
+    assert all(item.origin is LibraryItemOrigin.PRESET for item in discs)
+    assert all(item.usable for item in discs), [item.reason for item in discs]
+    assert music_5000.library.items(LibraryItemKind.TAPE) == ()
+    # ROMs are not hidden: the built-in ones follow the preset's own.
+    roms = music_5000.library.items(LibraryItemKind.ROM)
+    assert roms and all(item.origin is LibraryItemOrigin.BUILTIN for item in roms)
+
+
+def test_the_presets_drive_1_disc_is_its_own_library_item(music_5000: Beebium) -> None:
+    status = music_5000.disc.status.drives[1]
+    assert status.library_id == "amplinex_001"
+    assert status.library_title == "Amplinex 001"
+    machine_dirpath = Path(music_5000.system.machine_dirpath)
+    assert (machine_dirpath / "library" / "working-copies" / "amplinex_001.ssd").is_file()
+
+
+def test_a_preset_library_disc_is_borrowed_into_the_machine_directory(
+        music_5000: Beebium, user_dirpath: Path, tmp_path: Path) -> None:
+    item = _item(music_5000, "amplinex_002")
+    drive = music_5000.disc.drive(1)
+    drive.eject(immediate=True)
+    metadata = drive.insert_from_library("amplinex_002")
+    assert metadata.name == "Amplinex 002"
+    status = music_5000.disc.status.drives[1]
+    assert status.library_id == "amplinex_002"
+    assert status.library_title == "Amplinex 002"
+
+    machine_dirpath = Path(music_5000.system.machine_dirpath)
+    working_filepath = machine_dirpath / "library" / "working-copies" / item.filename
+    assert hashlib.sha1(working_filepath.read_bytes()).hexdigest() == item.sha1
+    # Not this user's: the per-user working copies are the built-in library's.
+    assert not (user_dirpath / "library" / "discs" / item.filename).exists()
+
+    copy = drive.save_copy(tmp_path / "mine")
+    assert copy == tmp_path / "mine.ssd"
+    assert hashlib.sha1(copy.read_bytes()).hexdigest() == item.sha1
+    working_filepath.write_bytes(b"\0" * len(working_filepath.read_bytes()))
+    assert drive.restore_original().name == "Amplinex 002"
+    assert hashlib.sha1(working_filepath.read_bytes()).hexdigest() == item.sha1
+    assert music_5000.disc.status.drives[1].library_id == "amplinex_002"
+
+
+def test_a_saved_machine_made_from_the_preset_lists_its_library_again(
+        music_5000: Beebium, user_dirpath: Path, beebium_server_filepath: Path | None,
+        tmp_path: Path) -> None:
+    machine = tmp_path / "Music.beebium-machine"
+    music_5000.system.save_machine(machine)
+    music_5000.close()
+    assert sorted(p.stem for p in (machine / "library").glob("*.json")) == sorted(AMPLINEX_IDS)
+    recorded = json.loads((machine / "preset.json").read_text())
+    assert recorded["library"] == {"hide_builtin": ["floppy-disc", "tape"]}
+    with _launch(user_dirpath, beebium_server_filepath, "model-b-plus-128k",
+                 ["--machine", str(machine)]) as bbc:
+        assert [item.id for item in bbc.library.floppy_discs()] == AMPLINEX_IDS
+        assert bbc.disc.status.drives[1].library_id == "amplinex_001"
+
+
+def _music_preset_rows(run_128k, *args: str) -> list[dict]:
+    listed = run_128k("--format", "jsonl", "list-library", *args, "--preset", MUSIC_PRESET)
+    assert listed.returncode == 0, listed.stderr
+    return [json.loads(line) for line in listed.stdout.splitlines() if line]
+
+
+@pytest.fixture
+def run_128k(beebium_server_filepath: Path | None, user_dirpath: Path):
+    """Run a B+ 128K server subcommand with a scratch per-user directory."""
+    try:
+        installation = (ServerInstallation.default() if beebium_server_filepath is None
+                        else ServerInstallation.coerce(beebium_server_filepath))
+        command = installation.command("model-b-plus-128k")
+    except ServerNotFoundError as e:
+        pytest.skip(str(e))
+
+    def _run(*args: str | Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [*command, *map(str, args)], capture_output=True, text=True, timeout=120,
+            env={**os.environ, "BEEBIUM_USER_DIRPATH": str(user_dirpath)})
+
+    return _run
+
+
+def test_list_library_with_a_preset_lists_its_items_first_with_their_origin(run_128k) -> None:
+    rows = _music_preset_rows(run_128k)
+    if not any(row["origin"] == "preset" for row in rows):
+        pytest.skip(f"the {MUSIC_PRESET} preset carries no library")
+    origins = [row["origin"] for row in rows]
+    assert origins == sorted(origins, key=lambda origin: origin != "preset")
+    assert [row["id"] for row in rows if row["origin"] == "preset"] == AMPLINEX_IDS
+    assert not [row for row in rows
+                if row["origin"] == "builtin" and row["kind"] in ("floppy-disc", "tape")]
+    assert list(rows[0])[-1] == "origin"
+
+
+def test_list_library_without_a_preset_lists_every_item_as_builtin(run) -> None:
+    listed = run("--format", "jsonl", "list-library")
+    assert listed.returncode == 0, listed.stderr
+    rows = [json.loads(line) for line in listed.stdout.splitlines() if line]
+    assert rows and {row["origin"] for row in rows} == {"builtin"}
+
+
+def _blank_ssd() -> bytes:
+    """An 80-track DFS disc with an empty catalogue."""
+    data = bytearray(80 * 10 * 256)
+    data[0x106] = 0x03  # the sector count, 800 = &320: its top two bits, boot option 0
+    data[0x107] = 0x20  # and its low byte
+    return bytes(data)
+
+
+def _own_library_preset(dirpath: Path, item_id: str, title: str) -> Path:
+    """A B+ preset carrying one disc of its own, named by its id in drive 0."""
+    library = dirpath / "library"
+    library.mkdir(parents=True)
+    payload = _blank_ssd()
+    (library / f"{item_id}.ssd").write_bytes(payload)
+    (library / f"{item_id}.json").write_text(json.dumps({
+        "schema": 1, "kind": "floppy-disc", "filename": f"{item_id}.ssd",
+        "sha1": hashlib.sha1(payload).hexdigest(), "title": title, "publisher": "The test",
+        "description": "A blank disc.", "source": "The test.", "licence": "The test's.",
+        "requires": {"recording": "fm", "filing_system": "dfs"},
+    }))
+    (dirpath / "preset.json").write_text(json.dumps({
+        "name": "Own library",
+        "model": "model-b-plus",
+        "storage": {"floppy_drives": [{"drive": 0, "image_uri": item_id}]},
+    }))
+    return dirpath
+
+
+def test_a_preset_may_name_its_own_library_disc_by_id(run, tmp_path: Path) -> None:
+    preset = _own_library_preset(tmp_path / "own", "blank_001", "Blank 001")
+    listed = run("--format", "jsonl", "list-library", "floppy-disc", "--preset", preset)
+    assert listed.returncode == 0, listed.stderr
+    rows = [json.loads(line) for line in listed.stdout.splitlines() if line]
+    assert rows[0]["id"] == "blank_001"
+    assert rows[0]["origin"] == "preset"
+    assert [row["origin"] for row in rows[1:]] == ["builtin"] * (len(rows) - 1)
+
+
+def test_a_preset_item_with_a_built_in_id_takes_its_place(run, tmp_path: Path) -> None:
+    preset = _own_library_preset(tmp_path / "own", MUSIC_SYSTEM, "My system disc")
+    listed = run("--format", "jsonl", "list-library", "floppy-disc", "--preset", preset)
+    assert listed.returncode == 0, listed.stderr
+    rows = [json.loads(line) for line in listed.stdout.splitlines() if line]
+    assert [(row["id"], row["origin"]) for row in rows if row["id"] == MUSIC_SYSTEM] == [
+        (MUSIC_SYSTEM, "preset")]
+    assert (f"Note: the machine's library item {MUSIC_SYSTEM} (My system disc) takes the "
+            f"place of the built-in {MUSIC_SYSTEM_TITLE}.") in listed.stderr
+
+
+def test_create_preset_carries_a_library_and_names_its_item_by_id(run, tmp_path: Path) -> None:
+    source = _own_library_preset(tmp_path / "own", "blank_001", "Blank 001")
+    output = tmp_path / "made"
+    result = run("create-preset", "--name", "Made", "--library", source / "library",
+                 "--floppy", "0:blank_001", "--hide-builtin-library", "tape,floppy-disc",
+                 "--output", output, "--unpack")
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in (output / "library").iterdir()) == [
+        "blank_001.json", "blank_001.ssd"]
+    document = json.loads((output / "preset.json").read_text())
+    assert document["storage"]["floppy_drives"] == [{"drive": 0, "image_uri": "blank_001"}]
+    assert document["library"] == {"hide_builtin": ["floppy-disc", "tape"]}
+    listed = run("--format", "jsonl", "list-library", "--preset", output)
+    assert listed.returncode == 0, listed.stderr
+    rows = [json.loads(line) for line in listed.stdout.splitlines() if line]
+    assert [(row["id"], row["origin"]) for row in rows if row["kind"] != "rom"] == [
+        ("blank_001", "preset")]
+
+
+def test_create_preset_refuses_an_unsound_library_item(run, tmp_path: Path) -> None:
+    source = _own_library_preset(tmp_path / "own", "blank_001", "Blank 001")
+    (source / "library" / "blank_001.ssd").write_bytes(b"changed")
+    result = run("create-preset", "--name", "Made", "--library", source / "library",
+                 "--output", tmp_path / "made.beebium-preset")
+    assert result.returncode != 0
+    assert ("The library item blank_001 cannot be carried, because its sha1 is not its "
+            "payload's.") in result.stderr
+
+
+def test_hide_builtin_library_refuses_an_unknown_kind(run) -> None:
+    result = run("list-library", "--hide-builtin-library", "floppy-disc,cartridge")
+    assert result.returncode != 0
+    assert ("'cartridge' is not a library kind; the kinds are floppy-disc, tape and rom."
+            in result.stderr)

@@ -366,6 +366,122 @@ TEST_CASE("A borrowed library disc is a working copy made once from the read-onl
                                  std::filesystem::perm_options::add);
 }
 
+TEST_CASE("A machine's own items are listed first and take a built-in item's place",
+          "[library][machine]") {
+    beebium::test::ScopedTempDir dir("beebium_library_");
+    const auto builtin_dirpath = dir.path() / "builtin";
+    const auto machine_dirpath = dir.path() / "machine";
+    std::filesystem::create_directories(builtin_dirpath);
+    std::filesystem::create_directories(machine_dirpath);
+    add_floppy(builtin_dirpath, "alpha", 'a');
+    add_floppy(builtin_dirpath, "shared", 'b');
+    add_floppy(machine_dirpath, "zulu", 'c');
+    add_floppy(machine_dirpath, "shared", 'd');
+    beebium::library::Library library(read_library_dirpath(builtin_dirpath, Kind::FloppyDisc),
+                                      dir.path() / "user-copies");
+    std::ostringstream notices;
+    library.add_machine_items(read_library_dirpath(machine_dirpath, Kind::FloppyDisc),
+                              dir.path() / "machine-copies", notices);
+
+    std::vector<std::pair<std::string, beebium::library::Origin>> listed;
+    for (const auto& item : library.items()) listed.emplace_back(item.id, item.origin);
+    using beebium::library::Origin;
+    CHECK(listed == std::vector<std::pair<std::string, Origin>>{
+                        {"shared", Origin::Preset}, {"zulu", Origin::Preset},
+                        {"alpha", Origin::Builtin}});
+    CHECK(notices.str() == "Note: the machine's library item shared (Title of shared) takes the "
+                           "place of the built-in Title of shared.\n");
+    CHECK(library.find("shared")->payload_filepath == machine_dirpath / "shared.ssd");
+}
+
+TEST_CASE("A machine's own item is borrowed into the machine's directory, a built-in one the "
+          "user's",
+          "[library][machine][working-copy]") {
+    beebium::test::ScopedTempDir dir("beebium_library_");
+    const auto builtin_dirpath = dir.path() / "builtin";
+    const auto machine_dirpath = dir.path() / "machine";
+    std::filesystem::create_directories(builtin_dirpath);
+    std::filesystem::create_directories(machine_dirpath);
+    add_floppy(builtin_dirpath, "alpha", 'a');
+    add_floppy(machine_dirpath, "zulu", 'z');
+    beebium::library::Library library(read_library_dirpath(builtin_dirpath, Kind::FloppyDisc),
+                                      dir.path() / "user-copies");
+    std::ostringstream notices;
+    library.add_machine_items(read_library_dirpath(machine_dirpath, Kind::FloppyDisc),
+                              machine_dirpath / "working-copies", notices);
+    const auto copy_filepath = library.working_copy(*library.find("zulu"));
+    CHECK(copy_filepath == machine_dirpath / "working-copies" / "zulu.ssd");
+    CHECK(read_bytes(copy_filepath) == payload_bytes('z'));
+    CHECK(library.working_copy(*library.find("alpha")) ==
+          dir.path() / "user-copies" / "alpha.ssd");
+    write_bytes(copy_filepath, payload_bytes('x'));
+    library.discard_working_copy(*library.find("zulu"));
+    CHECK_FALSE(std::filesystem::exists(copy_filepath));
+    CHECK(read_bytes(library.working_copy(*library.find("zulu"))) == payload_bytes('z'));
+}
+
+TEST_CASE("A hidden built-in kind is not listed, but the machine's own items are",
+          "[library][machine]") {
+    beebium::test::ScopedTempDir dir("beebium_library_");
+    const auto builtin_dirpath = dir.path() / "builtin";
+    const auto machine_dirpath = dir.path() / "machine";
+    std::filesystem::create_directories(builtin_dirpath);
+    std::filesystem::create_directories(machine_dirpath);
+    add_floppy(builtin_dirpath, "alpha", 'a');
+    add_floppy(machine_dirpath, "zulu", 'z');
+    beebium::library::Library library(read_library_dirpath(builtin_dirpath, Kind::FloppyDisc),
+                                      dir.path() / "user-copies");
+    std::ostringstream notices;
+    library.add_machine_items(read_library_dirpath(machine_dirpath, Kind::FloppyDisc),
+                              machine_dirpath / "working-copies", notices);
+    CHECK(library.listed(*library.find("alpha")));
+    library.hide_builtin(Kind::FloppyDisc);
+    CHECK_FALSE(library.listed(*library.find("alpha")));
+    CHECK(library.listed(*library.find("zulu")));
+    // Hidden from a listing, not from a borrowing by id.
+    CHECK(library.find("alpha") != nullptr);
+}
+
+TEST_CASE("A machine's library holds items of every kind, each read as its sidecar says",
+          "[library][machine]") {
+    beebium::test::ScopedTempDir dir("beebium_library_");
+    const auto machine_dirpath = dir.path() / "library";
+    CHECK(beebium::server::read_machine_library_dirpath(machine_dirpath).empty());
+    std::filesystem::create_directories(machine_dirpath);
+    add_floppy(machine_dirpath, "disc", 'a');
+    const std::vector<uint8_t> rom(16384, 0xEA);
+    write_bytes(machine_dirpath / "util.rom", rom);
+    write_text(machine_dirpath / "util.json",
+               R"({"schema": 1, "kind": "rom", "filename": "util.rom", "sha1": ")" +
+                   beebium::sha1_hex(rom) +
+                   R"(", "title": "Util", "publisher": "P", "description": "D.",
+                   "source": "S.", "licence": "L.", "models": ["model-b"],
+                   "requires": {"socket": "sideways"}})");
+    write_text(machine_dirpath / "odd.json", R"({"schema": 1, "kind": "cartridge"})");
+    std::ostringstream complaints;
+    const auto items = beebium::server::read_machine_library_dirpath(machine_dirpath, complaints);
+    REQUIRE(items.size() == 2);
+    CHECK(items[0].id == "disc");
+    CHECK(items[0].kind == Kind::FloppyDisc);
+    CHECK(items[1].id == "util");
+    CHECK(items[1].kind == Kind::Rom);
+    CHECK(complaints.str() == "Warning: the library item odd is not listed, because its kind is "
+                              "not one of 'rom', 'floppy-disc', 'tape'.\n");
+}
+
+TEST_CASE("A preset may name its own library's items by id", "[library][machine]") {
+    beebium::test::ScopedTempDir dir("beebium_library_");
+    std::filesystem::create_directories(dir.path() / "library");
+    add_floppy(dir.path() / "library", "issue_001", 'a');
+    const beebium::server::ReferenceContainer container(dir.path());
+    CHECK(beebium::server::is_preset_library_id(&container, "issue_001"));
+    CHECK_FALSE(beebium::server::is_preset_library_id(&container, "issue_002"));
+    CHECK_FALSE(beebium::server::is_preset_library_id(&container, "library/issue_001"));
+    CHECK_FALSE(beebium::server::is_preset_library_id(nullptr, "issue_001"));
+    CHECK_FALSE(beebium::server::preset_library_disc_error({"issue_001"}, &container));
+    CHECK_FALSE(beebium::server::preset_library_tape_error("issue_001", &container));
+}
+
 TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bundled]") {
 #ifdef BEEBIUM_FLOPPY_LIBRARY_DIR
     std::ostringstream complaints;
@@ -374,7 +490,7 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
     CHECK(complaints.str().empty());
     std::vector<std::string> ids;
     for (const auto& item : items) ids.push_back(item.id);
-    CHECK(ids == std::vector<std::string>{"amplinex-001-002", "hybrid-music-5000-system-4"});
+    CHECK(ids == std::vector<std::string>{"hybrid-music-5000-system-4"});
     for (const auto& item : items) {
         CHECK(item.notes.find("Provisional sidecar written for the first slice; to be curated.") !=
               std::string::npos);

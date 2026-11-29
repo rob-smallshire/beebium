@@ -38,6 +38,20 @@ _KIND_TO_PROTO = {
 _KIND_FROM_PROTO = {value: kind for kind, value in _KIND_TO_PROTO.items()}
 
 
+class LibraryItemOrigin(Enum):
+    """Where a library item comes from: the machine's own library, copied
+    from its preset, or the built-in library the server ships."""
+
+    PRESET = "preset"
+    BUILTIN = "builtin"
+
+
+_ORIGIN_FROM_PROTO = {
+    library_pb2.LIBRARY_ITEM_ORIGIN_PRESET: LibraryItemOrigin.PRESET,
+    library_pb2.LIBRARY_ITEM_ORIGIN_BUILTIN: LibraryItemOrigin.BUILTIN,
+}
+
+
 @dataclass(frozen=True)
 class LibraryItem:
     """One library item: its manifest's fields and the server's verdict."""
@@ -63,6 +77,7 @@ class LibraryItem:
     # many (0 for an item that is not a set) and their file names.
     parts: int
     part_filenames: tuple[str, ...]
+    origin: LibraryItemOrigin
 
 
 class Library:
@@ -75,7 +90,8 @@ class Library:
         return facade_repr(self, "the library")
 
     def items(self, kind: LibraryItemKind | None = None) -> tuple[LibraryItem, ...]:
-        """The library's items of `kind`, or of every kind, sorted by title."""
+        """The library's items of `kind`, or of every kind: the machine's own
+        first, then the built-in ones, each sorted by title."""
         request = library_pb2.ListLibraryRequest(
             kind=_KIND_TO_PROTO[kind] if kind else library_pb2.LIBRARY_ITEM_KIND_UNSPECIFIED)
         response = self._stub.ListLibrary(request)
@@ -100,6 +116,7 @@ class Library:
                 socket=item.socket,
                 parts=item.parts,
                 part_filenames=tuple(item.part_filenames),
+                origin=_ORIGIN_FROM_PROTO.get(item.origin, LibraryItemOrigin.BUILTIN),
             )
             for item in response.items
         )

@@ -251,6 +251,12 @@ void apply_preset(ServerConfig<MachineType>& config, const PresetConfig& preset)
                 config.launch.preset_name =
                     preset_display_name<typename MachineType::Memory>(preset);
                 break;
+            case PresetKey::Library:
+                // --hide-builtin-library wins.
+                if (config.machine.library_hide_builtin.empty()) {
+                    config.machine.library_hide_builtin = preset.library_hide_builtin;
+                }
+                break;
             case PresetKey::MachineDescription:
                 if (preset.machine_description && config.machine.machine_description.empty()) {
                     config.machine.machine_description = *preset.machine_description;
@@ -753,14 +759,32 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
     const auto rom_dirpath = config.launch.rom_dirpath.empty()
                                  ? RomPaths::find_rom_directory()
                                  : std::optional<std::filesystem::path>(config.launch.rom_dirpath);
-    if (!rom_dirpath) return std::nullopt;
+    // The preset's own library comes first; its ROMs are fitted from where
+    // the preset holds them.
+    std::optional<ReferenceContainer> preset_container;
+    if (config.launch.preset && config.launch.preset->form() != PresetSource::Form::File) {
+        preset_container = config.launch.preset->container();
+    }
+    const ReferenceContainer* container = preset_container ? &*preset_container : nullptr;
+    auto named_item = [&](const std::string& reference) -> std::optional<library::Item> {
+        if (auto own = preset_library_rom_named(reference, container)) return own;
+        return rom_library_item_named(reference, rom_dirpath);
+    };
+    // The file reference a ROM of the item is fitted by: a built-in one's
+    // file name, found on the ROM search path, or a preset one's path in the
+    // preset.
+    auto reference_of = [&](const library::Item& item, const std::string& filename) {
+        return item.origin == library::Origin::Preset
+                   ? (container->dirpath() / PRESET_LIBRARY_DIRNAME / filename).string()
+                   : filename;
+    };
     try {
-        if (const auto mos = rom_library_item_named(config.machine.mos_filepath, rom_dirpath)) {
+        if (auto mos = named_item(config.machine.mos_filepath)) {
             if (mos->requires_.socket != "mos") {
                 return "The MOS " + config.machine.mos_filepath + " is " + mos->title +
                        ", which is not a MOS ROM.";
             }
-            config.machine.mos_filepath = mos->filename;
+            config.machine.mos_filepath = reference_of(*mos, mos->filename);
         }
     } catch (const std::exception& e) {
         return "The MOS " + config.machine.mos_filepath + " cannot be fitted, because " +
@@ -772,7 +796,7 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
         if (c.type != SidewaysSlotType::Rom) continue;
         library::Item item;
         try {
-            auto named = rom_library_item_named(c.image_filepath, rom_dirpath);
+            auto named = named_item(c.image_filepath);
             if (!named) continue;
             item = std::move(*named);
         } catch (const std::exception& e) {
@@ -780,8 +804,8 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
                    " cannot be fitted, because " + e.what() + ".";
         }
         if (!item.is_set()) {
-            c.image_filepath = item.filename;
-            config.machine.rom_slots[c.slot] = item.filename;
+            c.image_filepath = reference_of(item, item.filename);
+            config.machine.rom_slots[c.slot] = c.image_filepath;
             continue;
         }
         const int top = c.slot;
@@ -802,10 +826,11 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
             }
             SidewaysConfig part = c;
             part.slot = static_cast<std::uint8_t>(bank);
-            part.image_filepath = item.parts[static_cast<std::size_t>(i)].filename;
+            part.image_filepath =
+                reference_of(item, item.parts[static_cast<std::size_t>(i)].filename);
             more_parts.push_back(std::move(part));
         }
-        c.image_filepath = item.parts.front().filename;
+        c.image_filepath = reference_of(item, item.parts.front().filename);
         config.machine.rom_slots[c.slot] = c.image_filepath;
     }
     for (auto& part : more_parts) {
@@ -1393,6 +1418,13 @@ std::optional<nlohmann::ordered_json> preset_document(const MachineDescription& 
                 if (!extensions.empty() || every) doc[key] = std::move(extensions);
                 break;
             }
+            case PresetKey::Library:
+                if (!machine.library_hide_builtin.empty()) {
+                    doc[key] = {{"hide_builtin", machine.library_hide_builtin}};
+                } else if (every) {
+                    doc[key] = {{"hide_builtin", ojson::array()}};
+                }
+                break;
             case PresetKey::ThumbnailCaptureDelaySeconds:
                 if (header.thumbnail_capture_delay_seconds) {
                     doc[key] = *header.thumbnail_capture_delay_seconds;

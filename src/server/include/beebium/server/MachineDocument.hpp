@@ -60,6 +60,9 @@ inline constexpr std::string_view PRESET_FILENAME = "preset.json";
 inline constexpr std::string_view THUMBNAIL_FILENAME = "thumbnail.png";
 inline constexpr std::string_view NVRAM_DIRNAME = "nvram";
 inline constexpr std::string_view EXTENSIONS_DIRNAME = "extensions";
+// The machine's own library, copied from its preset: items in the built-in
+// library's form, with their working copies in library/working-copies/.
+inline constexpr std::string_view LIBRARY_DIRNAME = "library";
 inline constexpr std::string_view LOCK_FILENAME = "lock";
 inline constexpr std::string_view DESKTOP_INI_FILENAME = "desktop.ini";
 inline constexpr std::string_view KDE_DIRECTORY_FILENAME = ".directory";
@@ -74,7 +77,7 @@ inline constexpr int FORMAT_VERSION = 1;
 inline bool is_core_entry(const std::filesystem::path& name) {
     const auto n = name.filename().string();
     for (auto core : {RECORD_FILENAME, PRESET_FILENAME, THUMBNAIL_FILENAME, NVRAM_DIRNAME,
-                      EXTENSIONS_DIRNAME, LOCK_FILENAME, DESKTOP_INI_FILENAME,
+                      EXTENSIONS_DIRNAME, LIBRARY_DIRNAME, LOCK_FILENAME, DESKTOP_INI_FILENAME,
                       KDE_DIRECTORY_FILENAME}) {
         if (n == core) return true;
     }

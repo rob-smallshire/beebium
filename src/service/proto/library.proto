@@ -11,7 +11,10 @@ package beebium;
 // why. A client builds its Library menus from this listing and knows no file
 // names or formats; it shows only the usable items.
 service LibraryService {
-    // The library's items of one kind, or of every kind, sorted by title.
+    // The library's items of one kind, or of every kind: the machine's own
+    // library's first (origin PRESET), then the built-in library's (origin
+    // BUILTIN), each sorted by title. A built-in kind the machine's preset
+    // hides (library.hide_builtin) is not listed.
     rpc ListLibrary(ListLibraryRequest) returns (ListLibraryResponse);
 }
 
@@ -23,12 +26,19 @@ enum LibraryItemKind {
     LIBRARY_ITEM_KIND_TAPE = 3;         // A tape image ("tape").
 }
 
+// Where a library item comes from.
+enum LibraryItemOrigin {
+    LIBRARY_ITEM_ORIGIN_UNSPECIFIED = 0;
+    LIBRARY_ITEM_ORIGIN_BUILTIN = 1;    // The built-in library the server ships ("builtin").
+    LIBRARY_ITEM_ORIGIN_PRESET = 2;     // The machine's own library, copied from its preset ("preset").
+}
+
 message ListLibraryRequest {
     LibraryItemKind kind = 1;           // UNSPECIFIED lists every kind.
 }
 
 message ListLibraryResponse {
-    repeated LibraryItem items = 1;     // Sorted by title.
+    repeated LibraryItem items = 1;     // The machine's own first, then the built-in ones; each by title.
 }
 
 // One library item: its manifest's fields, then the server's verdict on it
@@ -56,4 +66,5 @@ message LibraryItem {
     // banks, part 1 in the bank chosen and each later part in the bank below.
     uint32 parts = 18;                  // How many: 0 for an item that is not a set.
     repeated string part_filenames = 19; // Their file names, part 1 first; filename is empty for a set.
+    LibraryItemOrigin origin = 20;      // A client draws a separator between the machine's items and the built-in ones.
 }

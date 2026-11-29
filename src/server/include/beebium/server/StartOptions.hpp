@@ -163,6 +163,11 @@ void print_usage(const char* program_name) {
               << "                           placeholders filled from the machine's state,\n"
               << "                           e.g. 'Station {econet-station}'; see\n"
               << "                           list-description-placeholders (default: none)\n"
+              << "  --hide-builtin-library <kinds>\n"
+              << "                           Offer none of the built-in library's items of\n"
+              << "                           these kinds, a comma-separated list of\n"
+              << "                           floppy-disc, tape and rom: only the machine's\n"
+              << "                           own library's (default: offer every kind)\n"
               << "  --machine-ordinal <n>    This machine's instance number from its\n"
               << "                           launcher, added to the default name as ' #n'\n"
               << "  --allow-shutdown         Allow any client to shut down the server\n"
@@ -601,6 +606,11 @@ inline OptionParse parse_machine_option(
         }
     } else if (arg == "--machine-description" && i + 1 < argc) {
         machine.machine_description = argv[++i];
+    } else if (arg == "--hide-builtin-library" && i + 1 < argc) {
+        std::string error;
+        auto kinds = parse_library_hide_builtin(argv[++i], error);
+        if (!kinds) return usage_error("--hide-builtin-library: " + error);
+        machine.library_hide_builtin = std::move(*kinds);
     } else {
         // An extension CLI flag (e.g. --acorn-scsi, --scsi-hdd)?
         std::string lower = arg;
@@ -652,7 +662,7 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
     // The baseline the command line overrides: a preset, read and checked
     // against this executable.
     // A saved machine's own preset.json may borrow a library disc; a
-    // preset may not (#321).
+    // preset borrows only from its own library (#321).
     auto apply_baseline = [&config](const PresetSource& source,
                                     bool saved_machine) -> std::optional<int> {
         auto result = load_preset(source);
@@ -667,13 +677,13 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
             for (const auto& [drive, uri] : result.config->storage->floppy_drives) {
                 if (uri) references.push_back(*uri);
             }
-            if (auto err = preset_library_disc_error(references)) {
+            if (auto err = preset_library_disc_error(references, &source.container())) {
                 std::cerr << "Error: " << *err << "\n";
                 return ExitCode::CONFIG;
             }
             const auto& tape = result.config->storage->cassette_image_uri;
             if (tape && *tape) {
-                if (auto err = preset_library_tape_error(**tape)) {
+                if (auto err = preset_library_tape_error(**tape, &source.container())) {
                     std::cerr << "Error: " << *err << "\n";
                     return ExitCode::CONFIG;
                 }

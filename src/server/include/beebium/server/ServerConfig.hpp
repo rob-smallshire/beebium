@@ -124,6 +124,12 @@ struct MachineDescription {
     // The label the machine carries.
     std::string machine_description;
 
+    // The kinds of built-in library item ("floppy-disc", "tape", "rom") the
+    // machine's library does not offer, so that only the machine's own
+    // items of those kinds are listed (a preset's library.hide_builtin,
+    // --hide-builtin-library), in that order, each once. Empty: none.
+    std::vector<std::string> library_hide_builtin;
+
     std::vector<ExtensionInstance> extension_instances;
 };
 

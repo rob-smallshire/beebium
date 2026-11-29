@@ -52,7 +52,12 @@ public:
                   << "working copy the machine may write. The machine is the one the start\n"
                   << "options describe (--fdc, --sideways, --preset, an extension, ...).\n"
                   << "\n"
-                  << "kind is rom, floppy-disc or tape; without it every kind is listed.\n";
+                  << "kind is rom, floppy-disc or tape; without it every kind is listed.\n"
+                  << "\n"
+                  << "A machine made from a preset that carries a library of its own lists\n"
+                  << "that library's items first (origin preset), then the built-in ones\n"
+                  << "(origin builtin), less the kinds the preset's library.hide_builtin\n"
+                  << "hides; with --preset, that preset's items are listed so.\n";
     }
 
     int invoke(int argc, char* argv[], const GlobalConfig& global) const override {
@@ -110,22 +115,19 @@ public:
             auto& am = *assembly.assembled;
             const auto facts = beebium::service::current_library_facts(
                 am.machine, launch_library_facts(am, config));
-            for (const auto& item : am.floppy_library.items()) {
-                if (kind && item.kind != *kind) continue;
-                rows.push_back({&item, library::evaluate(item, facts)});
-            }
-            // No deck, no tapes, as LibraryService lists them.
-            if constexpr (HasCassette<typename MachineType::Memory>) {
-                for (const auto& item : am.tape_library.items()) {
-                    if (kind && item.kind != *kind) continue;
+            auto add = [&](const library::Library& library) {
+                for (const auto& item : library.items()) {
+                    if ((kind && item.kind != *kind) || !library.listed(item)) continue;
                     rows.push_back({&item, library::evaluate(item, facts)});
                 }
-            }
-            for (const auto& item : am.rom_library.items()) {
-                if (kind && item.kind != *kind) continue;
-                rows.push_back({&item, library::evaluate(item, facts)});
-            }
+            };
+            add(am.floppy_library);
+            // No deck, no tapes, as LibraryService lists them.
+            if constexpr (HasCassette<typename MachineType::Memory>) add(am.tape_library);
+            add(am.rom_library);
+            // The machine's own items first, then the built-in ones.
             std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+                if (a.item->origin != b.item->origin) return a.item->origin < b.item->origin;
                 return a.item->title < b.item->title;
             });
             print(rows, global);
@@ -148,6 +150,8 @@ private:
                               << "      Title: " << row.item->title << "\n"
                               << "      Kind: " << library::kind_name(row.item->kind)
                               << (row.item->writable() ? ", writable" : ", read-only") << "\n"
+                              << "      Origin: " << library::origin_name(row.item->origin)
+                              << "\n"
                               << "      Usable: "
                               << (row.verdict.usable ? std::string("yes")
                                                      : "no. " + row.verdict.reason)
@@ -176,7 +180,8 @@ private:
                                      {"reason", row.verdict.reason},
                                      {"writable", row.item->writable()},
                                      {"socket", row.item->requires_.socket},
-                                     {"parts", row.item->parts.size()}}
+                                     {"parts", row.item->parts.size()},
+                                     {"origin", library::origin_name(row.item->origin)}}
                                      .dump()
                               << "\n";
                 }

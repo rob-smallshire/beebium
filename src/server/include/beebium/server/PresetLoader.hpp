@@ -96,7 +96,49 @@ struct PresetConfig {
     std::optional<double> speed;                  // multiplier; 0.0 = unlimited (as --speed)
     std::optional<PresetStartupConfig> startup;
     std::optional<std::string> mos_image_uri;     // MOS ROM name or path, as --mos
+    // library.hide_builtin: the built-in library's kinds the machine does
+    // not offer (see normalise_library_hide_builtin).
+    std::vector<std::string> library_hide_builtin{};
 };
+
+// The kinds of built-in library item a preset's library.hide_builtin, or
+// --hide-builtin-library, may hide, in the order they are written.
+inline constexpr std::array<std::string_view, 3> kLibraryHideableKinds{"floppy-disc", "tape",
+                                                                         "rom"};
+
+// `kinds` as library.hide_builtin holds them: each once, in
+// kLibraryHideableKinds' order; or nullopt, with `error` a sentence, when one
+// is not a kind.
+inline std::optional<std::vector<std::string>> normalise_library_hide_builtin(
+    const std::vector<std::string>& kinds, std::string& error) {
+    for (const auto& kind : kinds) {
+        if (std::find(kLibraryHideableKinds.begin(), kLibraryHideableKinds.end(), kind) ==
+            kLibraryHideableKinds.end()) {
+            error = "'" + kind + "' is not a library kind; the kinds are floppy-disc, tape and rom.";
+            return std::nullopt;
+        }
+    }
+    std::vector<std::string> normalised;
+    for (auto kind : kLibraryHideableKinds) {
+        if (std::find(kinds.begin(), kinds.end(), kind) != kinds.end()) {
+            normalised.emplace_back(kind);
+        }
+    }
+    return normalised;
+}
+
+// --hide-builtin-library's comma-separated list of kinds, normalised.
+inline std::optional<std::vector<std::string>> parse_library_hide_builtin(std::string_view text,
+                                                                          std::string& error) {
+    std::vector<std::string> kinds;
+    for (;;) {
+        const auto comma = text.find(',');
+        kinds.emplace_back(text.substr(0, comma));
+        if (comma == std::string_view::npos) break;
+        text.remove_prefix(comma + 1);
+    }
+    return normalise_library_hide_builtin(kinds, error);
+}
 
 // A remark about one place in a preset file, located by a JSON pointer
 // (e.g. "/startup/links"; "" for the file as a whole): an error, which stops
@@ -169,6 +211,7 @@ enum class PresetKey {
     SidewaysBank,
     Econet,
     Extensions,
+    Library,
     ThumbnailCaptureDelaySeconds,
     AutoBoot,  // the older place for startup.auto_boot: read, never written
 };
@@ -184,7 +227,7 @@ struct PresetKeyInfo {
                               // section label and a diagnostic's location
 };
 
-inline constexpr std::array<PresetKeyInfo, 14> kPresetKeys{{
+inline constexpr std::array<PresetKeyInfo, 15> kPresetKeys{{
     {PresetKey::Model, "model", "string", "", "(checked against the executable)", true, "Model"},
     {PresetKey::Name, "name", "string", "", "launch.preset_name", true, "Name"},
     {PresetKey::ReleaseDate, "release_date", "string", "", "", true, "Release date"},
@@ -205,6 +248,8 @@ inline constexpr std::array<PresetKeyInfo, 14> kPresetKeys{{
      "machine.station_number, station_auto_range, extension_instances", true, "Econet"},
     {PresetKey::Extensions, "extensions", "array", "--<extension>", "machine.extension_instances",
      true, "Extensions"},
+    {PresetKey::Library, "library", "object", "--hide-builtin-library",
+     "machine.library_hide_builtin", true, "Library"},
     {PresetKey::ThumbnailCaptureDelaySeconds, "thumbnail_capture_delay_seconds", "number", "",
      "", true, "Thumbnail delay"},
     {PresetKey::AutoBoot, "auto_boot", "bool", "", "(read as startup.auto_boot)", false,
@@ -734,6 +779,46 @@ inline PresetLoadResult load_preset(const PresetSource& source) {
                     config.extensions.push_back(std::move(ext_config));
                 }
                 break;
+            case PresetKey::Library: {
+                // What the preset's own library (its library/ directory)
+                // stands in for: the built-in kinds it hides.
+                if (!value.is_object()) {
+                    error("/library", "Preset 'library' must be an object");
+                    break;
+                }
+                for (const auto& [name, entry] : value.items()) {
+                    if (name != "hide_builtin") {
+                        diagnostics.push_back({"/library/" + name,
+                                               "unknown key '" + name + "' in 'library' is ignored",
+                                               Diagnostic::Severity::Warning});
+                    }
+                }
+                const auto hide = value.find("hide_builtin");
+                if (hide == value.end()) break;
+                std::vector<std::string> kinds;
+                bool strings = hide->is_array();
+                if (strings) {
+                    for (const auto& kind : *hide) {
+                        if (!kind.is_string()) {
+                            strings = false;
+                            break;
+                        }
+                        kinds.push_back(kind.get<std::string>());
+                    }
+                }
+                if (!strings) {
+                    error("/library/hide_builtin",
+                          "Preset 'library.hide_builtin' must be a list of library kinds");
+                    break;
+                }
+                std::string message;
+                if (auto normalised = normalise_library_hide_builtin(kinds, message)) {
+                    config.library_hide_builtin = std::move(*normalised);
+                } else {
+                    error("/library/hide_builtin", "Preset 'library.hide_builtin': " + message);
+                }
+                break;
+            }
             case PresetKey::ThumbnailCaptureDelaySeconds:
                 // For the capture-screenshot subcommand.
                 if (value.is_number()) {

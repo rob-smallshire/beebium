@@ -3772,6 +3772,9 @@ TEST_CASE("resolve-preset --json output is stable, diagnostics included",
         ]
       }
     ],
+    "library": {
+      "hide_builtin": []
+    },
     "thumbnail_capture_delay_seconds": null
   },
   "diagnostics": [

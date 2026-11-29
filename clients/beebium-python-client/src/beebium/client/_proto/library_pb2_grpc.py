@@ -73,7 +73,10 @@ class LibraryServiceServicer(object):
     """
 
     def ListLibrary(self, request, context):
-        """The library's items of one kind, or of every kind, sorted by title.
+        """The library's items of one kind, or of every kind: the machine's own
+        library's first (origin PRESET), then the built-in library's (origin
+        BUILTIN), each sorted by title. A built-in kind the machine's preset
+        hides (library.hide_builtin) is not listed.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

@@ -433,6 +433,19 @@
           "display_name": "ROM"
         }
       ]
+    },
+    {
+      "type": "library",
+      "label": "Library",
+      "hide_builtin": {
+        "kinds": [
+          "floppy-disc",
+          "tape",
+          "rom"
+        ],
+        "default": []
+      },
+      "description": "The preset's own library, its library/ directory of items in the built-in library's form, is listed first; hide_builtin names the built-in library's kinds a machine made from the preset does not offer"
     }
   ]
 }

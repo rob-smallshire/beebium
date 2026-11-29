@@ -50,6 +50,15 @@ inline std::optional<Kind> parse_kind(std::string_view name) {
     return std::nullopt;
 }
 
+// Where an item comes from: the built-in library Beebium ships, or the
+// machine's own library, copied from the preset it was made from.
+enum class Origin { Preset, Builtin };
+
+// The wire and listing name for `origin`: "preset", "builtin".
+inline std::string_view origin_name(Origin origin) {
+    return origin == Origin::Preset ? "preset" : "builtin";
+}
+
 // What an item needs from a machine, in the owning subsystem's vocabulary.
 // Every field is optional; an empty one asks for nothing.
 struct Requires {
@@ -78,6 +87,7 @@ struct Part {
 struct Item {
     std::string id;  // the payload's file stem
     Kind kind = Kind::FloppyDisc;
+    Origin origin = Origin::Builtin;
     std::string filename;  // empty for a ROM set, whose parts have theirs
     std::string sha1;      // likewise
     // A ROM set's parts, part 1 first: several sideways ROMs fitted
@@ -269,18 +279,52 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
     return {};
 }
 
-// The library as read: its items, sorted by title, and where a user's
-// working copies of the writable ones are kept.
+// The library as read: its items, the machine's own first and then the
+// built-in ones, each sorted by title, and where a user's working copies of
+// the writable ones are kept.
 class Library {
 public:
     Library() = default;
     Library(std::vector<Item> items, std::filesystem::path working_copies_dirpath)
         : items_(std::move(items)), working_copies_dirpath_(std::move(working_copies_dirpath)) {
-        std::stable_sort(items_.begin(), items_.end(),
-                         [](const Item& a, const Item& b) { return a.title < b.title; });
+        sort();
     }
 
     const std::vector<Item>& items() const { return items_; }
+
+    // The machine's own `items` (origin Preset), with their working copies
+    // kept in `machine_working_copies_dirpath`, listed before the built-in
+    // ones. One with a built-in item's id takes its place, and a line on
+    // `notices` names both.
+    template<typename Notices>
+    void add_machine_items(std::vector<Item> items,
+                           std::filesystem::path machine_working_copies_dirpath,
+                           Notices& notices) {
+        machine_working_copies_dirpath_ = std::move(machine_working_copies_dirpath);
+        for (auto& item : items) {
+            item.origin = Origin::Preset;
+            const auto shadowed = std::find_if(items_.begin(), items_.end(), [&](const Item& b) {
+                return b.origin == Origin::Builtin && b.id == item.id;
+            });
+            if (shadowed != items_.end()) {
+                notices << "Note: the machine's library item " << item.id << " (" << item.title
+                        << ") takes the place of the built-in " << shadowed->title << ".\n";
+                items_.erase(shadowed);
+            }
+            items_.push_back(std::move(item));
+        }
+        sort();
+    }
+
+    // Leave the built-in items of `kind` out of what is listed (listed()),
+    // as a preset's library.hide_builtin asks. They can still be found.
+    void hide_builtin(Kind kind) { hidden_builtin_kinds_.insert(kind); }
+
+    // Whether `item` is offered in a listing: every item of the machine's,
+    // and a built-in one unless its kind is hidden.
+    bool listed(const Item& item) const {
+        return item.origin == Origin::Preset || !hidden_builtin_kinds_.contains(item.kind);
+    }
 
     const Item* find(std::string_view id, std::optional<Kind> kind = std::nullopt) const {
         for (const auto& item : items_) {
@@ -289,19 +333,28 @@ public:
         return nullptr;
     }
 
+    // Where the working copies of the built-in items are kept.
     const std::filesystem::path& working_copies_dirpath() const {
         return working_copies_dirpath_;
     }
 
-    // This user's working copy of the writable `item`: copied from the
-    // master on first use and made writable, then kept, across eject and
-    // relaunch, until the user discards it. The master is only ever read.
-    // Throws std::filesystem::filesystem_error when the copy cannot be made.
+    // Where the working copy of `item` is kept: the user's, for a built-in
+    // item, or the machine's, for one of the machine's own.
+    const std::filesystem::path& working_copies_dirpath(const Item& item) const {
+        return item.origin == Origin::Preset ? machine_working_copies_dirpath_
+                                             : working_copies_dirpath_;
+    }
+
+    // The working copy of the writable `item`: copied from the master on
+    // first use and made writable, then kept, across eject and relaunch,
+    // until it is discarded. The master is only ever read. Throws
+    // std::filesystem::filesystem_error when the copy cannot be made.
     std::filesystem::path working_copy(const Item& item) const {
-        const auto copy_filepath = working_copies_dirpath_ / item.filename;
+        const auto& dirpath = working_copies_dirpath(item);
+        const auto copy_filepath = dirpath / item.filename;
         std::error_code ec;
         if (!std::filesystem::exists(copy_filepath, ec)) {
-            std::filesystem::create_directories(working_copies_dirpath_);
+            std::filesystem::create_directories(dirpath);
             std::filesystem::copy_file(item.payload_filepath, copy_filepath);
             std::filesystem::permissions(copy_filepath, std::filesystem::perms::owner_write,
                                          std::filesystem::perm_options::add);
@@ -309,16 +362,25 @@ public:
         return copy_filepath;
     }
 
-    // Discard this user's working copy of `item`, so that the next
-    // working_copy() is a fresh copy of the master. Throws
+    // Discard the working copy of `item`, so that the next working_copy()
+    // is a fresh copy of the master. Throws
     // std::filesystem::filesystem_error when the copy cannot be removed.
     void discard_working_copy(const Item& item) const {
-        std::filesystem::remove(working_copies_dirpath_ / item.filename);
+        std::filesystem::remove(working_copies_dirpath(item) / item.filename);
     }
 
 private:
+    void sort() {
+        std::stable_sort(items_.begin(), items_.end(), [](const Item& a, const Item& b) {
+            if (a.origin != b.origin) return a.origin < b.origin;
+            return a.title < b.title;
+        });
+    }
+
     std::vector<Item> items_;
     std::filesystem::path working_copies_dirpath_;
+    std::filesystem::path machine_working_copies_dirpath_;
+    std::set<Kind> hidden_builtin_kinds_;
 };
 
 }  // namespace beebium::library

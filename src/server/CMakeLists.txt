@@ -27,9 +27,29 @@ file(MAKE_DIRECTORY ${PRESETS_OUTPUT_DIR})
 # l3fs-v1_26b is the auto-starting revision (see packaging/discs/build-l3fs-image.sh).
 set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # hybrid-music-5000-system-4 (the Music 5000 System Disk, adapted; the AMPLE
-# ROMs extracted from it go to roms/) and amplinex-001-002 are built by
+# ROMs extracted from it go to roms/) is built by
 # packaging/discs/build-music5000-discs.sh.
-set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4 amplinex-001-002)
+set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4)
+
+# A preset's own library (#321): discs/preset-libraries/<preset id>/, a
+# directory in the built-in library's form (each <id>.json beside its
+# payload), which the preset carries as library/ (create-preset --library
+# reads it where it is, checking every item).
+set(PRESET_LIBRARIES_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/preset-libraries")
+
+# Set OUT_SOURCES to the files of preset PRESET_ID's library and OUT_ARGS to
+# the create-preset arguments that carry it; both empty for a preset with no
+# library.
+function(preset_library_items PRESET_ID OUT_SOURCES OUT_ARGS)
+    set(library_dirpath "${PRESET_LIBRARIES_SRC_DIR}/${PRESET_ID}")
+    file(GLOB sources CONFIGURE_DEPENDS "${library_dirpath}/*")
+    set(args "")
+    if(sources)
+        set(args --library "${library_dirpath}")
+    endif()
+    set(${OUT_SOURCES} "${sources}" PARENT_SCOPE)
+    set(${OUT_ARGS} "${args}" PARENT_SCOPE)
+endfunction()
 
 # Set OUT_VAR to the committed tarball of each bundled disc that a preset's
 # create-preset arguments name. The preset carries the disc: its master is
@@ -101,6 +121,7 @@ function(add_system_preset MODEL PRESET_ID PRESET_NAME RELEASE_DATE)
     set(preset_filepath "${PRESETS_OUTPUT_DIR}/${PRESET_ID}.beebium-preset")
     set(source_dirpath "${PRESET_SOURCES_DIR}/${PRESET_ID}")
     bundled_disc_extract_commands(extract_commands "${source_dirpath}" ${disc_tarballs})
+    preset_library_items(${PRESET_ID} library_sources library_args)
     add_custom_command(TARGET beebium-server POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${PRESETS_OUTPUT_DIR}" "${PRESET_SOURCES_DIR}"
         COMMAND ${CMAKE_COMMAND} -E rm -rf "${source_dirpath}"
@@ -109,6 +130,7 @@ function(add_system_preset MODEL PRESET_ID PRESET_NAME RELEASE_DATE)
             --name "${PRESET_NAME}"
             --release-date "${RELEASE_DATE}"
             ${description_args}
+            ${library_args}
             ${PRESET_UNPARSED_ARGUMENTS}
             --output "${source_dirpath}" --unpack
         ${extract_commands}
@@ -176,6 +198,7 @@ function(add_plugin_preset MODEL PLUGIN_TARGET PRESET_ID PRESET_NAME RELEASE_DAT
     set(preset_filepath "${PRESETS_OUTPUT_DIR}/${PRESET_ID}.beebium-preset")
     set(source_dirpath "${PRESET_SOURCES_DIR}/${PRESET_ID}")
     bundled_disc_extract_commands(extract_commands "${source_dirpath}" ${disc_tarballs})
+    preset_library_items(${PRESET_ID} library_sources library_args)
     set(copy_commands "")
     if(CMAKE_CONFIGURATION_TYPES)
         set(copy_commands
@@ -196,6 +219,7 @@ function(add_plugin_preset MODEL PLUGIN_TARGET PRESET_ID PRESET_NAME RELEASE_DAT
             --name "${PRESET_NAME}"
             --release-date "${RELEASE_DATE}"
             ${description_args}
+            ${library_args}
             ${PRESET_UNPARSED_ARGUMENTS}
             --output "${source_dirpath}" --unpack
         ${extract_commands}
@@ -216,7 +240,7 @@ function(add_plugin_preset MODEL PLUGIN_TARGET PRESET_ID PRESET_NAME RELEASE_DAT
             --output "${preset_filepath}"
         ${copy_commands}
         DEPENDS beebium-server ${PLUGIN_TARGET} ${PRESET_EXTRA_DEPENDS} ${disc_tarballs}
-            ${CMAKE_SOURCE_DIR}/cmake/DecompressBundledDisc.cmake
+            ${library_sources} ${CMAKE_SOURCE_DIR}/cmake/DecompressBundledDisc.cmake
         COMMENT "Generating plugin preset ${PRESET_ID}"
         VERBATIM
     )
@@ -684,11 +708,15 @@ endif()
 # The Hybrid Music 5000 preset: a B+ 128K with the synthesiser on the 1 MHz
 # bus (JIM pages &30-&3F), ready for AMPLE. The AMPLE Nucleus ROM is in slot 4
 # and its Help File ROM in slot 5 (both in roms/, extracted from the original
-# system disc), the Music 5000 System Disk in drive 0 and Amplinex 001/002 in drive 1.
-# The system disc's !BOOT is AMPLE Studio's own runner script, so a power-on
-# (or Shift-)Break goes straight into Studio 5000; the B+ 128K's sideways RAM
-# banks stay free for AMPLE. The discs are bundled (copy-on-write per machine,
-# like the L3FS disc); see packaging/discs/music5000-parts/PROVENANCE.md.
+# system disc), and the Music 5000 System Disk in drive 0, carried by the
+# preset (copy-on-write per machine, like the L3FS disc). The preset's own
+# library (discs/preset-libraries/model-b-plus-128k-music-5000/) carries the
+# sixteen Amplinex issues and the music compilation; drive 1 holds Amplinex
+# 001 from it, named by its id, and the built-in floppy discs and tapes are
+# hidden, so either drive's Library menu offers the Amplinex discs alone. The
+# system disc's !BOOT is AMPLE Studio's own runner script, so a power-on (or
+# Shift-)Break goes straight into Studio 5000; the B+ 128K's sideways RAM
+# banks stay free for AMPLE. See packaging/discs/music5000-parts/PROVENANCE.md.
 if(TARGET beebium_ext_hybrid_music_5000_plugin)
     add_plugin_preset(model-b-plus-128k beebium_ext_hybrid_music_5000_plugin
         "model-b-plus-128k-music-5000"
@@ -699,7 +727,8 @@ if(TARGET beebium_ext_hybrid_music_5000_plugin)
         --sideways slot=4:type=rom:image=hybrid-ample_1_00.rom
         --sideways slot=5:type=rom:image=hybrid-anhf.rom
         --floppy 0:hybrid-music-5000-system-4.ssd
-        --floppy 1:amplinex-001-002.dsd
+        --floppy 1:amplinex_001
+        --hide-builtin-library floppy-disc,tape
         --hybrid-music-5000)
 endif()
 

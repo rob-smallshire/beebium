@@ -3,12 +3,12 @@
 # Build the bundled Music 5000 discs and ROMs from Colin Fraser's original
 # images, producing the committed artifacts: the disc tarballs the CMake build
 # decompresses into the library and the model-b-plus-128k-music-5000 preset
-# (see DiscPaths / deployment.md), the preset's own library of Amplinex
-# issues, and the two ROMs, which live in roms/ with every other ROM:
+# (see DiscPaths / deployment.md), the images of that preset's own library of
+# Amplinex issues, and the two ROMs, which live in roms/ with every other ROM:
 #
 #   discs/library/hybrid-music-5000-system-4.tar.xz
 #       hybrid-music-5000-system-4.ssd   the Music 5000 System Disk, adapted
-#   discs/preset-libraries/model-b-plus-128k-music-5000/<id>.tar.xz
+#   discs/preset-libraries/model-b-plus-128k-music-5000/
 #       amplinex_<issue>.ssd             one issue of a double-issue image,
 #                                        copied file by file into its own
 #                                        single-sided image (001-004, 007,
@@ -21,8 +21,9 @@
 #   roms/hybrid-anhf.rom                 the AMPLE Nucleus Help File ROM, from
 #                                        it, padded to 16 KiB
 #
-# Each Amplinex tarball sits beside its curated sidecar, whose sha1 is that of
-# the image the build makes; the sidecars are not written here.
+# Each Amplinex image is committed plain beside its curated sidecar, whose
+# sha1 is that of the image the build makes, so that the directory is a
+# library as shipped; the sidecars are not written here.
 #
 #   build-music5000-discs.sh [OUT_DIRPATH]   build (default: the committed
 #                                            directories above; with
@@ -30,8 +31,8 @@
 #                                            ROMs all go there)
 #   build-music5000-discs.sh --check         build twice; fail unless both
 #                                            builds are byte-identical and
-#                                            match the committed tarballs
-#                                            and ROMs
+#                                            match the committed tarball,
+#                                            images and ROMs
 #
 # The parts are the originals, committed verbatim under music5000-parts/ with
 # their provenance (PROVENANCE.md). The system disc is adapted with two
@@ -58,7 +59,7 @@
 # it is padded with one &FF, an erased EPROM byte.
 #
 # DETERMINISM: oaknut is pinned to exact versions, the ROM images are copied
-# byte for byte, and each tarball is written with numeric owner 0, empty user
+# byte for byte, and the tarball is written with numeric owner 0, empty user
 # and group names, mode 0644 and a fixed mtime (1986-01-01, the Music 5000's
 # year), so it records nothing about the builder. Verify with --check.
 #
@@ -110,19 +111,19 @@ OAKNUT=(uvx --python 3.13
     --with "oaknut-filesystem==$OAKNUT_VERSION"
     oaknut-disc)
 
-# Every Amplinex item id, in issue order.
-amplinex_ids() {
+# Every Amplinex image's file name, in issue order.
+amplinex_filenames() {
     local entry part first second issue
     for entry in "${SPLIT_ISSUES[@]}"; do
         read -r part first second <<< "$entry"
-        echo "amplinex_$first"
-        echo "amplinex_$second"
+        echo "amplinex_$first.ssd"
+        echo "amplinex_$second.ssd"
     done
     for entry in "${WHOLE_ISSUES[@]}"; do
         read -r part issue <<< "$entry"
-        echo "amplinex_$issue"
+        echo "amplinex_$issue.dsd"
     done
-    echo "$MUSIC_ID"
+    echo "$MUSIC_ID.dsd"
 }
 
 # Copy one side of SOURCE_FILEPATH (SIDE_SPEC "" for side 0, "::2" for side
@@ -140,25 +141,23 @@ split_side() {
     done < <("${OAKNUT[@]}" ls "$source_filepath$side_spec")
 }
 
-# Make every Amplinex image in WORK_DIRPATH, and its tarball in OUT_DIRPATH.
+# Make every Amplinex image in OUT_DIRPATH.
 build_amplinex() {
-    local work_dirpath="$1" out_dirpath="$2"
+    local out_dirpath="$1"
     local entry part first second issue
     for entry in "${SPLIT_ISSUES[@]}"; do
         read -r part first second <<< "$entry"
-        split_side "$PARTS_DIRPATH/$part.dsd" "" "$work_dirpath/amplinex_$first.ssd"
-        split_side "$PARTS_DIRPATH/$part.dsd" "::2" "$work_dirpath/amplinex_$second.ssd"
-        write_tarball "$work_dirpath" "$out_dirpath/amplinex_$first.tar.xz" "amplinex_$first.ssd"
-        write_tarball "$work_dirpath" "$out_dirpath/amplinex_$second.tar.xz" "amplinex_$second.ssd"
+        rm -f "$out_dirpath/amplinex_$first.ssd" "$out_dirpath/amplinex_$second.ssd"
+        split_side "$PARTS_DIRPATH/$part.dsd" "" "$out_dirpath/amplinex_$first.ssd"
+        split_side "$PARTS_DIRPATH/$part.dsd" "::2" "$out_dirpath/amplinex_$second.ssd"
     done
     for entry in "${WHOLE_ISSUES[@]}"; do
         read -r part issue <<< "$entry"
-        cp "$PARTS_DIRPATH/$part.dsd" "$work_dirpath/amplinex_$issue.dsd"
-        write_tarball "$work_dirpath" "$out_dirpath/amplinex_$issue.tar.xz" "amplinex_$issue.dsd"
+        cp "$PARTS_DIRPATH/$part.dsd" "$out_dirpath/amplinex_$issue.dsd"
     done
-    cp "$PARTS_DIRPATH/$MUSIC_PART.dsd" "$work_dirpath/$MUSIC_ID.dsd"
-    write_tarball "$work_dirpath" "$out_dirpath/$MUSIC_ID.tar.xz" "$MUSIC_ID.dsd"
-    echo "wrote $(amplinex_ids | wc -l | tr -d ' ') Amplinex tarballs in $out_dirpath"
+    cp "$PARTS_DIRPATH/$MUSIC_PART.dsd" "$out_dirpath/$MUSIC_ID.dsd"
+    chmod 0644 "$out_dirpath"/amplinex*.?sd
+    echo "wrote $(amplinex_filenames | wc -l | tr -d ' ') Amplinex images in $out_dirpath"
 }
 
 # Write the named files from WORK_DIRPATH into OUT_FILEPATH, recording nothing
@@ -220,7 +219,7 @@ open(sys.argv[2], "wb").write(data.replace(line, b""))
     write_tarball "$work_dirpath" "$out_dirpath/$SYSTEM_ID.tar.xz" "$SYSTEM_ID.ssd"
     cp "$work_dirpath/$AMPLE_ROM_FILENAME" "$work_dirpath/$ANHF_ROM_FILENAME" "$rom_out_dirpath/"
     echo "wrote $out_dirpath/$SYSTEM_ID.tar.xz"
-    build_amplinex "$work_dirpath" "$library_out_dirpath"
+    build_amplinex "$library_out_dirpath"
     echo "wrote $rom_out_dirpath/$AMPLE_ROM_FILENAME and $rom_out_dirpath/$ANHF_ROM_FILENAME"
 }
 
@@ -231,30 +230,33 @@ check() {
     trap "rm -rf '$check_dirpath'" EXIT
     build "$check_dirpath/first" "$check_dirpath/first" "$check_dirpath/first"
     build "$check_dirpath/second" "$check_dirpath/second" "$check_dirpath/second"
-    local id rom_filename
+    local filename rom_filename
     cmp "$check_dirpath/first/$SYSTEM_ID.tar.xz" "$check_dirpath/second/$SYSTEM_ID.tar.xz"
     cmp "$check_dirpath/first/$SYSTEM_ID.tar.xz" "$COMMITTED_DIRPATH/$SYSTEM_ID.tar.xz"
-    for id in $(amplinex_ids); do
-        cmp "$check_dirpath/first/$id.tar.xz" "$check_dirpath/second/$id.tar.xz"
-        cmp "$check_dirpath/first/$id.tar.xz" "$COMMITTED_PRESET_LIBRARY_DIRPATH/$id.tar.xz"
+    for filename in $(amplinex_filenames); do
+        cmp "$check_dirpath/first/$filename" "$check_dirpath/second/$filename"
+        cmp "$check_dirpath/first/$filename" "$COMMITTED_PRESET_LIBRARY_DIRPATH/$filename"
     done
     # Each image is the one its curated sidecar describes.
     python3 -I -c '
-import hashlib, json, lzma, sys, tarfile
-check_dirpath, sidecar_dirpath, *ids = sys.argv[1:]
-for item_id in ids:
+import hashlib, json, sys
+check_dirpath, sidecar_dirpath, *filenames = sys.argv[1:]
+for filename in filenames:
+    item_id = filename.rsplit(".", 1)[0]
     sidecar = json.load(open(f"{sidecar_dirpath}/{item_id}.json"))
-    with tarfile.open(f"{check_dirpath}/{item_id}.tar.xz") as tar:
-        data = tar.extractfile(sidecar["filename"]).read()
+    named = sidecar["filename"]
+    if named != filename:
+        sys.exit(f"{item_id}: the image is {filename}, its sidecar says {named}")
+    data = open(f"{check_dirpath}/{filename}", "rb").read()
     actual, expected = hashlib.sha1(data).hexdigest(), sidecar["sha1"]
     if actual != expected:
         sys.exit(f"{item_id}: the image has SHA-1 {actual}, its sidecar says {expected}")
-' "$check_dirpath/first" "$COMMITTED_PRESET_LIBRARY_DIRPATH" $(amplinex_ids)
+' "$check_dirpath/first" "$COMMITTED_PRESET_LIBRARY_DIRPATH" $(amplinex_filenames)
     for rom_filename in "$AMPLE_ROM_FILENAME" "$ANHF_ROM_FILENAME"; do
         cmp "$check_dirpath/first/$rom_filename" "$check_dirpath/second/$rom_filename"
         cmp "$check_dirpath/first/$rom_filename" "$COMMITTED_ROM_DIRPATH/$rom_filename"
     done
-    echo "reproducible: two builds are byte-identical, match the committed tarballs and ROMs, and each Amplinex image has its sidecar's SHA-1"
+    echo "reproducible: two builds are byte-identical, match the committed tarball, images and ROMs, and each Amplinex image has its sidecar's SHA-1"
 }
 
 if [ "${1:-}" = "--check" ]; then

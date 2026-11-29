@@ -54,7 +54,11 @@ class LibraryServiceStub:
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> LibraryServiceAsyncStub: ...
     ListLibrary: _grpc.UnaryUnaryMultiCallable[_library_pb2.ListLibraryRequest, _library_pb2.ListLibraryResponse]
-    """The library's items of one kind, or of every kind, sorted by title."""
+    """The library's items of one kind, or of every kind: the machine's own
+    library's first (origin PRESET), then the built-in library's (origin
+    BUILTIN), each sorted by title. A built-in kind the machine's preset
+    hides (library.hide_builtin) is not listed.
+    """
 
 @_typing.type_check_only
 class LibraryServiceAsyncStub(LibraryServiceStub):
@@ -70,7 +74,11 @@ class LibraryServiceAsyncStub(LibraryServiceStub):
 
     def __init__(self, channel: _aio.Channel) -> None: ...
     ListLibrary: _aio.UnaryUnaryMultiCallable[_library_pb2.ListLibraryRequest, _library_pb2.ListLibraryResponse]  # type: ignore[assignment]
-    """The library's items of one kind, or of every kind, sorted by title."""
+    """The library's items of one kind, or of every kind: the machine's own
+    library's first (origin PRESET), then the built-in library's (origin
+    BUILTIN), each sorted by title. A built-in kind the machine's preset
+    hides (library.hide_builtin) is not listed.
+    """
 
 class LibraryServiceServicer(metaclass=_abc_1.ABCMeta):
     """The library: the curated images the server ships for a user to pick from,
@@ -89,6 +97,10 @@ class LibraryServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _library_pb2.ListLibraryRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_library_pb2.ListLibraryResponse, _abc.Awaitable[_library_pb2.ListLibraryResponse]]:
-        """The library's items of one kind, or of every kind, sorted by title."""
+        """The library's items of one kind, or of every kind: the machine's own
+        library's first (origin PRESET), then the built-in library's (origin
+        BUILTIN), each sorted by title. A built-in kind the machine's preset
+        hides (library.hide_builtin) is not listed.
+        """
 
 def add_LibraryServiceServicer_to_server(servicer: LibraryServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

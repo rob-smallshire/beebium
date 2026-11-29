@@ -155,7 +155,7 @@ TEST_CASE("the document file, desktop.ini and .directory present the machine",
 
 TEST_CASE("the core's own entries are told from the machine's media", "[machine_document]") {
     for (const char* name : {"machine.json", "preset.json", "thumbnail.png", "nvram",
-                             "extensions", "lock", "desktop.ini", ".directory",
+                             "extensions", "library", "lock", "desktop.ini", ".directory",
                              "Elite Server.beebium-machine"}) {
         INFO(name);
         CHECK(machine_layout::is_core_entry(name));

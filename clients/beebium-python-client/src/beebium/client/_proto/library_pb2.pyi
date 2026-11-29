@@ -59,6 +59,28 @@ LIBRARY_ITEM_KIND_TAPE: LibraryItemKind.ValueType  # 3
 """A tape image ("tape")."""
 Global___LibraryItemKind: _TypeAlias = LibraryItemKind  # noqa: Y015
 
+class _LibraryItemOrigin:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _LibraryItemOriginEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_LibraryItemOrigin.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    LIBRARY_ITEM_ORIGIN_UNSPECIFIED: _LibraryItemOrigin.ValueType  # 0
+    LIBRARY_ITEM_ORIGIN_BUILTIN: _LibraryItemOrigin.ValueType  # 1
+    """The built-in library the server ships ("builtin")."""
+    LIBRARY_ITEM_ORIGIN_PRESET: _LibraryItemOrigin.ValueType  # 2
+    """The machine's own library, copied from its preset ("preset")."""
+
+class LibraryItemOrigin(_LibraryItemOrigin, metaclass=_LibraryItemOriginEnumTypeWrapper):
+    """Where a library item comes from."""
+
+LIBRARY_ITEM_ORIGIN_UNSPECIFIED: LibraryItemOrigin.ValueType  # 0
+LIBRARY_ITEM_ORIGIN_BUILTIN: LibraryItemOrigin.ValueType  # 1
+"""The built-in library the server ships ("builtin")."""
+LIBRARY_ITEM_ORIGIN_PRESET: LibraryItemOrigin.ValueType  # 2
+"""The machine's own library, copied from its preset ("preset")."""
+Global___LibraryItemOrigin: _TypeAlias = LibraryItemOrigin  # noqa: Y015
+
 @_typing.final
 class ListLibraryRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
@@ -86,7 +108,7 @@ class ListLibraryResponse(_message.Message):
     ITEMS_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def items(self) -> _containers.RepeatedCompositeFieldContainer[Global___LibraryItem]:
-        """Sorted by title."""
+        """The machine's own first, then the built-in ones; each by title."""
 
     def __init__(
         self,
@@ -128,6 +150,7 @@ class LibraryItem(_message.Message):
     SOCKET_FIELD_NUMBER: _builtins.int
     PARTS_FIELD_NUMBER: _builtins.int
     PART_FILENAMES_FIELD_NUMBER: _builtins.int
+    ORIGIN_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     """The payload's file stem; what InsertDisc takes as its url."""
     kind: Global___LibraryItemKind.ValueType
@@ -161,6 +184,8 @@ class LibraryItem(_message.Message):
     banks, part 1 in the bank chosen and each later part in the bank below.
     How many: 0 for an item that is not a set.
     """
+    origin: Global___LibraryItemOrigin.ValueType
+    """A client draws a separator between the machine's items and the built-in ones."""
     @_builtins.property
     def keywords(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """Words a search should match that the title does not contain."""
@@ -195,10 +220,11 @@ class LibraryItem(_message.Message):
         socket: _builtins.str = ...,
         parts: _builtins.int = ...,
         part_filenames: _abc.Iterable[_builtins.str] | None = ...,
+        origin: Global___LibraryItemOrigin.ValueType = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "part_filenames", b"part_filenames", "parts", b"parts", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "socket", b"socket", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "origin", b"origin", "part_filenames", b"part_filenames", "parts", b"parts", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "socket", b"socket", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
