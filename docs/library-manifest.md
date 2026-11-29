@@ -316,10 +316,10 @@ one listing. Note that a plugin manifest's `library` key already means the
 plugin's shared library; the library directory is a directory, not a key,
 so the two do not collide.
 
-The compressed masters in `discs/library/*.tar.xz` are a build-time storage
-form; the decompressed image and its sidecar are what the library sees. A
-tarball that holds several files (`hybrid-music-5000-system-4.tar.xz` holds
-a disc and two ROMs) is three items with three sidecars.
+Images are committed plain beside their sidecars, so the source tree is a
+library in the shipped form and an image opens in `oaknut-disc` as it is.
+The build scripts under `packaging/discs/` regenerate the bundled images
+from their originals reproducibly ([deployment.md](deployment.md#bundled-discs-and-machine-directories)).
 
 ## What CI checks
 
@@ -343,8 +343,8 @@ failure. A ROM without a sidecar, in `roms/` or a plugin's `roms/`, is a
 failure: the ROM set is described completely.
 
 The checker is `tools/library/validate_sidecars.py`, standard library only,
-reading the source tree (it opens the `.tar.xz` masters itself, so it runs
-before anything is built). CI's preflight job runs it. Run it locally while
+reading the source tree (the images are committed plain, so it runs before
+anything is built). CI's preflight job runs it. Run it locally while
 curating; with `--review` it prints every sidecar as one Markdown table (id,
 kind, title, models, requires, provides, date, licence) for reading by eye.
 
@@ -370,8 +370,8 @@ rulings are kept here as the record of why.
    that work together are the province of presets, which supply known
    compatible sets, so the library needs no dependency resolution.
 3. **Items that belong together.** Settled: no sets. The Music 5000
-   tarball is a disc and two ROMs that are used together, and nothing in
-   the manifest says so; a preset that names all three is the existing way
+   system disc and the two ROMs taken from it are used together, and nothing
+   in the manifest says so; a preset that names all three is the existing way
    to say "these together", for the same reason as question 2.
 4. **`date` for ROMs with a build date in the image.** Settled: `date` is
    optional and is never read out of the image. Nothing inspects an item's

@@ -3,10 +3,10 @@
 The disc images here are the originals, committed byte for byte as
 downloaded: the Music 5000 System Disk, and the Amplinex cover discs that
 the `model-b-plus-128k-music-5000` preset carries in its library.
-`../build-music5000-discs.sh` builds the bundled masters from them: the
-tarball `discs/library/hybrid-music-5000-system-4.tar.xz`, holding the system
-disc alone, which ships inside the preset and in the built-in disc library;
-the seventeen Amplinex images committed plain beside their sidecars under
+`../build-music5000-discs.sh` builds the bundled masters from them, every one
+committed plain beside its sidecar: `discs/library/hybrid-music-5000-system-4.ssd`,
+which ships inside the preset and in the built-in disc library; the
+seventeen Amplinex images under
 `discs/preset-libraries/model-b-plus-128k-music-5000/`, which ship in the
 preset's own library; and the two ROM images taken from the system disc
 (`roms/hybrid-ample_1_00.rom` and `roms/hybrid-anhf.rom`), which ship in the

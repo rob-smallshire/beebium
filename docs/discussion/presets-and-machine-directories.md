@@ -134,8 +134,9 @@ in the store is no longer listed or touched, and `import-preset` makes an
 archive of it.
 
 **Disc images compress.** A hard-disc image is mostly empty: the L3FS
-master is about 20 MB on disc and a few hundred kilobytes zipped, which is
-why the shipped masters are committed as `.tar.xz`. So a preset can carry
+master is about 10 MB on disc and a few hundred kilobytes zipped (git's own
+compression does as well, which is why the masters are committed plain
+rather than as the `.tar.xz` they once were). So a preset can carry
 its hard disc inside the archive at little cost to download size or to the
 repository, and the separate bundled-masters mechanism in `DiscPaths`
 becomes unnecessary once system presets are archives: the L3FS preset

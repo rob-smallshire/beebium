@@ -289,12 +289,13 @@ them into the one listing.
 
 **Where things live** is in the schema document: `roms/`, `discs/library/`
 (renamed from `discs/bundled/`), `tapes/library/`, and the plugin
-directories. The compressed `.tar.xz` masters are a build-time storage
-form; the build extracts each tarball that has a sidecar, with its
-sidecar, into the library directory beside the server, and that directory
-is installed. A tarball holding a disc and two ROMs is three items with
-three sidecars. The L3FS image is a SCSI hard disc, not a floppy, and
-waits for a hard-disc kind.
+directories, and `discs/preset-libraries/<preset id>/` for a preset's own.
+Images are committed plain beside their sidecars (the `.tar.xz` masters
+were retired on 2026-11-29: they saved little over git's own compression
+and made the presets awkward to work with by hand); the build copies each
+image that has a sidecar into the library directory beside the server, and
+that directory is installed. The L3FS image is a SCSI hard disc, not a
+floppy, and waits for a hard-disc kind.
 
 **Protocol.** New service and new fields, so the fingerprint changes and
 this is a minor-release item. #319 (remove `InstallDiscController`) rides

@@ -816,9 +816,8 @@ The library (#321; the design is `docs/discussion/library-design.md`, the
 schema `docs/library-manifest.md`) is the curated set of floppy discs the
 server ships. Each is a payload with a sidecar manifest beside it,
 `<id>.json` next to `<id>.<ext>`, in `discs/library/` beside the servers
-(installed read-only as `share/beebium/discs/library/`; the build extracts
-each bundled tarball that has a sidecar in the source tree's
-`discs/library/`). A payload with no sidecar is not an item and is passed
+(installed read-only as `share/beebium/discs/library/`; the build copies
+each image that has a sidecar in the source tree's `discs/library/`). A payload with no sidecar is not an item and is passed
 over in silence. A sidecar that cannot be an item is reported once on stderr
 and left out: one that does not parse, lacks a required field, names a
 `requires` key its kind does not take or a model that does not exist, or
@@ -916,8 +915,10 @@ start options describe, in the three output formats, with the columns id,
 title, usable, reason and writable.
 `tools/library/validate_sidecars.py` checks every sidecar in the source
 tree, as `docs/library-manifest.md` "What CI checks" lists, and CI's
-preflight job runs it. It reads a disc's payload from inside its `.tar.xz`
-master, prints the count of files with no sidecar in each directory and the
+preflight job runs it. It reads each payload beside its sidecar, in
+`discs/library/`, `tapes/library/`, `roms/` and every
+`discs/preset-libraries/<preset id>/`,
+prints the count of files with no sidecar in each directory and the
 models-against-ROMs matrix, and exits 1 on a fault. With `--review` it
 prints every sidecar as one Markdown table for the curator instead. A key the
 schema does not have is a fault. With `--require-rom-sidecars` a ROM in `roms/` or a
