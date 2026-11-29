@@ -1,0 +1,183 @@
+# Master 128 Tube probe trials: the self-running disc
+
+This directory builds `tube-probe-trials.ssd`, a bootable DFS disc that
+measures what a real BBC Master 128 reads from its Tube addresses with nothing
+fitted, and whether MOS 3.20's Tube probe can be fooled. It is the hardware
+side of issue #322.
+
+Beebium reads an empty Tube as the stale data bus, the byte the video system
+last fetched. With TUBE configured, that lets MOS 3.20 find a Tube that isn't
+there and hang at Break. The disc finds out whether a real Master does the
+same.
+
+The tester types nothing. The disc runs for about three minutes and answers
+one Y/N question. It asks for Shift+Break twice, and the tester may have to
+switch off and on if the machine hangs. It ends on a single summary screen and
+writes its results back to the same disc.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `TUBE.bas` | The program the disc starts: checks, the question, the Break test, the summary |
+| `T1.bas` | Test 1: what an empty Tube (and undecoded &FEC0) reads, 256 probe-like pairs per run |
+| `T2.bas` | Test 2: MOS 3.20's probe, byte for byte, at 40 points through the frame |
+| `COMMON.bas` | Shared procedures (results files, CMOS access, the question, errors), appended to every program when the disc is built |
+| `BOOT.txt` | The text of `!BOOT`, which chains `TUBE` |
+| `build_disc.py` | Builds the disc |
+| `decode_results.py` | Turns a returned disc into a report and `reads.csv` |
+| `selftest_beebium.py` | Runs the whole disc on a Beebium Master 128, as a tester would |
+
+The sources are 7-bit ASCII BBC BASIC with inline assembler. The machine code
+uses only NMOS 6502 instructions.
+
+## Building
+
+You need `uv` on the PATH. The scripts use only the Python standard library,
+and call `uvx oaknut-basic` and `uvx oaknut-disc` (12.10.0 or later).
+
+```
+python3 tools/hardware-trials/tube-probe/build_disc.py OUTPUT_DIRPATH
+```
+
+This writes `OUTPUT_DIRPATH/tube-probe-trials.ssd`. Never commit the `.ssd`.
+
+The builder also checks one detail of `TUBE`. After Break, Beebium's external
+Tube probe reads the bytes at &0E02 and &0E03, which are the start of `TUBE`
+itself, so the first line's number and length must both be even (see
+`check_first_line`).
+
+## Running it on a Master 128 (instructions for the tester)
+
+1. **Take out any second processor.** Nothing may be plugged into the Tube
+   connector under the machine, and nothing may be fitted to the internal
+   coprocessor socket. The disc refuses to run if a coprocessor is active.
+2. Write the image to an 80-track single-sided disc, or load it in a Gotek or
+   similar. **Leave it writable**: the results are saved to it.
+3. Put it in drive 0 and press **Shift+Break**.
+   - If your Master is configured for ADFS, or nothing happens, type `*DISC`,
+     press RETURN, then type `CHAIN"TUBE"` and press RETURN.
+   - If your Master is configured with BOOT, press Break alone instead of
+     Shift+Break.
+4. Answer the question (is anything fitted to the Tube?) with **N**. Tests 1
+   and 2 then run by themselves for about two minutes. The screen fills with
+   random text and patterns while they run.
+5. The Break test asks for **Shift+Break**, twice in all (parts A and B).
+   - For the test, it sets the CMOS to TUBE, INTUBE, DFS and NOBOOT, so that
+     Shift+Break comes straight back to the disc. Your own settings are saved
+     on the disc first and put back at the end.
+   - If the screen stays black after Shift+Break, the Master has hung. **That
+     is a result, not a fault.** Switch it off and on again, then press
+     Shift+Break. The disc notices that it had to be restarted and records the
+     hang. If it is still black, switch off and on once more.
+6. The summary screen appears. **Photograph it, or send back the disc image.**
+   Either one gives the answer; the image also holds every raw read.
+
+If the trials stop part-way (Escape, an error, or a power cut during the Break
+test), press Shift+Break. The disc carries on from the first unfinished test.
+If you abandon the disc during the Break test, your CMOS keeps the test's
+settings. Running the disc again to the end restores them, or you can put them
+back with `*CONFIGURE`.
+
+## What the disc writes
+
+| File | Contents |
+|---|---|
+| `R.INFO` | MOS type, whether the probe at &E375 is MOS 3.20's, the Tube flag (OSBYTE &EA), CMOS bytes 5, 15 and 16 before the trials |
+| `R.VAL` | Test 1's summary lines |
+| `D.V0` ... `D.V7` | Test 1's raw reads, 512 bytes each: the 256 first reads, then the 256 second reads. The runs are Mode 7 then Mode 0; within each, internal then external Tube; within each, &FEE0 then &FEC0 |
+| `R.PRB` | Test 2: one digit (0-8 passes) per step for each screen and Tube, plus the summary lines |
+| `S.BRK` | The Break test's state while it runs: the part, the saved CMOS bytes, part A's result. Deleted when the test finishes |
+| `R.BRK` | The Break test's results and the OSBYTE &FD break type seen afterwards |
+
+The text files have one `key=value` line each, with CR line endings. Lines
+with the key `show` are what the summary screen prints.
+
+## How the Break test tells a hang from a clean Break
+
+Before asking for Shift+Break, the program does three things:
+- it sets the CMOS as described above;
+- it fills &0C00-&0D9E with runs of six characters (48 bytes) of &00, then
+  six of &01, in phase A or phase B;
+- it writes a marker at &70-&73.
+
+A Break the machine survives keeps the marker. A hang needs a power cycle,
+which loses it.
+
+On Beebium, after Break, the internal probe's two reads return the bytes at
+&0D12 and &0D42 (raster 2 or 3 of those characters, the 6845 restarting from
+address 0). Phase A puts &00 then &01 there, which passes the probe, so the
+machine hangs. Phase B is the other half of the cycle, so it doesn't.
+
+Expected on Beebium: **A hung, B no hang**. On a real Master the probe may
+sample a different point, but if the stale bus behaves as Beebium models it,
+one of the two phases should hang.
+
+## Decoding a returned disc
+
+```
+python3 tools/hardware-trials/tube-probe/decode_results.py tube-probe-trials.ssd [OUTPUT_DIRPATH]
+```
+
+This prints each test's results and what they say about Beebium's model, and
+writes `reads.csv` with every raw read from test 1.
+
+The key readings:
+- **An &FEE0 row that is one constant (say &FF) and never passes the probe:**
+  that side's Tube select doesn't follow the video, and Beebium should return
+  the constant for an empty socket.
+- **Varied reads that pass the probe about a quarter of the time, as on
+  Beebium:** a real Master can be fooled too.
+
+## Returned results (`results/`)
+
+Keep the discs that come back from real machines in `results/`, one directory
+per run, named by date and machine (for example `2026-12-01-master-issue-3/`),
+as the analogue port trials do. Each directory holds the returned image
+exactly as it came back, plus the decoder's report and `reads.csv`. These are
+measurements: never rebuild or overwrite them.
+
+## Checking the disc on Beebium
+
+```
+cd clients/beebium-python-client
+uv run python ../../tools/hardware-trials/tube-probe/selftest_beebium.py \
+    /path/to/tube-probe-trials.ssd /path/to/selftest-copy.ssd
+python3 ../../tools/hardware-trials/tube-probe/decode_results.py /path/to/selftest-copy.ssd
+```
+
+The script drives the disc through Beebium's `master-128` preset:
+- it types `*DISC` and `CHAIN"TUBE"`, because the preset's CMOS says ADFS;
+- it answers N;
+- it presses Shift+Break when asked;
+- when the machine hangs in the Tube host, it does what the screen tells a
+  tester to do, a power-on reset and then Shift+Break.
+
+It follows the program through zero page &8F: 1 is a question, 2 is waiting
+for Shift+Break, 4 is finished and 5 is stopped. These are real measurements
+of Beebium's model, not made-up data. A run on Beebium at 56d91d02 gave:
+
+```
+Master 128 Tube probe trials: results
+ MOS type 3, probe at &E375 as MOS 3.20
+ CMOS 5=&CD 15=&2D 16=&82
+1. Empty Tube reads (ok = probe passes)
+ M7 int FEE0 ok=75 n=81 24:21 3B:14
+ M7 int FEC0 ok=48 n=83 20:65 77:21
+ M7 ext FEE0 ok=35 n=69 20:194 77:13
+ M7 ext FEC0 ok=68 n=86 7A:19 2E:16
+ M0 int FEE0 ok=65 n=222 AC:7 13:6
+ M0 int FEC0 ok=63 n=217 24:7 35:6
+ M0 ext FEE0 ok=59 n=217 53:7 F3:7
+ M0 ext FEC0 ok=50 n=222 07:6 13:6
+2. MOS probe through the frame, of 320
+ Mode 7: internal 60 external 63
+ Mode 0: internal 105 external 89
+3. Break, workspace set to pass probe
+ A: HUNG    B: no hang
+Photograph this screen, or send back
+the disc image. CMOS settings restored.
+```
+
+The screens are random, so the counts in tests 1 and 2 differ from run to run;
+the Break test's result doesn't.
