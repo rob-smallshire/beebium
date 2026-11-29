@@ -22,6 +22,9 @@
 1050 p$=FNget("S.BRK","phase")
 1060 IF M%=&42525054 THEN r$="no hang" ELSE r$="HUNG"
 1070 A%=&FD:X%=0:Y%=&FF:b%=(USR&FFF4 AND &FF00) DIV 256
+1075 REM A flat CMOS battery can lose TUBE in the power cycle after a
+1076 REM hang; without TUBE the MOS does not probe, so B would test nothing
+1077 IF p$="A" AND (FNcmos(15) AND 1)=0 THEN PROCbrk(r$,STR$b%,"not run, TUBE lost",""):OSCLI "DELETE S.BRK":ENDPROC
 1080 IF p$="A" THEN PROCgo("B",r$,STR$b%)
 1090 PROCbrk(FNget("S.BRK","result_a"),FNget("S.BRK","break_type_a"),r$,STR$b%)
 1100 *DELETE S.BRK

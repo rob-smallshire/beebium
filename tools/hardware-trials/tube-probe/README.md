@@ -78,6 +78,10 @@ itself, so the first line's number and length must both be even (see
      more.
    - If the trials don't come back by themselves after the Break, type
      `*DISC` and `CHAIN"TUBE"`, as in step 3.
+   - Test 3 needs TUBE to survive that power cycle. With a flat CMOS
+     battery it may not: the disc then records part B as `not run, TUBE
+     lost`. To run it anyway, check `*STATUS` after switching on, type
+     `*CONFIGURE TUBE` if it has gone, then restart the disc.
 6. The summary screen appears. **Photograph it, or send back the disc image.**
    Either one gives the answer; the image also holds every raw read.
 
@@ -192,7 +196,8 @@ the disc image. Thank you.
 
 With NOTUBE configured (`*CONFIGURE NOTUBE` before starting), test 3 reads
 `skipped: NOTUBE configured`, and a tester who answers N reads
-`skipped: not wanted`.
+`skipped: not wanted`. If TUBE is lost in the power cycle after part A, part B
+reads `not run, TUBE lost`.
 
 The screens are random, so the counts in tests 1 and 2 differ from run to run;
 the Break test's result doesn't.

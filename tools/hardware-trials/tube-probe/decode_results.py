@@ -138,7 +138,10 @@ def verdict(by_side, totals, breaks):
             print(f"  Test 2: the MOS probe passed {sum(totals.values())} times in "
                   f"{320 * len(totals)}.")
     if breaks:
-        if breaks.get("break_b"):
+        if breaks.get("break_b", "").startswith("not run"):
+            print(f"  Test 3: Break A {breaks.get('break_a')}; Break B was not run: the CMOS lost")
+            print("  TUBE in the power cycle after A (a flat CMOS battery?).")
+        elif breaks.get("break_b"):
             print(f"  Test 3: Break A {breaks.get('break_a')}, Break B {breaks.get('break_b')}.")
         else:
             print(f"  Test 3: {breaks.get('break_a')}.")
