@@ -14,5 +14,5 @@
     "filing_system": "adfs"
   },
   "models": ["master-128"],
-  "notes": "A reconstruction, not a factory dump; no Master 128 dump is known. Master 128 only: the Master Compact's Welcome disc is a different one. The 640K ADFS-L image holds two old-map filesystems, as the factory discs did: 40T (map and root at sectors 0-6, files on side 0 cylinders 0-39) and 80T (sectors 7-13, files on side 1). It ships in the 40T layout; Welcome80 and Welcome40 swap sectors 0-13 in the user's working copy, byte-exactly. Both layouts boot to the Utilities Menu on Beebium."
+  "notes": "A reconstruction, not a factory dump. Master 128 only: the Master Compact's Welcome disc is a different one. The 640K ADFS-L image holds two old-map filesystems, as the factory discs did: 40T (map and root at sectors 0-6, files on side 0 cylinders 0-39) and 80T (sectors 7-13, files on side 1). It ships in the 40T layout; Welcome80 and Welcome40 swap sectors 0-13 in the user's working copy, byte-exactly. Both layouts boot to the Utilities Menu on Beebium."
 }
