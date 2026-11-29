@@ -5,10 +5,12 @@ measures what a real BBC Master 128 reads from its Tube addresses with nothing
 fitted, and whether MOS 3.20's Tube probe can be fooled. It is the hardware
 side of issue #322.
 
-Beebium reads an empty Tube as the stale data bus, the byte the video system
-last fetched. With TUBE configured, that lets MOS 3.20 find a Tube that isn't
-there and hang at Break. The disc finds out whether a real Master does the
-same.
+Beebium read an empty Tube as the stale data bus, the byte the video system
+last fetched. With TUBE configured, that let MOS 3.20 find a Tube that isn't
+there and hang at Break. The disc finds out what a real Master does. Its first
+results (in `results/`) showed that an empty external Tube reads &FF, which
+Beebium now models (e8754ac4), while the empty internal socket reads the stale
+bus as Beebium has it.
 
 The disc never changes the CMOS settings. Tests 1 and 2 need no typing: the
 tester answers one Y/N question and waits about two minutes. Test 3, the Break
@@ -137,8 +139,9 @@ The key readings:
 - **An &FEE0 row that is one constant (say &FF) and never passes the probe:**
   that side's Tube select doesn't follow the video, and Beebium should return
   the constant for an empty socket.
-- **Varied reads that pass the probe about a quarter of the time, as on
-  Beebium:** a real Master can be fooled too.
+- **Varied reads that pass the probe about a quarter of the time, as on the
+  internal socket:** the probe can be fooled while a program runs; test 3 says
+  whether it is at Break.
 
 ## Returned results (`results/`)
 
@@ -170,29 +173,32 @@ The script drives the disc through Beebium's `master-128` preset:
 It follows the program through zero page &8F (1 is a question, with &8E
 saying which; 2 is waiting for Break; 4 is finished; 5 is stopped). These are
 real measurements of Beebium's model, not made-up data. A run on Beebium at
-133d76f2 gave:
+e8754ac4 gave:
 
 ```
 Master 128 Tube probe trials: results
  MOS type 3, probe at &E375 as MOS 3.20
  CMOS 5=&CD 15=&2D 16=&82
 1. Empty Tube reads (ok = probe passes)
- M7 int FEE0 ok=33 n=80 20:213 75:11
- M7 int FEC0 ok=55 n=90 4C:16 3B:12
- M7 ext FEE0 ok=36 n=84 20:213 29:12
- M7 ext FEC0 ok=61 n=81 24:25 32:16
- M0 int FEE0 ok=60 n=223 15:6 2D:5
- M0 int FEC0 ok=64 n=217 24:6 A1:6
- M0 ext FEE0 ok=60 n=227 2F:6 80:6
- M0 ext FEC0 ok=70 n=223 58:6 63:6
+ M7 int FEE0 ok=34 n=82 20:213 29:13
+ M7 int FEC0 ok=57 n=73 3E:16 4C:16
+ M7 ext FEE0 ok=0 n=1 FF:512
+ M7 ext FEC0 ok=57 n=70 7A:25 69:18
+ M0 int FEE0 ok=67 n=221 3A:6 49:6
+ M0 int FEC0 ok=73 n=216 02:6 3D:6
+ M0 ext FEE0 ok=0 n=1 FF:512
+ M0 ext FEC0 ok=63 n=220 46:7 8E:6
 2. MOS probe through the frame, of 320
- Mode 7: internal 66 external 78
- Mode 0: internal 92 external 85
+ Mode 7: internal 58 external 0
+ Mode 0: internal 107 external 0
 3. Break, workspace set to pass probe
  A: HUNG    B: no hang
 Photograph this screen, or send back
 the disc image. Thank you.
 ```
+
+Tests 1 and 2 now match the real Masters. Test 3 does not: on a real Master
+with TUBE configured, neither Break hung (#322).
 
 With NOTUBE configured (`*CONFIGURE NOTUBE` before starting), test 3 reads
 `skipped: NOTUBE configured`, and a tester who answers N reads

@@ -108,8 +108,10 @@ def report_probe(values):
 
 def verdict(by_side, totals, breaks):
     print("\nWhat this says")
-    print("  Beebium's model (the empty Tube reads the last video fetch) gives about a quarter")
-    print("  of probes passing in tests 1 and 2, and Break A HUNG, Break B no hang in test 3.")
+    print("  Beebium (from e8754ac4) reads &FF from an empty external Tube and the last video")
+    print("  fetch from the empty internal socket, as measured on real Masters. Its internal")
+    print("  probe passes about a quarter of the time in tests 1 and 2, and it gives Break A")
+    print("  HUNG, Break B no hang in test 3.")
     for tube in ("internal", "external"):
         runs = by_side.get((tube, "FEE0"))
         if not runs:
@@ -119,13 +121,13 @@ def verdict(by_side, totals, breaks):
         if len(values) == 1:
             (value,) = values
             print(f"  The {tube} Tube reads a constant &{value:02X} with nothing fitted: it does not")
-            print("  follow the video, and Beebium should return that value for an empty socket.")
+            print("  follow the video, so the probe can never pass there.")
         elif passes == 0:
             print(f"  The {tube} Tube's reads vary but never pass the probe.")
         else:
             print(f"  The {tube} Tube's reads vary and pass the probe {passes} times in "
                   f"{256 * len(runs)}:")
-            print("  this machine can find a Tube that is not there.")
+            print("  while a program runs, the probe can find a Tube that is not there.")
     controls = sum((c for (tube, address), runs in by_side.items() if address == "FEC0"
                     for _, c in runs), Counter())
     if controls:

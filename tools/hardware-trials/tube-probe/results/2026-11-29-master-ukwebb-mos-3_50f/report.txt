@@ -1,0 +1,35 @@
+Master 128 Tube probe trials: results from tube-probe-trials-MOS-3.50F.ssd
+  MOS type 3; probe at &E375 DIFFERS from MOS 3.20; Tube flag 0; CMOS: byte 5 &CD, byte 15 &2E, byte 16 &82 (NOTUBE)
+
+1. What an empty Tube reads (256 probe-like pairs per run)
+  Mode 7, internal &FEE0: probe passes  71/256,  86 distinct values; most common &24 x19, &3E x16, &4D x15, &6B x14
+  Mode 7, internal &FEC0: probe passes  35/256,  83 distinct values; most common &20 x102, &24 x15, &2A x11, &7E x10
+  Mode 7, external &FEE0: probe passes   0/256,   1 distinct values; most common &FF x512
+  Mode 7, external &FEC0: probe passes  54/256,  85 distinct values; most common &7A x16, &54 x16, &68 x14, &37 x13
+  Mode 0, internal &FEE0: probe passes  59/256, 229 distinct values; most common &7F x7, &3B x6, &F2 x6, &FE x6
+  Mode 0, internal &FEC0: probe passes  56/256, 223 distinct values; most common &5D x7, &3B x6, &7F x6, &B8 x5
+  Mode 0, external &FEE0: probe passes   0/256,   1 distinct values; most common &FF x512
+  Mode 0, external &FEC0: probe passes  57/256, 224 distinct values; most common &70 x7, &38 x6, &48 x6, &6C x5
+  (every read is in reads.csv)
+
+2. MOS 3.20's probe at 40 points through the frame (8 tries each)
+  Mode 7, internal: 2112111214023210112511111330015100000341  total 59/320
+  Mode 7, external: 0000000000000000000000000000000000000000  total 0/320
+  Mode 0, internal: 3432231031320224241522320330101133345022  total 87/320
+  Mode 0, external: 0000000000000000000000000000000000000000  total 0/320
+
+3. Break with workspace &0C00-&0D9E set to pass the probe on Beebium
+  skipped: NOTUBE configured
+
+What this says
+  Beebium (from e8754ac4) reads &FF from an empty external Tube and the last video
+  fetch from the empty internal socket, as measured on real Masters. Its internal
+  probe passes about a quarter of the time in tests 1 and 2, and it gives Break A
+  HUNG, Break B no hang in test 3.
+  The internal Tube's reads vary and pass the probe 130 times in 512:
+  while a program runs, the probe can find a Tube that is not there.
+  The external Tube reads a constant &FF with nothing fitted: it does not
+  follow the video, so the probe can never pass there.
+  Undecoded &FEC0 (the control) reads 252 different values.
+  Test 2: the MOS probe passed 146 times in 1280.
+  Test 3: skipped: NOTUBE configured.
