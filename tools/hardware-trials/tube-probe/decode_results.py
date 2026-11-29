@@ -138,8 +138,10 @@ def verdict(by_side, totals, breaks):
             print(f"  Test 2: the MOS probe passed {sum(totals.values())} times in "
                   f"{320 * len(totals)}.")
     if breaks:
-        print(f"  Test 3: Break A {breaks.get('break_a', '?')}, Break B {breaks.get('break_b', '?')}"
-              f" (CMOS restored: {'yes' if breaks.get('cmos_restored') == '1' else 'no'}).")
+        if breaks.get("break_b"):
+            print(f"  Test 3: Break A {breaks.get('break_a')}, Break B {breaks.get('break_b')}.")
+        else:
+            print(f"  Test 3: {breaks.get('break_a')}.")
 
 
 def main():
@@ -157,20 +159,22 @@ def main():
     if not info:
         sys.exit("The disc holds no results (R.INFO is missing).")
     cmos = ", ".join(f"byte {n} &{int(info.get(f'cmos{n}', '0')):02X}" for n in (5, 15, 16))
+    cmos += " (TUBE)" if int(info.get("cmos15", "0")) & 1 else " (NOTUBE)"
     print(f"  MOS type {info.get('mos_type')}; probe at &E375 "
           f"{'as MOS 3.20' if info.get('probe_e375_as_3_20') == '1' else 'DIFFERS from MOS 3.20'}; "
-          f"Tube flag {info.get('tube_flag')}; CMOS before the trials: {cmos}")
+          f"Tube flag {info.get('tube_flag')}; CMOS: {cmos}")
     by_side = report_reads(disc_filepath, output_dirpath)
     totals = report_probe(parse_keys(read_file(disc_filepath, "R.PRB")))
     breaks = parse_keys(read_file(disc_filepath, "R.BRK"))
     print("\n3. Break with workspace &0C00-&0D9E set to pass the probe on Beebium")
-    if breaks:
+    if breaks and not breaks.get("break_b"):
+        print(f"  {breaks.get('break_a')}")
+    elif breaks:
         for part in ("a", "b"):
             print(f"  {part.upper()}: {breaks.get('break_' + part)} "
                   f"(OSBYTE &FD after it: {breaks.get('break_type_' + part)})")
     else:
-        print("  not finished" + (" (S.BRK is still on the disc: the CMOS may not be restored)"
-                                  if read_file(disc_filepath, "S.BRK") is not None else ""))
+        print("  not finished")
     verdict(by_side, totals, breaks)
 
 

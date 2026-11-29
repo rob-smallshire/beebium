@@ -1,7 +1,7 @@
 9000 REM Shared procedures, appended to every program by build_disc.py
 9010 REM Results are key=value lines (CR-terminated) built in rbuf% and
 9020 REM written with *SAVE. Zero page &8F tells an automated harness what
-9030 REM is awaited (1 a key, ?&8E the question; 2 SHIFT+BREAK; 4 finished;
+9030 REM is awaited (1 Y or N, ?&8E the question; 2 BREAK; 4 finished;
 9040 REM 5 stopped); &70-&73 hold a marker that survives Break only.
 9100 DEF PROCw(k$,v$)
 9110 $rptr%=k$+"="+v$
@@ -58,9 +58,6 @@
 9900 DEF FNcmos(n%)
 9910 A%=&A1:X%=n%:Y%=0
 9920 =(USR&FFF4 AND &FF0000) DIV &10000
-9930 DEF PROCsetcmos(n%,v%)
-9940 A%=&A2:X%=n%:Y%=v%:CALL &FFF4
-9950 ENDPROC
 9960 DEF PROCerr
 9970 ON ERROR OFF
 9975 CLOSE#0

@@ -13,13 +13,15 @@
 
 """Run the whole trial disc on a Beebium Master 128, as a tester would.
 
-Copies the disc, starts it (the master-128 preset's CMOS says ADFS, so it
-types *DISC and CHAIN "TUBE", as a tester with ADFS configured would),
-answers N to the one question, presses SHIFT+BREAK when asked, and when the
-machine hangs in the Tube host, does what the screen tells the tester to:
-switch off and on (a power-on reset) and press SHIFT+BREAK. Ejects the disc
-at the end so the results are flushed, and prints the summary screen. The
-copy is left for decode_results.py.
+Copies the disc and starts it. The master-128 preset's CMOS says ADFS and
+TUBE, so it types *DISC and CHAIN "TUBE", as a tester with ADFS configured
+would. It answers N to "is anything fitted?" and Y to "run test 3?", and
+presses SHIFT+BREAK when asked. When the machine hangs in the Tube host, it
+does what the screen tells the tester to: switch off and on (a power-on
+reset). After each Break it types *DISC and CHAIN "TUBE" again, since ADFS
+does not boot the DFS disc. Ejects the disc at the end so the results are
+flushed, and prints the summary screen. The copy is left for
+decode_results.py.
 
 These are real measurements of Beebium's model, not made-up data.
 
@@ -39,6 +41,9 @@ from beebium.client.installation import ServerInstallation
 from beebium.client.pytest_plugin import resolve_preset
 
 WAITING = 0x8F
+PROMPT_ID = 0x8E
+ANSWERS = {1: "N", 2: "Y"}  # anything fitted? run test 3?
+RESTART = '*DISC\rCHAIN"TUBE"\r'
 TUBE_PRESENT = 0x27A
 BUDGET_SECONDS = 300.0
 
@@ -67,7 +72,7 @@ def main():
         bbc.run_for_emulated_seconds(3)
         bus[WAITING] = 0
         bbc.debugger.ensure_running()
-        bbc.keyboard.type('*DISC\rCHAIN"TUBE"\r')
+        bbc.keyboard.type(RESTART)
 
         breaks = 0
         while True:
@@ -83,8 +88,9 @@ def main():
             bus[WAITING] = 0
             bbc.debugger.ensure_running()
             if state == 1:
-                print("question -> N", flush=True)
-                bbc.keyboard.type("N")
+                answer = ANSWERS[peek[PROMPT_ID]]
+                print(f"question {peek[PROMPT_ID]} -> {answer}", flush=True)
+                bbc.keyboard.type(answer)
                 continue
             breaks += 1
             print(f"Break test {breaks}: SHIFT+BREAK", flush=True)
@@ -92,15 +98,16 @@ def main():
             bbc.run_for_emulated_seconds(4)
             if peek[TUBE_PRESENT]:
                 print(f"  hung: &027A={peek[TUBE_PRESENT]:#04x} PC={bbc.cpu.registers.pc:#06x};"
-                      " switching off and on, then SHIFT+BREAK", flush=True)
+                      " switching off and on", flush=True)
                 bbc.debugger.reset()
                 bbc.debugger.ensure_running()
                 bbc.run_for_emulated_seconds(3)
-                bus[WAITING] = 0
-                bbc.debugger.ensure_running()
-                bbc.keyboard.shift_break()
             else:
                 print("  came through", flush=True)
+            bbc.run_for_emulated_seconds(3)
+            bus[WAITING] = 0
+            bbc.debugger.ensure_running()
+            bbc.keyboard.type(RESTART)
 
         print(screen(bbc))
         bbc.debugger.ensure_running()

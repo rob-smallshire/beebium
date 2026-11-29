@@ -10,19 +10,21 @@ last fetched. With TUBE configured, that lets MOS 3.20 find a Tube that isn't
 there and hang at Break. The disc finds out whether a real Master does the
 same.
 
-The tester types nothing. The disc runs for about three minutes and answers
-one Y/N question. It asks for Shift+Break twice, and the tester may have to
-switch off and on if the machine hangs. It ends on a single summary screen and
-writes its results back to the same disc.
+The disc never changes the CMOS settings. Tests 1 and 2 need no typing: the
+tester answers one Y/N question and waits about two minutes. Test 3, the Break
+test, is optional. It is offered only if the Master is already configured
+TUBE, because with NOTUBE the MOS doesn't probe. It asks for Break twice, and
+the tester may have to switch off and on if the machine hangs. The disc ends
+on a single summary screen and writes its results back to the same disc.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `TUBE.bas` | The program the disc starts: checks, the question, the Break test, the summary |
+| `TUBE.bas` | The program the disc starts: checks, the questions, the Break test, the summary |
 | `T1.bas` | Test 1: what an empty Tube (and undecoded &FEC0) reads, 256 probe-like pairs per run |
 | `T2.bas` | Test 2: MOS 3.20's probe, byte for byte, at 40 points through the frame |
-| `COMMON.bas` | Shared procedures (results files, CMOS access, the question, errors), appended to every program when the disc is built |
+| `COMMON.bas` | Shared procedures (results files, reading the CMOS, the questions, errors), appended to every program when the disc is built |
 | `BOOT.txt` | The text of `!BOOT`, which chains `TUBE` |
 | `build_disc.py` | Builds the disc |
 | `decode_results.py` | Turns a returned disc into a report and `reads.csv` |
@@ -66,41 +68,41 @@ itself, so the first line's number and length must both be even (see
 4. Answer the question (is anything fitted to the Tube?) with **N**. Tests 1
    and 2 then run by themselves for about two minutes. The screen fills with
    random text and patterns while they run.
-5. The Break test asks for **Shift+Break**, twice in all (parts A and B).
-   - For the test, it sets the CMOS to TUBE, INTUBE, DFS and NOBOOT, so that
-     Shift+Break comes straight back to the disc. Your own settings are saved
-     on the disc first and put back at the end.
-   - If the screen stays black after Shift+Break, the Master has hung. **That
-     is a result, not a fault.** Switch it off and on again, then press
-     Shift+Break. The disc notices that it had to be restarted and records the
-     hang. If it is still black, switch off and on once more.
+5. If your Master is configured TUBE, the disc offers test 3, the Break test.
+   Answer **Y** to run it or **N** to skip it. If it is configured NOTUBE, the
+   disc skips test 3 itself. The test asks for **Shift+Break** (Break alone
+   with BOOT configured), twice in all, for parts A and B.
+   - If the screen stays black for 5 seconds, the Master has hung. **That is a
+     result, not a fault.** Switch it off and on again. The disc records the
+     hang when it next starts. If it is still black, switch off and on once
+     more.
+   - If the trials don't come back by themselves after the Break, type
+     `*DISC` and `CHAIN"TUBE"`, as in step 3.
 6. The summary screen appears. **Photograph it, or send back the disc image.**
    Either one gives the answer; the image also holds every raw read.
 
-If the trials stop part-way (Escape, an error, or a power cut during the Break
-test), press Shift+Break. The disc carries on from the first unfinished test.
-If you abandon the disc during the Break test, your CMOS keeps the test's
-settings. Running the disc again to the end restores them, or you can put them
-back with `*CONFIGURE`.
+If the trials stop part-way (Escape, an error, or a power cut), start the disc
+again. It carries on from the first unfinished test. Nothing on the disc writes
+the CMOS: it only reads bytes 5, 15 and 16 to record them and to see whether
+TUBE is configured.
 
 ## What the disc writes
 
 | File | Contents |
 |---|---|
-| `R.INFO` | MOS type, whether the probe at &E375 is MOS 3.20's, the Tube flag (OSBYTE &EA), CMOS bytes 5, 15 and 16 before the trials |
+| `R.INFO` | MOS type, whether the probe at &E375 is MOS 3.20's, the Tube flag (OSBYTE &EA), CMOS bytes 5, 15 and 16 (read only) |
 | `R.VAL` | Test 1's summary lines |
 | `D.V0` ... `D.V7` | Test 1's raw reads, 512 bytes each: the 256 first reads, then the 256 second reads. The runs are Mode 7 then Mode 0; within each, internal then external Tube; within each, &FEE0 then &FEC0 |
 | `R.PRB` | Test 2: one digit (0-8 passes) per step for each screen and Tube, plus the summary lines |
-| `S.BRK` | The Break test's state while it runs: the part, the saved CMOS bytes, part A's result. Deleted when the test finishes |
-| `R.BRK` | The Break test's results and the OSBYTE &FD break type seen afterwards |
+| `S.BRK` | The Break test's state while it runs: the part and part A's result. Deleted when the test finishes |
+| `R.BRK` | The Break test's results and the OSBYTE &FD break type seen afterwards, or why it was skipped |
 
 The text files have one `key=value` line each, with CR line endings. Lines
 with the key `show` are what the summary screen prints.
 
 ## How the Break test tells a hang from a clean Break
 
-Before asking for Shift+Break, the program does three things:
-- it sets the CMOS as described above;
+Before asking for Shift+Break, the program does two things:
 - it fills &0C00-&0D9E with runs of six characters (48 bytes) of &00, then
   six of &01, in phase A or phase B;
 - it writes a marker at &70-&73.
@@ -108,9 +110,10 @@ Before asking for Shift+Break, the program does three things:
 A Break the machine survives keeps the marker. A hang needs a power cycle,
 which loses it.
 
-On Beebium, after Break, the internal probe's two reads return the bytes at
+On Beebium, after Break, the first probe's two reads return the bytes at
 &0D12 and &0D42 (raster 2 or 3 of those characters, the 6845 restarting from
-address 0). Phase A puts &00 then &01 there, which passes the probe, so the
+address 0). That is the internal Tube with INTUBE configured and the external
+Tube with EXTUBE, so the setting doesn't matter. Phase A puts &00 then &01 there, which passes the probe, so the
 machine hangs. Phase B is the other half of the cycle, so it doesn't.
 
 Expected on Beebium: **A hung, B no hang**. On a real Master the probe may
@@ -152,36 +155,44 @@ python3 ../../tools/hardware-trials/tube-probe/decode_results.py /path/to/selfte
 
 The script drives the disc through Beebium's `master-128` preset:
 - it types `*DISC` and `CHAIN"TUBE"`, because the preset's CMOS says ADFS;
-- it answers N;
+- it answers N to "is anything fitted?" and Y to "run test 3?" (the preset's
+  CMOS says TUBE);
 - it presses Shift+Break when asked;
 - when the machine hangs in the Tube host, it does what the screen tells a
-  tester to do, a power-on reset and then Shift+Break.
+  tester to do, a power-on reset;
+- after each Break it types `*DISC` and `CHAIN"TUBE"` again, since ADFS
+  doesn't boot the DFS disc.
 
-It follows the program through zero page &8F: 1 is a question, 2 is waiting
-for Shift+Break, 4 is finished and 5 is stopped. These are real measurements
-of Beebium's model, not made-up data. A run on Beebium at 56d91d02 gave:
+It follows the program through zero page &8F (1 is a question, with &8E
+saying which; 2 is waiting for Break; 4 is finished; 5 is stopped). These are
+real measurements of Beebium's model, not made-up data. A run on Beebium at
+133d76f2 gave:
 
 ```
 Master 128 Tube probe trials: results
  MOS type 3, probe at &E375 as MOS 3.20
  CMOS 5=&CD 15=&2D 16=&82
 1. Empty Tube reads (ok = probe passes)
- M7 int FEE0 ok=75 n=81 24:21 3B:14
- M7 int FEC0 ok=48 n=83 20:65 77:21
- M7 ext FEE0 ok=35 n=69 20:194 77:13
- M7 ext FEC0 ok=68 n=86 7A:19 2E:16
- M0 int FEE0 ok=65 n=222 AC:7 13:6
- M0 int FEC0 ok=63 n=217 24:7 35:6
- M0 ext FEE0 ok=59 n=217 53:7 F3:7
- M0 ext FEC0 ok=50 n=222 07:6 13:6
+ M7 int FEE0 ok=33 n=80 20:213 75:11
+ M7 int FEC0 ok=55 n=90 4C:16 3B:12
+ M7 ext FEE0 ok=36 n=84 20:213 29:12
+ M7 ext FEC0 ok=61 n=81 24:25 32:16
+ M0 int FEE0 ok=60 n=223 15:6 2D:5
+ M0 int FEC0 ok=64 n=217 24:6 A1:6
+ M0 ext FEE0 ok=60 n=227 2F:6 80:6
+ M0 ext FEC0 ok=70 n=223 58:6 63:6
 2. MOS probe through the frame, of 320
- Mode 7: internal 60 external 63
- Mode 0: internal 105 external 89
+ Mode 7: internal 66 external 78
+ Mode 0: internal 92 external 85
 3. Break, workspace set to pass probe
  A: HUNG    B: no hang
 Photograph this screen, or send back
-the disc image. CMOS settings restored.
+the disc image. Thank you.
 ```
+
+With NOTUBE configured (`*CONFIGURE NOTUBE` before starting), test 3 reads
+`skipped: NOTUBE configured`, and a tester who answers N reads
+`skipped: not wanted`.
 
 The screens are random, so the counts in tests 1 and 2 differ from run to run;
 the Break test's result doesn't.
