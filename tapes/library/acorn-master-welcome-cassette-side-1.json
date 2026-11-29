@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "kind": "tape",
+  "filename": "acorn-master-welcome-cassette-side-1.uef",
+  "sha1": "d56ddebc09166687e89fd1210d87a98ddaf37272",
+  "title": "Welcome, side 1",
+  "publisher": "Acorn",
+  "description": "Side 1 of the BBC Master's Welcome cassette: the Welcome program, Modes, Keyboard, Turtle, Adventure and more. Type *TAPE, then CHAIN \"\" and play the tape. When it says this is the last program on this side, eject it and insert Welcome, side 2: that is turning the tape over.",
+  "keywords": ["Welcome tape", "Master", "Modes", "Castle", "Clown", "Shapes", "Cloud", "Patterns", "Keyboard", "Turtle", "Adventure", "Aqua Attack"],
+  "source": "The Stairway to Hell archive's UEF of side 1 (Welcome-BBCMaster-Side1_BM.uef, made with MakeUEF 0.3b, gzipped as published).",
+  "licence": "Acorn's tape, as archived by The Stairway to Hell; redistributed by the decision of Beebium's owner (2026-11-29). To be confirmed during curation.",
+  "requires": {},
+  "models": ["master-128"],
+  "notes": "One cassette, two sides, published as two UEFs; a library tape has one payload, so each side is an item, and turning the tape over is ejecting one and inserting the other (#323). The side's last programs, Aqua Attack, say it is the last program on this side and refer to the Welcome Guide, which sends the user to side 2."
+}

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "kind": "tape",
+  "filename": "acorn-master-welcome-cassette-side-2.uef",
+  "sha1": "c6cfd8ddbff42f983fbf0aa341cd49844025995b",
+  "title": "Welcome, side 2",
+  "publisher": "Acorn",
+  "description": "Side 2 of the BBC Master's Welcome cassette: the utilities, from the Control Panel and TimPaint to the character and envelope designers. Type *TAPE, then *RUN and play the tape for the Control Panel; load the others by name.",
+  "keywords": ["Welcome tape", "Master", "Utilities", "Control Panel", "TimPaint", "CharDes", "Envelope", "Pfill", "Bas128", "Convert"],
+  "source": "The Stairway to Hell archive's UEF of side 2 (Welcome-BBCMaster-Side2_BM.uef, made with MakeUEF 0.3b, gzipped as published).",
+  "licence": "Acorn's tape, as archived by The Stairway to Hell; redistributed by the decision of Beebium's owner (2026-11-29). To be confirmed during curation.",
+  "requires": {},
+  "models": ["master-128"],
+  "notes": "The second side of the cassette whose first side is acorn-master-welcome-cassette-side-1; see that item's notes. The first file, Panel, is machine code, hence *RUN rather than CHAIN."
+}

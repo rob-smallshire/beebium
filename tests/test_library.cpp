@@ -510,7 +510,10 @@ TEST_CASE("The shipped tape sidecars describe their payloads", "[library][bundle
     CHECK(complaints.str().empty());
     std::vector<std::string> ids;
     for (const auto& item : items) ids.push_back(item.id);
-    CHECK(ids == std::vector<std::string>{"acorn-welcome-cassette"});
+    std::sort(ids.begin(), ids.end());
+    CHECK(ids == std::vector<std::string>{"acorn-master-welcome-cassette-side-1",
+                                          "acorn-master-welcome-cassette-side-2",
+                                          "acorn-welcome-cassette"});
 #else
     SKIP("BEEBIUM_TAPE_LIBRARY_DIR is not defined");
 #endif
