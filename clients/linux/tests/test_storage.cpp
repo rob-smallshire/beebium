@@ -535,15 +535,13 @@ TEST_CASE("A borrowed writable disc's row offers Save a Copy and Restore Origina
 
     // The user's own file: its path menu, no library actions.
     CHECK_FALSE(s.row(1)->offers_library_actions());
-    CHECK_FALSE(s.row(1)->actions_button()->isVisibleTo(s.row(1)));
     CHECK(std::unique_ptr<QMenu>(s.row(1)->make_library_menu()) == nullptr);
 
+    // The borrowed disc's pair takes the path actions' place on the row's
+    // own menu; no control of its own carries them.
     CHECK(s.row(0)->offers_library_actions());
-    QToolButton* actions = s.row(0)->actions_button();
-    CHECK(actions->isVisibleTo(s.row(0)));
-    CHECK(actions->autoRaise());
-    CHECK(actions->popupMode() == QToolButton::InstantPopup);
-    CHECK_FALSE(actions->toolTip().isEmpty());
+    CHECK(std::unique_ptr<QMenu>(s.row(0)->make_path_menu()) == nullptr);
+    CHECK(s.row(0)->findChild<QToolButton*>(QStringLiteral("libraryActions")) == nullptr);
     std::unique_ptr<QMenu> menu(s.row(0)->make_library_menu());
     REQUIRE(menu);
     CHECK(action_texts(menu.get()) ==
@@ -576,7 +574,7 @@ TEST_CASE("A borrowed read-only disc offers neither action", "[storage][sidebar]
                                   QStringLiteral("Acorn Welcome Disc 1.22"));
     REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
     CHECK_FALSE(s.row(0)->offers_library_actions());
-    CHECK_FALSE(s.row(0)->actions_button()->isVisibleTo(s.row(0)));
+    CHECK(std::unique_ptr<QMenu>(s.row(0)->make_library_menu()) == nullptr);
 }
 
 TEST_CASE("Restore Original asks first, naming the disc, and keeps the disc if declined",

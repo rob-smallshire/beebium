@@ -592,7 +592,6 @@ TEST_CASE("A borrowed plain UEF offers Save a Copy and Restore Original; a CSW o
                                    QStringLiteral("Acorn Demonstration Tape"));
     REQUIRE(wait_until([&] { return d.row.shows_library_badge(); }));
     CHECK_FALSE(d.row.offers_library_actions());
-    CHECK_FALSE(d.row.actions_button()->isVisibleTo(&d.row));
     d.row.key(CassetteKey::eject)->click();
     REQUIRE(wait_until([&] { return !d.cassette.deck().tape_inserted; }));
 
@@ -600,8 +599,10 @@ TEST_CASE("A borrowed plain UEF offers Save a Copy and Restore Original; a CSW o
                                    QStringLiteral("Acorn Welcome Tape"));
     REQUIRE(wait_until([&] { return d.row.shows_library_badge(); }));
     CHECK(d.row.offers_library_actions());
-    CHECK(d.row.actions_button()->isVisibleTo(&d.row));
-    CHECK(d.row.actions_button()->popupMode() == QToolButton::InstantPopup);
+    // On the row's own menu in place of the path actions; no control of
+    // its own carries them.
+    CHECK(std::unique_ptr<QMenu>(d.row.make_path_menu()) == nullptr);
+    CHECK(d.row.findChild<QToolButton*>(QStringLiteral("libraryActions")) == nullptr);
     std::unique_ptr<QMenu> menu(d.row.make_library_menu());
     REQUIRE(menu);
     QStringList texts;

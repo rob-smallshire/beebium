@@ -104,8 +104,6 @@ public:
     bool eject_stalled() const { return eject_stalled_; }
     QToolButton* browse_button() const { return browse_; }
     QToolButton* eject_button() const { return eject_; }
-    // A borrowed writable disc's Save a Copy... and Restore Original.
-    QToolButton* actions_button() const { return actions_; }
     QPushButton* details_button() const { return details_; }
     QToolButton* dismiss_button() const { return dismiss_; }
     QPushButton* cancel_button() const { return cancel_; }
@@ -128,8 +126,9 @@ public:
     // Only a disc borrowed from the library whose item the library lists
     // as writable: the working copy is the user's to save or discard.
     bool offers_library_actions() const;
-    // Save a Copy... and Restore Original, or none where not offered. The
-    // caller owns it.
+    // Save a Copy... and Restore Original, or none where not offered: the
+    // row's own menu for a borrowed item, in place of the path menu, and on
+    // no control of its own (9.7, 9.8). The caller owns it.
     QMenu* make_library_menu();
     // The name Save a Copy's dialog starts from: the library's own file name.
     QString save_copy_name() const;
@@ -177,8 +176,6 @@ private:
     QToolButton* browse_;
     QMenu* menu_;
     QToolButton* eject_;
-    QToolButton* actions_;
-    QMenu* actions_menu_;
     ConfirmRestore confirm_restore_;
     QPushButton* cancel_;
     QPushButton* force_;

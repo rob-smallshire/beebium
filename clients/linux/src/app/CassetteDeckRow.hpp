@@ -151,11 +151,10 @@ public:
     // writable (a plain UEF): the working copy is the user's to save or
     // discard.
     bool offers_library_actions() const;
-    // Save a Copy... and Restore Original, or none where not offered. The
-    // caller owns it.
+    // Save a Copy... and Restore Original, or none where not offered: the
+    // row's own menu for a borrowed item, in place of the path menu, and on
+    // no control of its own (9.7, 9.8). The caller owns it.
     QMenu* make_library_menu();
-    // A borrowed writable tape's actions, beside Eject.
-    QToolButton* actions_button() const { return actions_; }
     // The name Save a Copy's dialog starts from: the library's file name.
     QString save_copy_name() const;
     // As Save a Copy does once its dialog has a path.
@@ -197,8 +196,6 @@ private:
     QLabel* motor_;
     ElidedLabel* name_;
     QLabel* badge_;
-    QToolButton* actions_;
-    QMenu* actions_menu_;
     ConfirmRestore confirm_restore_;
     ElidedLabel* state_;
     ElidedLabel* metadata_;

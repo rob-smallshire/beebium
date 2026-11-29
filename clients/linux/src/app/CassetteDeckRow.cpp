@@ -417,22 +417,6 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
         keys_[latching]->setCheckable(true);
     }
     keys->addStretch(1);
-    // A borrowed writable tape's own actions, beside Eject; the same menu as
-    // a right-click on the row.
-    actions_ = new QToolButton(key_row_);
-    actions_->setObjectName(QStringLiteral("libraryActions"));
-    actions_->setText(tr("Library Tape Actions"));
-    actions_->setToolTip(tr("Save a copy of this tape, or restore it to its original contents"));
-    actions_->setIcon(QIcon::fromTheme(
-        QStringLiteral("view-more"),
-        QIcon::fromTheme(QStringLiteral("view-more-symbolic"),
-                         style()->standardIcon(QStyle::SP_ToolBarHorizontalExtensionButton))));
-    actions_->setPopupMode(QToolButton::InstantPopup);
-    actions_menu_ = new QMenu(actions_);
-    actions_menu_->setToolTipsVisible(true);
-    actions_->setMenu(actions_menu_);
-    actions_->hide();
-    keys->addWidget(actions_);
     add_key(CassetteKey::eject, QStringLiteral("ejectTape"), tr("Eject tape"),
             themed("media-eject", QStyle::SP_ArrowUp, this));
     layout->addWidget(key_row_);
@@ -524,16 +508,6 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
                 }
                 show_failure(failure);
             });
-    connect(actions_menu_, &QMenu::aboutToShow, this, [this] {
-        actions_menu_->clear();
-        std::unique_ptr<QMenu> built(make_library_menu());
-        if (built) {
-            for (QAction* action : built->actions()) {
-                action->setParent(actions_menu_);
-                actions_menu_->addAction(action);
-            }
-        }
-    });
     connect(&cassette_, &SessionCassette::library_insert_finished, this,
             [this](const QString& title, const CassetteOutcome& outcome) {
                 if (!outcome.ok) {  // never recent: Recent is the user's own files
@@ -687,7 +661,6 @@ void CassetteDeckRow::present() {
     key_row_->setVisible(inserted);
     empty_row_->setVisible(!inserted);
     badge_->setVisible(deck.borrowed());
-    actions_->setVisible(offers_library_actions());
     const double duration = deck.tape.duration_seconds;
     // An unknown length has the counter alone, with no proportional timeline.
     duration_->setVisible(duration > 0.0);

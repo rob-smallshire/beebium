@@ -228,28 +228,13 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     browse_->setPopupMode(QToolButton::MenuButtonPopup);
     menu_ = new QMenu(browse_);
     browse_->setMenu(menu_);
-    // A borrowed writable disc's own actions, a click away beside Eject;
-    // the same menu as a right-click on the row.
-    actions_ = new QToolButton(this);
-    actions_->setObjectName(QStringLiteral("libraryActions"));
-    actions_->setText(tr("Library Disc Actions"));
-    actions_->setToolTip(tr("Save a copy of this disc, or restore it to its original contents"));
-    actions_->setIcon(QIcon::fromTheme(
-        QStringLiteral("view-more"),
-        QIcon::fromTheme(QStringLiteral("view-more-symbolic"),
-                         style()->standardIcon(QStyle::SP_ToolBarHorizontalExtensionButton))));
-    actions_->setPopupMode(QToolButton::InstantPopup);
-    actions_menu_ = new QMenu(actions_);
-    actions_menu_->setToolTipsVisible(true);
-    actions_->setMenu(actions_menu_);
-    actions_->hide();
     eject_ = new QToolButton(this);
     eject_->setObjectName(QStringLiteral("eject"));
     eject_->setText(tr("Eject"));
     eject_->setToolTip(tr("Eject disc"));
     eject_->setIcon(QIcon::fromTheme(QStringLiteral("media-eject"),
                                      style()->standardIcon(QStyle::SP_ArrowUp)));
-    for (QToolButton* button : {browse_, eject_, actions_}) {
+    for (QToolButton* button : {browse_, eject_}) {
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setAutoRaise(true);
         button->setIconSize(QSize(20, 20));
@@ -259,7 +244,7 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     force_ = new QPushButton(tr("Force Eject"), this);
     force_->setToolTip(tr("Remove the disc now, without waiting for the drive to stop"));
     for (QWidget* widget : {static_cast<QWidget*>(browse_), static_cast<QWidget*>(eject_),
-                            static_cast<QWidget*>(actions_), static_cast<QWidget*>(cancel_),
+                            static_cast<QWidget*>(cancel_),
                             static_cast<QWidget*>(force_)}) {
         widget->setFocusPolicy(Qt::NoFocus);  // the keys stay the machine's
     }
@@ -267,22 +252,11 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     actions->addStretch(1);
     actions->addWidget(cancel_);
     actions->addWidget(force_);
-    actions->addWidget(actions_);
     actions->addWidget(eject_);
     layout->addLayout(actions);
 
     connect(browse_, &QToolButton::clicked, this, &DriveRow::browse);
     connect(menu_, &QMenu::aboutToShow, this, &DriveRow::rebuild_menu);
-    connect(actions_menu_, &QMenu::aboutToShow, this, [this] {
-        actions_menu_->clear();
-        std::unique_ptr<QMenu> built(make_library_menu());
-        if (built) {
-            for (QAction* action : built->actions()) {
-                action->setParent(actions_menu_);
-                actions_menu_->addAction(action);
-            }
-        }
-    });
     connect(eject_, &QToolButton::clicked, this, [this] { discs_.eject(number_, false); });
     connect(cancel_, &QPushButton::clicked, this, [this] { discs_.cancel_eject(number_); });
     connect(force_, &QPushButton::clicked, this, [this] { discs_.eject(number_, true); });
@@ -403,7 +377,6 @@ void DriveRow::present() {
                                    "and library discs")
                               : tr("The server is on another host, so it cannot open files here; "
                                    "the arrow offers its library discs"));
-    actions_->setVisible(state == DriveInfo::State::loaded && offers_library_actions());
     eject_->setVisible(state != DriveInfo::State::ejecting);
     eject_->setEnabled(state == DriveInfo::State::loaded);
     cancel_->setVisible(state == DriveInfo::State::ejecting);
