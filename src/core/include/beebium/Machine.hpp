@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -153,6 +153,7 @@ public:
         video_binding_.reset();
         state_.cycle_count = 0;
         reset_cycle_.store(0, std::memory_order_relaxed);
+        irq_delay_line_ = false;
         in_reset_ = false;
         in_nmi_handler_ = false;
         in_irq_handler_ = false;
@@ -383,7 +384,7 @@ private:
         }
 
         // IRQ handling - poll aggregator and set CPU IRQ line
-        update_irq(state_.memory.poll_irq() != 0);
+        update_irq(delayed_irq(state_.memory.poll_irq() != 0));
 
         // NMI handling — disc controller at 1MHz, Econet at 2MHz.
         //
@@ -1060,6 +1061,23 @@ private:
         if (on_guest_ready_) on_guest_ready_();
     }
 
+    // The IRQ level the CPU sees this cycle. A machine whose interrupt
+    // reaches the CPU later than the Model B's declares IRQ_DELAY_CYCLES
+    // (the Master 128: one), and the level passes through that many cycles
+    // of the CPU's clock first; stretch cycles, which stop that clock, do
+    // not advance it.
+    bool delayed_irq(bool level) {
+        if constexpr (requires { MemoryPolicy::IRQ_DELAY_CYCLES; }) {
+            static_assert(MemoryPolicy::IRQ_DELAY_CYCLES == 1,
+                          "only a one-cycle IRQ delay is modelled");
+            const bool seen = irq_delay_line_;
+            irq_delay_line_ = level;
+            return seen;
+        } else {
+            return level;
+        }
+    }
+
     // Drive the CPU's IRQ input to the level of the IRQ sources, sampled
     // every cycle. M6502_SetDeviceIRQ sets or clears the device bits and
     // copies them to irq_flags; the core only ever sets irq_flags to
@@ -1146,6 +1164,7 @@ private:
     // Interrupt handler tracking (for debugger)
     bool in_nmi_handler_ = false;
     bool in_irq_handler_ = false;
+    bool irq_delay_line_ = false;  // see delayed_irq()
 
     // 1MHz bus stretch handling
     // When CPU accesses a 1MHz peripheral, we insert extra cycles

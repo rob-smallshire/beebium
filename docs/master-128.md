@@ -43,8 +43,6 @@ Modelled:
 
 Not modelled, or simplified:
 
-- The extra cycle the Master takes to enter an IRQ handler (research section 1.2) is not
-  modelled: it is a CPU library question, left open.
 - The clock's IRQ output reaches the CPU only through link LK4, unmade as shipped, so it is
   not wired.
 - One coprocessor at a time, on either Tube.
@@ -76,9 +74,9 @@ The sideways banks (`Master128Hardware::slot_topology`):
 
 ### ROMSEL (&FE30-&FE33)
 
-Bits 0-3 select the bank and bit 7 pages ANDY. The register is readable, and all eight bits
-read back as written: no measurement of ROMSEL's bits 4-6 exists, so this is an assumption
-(research section 5 item 2).
+Bits 0-3 select the bank and bit 7 pages ANDY. The register is readable: those five bits
+read back as written, and bits 4-6 are not kept and read 0 (measured on a real Master,
+`tools/hardware-trials/master-bus/results/`; research section 5 item 2).
 
 ### ACCCON (&FE34-&FE37)
 
@@ -108,9 +106,10 @@ An opcode fetch is never redirected, since the flag it sets is true only for add
 outside &3000-&7FFF.
 
 X wins over E, so with X set and E clear the VDU driver's own writes land in LYNNE (the
-Planet Nubium corner, research section 1.1). Y leaves E alone, as Acorn describes it;
-`Y_SUPPRESSES_E` is the constant to flip if a real Master shows the B2 and beebjit rule
-instead (section 5 item 1).
+Planet Nubium corner, research section 1.1). Y suppresses E (`Y_SUPPRESSES_E`): with Y set,
+an instruction fetched from HAZEL reaches main RAM at &3000-&7FFF unless X is set, as B2,
+beebjit and jsbeeb have it, though Acorn describes E without Y (measured on a real Master,
+`tools/hardware-trials/master-bus/results/`; section 5 item 1).
 
 An access made without an instruction behind it, a debugger's or a client's
 (`read`, `write`, `peek`), sees LYNNE by X alone. `read_with_pc` and `write_with_pc` make
@@ -127,14 +126,14 @@ no Mode 7 alias at &3C00: teletext addresses are &7C00-&7FFF, as on every model.
 
 | Address | Device |
 |---|---|
-| &FE00-&FE07 | CRTC |
+| &FE00-&FE07 | CRTC; the address register (even addresses) is write only, a read is the stale bus |
 | &FE08-&FE0F | ACIA |
 | &FE10-&FE17 | Serial ULA |
 | &FE18-&FE1F | uPD7002 ADC (registers mirrored every four) |
-| &FE20-&FE23 | Video ULA (decodes four bytes; no INTON) |
+| &FE20-&FE23 | Video ULA (decodes four bytes; no INTON): write only, a read is the stale bus |
 | &FE24-&FE27 | 1770 drive control latch: write only, a read is the stale bus |
 | &FE28-&FE2B | 1770 registers |
-| &FE2C-&FE2F | undecoded: the stale bus (as B-Em has it; section 5 item 3) |
+| &FE2C-&FE2F | undecoded: the stale bus |
 | &FE30-&FE33 | ROMSEL |
 | &FE34-&FE37 | ACCCON |
 | &FE38-&FE3B | Econet INTOFF: any access; a read is the stale bus |
@@ -151,7 +150,8 @@ no Mode 7 alias at &3C00: teletext addresses are &7C00-&7FFF, as on every model.
 `Master128Hardware::is_1mhz_access`, which `CpuBinding` uses in place of the Model B's map.
 Accesses to &FE00-&FE1F, &FE28-&FE2B and &FE40-&FE9F, and to FRED and JIM while IFJ is
 clear, wait for the 1 MHz clock, at the Model B's cost in cycles. This is beebjit's and B2's
-table; whether the 1770's registers are 1 MHz or 2 MHz is unmeasured (section 5 item 4). The
+table, and a real Master agrees at every address it was timed at, the 1770's registers among
+them (measured on a real Master, `tools/hardware-trials/master-bus/results/`). The
 Master holds RDY with Phi2 constant where the B stretches the clock; the cost in cycles is
 the same, so Beebium's stretching stands for it.
 
@@ -166,6 +166,17 @@ real Masters with the Tube probe trial disc (#322, `tools/hardware-trials/tube-p
 &FEC0 and the internal socket follow the screen, the external Tube reads &FF every time. `VideoBinding` reports every character
 fetch to the policy (`note_video_fetch`), whether or not the picture is rendered. ANFS's
 ADLC probe and read-invert-write RAM detection depend on it (research section 1.2).
+
+### Interrupt timing
+
+A VIA's interrupt reaches the Master's CPU one 2 MHz cycle later than the Model B's: the
+policy declares `IRQ_DELAY_CYCLES = 1`, and `Machine::delayed_irq` passes the IRQ level
+through one cycle of the CPU's clock before the CPU samples it. Entry itself takes seven
+cycles, as on the Model B. A real Master measured this (the bus trial disc's test 4,
+`tools/hardware-trials/master-bus/results/`, #303). Its reads rule out the eighth cycle of
+entry that research section 1.2 reported, and a two-cycle delay. They cannot say whether the
+VIAs raise IRQ later or the 65SC12 samples it later; the delay applies to every IRQ source,
+the Tube's and the ADLC's included. NMI is not delayed: nothing has measured it.
 
 ## The clock and the CMOS RAM
 
@@ -377,6 +388,7 @@ them.
 | Test | What it covers |
 |---|---|
 | `tests/test_master_128_hardware.cpp` | each paging rule: ROMSEL and ACCCON readback, ANDY, HAZEL, X, E at &BFFF, &C000, &DFFF and &E000 and across an opcode fetch, the X=1 E=0 corner, Y with E, D below &3000, TST, IRR; the stale bus; the 1 MHz map with IFJ; Break; the ADC; INTOFF/INTON and the CMOS station; the 1770's latch and registers; ITU steering; IFJ routing; the modem mirror; LK18/LK19; a cartridge provider |
+| `tests/test_master_128_irq_timing.cpp` | a VIA's IRQ taken one cycle later than on the Model B, by the NOPs run before entry for two alignments |
 | `tests/test_master_128_clock.cpp` | the clock through the System VIA: a CMOS byte written and read, CE gating, the DS-edge write, the clock driving port A only while a read's DS is high, RESET on Break, the seed's bytes, the unit |
 | `tests/test_mc146818_battery_unit.cpp` (shared with the Integra-B) | the battery-backed unit: the 64-byte image and 8-byte offset layout, layout version 1, a negative offset, wrong sizes refused |
 | `tests/test_mc146818_rtc.cpp` (shared with the Integra-B) | the chip: the six-bit address decode, register C cleared on read, register D's VRT, the RESET pin clearing PIE, AIE, UIE, SQWE and the flags and nothing else, the UIP window |
@@ -394,15 +406,13 @@ them.
 Each is coded as the stated assumption, with a comment naming it, so a hardware measurement
 can change it (research section 5):
 
-- ROMSEL bits 4-6 read back as written (item 2).
-- Y does not suppress E (`Y_SUPPRESSES_E`, item 1).
 - TST reads &FC00-&FFFF from the MOS ROM (item 10).
 - D with screen addresses below &3000 shows ANDY and HAZEL (item 9).
-- &FE2C-&FE2F is undecoded (item 3). That the stale bus is the video system's fetch is measured for &FEC0 and the internal Tube socket (#322); which fetch, to the cycle, is not.
-- The 1770's registers are 1 MHz (item 4).
+- That the stale bus is the video system's fetch is measured for &FEC0 and the internal Tube socket (#322); which fetch, to the cycle, is not. A real Master's undriven 1 MHz reads sometimes read bit 6 as 1 where the bus held 0 (the bus trial disc); that is not modelled.
 - The keypad's matrix positions are the manual's (item 8).
-- The 65C12 timing passes dp111's 1 MHz suite; the extra IRQ entry cycle, the 2 MHz build and
-  a real Master's run are open (item 7).
+- The 65C12 timing passes dp111's 1 MHz suite; the 2 MHz build and a real Master's run of it
+  are open (item 7). Whether the IRQ's one-cycle delay belongs to the VIAs or to the 65SC12
+  is not known (see "Interrupt timing").
 
 ## Not yet built
 
@@ -412,4 +422,3 @@ can change it (research section 5):
 - Hot plugging of cartridges.
 - An inspection read of the machine's paging variables, the condition names' values.
 - The configurators' recording of `at` in both clients.
-- The extra IRQ entry cycle.

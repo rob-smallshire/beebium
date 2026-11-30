@@ -2668,6 +2668,11 @@ add_executable(test_master_128_hardware test_master_128_hardware.cpp)
 target_link_libraries(test_master_128_hardware PRIVATE beebium_core Catch2::Catch2WithMain)
 catch_discover_tests(test_master_128_hardware)
 
+# BBC Master 128: when the CPU takes a VIA's IRQ, against the Model B (#303)
+add_executable(test_master_128_irq_timing test_master_128_irq_timing.cpp)
+target_link_libraries(test_master_128_irq_timing PRIVATE beebium_core Catch2::Catch2WithMain)
+catch_discover_tests(test_master_128_irq_timing)
+
 add_executable(test_master_128_clock test_master_128_clock.cpp)
 target_link_libraries(test_master_128_clock PRIVATE beebium_core Catch2::Catch2WithMain)
 catch_discover_tests(test_master_128_clock)

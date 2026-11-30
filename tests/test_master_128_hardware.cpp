@@ -183,7 +183,7 @@ TEST_CASE("Master 128 sideways topology: cartridge banks, RAM 4-7, IC27, the MOS
     for (uint8_t slot = 4; slot <= 7; ++slot) CHECK(hw->sideways.bank_type(slot) == SlotType::Ram);
 }
 
-TEST_CASE("Master 128 ROMSEL reads back what was written, at all four addresses",
+TEST_CASE("Master 128 ROMSEL reads back bits 0-3 and 7, at all four addresses",
           "[master128][hardware][romsel]") {
     auto hw = std::make_unique<HW>();
     hw->write(0xFE30, 0x8C);
@@ -191,11 +191,14 @@ TEST_CASE("Master 128 ROMSEL reads back what was written, at all four addresses"
     CHECK(hw->read(0xFE33) == 0x8C);
     CHECK(hw->sideways.selected_bank() == 12);
     CHECK(hw->andy_paged());
-    // Bits 4-6 read back as written (an assumption: research section 5 item 2).
+    // Bits 4-6 read 0, whatever was written (measured on a real Master,
+    // tools/hardware-trials/master-bus/results).
     hw->write(0xFE31, 0x75);
-    CHECK(hw->read(0xFE32) == 0x75);
+    CHECK(hw->read(0xFE32) == 0x05);
     CHECK(hw->sideways.selected_bank() == 5);
     CHECK_FALSE(hw->andy_paged());
+    hw->write(0xFE30, 0xFF);
+    CHECK(hw->read(0xFE30) == 0x8F);
 }
 
 TEST_CASE("Master 128 ACCCON keeps all eight bits and reads them back",
@@ -302,15 +305,18 @@ TEST_CASE("Master 128 X set with E clear: the VDU driver's writes land in LYNNE"
     CHECK(read_by_lda_at(0xC100, HW::ACCCON_X) == Reached::Lynne);
 }
 
-TEST_CASE("Master 128 Y leaves E alone for code in HAZEL's window",
+TEST_CASE("Master 128 Y suppresses E for code in HAZEL's window",
           "[master128][hardware][shadow]") {
-    // Acorn describes E without Y; Y_SUPPRESSES_E is the assumption to flip
-    // if the hardware says otherwise (research section 5 item 1).
-    STATIC_REQUIRE_FALSE(HW::Y_SUPPRESSES_E);
+    // Measured on a real Master (tools/hardware-trials/master-bus/results):
+    // with Y set, code in HAZEL reaches main RAM at &3000 whatever E says.
     auto hw = std::make_unique<HW>();
     hw->write(0xFE34, HW::ACCCON_E | HW::ACCCON_Y);
-    CHECK(hw->lynne_selected(/*vdu=*/true));
+    CHECK_FALSE(hw->lynne_selected(/*vdu=*/true));
     CHECK_FALSE(hw->lynne_selected(/*vdu=*/false));
+    hw->write(0xFE34, HW::ACCCON_E);
+    CHECK(hw->lynne_selected(/*vdu=*/true));
+    hw->write(0xFE34, HW::ACCCON_X | HW::ACCCON_Y);
+    CHECK(hw->lynne_selected(/*vdu=*/true));
 }
 
 TEST_CASE("Master 128 D shows LYNNE, and ANDY and HAZEL below &3000",
@@ -368,7 +374,11 @@ TEST_CASE("Master 128 unmapped SHEILA and empty banks read as the last video fet
     hw->main_ram.write(0x7C00, 0x20);
     hw->note_video_fetch(VideoFetch{0x2000, 0});
     CHECK(hw->stale_bus() == 0x20);
-    for (uint16_t addr : {uint16_t{0xFE24}, uint16_t{0xFE2F}, uint16_t{0xFE38}, uint16_t{0xFE3C},
+    // The Video ULA and the CRTC's address register (the even addresses at
+    // &FE00-&FE07) are not readable (measured: research section 5 item 3).
+    for (uint16_t addr : {uint16_t{0xFE00}, uint16_t{0xFE02}, uint16_t{0xFE04}, uint16_t{0xFE06},
+                          uint16_t{0xFE20}, uint16_t{0xFE21}, uint16_t{0xFE23},
+                          uint16_t{0xFE24}, uint16_t{0xFE2F}, uint16_t{0xFE38}, uint16_t{0xFE3C},
                           uint16_t{0xFE80}, uint16_t{0xFE9F}, uint16_t{0xFEC0}, uint16_t{0xFEDF},
                           uint16_t{0xFEA0}}) {
         INFO("address " << std::hex << addr);

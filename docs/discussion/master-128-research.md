@@ -451,7 +451,7 @@ an opcode at &DFFF is not tested, since its operand would come from the MOS ROM.
 Its first run, on Bobblen's Master (MOS 3.20, 2026-11-30;
 `tools/hardware-trials/master-bus/results/`), found:
 - item 1: with Y = 1, E has no effect on code in HAZEL or straddling &BFFF/&C000 (Y
-  suppresses E, as B2, beebjit and jsbeeb have it; Beebium does not yet);
+  suppresses E, as B2, beebjit and jsbeeb have it);
 - item 2: ROMSEL bits 4-6 read 0, the other bits and all of ACCCON's (TST aside) read back;
 - items 3 and 6: the Video ULA and the CRTC's address register read as the stale data bus;
   the ADC decodes eight bytes; the 1770 latch, &FE2C-&FE2F and &FEC0 are stale;
@@ -459,6 +459,8 @@ Its first run, on Bobblen's Master (MOS 3.20, 2026-11-30;
 - item 7: no eighth cycle of IRQ entry; the interrupt reaches the CPU one 2 MHz cycle later
   than in Beebium (#303);
 - item 11: nothing answers at &FE80-&FE9F.
+
+Beebium's Master now follows each of these (`docs/master-128.md`).
 
 The items:
 

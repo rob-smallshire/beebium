@@ -94,17 +94,19 @@ struct MosRomSet {
 //   parts, locked; 8 is the IC27 socket; 0-3 the two cartridge slots.
 //
 // The two paging registers are readable:
-//   ROMSEL &FE30-&FE33  bits 0-3 bank, bit 7 ANDY
+//   ROMSEL &FE30-&FE33  bits 0-3 bank, bit 7 ANDY; bits 4-6 are not kept
+//                       and read 0
 //   ACCCON &FE34-&FE37  IRR TST IFJ ITU Y X E D (bit 7 to bit 0)
 //
-// SHEILA (section 1.2): the ADC at &FE18, the Video ULA at &FE20-&FE23 only,
+// SHEILA (section 1.2): the CRTC at &FE00-&FE07, whose address register
+// (the even addresses) is not readable, the ADC at &FE18, the Video ULA at
+// &FE20-&FE23 only (write only: a read is the stale data bus),
 // the 1770's drive control latch at &FE24-&FE27 (write only: a read is the
 // stale data bus) and its registers at &FE28-&FE2B, ROMSEL and ACCCON,
 // Econet's INTOFF at &FE38 and INTON at &FE3C, the VIAs, the ADLC at
-// &FEA0, the Tube at &FEE0. &FE2C-&FE2F (undecoded, as B-Em has it;
-// unmeasured, research section 5 item 3), the modem connector (&FE80-&FE9F)
-// and &FEC0-&FEDF read as the stale data bus until something is decoded
-// there. The modem connector (PL12, the attachment point "modem-connector")
+// &FEA0, the Tube at &FEE0. &FE2C-&FE2F (undecoded), the modem connector
+// (&FE80-&FE9F) and &FEC0-&FEDF read as the stale data bus until something
+// is decoded there. The modem connector (PL12, the attachment point "modem-connector")
 // is selected by nMODEM at &FE80-&FE9F, at 1 MHz; it carries A0-A3 only, so
 // its 32 bytes are 16 registers mirrored once. Nothing is fitted to it yet.
 //
@@ -218,11 +220,21 @@ public:
     static constexpr uint8_t ACCCON_E = 0x02;
     static constexpr uint8_t ACCCON_D = 0x01;
 
-    // Whether ACCCON Y suppresses E for code in &C000-&DFFF, as B2, beebjit
-    // and jsbeeb have it ((Y and X) or (not Y and E)). Acorn describes E
-    // without Y, and B-Em, BeebEm and MAME ignore Y; unmeasured (research
-    // section 5 item 1). It matters only to code running out of HAZEL.
-    static constexpr bool Y_SUPPRESSES_E = false;
+    // ROMSEL keeps bits 0-3 and 7; bits 4-6 read 0 (measured on a real
+    // Master, research section 5 item 2).
+    static constexpr uint8_t ROMSEL_KEPT_BITS = 0x8F;
+
+    // Whether ACCCON Y suppresses E for code in &C000-&DFFF ((Y and X) or
+    // (not Y and E)). A real Master does (research section 5 item 1), as
+    // B2, beebjit and jsbeeb have it; Acorn describes E without Y, and B-Em,
+    // BeebEm and MAME ignore Y. It matters only to code running out of HAZEL.
+    static constexpr bool Y_SUPPRESSES_E = true;
+
+    // A VIA's interrupt reaches the CPU one 2 MHz cycle after the Model B's
+    // would: the Machine delays the CPU's IRQ input by this many cycles.
+    // Measured on a real Master (research section 5 item 7, #303); entry
+    // itself takes the seven cycles it takes on the Model B.
+    static constexpr unsigned IRQ_DELAY_CYCLES = 1;
 
     static constexpr PacingConfig default_pacing_config() {
         return {
@@ -351,6 +363,27 @@ public:
         uint8_t read(uint16_t) const { return stale; }
         uint8_t peek(uint16_t) const { return stale; }
         void write(uint16_t, uint8_t) {}
+    };
+
+    // The CRTC (&FE00-&FE07): its address register, at the even addresses,
+    // is write only, so a read there is the stale data bus; the odd
+    // addresses read the data register as the chip answers.
+    struct CrtcRegion {
+        Crtc6845& crtc;
+        const uint8_t& stale;
+        uint8_t read(uint16_t offset) const { return (offset & 1) ? crtc.read(offset) : stale; }
+        uint8_t peek(uint16_t offset) const { return read(offset); }
+        void write(uint16_t offset, uint8_t value) { crtc.write(offset, value); }
+    };
+
+    // The Video ULA (&FE20-&FE23): write only, so a read is the stale data
+    // bus.
+    struct VideoUlaRegion {
+        VideoUla& ula;
+        const uint8_t& stale;
+        uint8_t read(uint16_t) const { return stale; }
+        uint8_t peek(uint16_t) const { return stale; }
+        void write(uint16_t offset, uint8_t value) { ula.write(offset, value); }
     };
 
     // The 1770's drive control latch (&FE24-&FE27): write only, so a read
@@ -486,6 +519,8 @@ public:
     SerialUlaRegion serial_ula_region_{serial_socket};
     EconetAdlcRegion econet_adlc_region_{econet_socket};
     StaleBusRegion stale_bus_region_{stale_bus_};
+    CrtcRegion crtc_region_{crtc, stale_bus_};
+    VideoUlaRegion video_ula_region_{video_ula, stale_bus_};
     DiscLatchRegion disc_latch_region_{disc_controller, stale_bus_};
     DiscRegisterRegion disc_register_region_{disc_controller};
     EconetIntoffRegion econet_intoff_region_{econet_socket, stale_bus_};
@@ -502,11 +537,11 @@ public:
     using MemoryMapType = decltype(
         MemoryMap{
             make_region<0xFC00, 0xFDFF>(std::declval<FredJimRegion&>()),
-            make_region<0xFE00, 0xFE07, Mirror<0x07>>(std::declval<Crtc6845&>()),
+            make_region<0xFE00, 0xFE07, Mirror<0x07>>(std::declval<CrtcRegion&>()),
             make_region<0xFE08, 0xFE0F, Mirror<0x01>>(std::declval<SerialAciaRegion&>()),
             make_region<0xFE10, 0xFE17, Mirror<0x07>>(std::declval<SerialUlaRegion&>()),
             make_region<0xFE18, 0xFE1F, Mirror<0x03>>(std::declval<Upd7002&>()),
-            make_region<0xFE20, 0xFE23, Mirror<0x01>>(std::declval<VideoUla&>()),
+            make_region<0xFE20, 0xFE23, Mirror<0x01>>(std::declval<VideoUlaRegion&>()),
             make_region<0xFE24, 0xFE27>(std::declval<DiscLatchRegion&>()),
             make_region<0xFE28, 0xFE2B, Mirror<0x03>>(std::declval<DiscRegisterRegion&>()),
             make_region<0xFE2C, 0xFE2F>(std::declval<StaleBusRegion&>()),
@@ -1167,7 +1202,7 @@ private:
     }
 
     void write_romsel(uint8_t value) {
-        romsel_ = value;
+        romsel_ = value & ROMSEL_KEPT_BITS;
         sideways.select_bank(value & ROMSEL_BANK_MASK);
     }
 
@@ -1218,11 +1253,11 @@ private:
         // Order matters: first match wins. I/O regions overlay the MOS ROM.
         return MemoryMap{
             make_region<0xFC00, 0xFDFF>(fred_jim_region_),
-            make_region<0xFE00, 0xFE07, Mirror<0x07>>(crtc),
+            make_region<0xFE00, 0xFE07, Mirror<0x07>>(crtc_region_),
             make_region<0xFE08, 0xFE0F, Mirror<0x01>>(serial_acia_region_),
             make_region<0xFE10, 0xFE17, Mirror<0x07>>(serial_ula_region_),
             make_region<0xFE18, 0xFE1F, Mirror<0x03>>(analogue_converter_),
-            make_region<0xFE20, 0xFE23, Mirror<0x01>>(video_ula),
+            make_region<0xFE20, 0xFE23, Mirror<0x01>>(video_ula_region_),
             make_region<0xFE24, 0xFE27>(disc_latch_region_),
             make_region<0xFE28, 0xFE2B, Mirror<0x03>>(disc_register_region_),
             make_region<0xFE2C, 0xFE2F>(stale_bus_region_),
