@@ -75,7 +75,9 @@ For Beebium:
 - **Break:** no hardware policy resets the 6845 at Break; only power-on does
   (#322, matching B2, B-Em, BeebEm, jsbeeb, beebjit and MAME). On the Master
   this is what the drawing shows; on the Model B and B+ it is the emulators'
-  consensus, not yet measured.
+  consensus, not yet measured. Nor does Break reset the Video ULA (IC42
+  VIDPROC) or the SAA5050 (IC32): the drawing shows neither has a reset pin
+  (`docs/reset-and-break.md`).
 - **Cartridges:** `CartridgeSlot` (`extension/CartridgeSlot.hpp`) doesn't
   expose CRTC RST, or any connector signal other than the two banks. A
   cartridge that drives it would need two things: a slot method to assert and

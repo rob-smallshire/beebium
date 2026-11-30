@@ -254,6 +254,38 @@ TEMPLATE_TEST_CASE("Break leaves the 6845 running; power-on resets it", "[reset]
     CHECK(hw->crtc.column() == 0);
 }
 
+// Neither the Video ULA nor the SAA5050 has a reset pin (the Master 128's
+// circuit diagram: IC42 VIDPROC and IC32 5050; the same parts on every
+// model), so Break leaves their state alone; the SAA5050 keeps in step from
+// DEW and LOSE. No emulator resets either at Break (#322). Power-on gives
+// them a defined state, which on the real chips is whatever they come up in.
+TEMPLATE_TEST_CASE("Break leaves the Video ULA and the SAA5050 alone; power-on resets them",
+                   "[reset][break][video]",
+                   ModelBHardware, ModelBPlusHardware, ModelBPlus128KHardware,
+                   ModelBRomRamBoardHardware, ModelBAtplSidewiseHardware,
+                   ModelBWatfordRomRamHardware, ModelBIntegraBHardware, Master128Hardware) {
+    auto hw = std::make_unique<TestType>();
+    hw->video_ula.write(0, 0x4B);          // Mode 7's control register
+    hw->video_ula.write(1, 0xF0);          // logical 15 -> physical 7 (white)
+    const uint8_t palette_15 = hw->video_ula.palette(15);
+    hw->saa5050.set_crs(true);
+    for (int i = 0; i < 5; ++i) hw->saa5050.end_of_line();
+    const uint8_t line = hw->saa5050.line();
+    REQUIRE(line != 0);
+
+    hw->soft_reset();
+    CHECK(hw->video_ula.control() == 0x4B);
+    CHECK(hw->video_ula.palette(15) == palette_15);
+    CHECK(hw->saa5050.crs());
+    CHECK(hw->saa5050.line() == line);
+
+    hw->reset();
+    CHECK(hw->video_ula.control() == 0);
+    CHECK(hw->video_ula.palette(15) == 0);
+    CHECK_FALSE(hw->saa5050.crs());
+    CHECK(hw->saa5050.line() == 0);
+}
+
 TEST_CASE("Soft reset does not clear RAM", "[reset]") {
     REQUIRE(roms_available());
     ModelB machine;

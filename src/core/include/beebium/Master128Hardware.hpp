@@ -749,9 +749,8 @@ public:
     // paging registers and the clock's RESET pin are on the reset line.
     void soft_reset() {
         user_via.reset();
-        // Not the 6845: Break does not reach its RESET (#322).
-        video_ula.reset();
-        saa5050.reset();
+        // Not the 6845, the Video ULA or the SAA5050: Break does not reach the
+        // 6845's RESET, and the other two have none (#322).
         sound_chip.reset();
         addressable_latch.reset();
         reset_paging();
