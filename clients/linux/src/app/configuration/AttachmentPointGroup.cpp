@@ -168,10 +168,10 @@ AttachmentPointGroup::AttachmentPointGroup(NewMachineDialog& dialog, ExtensionsD
                                       : tr("Provides sideways banks %1 and %2.")
                                             .arg(numbers.join(QStringLiteral(", ")), last));
                 rows->addWidget(provides);
+                // By number: a cartridge's banks may share a label.
                 for (const auto& socket : banks) {
-                    QPushButton* link =
-                        section_link(tr("%1 in Memory").arg(text(socket.label)), frame);
                     const int slot = socket.slots.empty() ? -1 : socket.slots.front();
+                    QPushButton* link = section_link(tr("Bank %1 in Memory").arg(slot), frame);
                     connect(link, &QPushButton::clicked, this, [this, slot] {
                         dialog_.reveal(SidebarMode::memory, std::to_string(slot));
                     });

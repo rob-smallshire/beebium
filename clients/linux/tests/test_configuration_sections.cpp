@@ -853,7 +853,8 @@ ordered_json master_128_with_mos(const char* mos, const char* dfs, const char* t
 
 }  // namespace
 
-TEST_CASE("A Master's banks from its MOS say so, and follow a new MOS", "[configuration][memory][mos]") {
+TEST_CASE("A Master's banks from its MOS follow a new MOS, their captions not claiming them from it",
+          "[configuration][memory][mos]") {
     ConfigurationFixture f(
         master_128_with_mos("acorn-mos_3_20.rom", "acorn-dfs_2_24.rom", "acorn-terminal_1_20_mos_3_20.rom"),
         [](ConfigurationFixture& fixture) { fixture.schema_text = master_128_schema_text(); });
@@ -861,8 +862,9 @@ TEST_CASE("A Master's banks from its MOS say so, and follow a new MOS", "[config
     REQUIRE(memory->row_count() > 2);
     // Bank 15 first, the highest priority.
     CHECK(memory->row_title(0)->text() == QStringLiteral("acorn-terminal_1_20_mos_3_20.rom"));
-    CHECK(memory->row_caption(0)->text().endsWith(QStringLiteral("From the MOS")));
-    CHECK(memory->row_caption(1)->text().endsWith(QStringLiteral("From the MOS")));
+    // They share a device with the MOS; the label and the title say which.
+    CHECK_FALSE(memory->row_caption(0)->text().contains(QStringLiteral("MOS")));
+    CHECK_FALSE(memory->row_caption(1)->text().contains(QStringLiteral("MOS")));
 
     // The server re-derives the banks for MOS 3.50; the draft takes them.
     f.resolved = master_128_with_mos("acorn-mos_3_50.rom", "acorn-dfs_2_45.rom", "acorn-terminal_1_20_mos_3_50.rom");
@@ -899,7 +901,6 @@ TEST_CASE("An image chosen for a MOS bank is the user's, and its diagnostic show
     browse->trigger();
     CHECK(f.dialog->draft().get("/sideways_bank/slots/1") == ordered_json::parse(
               R"({"slot": 15, "type": "rom", "image_uri": "/home/me/roms/acorn-terminal_1_20_mos_3_50.rom"})"));
-    CHECK_FALSE(memory->row_caption(0)->text().contains(QStringLiteral("From the MOS")));
     REQUIRE(wait_until([&] { return !f.dialog->diagnostics().empty(); }));
     bool shown = false;
     for (QLabel* label : memory->findChildren<QLabel*>()) {

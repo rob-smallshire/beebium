@@ -267,8 +267,9 @@ TEST_CASE("A fitted cartridge's view lists the banks it provides, each a way to 
     CHECK(shows(rear, QStringLiteral("Provides sideways banks 0 and 1.")));
     const auto links = rear->bank_links("acorn-rom-cartridge");
     REQUIRE(links.size() == 2);
-    CHECK(links[0]->text() == QStringLiteral("Rear cartridge in Memory"));
-    CHECK(links[1]->text() == QStringLiteral("Rear cartridge in Memory"));
+    // Both banks are labelled "Rear cartridge": the links name the bank.
+    CHECK(links[0]->text() == QStringLiteral("Bank 0 in Memory"));
+    CHECK(links[1]->text() == QStringLiteral("Bank 1 in Memory"));
     // The front slot holds none: nothing listed.
     REQUIRE(peripherals->group("cartridge-front"));
     CHECK_FALSE(peripherals->group("cartridge-front")->card("acorn-rom-cartridge"));

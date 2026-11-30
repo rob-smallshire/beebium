@@ -338,9 +338,6 @@ void MemorySection::describe() {
         if (rom && rom->recognised && !unfitted) {
             caption << rom->display_kinds();
         }
-        if (content.from_mos) {
-            caption << tr("From the MOS");
-        }
         row.caption->setText(caption.join(QStringLiteral(" · ")));
 
         {
