@@ -77,7 +77,9 @@ python3 ../../tools/hardware-trials/master-bus/decode_results.py OUTPUT_DISC_FIL
 ```
 
 The self-test types `*DISC` and `CHAIN"MASTER"`, answers N and prints the
-summary. Beebium's own summary is the model's prediction:
+summary. Beebium's own summary is the model's prediction. It matches the
+first real Master's (`results/`) except at &FE80-&FE9F, where that Master's
+undriven 1 MHz reads sometimes set bit 6:
 
 ```
 1. Bus speeds (vs Beebium)
@@ -85,18 +87,18 @@ summary. Beebium's own summary is the model's prediction:
  FE42 FE62 FE80 FE90
  All 27 as Beebium has them
 2. Read-back and decode
- ROMSEL bits read as written &FF
+ ROMSEL bits read as written &8F
  ACCCON bits read as written &BF of &BF
- FE00-0F DDDD  FE18-3F DDDSDSDDSS
+ FE00-0F MMDD  FE18-3F DDSSDSDDSS
  FE80-DF SSSSSSSSSSSSSSSSSSSSSSSS
  (by 4: S stale, D decoded, M mixed)
 3. Shadow window (M main, L LYNNE)
  X0 E0: MMM MMMM MM
- X0 E1: MMM LLLL MM
+ X0 E1: MMM MMMM MM
  X1 E0: LLL LLLL LL
  X1 E1: LLL LLLL LL
 4. IRQ entry timing
- Signature &197773: as Beebium
+ Signature &1C04AB: as Beebium
 ```
 
 The signature is a hash of T4's reads. T4 holds Beebium's signature for
@@ -107,8 +109,9 @@ In the shadow rows, the groups are:
 - HAZEL (LDA at &C000, LDA at &DFFC, JMP (&3000) at &DFFD, STA at &C002);
 - the opcode at &BFFF, then the opcode at &BFFE.
 
-B2, beebjit and jsbeeb, where Y suppresses E (`Y_SUPPRESSES_E`), would give
-`MMM MMMM MM` for X0 E1. On Beebium, ACCCON reads &08 (Y set) at the BASIC
+B-Em and BeebEm, where E acts for code in HAZEL even with Y set, would give
+`MMM LLLL MM` for X0 E1; Beebium, B2, beebjit and jsbeeb have Y suppress E
+(`Y_SUPPRESSES_E`), as a real Master does. On Beebium, ACCCON reads &08 (Y set) at the BASIC
 prompt, which the MOS leaves there.
 
 ## Running it on a Master 128

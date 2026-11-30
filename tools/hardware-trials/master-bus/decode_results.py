@@ -55,22 +55,23 @@ PROBES = [("main RAM", "LDA &3000"), ("main RAM", "JMP (&3000)"), ("main RAM", "
           ("straddle", "opcode at &BFFF, operand at &C000"),
           ("straddle", "opcode at &BFFE, operand ends at &C000")]
 # T4: Beebium's reads for (sled, timer start), p = 2..9. MOS 3.20 and 3.50
-# give the same.
+# give the same, and so did a real Master (results/2026-11-30-master-bobblen).
 IRQ_BEEBIUM = {
-    (0, 20): [0xFF, 0xFF, 0x14, 0x14, 0x13, 0x13, 0x12, 0x12],
-    (0, 21): [0x00, 0x00, 0xFF, 0xFF, 0x15, 0x15, 0x14, 0x14],
-    (0, 22): [0x01, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0x16, 0x16],
-    (1, 20): [0xFF, 0xFF, 0x14, 0x14, 0x13, 0x13, 0x12, 0x12],
+    (0, 20): [0x14, 0x14, 0x13, 0x13, 0x12, 0x12, 0x11, 0x11],
+    (0, 21): [0xFF, 0xFF, 0x15, 0x15, 0x14, 0x14, 0x13, 0x13],
+    (0, 22): [0x00, 0x00, 0xFF, 0xFF, 0x16, 0x16, 0x15, 0x15],
+    (1, 20): [0x14, 0x13, 0x13, 0x12, 0x12, 0x11, 0x11, 0x10],
     (1, 21): [0x00, 0xFF, 0xFF, 0x15, 0x15, 0x14, 0x14, 0x13],
     (1, 22): [0x00, 0x00, 0xFF, 0xFF, 0x16, 0x16, 0x15, 0x15],
 }
 CONFIGS = [("x0e0", "X0 E0"), ("x0e1", "X0 E1"), ("x1e0", "X1 E0"), ("x1e1", "X1 E1")]
-# With Y set, as Beebium has it (Y_SUPPRESSES_E false: Acorn, B-Em, BeebEm,
-# MAME) and as B2, beebjit and jsbeeb have it ((Y and X) or (not Y and E)).
-SHADOW_BEEBIUM = {"x0e0": "MMM MMMM MM", "x0e1": "MMM LLLL MM",
+# With Y set, as Beebium, B2, beebjit and jsbeeb have it (Y suppresses E:
+# (Y and X) or (not Y and E)), as a real Master measured, and as Acorn's
+# description, B-Em, BeebEm and MAME have it (E acts for code in HAZEL).
+SHADOW_BEEBIUM = {"x0e0": "MMM MMMM MM", "x0e1": "MMM MMMM MM",
                   "x1e0": "LLL LLLL LL", "x1e1": "LLL LLLL LL"}
-SHADOW_Y_SUPPRESSES_E = {"x0e0": "MMM MMMM MM", "x0e1": "MMM MMMM MM",
-                         "x1e0": "LLL LLLL LL", "x1e1": "LLL LLLL LL"}
+SHADOW_E_IN_HAZEL = {"x0e0": "MMM MMMM MM", "x0e1": "MMM LLLL MM",
+                     "x1e0": "LLL LLLL LL", "x1e1": "LLL LLLL LL"}
 
 
 def read_file(disc_filepath, name):
@@ -159,7 +160,8 @@ def report_readback(disc_filepath, values, output_dirpath):
     report_register("ROMSEL", rows, 0xFF, ROMSEL_BIT_NAMES)
     acc_rows = readback_rows(acccon, "ACCCON", 0xFE34, 128, acccon_values)
     report_register("ACCCON", acc_rows, 0xBF, ACCCON_BIT_NAMES)
-    print("  Beebium: every bit of both reads back as written, through every mirror.")
+    print("  Beebium: ROMSEL bits 0-3 and 7 read back as written and bits 4-6 read 0;"
+          " every ACCCON bit reads back; through every mirror.")
     if rows or acc_rows:
         csv_filepath = output_dirpath / "readback.csv"
         with csv_filepath.open("w", newline="") as stream:
@@ -218,9 +220,9 @@ def report_shadow(values):
         rows[key] = got
         notes = []
         if got == SHADOW_BEEBIUM[key]:
-            notes.append("as Beebium")
-        if got == SHADOW_Y_SUPPRESSES_E[key]:
-            notes.append("as B2/beebjit (Y suppresses E)")
+            notes.append("as Beebium and B2/beebjit (Y suppresses E)")
+        if got == SHADOW_E_IN_HAZEL[key]:
+            notes.append("as B-Em/BeebEm (E acts in HAZEL)")
         print(f"  {title}: {got}   {', '.join(notes) if notes else '<-- neither model'}")
     print("  Columns: main RAM (LDA, JMP (ind), STA); HAZEL (LDA at &C000, LDA at &DFFC,")
     print("  JMP (&3000) at &DFFD, STA at &C002); opcode at &BFFF, opcode at &BFFE.")
