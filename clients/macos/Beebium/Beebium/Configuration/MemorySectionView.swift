@@ -119,15 +119,11 @@ struct MemorySectionView: View {
     }
 
     /// The indices (into `rows`) of the rows a drag may neither move nor cross:
-    /// the unfitted cartridge banks (no ROM belongs there) and a ROM set's part
-    /// rows (moving one would split the pair, which the server would then refuse
-    /// to launch). Both are fixed anchors, so a set stays whole.
+    /// the unfitted cartridge banks, where no ROM belongs. A ROM set's part rows
+    /// are no longer anchors -- each part moves on its own, and the pair may end
+    /// up apart, since the server fits the parts wherever they sit.
     private var reorderAnchorRowIndices: Set<Int> {
-        var result = cartridgeAbsentRowIndices
-        for (index, row) in rows.enumerated() where romSetPart(row) != nil {
-            result.insert(index)
-        }
-        return result
+        cartridgeAbsentRowIndices
     }
 
     /// Whether a drag-to-reorder move is allowed: a move may not include or cross
@@ -180,11 +176,10 @@ struct MemorySectionView: View {
                     }
                     .onMove { source, destination in
                         guard let editor else { return }
-                        // An unfitted cartridge bank ("No cartridge") and a ROM
-                        // set's part rows are fixed anchors: not a drag source,
-                        // taking no drop, and a move may not cross one (that would
-                        // discard a ROM, or split a set). Reject any move touching
-                        // one.
+                        // An unfitted cartridge bank ("No cartridge") is a fixed
+                        // anchor: not a drag source, taking no drop, and a move may
+                        // not cross one (that would discard a ROM). Reject any move
+                        // touching one. A set's parts move freely, each on its own.
                         guard Self.reorderAllowed(source: source, destination: destination,
                                                   anchorRowIndices: reorderAnchorRowIndices)
                         else { return }
@@ -396,20 +391,14 @@ struct MemorySectionView: View {
         let setPart = romSetPart(row)
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                // A set's part rows are reorder anchors (the pair must stay
-                // whole), so they show no drag handle, as an unfitted cartridge
-                // bank shows none.
-                Group {
-                    if setPart == nil {
-                        Image(systemName: "line.3.horizontal")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .help("Drag to reorder this socket's contents")
-                    } else {
-                        Color.clear
-                    }
-                }
-                .frame(width: 14)
+                // Every populated socket row is draggable to reorder. A set's
+                // parts move on their own now, so each shows a drag handle; the
+                // pair may end up apart, each row still reading as its set part.
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                    .help("Drag to reorder this socket's contents")
+                    .frame(width: 14)
 
                 Text(row.label)
                     .font(.subheadline)
@@ -670,15 +659,14 @@ struct MemorySectionView: View {
     // MARK: - Library (spec 5.10)
 
     /// The Library submenu for a sideways slot: the usable "sideways" ROMs the
-    /// server offers this machine, by title, with ROM sets offered only where the
-    /// banks below are free for their later parts. Choosing a single ROM sets the
-    /// slot to its bare id; choosing a set fills this bank and the bank(s) below.
-    /// When none is offered the submenu holds the single greyed line, so it still
-    /// opens and explains itself, as the disc and tape menus do.
+    /// server offers this machine, by title, ROM sets among them on the same
+    /// terms (the server's usability verdict already accounts for the free banks a
+    /// set's later parts need). Choosing a single ROM sets the slot to its bare
+    /// id; choosing a set fills this bank and the nearest free bank(s). When none
+    /// is offered the submenu holds the single greyed line, so it still opens and
+    /// explains itself, as the disc and tape menus do.
     private func sidewaysLibraryMenu(_ row: SidewaysSocketEditor.Row) -> some View {
-        let groups = RomLibraryMenu.sidewaysGroups(
-            from: libraryListing(for: row),
-            consecutiveFreeBanksBelow: consecutiveFreeBanksBelow(row))
+        let groups = RomLibraryMenu.sidewaysGroups(from: libraryListing(for: row))
         return Menu("Library") {
             if groups.isEmpty {
                 Button("No library ROMs for this slot") { }
@@ -741,17 +729,23 @@ struct MemorySectionView: View {
         }
     }
 
-    /// Fit the set `set` from `row`'s bank downward: part 1 in this bank, part 2
-    /// in the bank below, and so on, each written as its own part file (the form
-    /// the server resolves a set id to, so every bank reads as a set part on its
-    /// own and both rows show taken at once). The submenu only offers a set when
-    /// the lower banks are there and free, so each lookup should succeed.
+    /// Fit the set `set` at `row`'s bank: part 1 in this bank, each later part in
+    /// the nearest free bank (below for preference, then above), each written as
+    /// its own part file (the form the server resolves a set id to, so every bank
+    /// reads as a set part on its own and both rows show taken at once). The parts
+    /// need not be adjacent. `banksForSet` returns the banks, or nil if there is
+    /// no room -- which the server's usability verdict should already have ruled
+    /// out, so this does nothing then rather than fit a partial set.
     private func chooseSet(_ set: LibraryEntry, for row: SidewaysSocketEditor.Row) {
         guard let editor else { return }
-        let topBank = row.socket.representativeSlot
+        let startBank = row.socket.representativeSlot
+        let images = RomLibraryMenu.partImages(forSet: set)
+        guard let banks = RomLibraryMenu.banksForSet(
+            partCount: images.count, startBank: startBank,
+            freeBanks: freeRomBanks(excluding: startBank)) else { return }
         var slots = currentSlots
-        for (index, image) in RomLibraryMenu.partImages(forSet: set).enumerated() {
-            guard let socket = socket(owningBank: topBank - index) else { break }
+        for (image, bank) in zip(images, banks) {
+            guard let socket = socket(owningBank: bank) else { continue }
             let content = Content(kind: .rom, image: image, writeProtected: false, source: nil)
             slots = editor.slots(settingSocket: socket, to: content, in: slots)
         }
@@ -785,21 +779,20 @@ struct MemorySectionView: View {
         schema?.sockets.first { $0.slots.contains(bank) }
     }
 
-    /// The count of free banks immediately below `row`'s bank, bank by bank, so a
-    /// set is offered only when it has room for its later parts (part 2 in the
-    /// bank below, and so on). A bank counts only when the machine has it, it can
-    /// hold a ROM, it is not a cartridge bank, and it is empty.
-    private func consecutiveFreeBanksBelow(_ row: SidewaysSocketEditor.Row) -> Int {
-        guard let editor else { return 0 }
-        var count = 0
-        var bank = row.socket.representativeSlot - 1
-        while bank >= 0, let socket = socket(owningBank: bank) {
-            guard socket.supportsRom, !socket.isCartridgeProvided,
-                  editor.content(for: socket, in: currentSlots).kind == .empty else { break }
-            count += 1
-            bank -= 1
+    /// The banks a set's later parts may land in: every bank the machine has that
+    /// can hold a ROM, is not a cartridge bank, and is empty, except `startBank`
+    /// itself (part 1's home, written regardless). `banksForSet` picks from these
+    /// by nearest, below first.
+    private func freeRomBanks(excluding startBank: Int) -> Set<Int> {
+        guard let editor, let schema else { return [] }
+        var free = Set<Int>()
+        for socket in schema.sockets where socket.supportsRom && !socket.isCartridgeProvided {
+            let bank = socket.representativeSlot
+            guard bank != startBank,
+                  editor.content(for: socket, in: currentSlots).kind == .empty else { continue }
+            free.insert(bank)
         }
-        return count
+        return free
     }
 
     // MARK: - Edits (write through to the draft)

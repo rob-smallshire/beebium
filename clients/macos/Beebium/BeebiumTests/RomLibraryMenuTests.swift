@@ -55,38 +55,79 @@ final class RomLibraryMenuTests: XCTestCase {
         // Sorted by title: "Acorn DFS 2.45" precedes "Acornsoft BCPL 7.0"
         // (the space after "Acorn" sorts before the "s" of "Acornsoft").
         XCTAssertEqual(
-            RomLibraryMenu.sidewaysItems(from: items, consecutiveFreeBanksBelow: 0).map(\.id),
+            RomLibraryMenu.sidewaysItems(from: items).map(\.id),
             ["acorn-dfs_2_45", "acornsoft-bcpl_7_0"])
     }
 
-    func testASetIsHiddenWhenNoLowerBankIsFree() {
+    func testASetIsOfferedLikeAnyUsableRom() {
         let items = [
             rom("single", "A single ROM", socket: "sideways", parts: 0),
             rom("acornsoft-logo_1_0e", "Acornsoft Logo 1.0e", socket: "sideways", parts: 2),
+            rom("big-set", "A three-ROM set", socket: "sideways", parts: 3),
         ]
-        // No free bank below: the single ROM is still offered, the set is not.
+        // The client no longer gates a set on the free banks below: usability is
+        // the server's verdict, which already counts the draft's free sockets, so
+        // a usable set is offered whatever its part count.
         XCTAssertEqual(
-            RomLibraryMenu.sidewaysItems(from: items, consecutiveFreeBanksBelow: 0).map(\.id),
-            ["single"])
+            Set(RomLibraryMenu.sidewaysItems(from: items).map(\.id)),
+            ["single", "acornsoft-logo_1_0e", "big-set"])
     }
 
-    func testASetIsOfferedWhenALowerBankIsFree() {
+    func testAnUnusableSetIsStillWithheld() {
         let items = [
             rom("single", "A single ROM", socket: "sideways", parts: 0),
-            rom("acornsoft-logo_1_0e", "Acornsoft Logo 1.0e", socket: "sideways", parts: 2),
+            rom("acornsoft-logo_1_0e", "Acornsoft Logo 1.0e", socket: "sideways",
+                usable: false, parts: 2),
         ]
+        // The server withholds a set with no room by marking it unusable; the
+        // client drops unusable items as ever.
         XCTAssertEqual(
-            Set(RomLibraryMenu.sidewaysItems(from: items, consecutiveFreeBanksBelow: 1).map(\.id)),
-            ["single", "acornsoft-logo_1_0e"])
+            RomLibraryMenu.sidewaysItems(from: items).map(\.id), ["single"])
     }
 
-    func testAThreePartSetNeedsTwoFreeLowerBanks() {
-        let items = [rom("big-set", "A three-ROM set", socket: "sideways", parts: 3)]
-        XCTAssertTrue(
-            RomLibraryMenu.sidewaysItems(from: items, consecutiveFreeBanksBelow: 1).isEmpty)
+    // MARK: - Set bank placement (part 1 here, later parts nearest free)
+
+    func testBanksForSetPutsPartTwoInTheLowerNeighbourByPreference() {
+        // The spec scenario: a B+ set chosen at slot 11 with slot 10 free puts
+        // part 1 in 11 and part 2 in 10.
         XCTAssertEqual(
-            RomLibraryMenu.sidewaysItems(from: items, consecutiveFreeBanksBelow: 2).map(\.id),
-            ["big-set"])
+            RomLibraryMenu.banksForSet(partCount: 2, startBank: 11,
+                                       freeBanks: [10, 9, 8]),
+            [11, 10])
+    }
+
+    func testBanksForSetGoesAboveFromSlotZero() {
+        // Slot 0 has no bank below, so part 2 goes to the nearest free above.
+        XCTAssertEqual(
+            RomLibraryMenu.banksForSet(partCount: 2, startBank: 0, freeBanks: [1, 2]),
+            [0, 1])
+    }
+
+    func testBanksForSetSkipsATakenLowerNeighbour() {
+        // Bank 9 is taken (not free), so part 2 skips to the next free below, 8.
+        XCTAssertEqual(
+            RomLibraryMenu.banksForSet(partCount: 2, startBank: 10, freeBanks: [8, 7]),
+            [10, 8])
+    }
+
+    func testBanksForSetGoesAboveWhenNothingIsFreeBelow() {
+        // Nothing free below the start bank, so part 2 goes above.
+        XCTAssertEqual(
+            RomLibraryMenu.banksForSet(partCount: 2, startBank: 5, freeBanks: [6, 7]),
+            [5, 6])
+    }
+
+    func testBanksForSetExhaustsBelowBeforeAbove() {
+        // A three-part set fills the start bank, then the nearest below, then
+        // above only once nothing is free below.
+        XCTAssertEqual(
+            RomLibraryMenu.banksForSet(partCount: 3, startBank: 6, freeBanks: [5, 8, 9]),
+            [6, 5, 8])
+    }
+
+    func testBanksForSetIsNilWithTooFewFreeBanks() {
+        XCTAssertNil(
+            RomLibraryMenu.banksForSet(partCount: 2, startBank: 3, freeBanks: []))
     }
 
     // MARK: - Origin grouping (the preset's own library, #321)
@@ -107,25 +148,18 @@ final class RomLibraryMenuTests: XCTestCase {
                        ["preset-custom", "builtin-3_20", "builtin-3_50"])
     }
 
-    func testSidewaysGroupsSplitPresetBeforeBuiltinAndHonourTheSetGate() {
+    func testSidewaysGroupsSplitPresetBeforeBuiltinWithSetsAmongThem() {
         let items = [
             rom("builtin-dfs", "Acorn DFS 2.45", socket: "sideways", origin: .builtin),
             rom("preset-logo", "Acornsoft Logo 1.0e", socket: "sideways",
                 parts: 2, origin: .preset),
             rom("preset-forth", "Acornsoft Forth 1.03", socket: "sideways", origin: .preset),
         ]
-        // With a free lower bank the preset set is offered and leads its group.
-        let groups = RomLibraryMenu.sidewaysGroups(from: items, consecutiveFreeBanksBelow: 1)
+        // A set sits in its group like any other usable ROM, ordered by title.
+        let groups = RomLibraryMenu.sidewaysGroups(from: items)
         XCTAssertEqual(groups.preset.map(\.id), ["preset-forth", "preset-logo"])
         XCTAssertEqual(groups.builtin.map(\.id), ["builtin-dfs"])
         XCTAssertTrue(groups.hasSeparator)
-
-        // With no free lower bank the preset set drops out; the separator stays
-        // because a single preset ROM remains.
-        let tight = RomLibraryMenu.sidewaysGroups(from: items, consecutiveFreeBanksBelow: 0)
-        XCTAssertEqual(tight.preset.map(\.id), ["preset-forth"])
-        XCTAssertEqual(tight.builtin.map(\.id), ["builtin-dfs"])
-        XCTAssertTrue(tight.hasSeparator)
     }
 
     func testSidewaysGroupsNoSeparatorWhenOnlyBuiltin() {
@@ -133,7 +167,7 @@ final class RomLibraryMenuTests: XCTestCase {
             rom("builtin-dfs", "Acorn DFS 2.45", socket: "sideways", origin: .builtin),
             rom("builtin-bcpl", "Acornsoft BCPL 7.0", socket: "sideways", origin: .builtin),
         ]
-        let groups = RomLibraryMenu.sidewaysGroups(from: items, consecutiveFreeBanksBelow: 0)
+        let groups = RomLibraryMenu.sidewaysGroups(from: items)
         XCTAssertTrue(groups.preset.isEmpty)
         XCTAssertFalse(groups.hasSeparator)
         XCTAssertEqual(groups.builtin.map(\.id), ["builtin-dfs", "builtin-bcpl"])

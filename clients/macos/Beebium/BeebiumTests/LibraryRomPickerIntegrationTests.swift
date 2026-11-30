@@ -64,8 +64,8 @@ final class LibraryRomPickerIntegrationTests: XCTestCase {
     func testModelBSidewaysMenuOffersSetsAndLanguages() async throws {
         let entries = try await listRoms(model: "model-b", serverName: "beebium-model-b")
 
-        // With the whole machine's banks free, a set is offered.
-        let sideways = RomLibraryMenu.sidewaysItems(from: entries, consecutiveFreeBanksBelow: 8)
+        // A usable set is offered; the server's verdict already weighs the room.
+        let sideways = RomLibraryMenu.sidewaysItems(from: entries)
         let ids = Set(sideways.map(\.id))
         XCTAssertTrue(ids.contains("acornsoft-logo_1_0e"), "Logo should be offered")
         XCTAssertTrue(ids.contains("acornsoft-iso-pascal_1_10"), "ISO Pascal should be offered")
@@ -85,11 +85,13 @@ final class LibraryRomPickerIntegrationTests: XCTestCase {
         XCTAssertEqual(RomLibraryMenu.setPart(ofImage: images[0], in: entries)?.partNumber, 1)
         XCTAssertEqual(RomLibraryMenu.setPart(ofImage: images[1], in: entries)?.partNumber, 2)
 
-        // With no free bank below, the set is dropped but the languages stay.
-        let tight = Set(RomLibraryMenu.sidewaysItems(
-            from: entries, consecutiveFreeBanksBelow: 0).map(\.id))
-        XCTAssertFalse(tight.contains("acornsoft-logo_1_0e"), "no room for a set with no free bank")
-        XCTAssertTrue(tight.contains("acornsoft-forth_1_03"), "a single ROM still fits")
+        // The set's two parts land part 1 at the chosen bank and part 2 in the
+        // nearest free bank below (the server's own preference), on a machine
+        // whose banks are all free.
+        XCTAssertEqual(
+            RomLibraryMenu.banksForSet(partCount: images.count, startBank: 15,
+                                       freeBanks: [0, 1, 2, 3, 14]),
+            [15, 14])
     }
 
     /// A Master 128 (default MOS 3.20) offers only the MOS it does not already
@@ -126,7 +128,7 @@ final class LibraryRomPickerIntegrationTests: XCTestCase {
         let otherDfsReplacing = asReplacing.first { $0.id == "acorn-dfs_2_24" }
         XCTAssertEqual(otherDfsReplacing?.usable, true,
                        "emptying the slot offers the DFSes that would replace it")
-        XCTAssertTrue(RomLibraryMenu.sidewaysItems(from: asReplacing, consecutiveFreeBanksBelow: 8)
+        XCTAssertTrue(RomLibraryMenu.sidewaysItems(from: asReplacing)
             .contains { $0.id == "acorn-dfs_2_24" })
     }
 

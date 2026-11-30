@@ -192,25 +192,40 @@ enum RomLibraryMenu {
     }
 
     /// The items for a sideways slot's Library submenu: the usable
-    /// "sideways"-socket ones, by title. A set (parts >= 2) is offered only when
-    /// the banks it also needs are there: it fits part 1 in this bank and each
-    /// later part in the bank below, so it needs `parts - 1` free banks
-    /// immediately below, which `consecutiveFreeBanksBelow` counts. A bank whose
-    /// lower neighbour is taken or does not exist offers no set. An empty result
-    /// means the caller shows the single greyed "No library ROMs for this slot"
-    /// line, as the disc and tape menus show their own empty line.
-    static func sidewaysGroups(from items: [LibraryEntry],
-                               consecutiveFreeBanksBelow: Int) -> LibraryMenuGroups {
-        let sideways = items.filter { $0.socket == "sideways" }
-        let offered = sideways.filter { $0.parts < 2 || ($0.parts - 1) <= consecutiveFreeBanksBelow }
-        return LibraryItemMenu.visibleGroups(from: offered)
+    /// "sideways"-socket ones, by title. A set (parts >= 2) is offered on the
+    /// same terms as a single ROM: usability is the server's own verdict, and it
+    /// already counts the draft's free ROM-capable sockets, so an offered set has
+    /// somewhere for its later parts without the client second-guessing where.
+    /// An empty result means the caller shows the single greyed "No library ROMs
+    /// for this slot" line, as the disc and tape menus show their own empty line.
+    static func sidewaysGroups(from items: [LibraryEntry]) -> LibraryMenuGroups {
+        LibraryItemMenu.visibleGroups(from: items.filter { $0.socket == "sideways" })
     }
 
     /// A sideways slot's offered items as one flat list, preset first then
     /// built-in.
-    static func sidewaysItems(from items: [LibraryEntry],
-                              consecutiveFreeBanksBelow: Int) -> [LibraryEntry] {
-        sidewaysGroups(from: items, consecutiveFreeBanksBelow: consecutiveFreeBanksBelow).all
+    static func sidewaysItems(from items: [LibraryEntry]) -> [LibraryEntry] {
+        sidewaysGroups(from: items).all
+    }
+
+    /// The banks a `partCount`-part set occupies when fitted at `startBank`:
+    /// part 1 at `startBank`, then each further part in the nearest free bank,
+    /// below `startBank` for preference (startBank-1, startBank-2, ...) and above
+    /// it otherwise (startBank+1, startBank+2, ...). `freeBanks` holds the banks
+    /// that can take a later part (ROM-capable, not a cartridge bank, empty), not
+    /// `startBank` itself. Returns one bank per part, in fit order (part 1 first),
+    /// or nil when there are too few free banks for the later parts -- which the
+    /// server's usability verdict should already have ruled out. The same
+    /// preference the server resolves a bare set id by, so fitting the parts out
+    /// as files lands them where the server would.
+    static func banksForSet(partCount: Int, startBank: Int,
+                            freeBanks: Set<Int>) -> [Int]? {
+        let below = freeBanks.filter { $0 < startBank }.sorted(by: >)
+        let above = freeBanks.filter { $0 > startBank }.sorted()
+        let laterBanks = below + above
+        let needed = max(partCount, 1) - 1
+        guard laterBanks.count >= needed else { return nil }
+        return [startBank] + laterBanks.prefix(needed)
     }
 
     /// The library item whose id is `id` (a bare library reference held by a
