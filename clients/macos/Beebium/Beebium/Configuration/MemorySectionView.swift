@@ -63,9 +63,10 @@ struct MemorySectionView: View {
     /// user to the slot under Peripherals.
     @EnvironmentObject private var navigator: ConfigNavigator
 
-    /// The socket row to momentarily highlight, set when a cartridge's Peripherals
-    /// view sends the user to a bank here. Cleared after a short interval.
-    @State private var highlightedLabel: String?
+    /// The id of the socket row to momentarily highlight, set when a cartridge's
+    /// Peripherals view sends the user to a bank here. Cleared after a short
+    /// interval. Keyed by the row's id, not its label, since labels can repeat.
+    @State private var highlightedRowID: String?
 
     private typealias Content = SidewaysSocketEditor.Content
     private typealias SocketKind = SidewaysSocketEditor.SocketKind
@@ -170,8 +171,8 @@ struct MemorySectionView: View {
                 List {
                     ForEach(rows) { row in
                         socketRow(row)
-                            .id(row.label)
-                            .listRowBackground(highlightedLabel == row.label
+                            .id(row.id)
+                            .listRowBackground(highlightedRowID == row.id
                                 ? Color.accentColor.opacity(0.15) : Color.clear)
                     }
                     .onMove { source, destination in
@@ -362,11 +363,15 @@ struct MemorySectionView: View {
     private func revealIfNeeded(_ proxy: ScrollViewProxy) {
         guard let label = navigator.revealSocketLabel else { return }
         navigator.revealSocketLabel = nil
-        withAnimation { proxy.scrollTo(label, anchor: .center) }
-        highlightedLabel = label
+        // The navigator names a socket by its label (a cartridge bank, whose label
+        // is unique); resolve it to the row's own stable id, since labels can now
+        // repeat and the rows are keyed by id.
+        guard let rowID = rows.first(where: { $0.label == label })?.id else { return }
+        withAnimation { proxy.scrollTo(rowID, anchor: .center) }
+        highlightedRowID = rowID
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_600_000_000)
-            if highlightedLabel == label { withAnimation { highlightedLabel = nil } }
+            if highlightedRowID == rowID { withAnimation { highlightedRowID = nil } }
         }
     }
 
@@ -643,11 +648,6 @@ struct MemorySectionView: View {
         let kinds = titles.kinds(for: row.content)
         if !kinds.isEmpty {
             segments.append(kinds.map { $0 == "romfs" ? "ROMFS" : $0 }.joined(separator: " · "))
-        }
-        // A MOS bank (Master 128 banks 9-15): the server derives it from the MOS,
-        // so say so. Picking another image here drops the marker.
-        if row.content.isFromMos {
-            segments.append("From the MOS")
         }
         // A cartridge-provided bank names the cartridge that brings it.
         if case .cartridgePresent(_, _, _, let cartridgeDisplayName, _) = cartridgeState(for: row) {

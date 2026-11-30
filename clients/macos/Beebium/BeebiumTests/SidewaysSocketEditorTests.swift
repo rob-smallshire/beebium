@@ -160,8 +160,8 @@ final class SidewaysSocketEditorTests: XCTestCase {
     // MARK: - MOS marker (Master 128 banks 9-15, "source": "mos")
 
     func testMosMarkerIsReadAndWrittenBackUnchanged() {
-        // A marked bank reads as From the MOS and, written back untouched, keeps
-        // its marker so the server re-derives it from the MOS in force.
+        // A marked bank reads as MOS-derived (read-only) and, written back
+        // untouched, keeps its marker so the server re-derives it from the MOS.
         let editor = writeProtectBoard()
         let original = [Slot(slot: 15, type: "rom",
                              imageUri: "acorn-terminal_1_20_mos_3_20.rom", source: "mos")]

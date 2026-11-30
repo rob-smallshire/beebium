@@ -220,9 +220,9 @@ struct MemoryModeView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
         // Whole-row tooltip (welcome here, unlike on the actions button): the
-        // socket label (e.g. "IC68 (slot 11)", "SRAM W", "IC71") and slots, or
-        // the OS title and server path -- keeping the sidebar compact while
-        // making the detail discoverable on hover.
+        // socket label (e.g. "MegaROM", "Sideways RAM", "IC71") and its slots on
+        // the line below, or the OS title and server path -- keeping the sidebar
+        // compact while making the detail discoverable on hover.
         .help(content.tooltip)
         .contentShape(Rectangle())
     }

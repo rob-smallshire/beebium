@@ -79,7 +79,9 @@ struct SidewaysSocketEditor {
         }
 
         /// Whether this content is a bank the server derives from the MOS (the
-        /// Master's 9-15), shown read-only as "From the MOS".
+        /// Master's 9-15). Such a bank is shown read-only: its locked controls say
+        /// it cannot be chosen, and the socket's own label and the machine title's
+        /// "(MOS x.yz)" already name the firmware, so the row adds no caption for it.
         var isFromMos: Bool { source == "mos" }
 
         /// Human-readable summary for the row's contents (the kind is shown by
@@ -114,7 +116,14 @@ struct SidewaysSocketEditor {
         /// Whether the current content differs from the original preset's.
         var isChanged: Bool
 
-        var id: String { socket.label }
+        /// A stable identity unique within the machine's rows. Labels can repeat
+        /// now that the server de-duplicates them (a B+ has two "IC35" sockets), so
+        /// the identity is the socket's own slots, which never repeat. Falls back
+        /// to the label only for the degenerate case of a socket with no slots.
+        var id: String {
+            socket.slots.isEmpty ? socket.label
+                : "slots:" + socket.slots.map(String.init).joined(separator: "-")
+        }
         var label: String { socket.label }
         var slots: [Int] { socket.slots }
         var priority: Int { socket.priority }
