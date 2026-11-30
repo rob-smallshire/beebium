@@ -1222,7 +1222,7 @@ std::optional<ordered_json> entry_at(ConfigurationFixture& f, int slot) {
     const auto slots = f.dialog->draft().get("/sideways_bank/slots");
     for (const auto& entry : slots.value_or(ordered_json::array())) {
         if (entry["slot"] == slot) {
-            return entry;
+            return std::optional<ordered_json>(std::in_place, entry);
         }
     }
     return std::nullopt;
