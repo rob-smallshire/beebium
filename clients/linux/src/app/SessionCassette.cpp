@@ -133,7 +133,7 @@ QStringList tape_description(const TapeInfo& tape) {
     if (!tape.channel.isEmpty()) {
         parts << QCoreApplication::translate("Cassette", "%1 channel").arg(tape.channel);
     }
-    for (const QString& part : {tape.title, tape.origin, tape.target_machine}) {
+    for (const QString& part : {tape.title, tape.target_machine}) {
         if (!part.isEmpty()) {
             parts << part;
         }

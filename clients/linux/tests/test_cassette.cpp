@@ -140,9 +140,10 @@ TEST_CASE("An empty deck's status carries no tape, whatever the message holds", 
 TEST_CASE("A tape is described by its format, a WAV's rate and channel, then its own words",
           "[cassette]") {
     const DeckState uef = deck_state_from(waiting_tape());
+    // Never the origin: the tool that made the image is provenance for the
+    // server, not for the person at the deck.
     CHECK(tape_description(uef.tape) ==
-          QStringList{QStringLiteral("UEF"), QStringLiteral("Elite"), QStringLiteral("UEF tools 0.1"),
-                      QStringLiteral("BBC Model B")});
+          QStringList{QStringLiteral("UEF"), QStringLiteral("Elite"), QStringLiteral("BBC Model B")});
     TapeInfo wav;
     wav.format = QStringLiteral("WAV");
     wav.sample_rate = 44100;
@@ -1108,7 +1109,7 @@ TEST_CASE("Record is red and disabled with its reason for a tape Beebium only re
     // The server's own sentence for why.
     CHECK(record->toolTip() ==
           QStringLiteral("The tape Repton.csw is a CSW image, and Beebium records only on UEF tapes."));
-    CHECK(d.row.metadata_text() == QStringLiteral("CSW - CSW tools"));
+    CHECK(d.row.metadata_text() == QStringLiteral("CSW"));
 }
 
 TEST_CASE("A UEF the server cannot keep a recording of greys Record with the server's reason",

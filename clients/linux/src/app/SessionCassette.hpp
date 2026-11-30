@@ -98,7 +98,8 @@ DeckState deck_state_from(const beebium::DeckStatus& status);
 
 // What the tape is, as the deck's second line reads it, in order: the
 // format, a WAV's sample rate and channel beside it, then the image's own
-// title, origin and target machine, each where it is known.
+// title and target machine, each where it is known; never its origin, which
+// is provenance for the server, not for the person at the deck.
 QStringList tape_description(const TapeInfo& tape);
 
 // A position as the tape counter shows it: minutes and seconds, "0:00",
