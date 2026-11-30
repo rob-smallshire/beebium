@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/MachinesPage.hpp"
+#include "app/Tones.hpp"
 
 #include "app/DialogLocations.hpp"
 #include "app/FileReveal.hpp"
@@ -154,7 +155,7 @@ MachinesPage::MachinesPage(PresetLibraryHost host, QWidget* parent, ClientSettin
     error_->setWordWrap(true);
     error_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     QPalette palette = error_->palette();
-    palette.setColor(QPalette::WindowText, QColor(0xd0, 0x3b, 0x3b));
+    palette.setColor(QPalette::WindowText, legible_on(ERROR_COLOUR, palette.color(QPalette::Window)));
     error_->setPalette(palette);
     error_->hide();
     layout->addWidget(error_);

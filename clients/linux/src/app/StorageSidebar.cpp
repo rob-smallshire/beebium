@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/StorageSidebar.hpp"
+#include "app/Tones.hpp"
 
 #include "app/CassetteDeckRow.hpp"
 #include "app/ClientSettings.hpp"
@@ -173,13 +174,13 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     QFont small = badge_->font();
     small.setPointSizeF(small.pointSizeF() * 0.8);
     badge_->setFont(small);
-    badge_->setEnabled(false);  // the secondary text colour
-    badge_->setStyleSheet(QStringLiteral(
-        "QLabel#libraryBadge { border: 1px solid palette(mid); border-radius: 6px; "
-        "padding: 0px 4px; }"));
+    make_secondary(badge_);
+    badge_->setStyleSheet(QStringLiteral("QLabel#libraryBadge { border: 1px solid %1; border-radius: 6px; "
+                                         "padding: 0px 4px; }")
+                              .arg(outline(palette()).name()));
     badge_->hide();
     detail_line_ = new ElidedLabel(this);
-    detail_line_->setEnabled(false);  // the secondary text colour
+    make_secondary(detail_line_);
     auto* state_line = new QHBoxLayout;
     state_line->setContentsMargins(0, 0, 0, 0);
     state_line->setSpacing(6);
@@ -337,7 +338,8 @@ void DriveRow::present() {
     }
     font.setWeight(state == DriveInfo::State::loaded ? QFont::Medium : QFont::Normal);
     state_->setFont(font);
-    state_->setEnabled(state != DriveInfo::State::empty);
+    empty_ = state == DriveInfo::State::empty;
+    update_state_tone();
     switch (state) {
     case DriveInfo::State::empty:
         state_->set_whole(local ? tr("Empty - Drop disc image here")
@@ -546,6 +548,15 @@ void DriveRow::set_highlighted(bool highlighted) {
     highlighted_ = highlighted;
     setBackgroundRole(highlighted ? QPalette::Highlight : QPalette::Window);
     setForegroundRole(highlighted ? QPalette::HighlightedText : QPalette::WindowText);
+    update_state_tone();
+}
+
+void DriveRow::update_state_tone() {
+    // An empty drive's line is a state of the row, not a control turned
+    // off: secondary, never the disabled tone.
+    state_->setForegroundRole(highlighted_ ? QPalette::HighlightedText
+                              : empty_     ? QPalette::PlaceholderText
+                                           : QPalette::WindowText);
 }
 
 void DriveRow::dragEnterEvent(QDragEnterEvent* event) {
@@ -788,7 +799,7 @@ StorageSidebar::StorageSidebar(SessionDiscs& discs, ClientSettings* settings,
     status_detail_ = new QLabel(content);
     status_detail_->setAlignment(Qt::AlignCenter);
     status_detail_->setWordWrap(true);
-    status_detail_->setEnabled(false);
+    make_secondary(status_detail_);
     layout->addWidget(status_);
     layout->addWidget(status_detail_);
     // The cassette above the floppy drives, which sit above the hard discs.

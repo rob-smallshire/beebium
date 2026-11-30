@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/CassetteDeckRow.hpp"
+#include "app/Tones.hpp"
 
 #include "app/ClientSettings.hpp"
 #include "app/DialogLocations.hpp"
@@ -151,6 +152,17 @@ QIcon themed(const char* name, QStyle::StandardPixmap fallback, const QWidget* w
     return QIcon::fromTheme(QString::fromLatin1(name), widget->style()->standardIcon(fallback));
 }
 
+// A transport key's glyph: the desktop's icon, else the style's own in the
+// keys' ink, as the drawn Record key is; the style's are black, lost on a
+// dark surface.
+QIcon transport_glyph(const char* name, QStyle::StandardPixmap fallback, const QWidget* widget) {
+    const QString theme_name = QString::fromLatin1(name);
+    if (QIcon::hasThemeIcon(theme_name)) {
+        return QIcon::fromTheme(theme_name);
+    }
+    return inked(widget->style()->standardIcon(fallback), widget->palette(), 32);
+}
+
 // Where the head is on the tape: a marker above a bar (client
 // specification 9.0). A slider in all but its look, so it drags, steps on
 // a click and seeks on release as one does; but it colours neither side of
@@ -186,14 +198,16 @@ protected:
         const QRectF bar(half, bar_y, width() - 2.0 * half, BAR_THICKNESS);
         QPainterPath bar_path;
         bar_path.addRoundedRect(bar, BAR_THICKNESS / 2.0, BAR_THICKNESS / 2.0);
-        painter.setBrush(palette().color(group, QPalette::Mid));
+        // A quiet groove, the signal plain against it in either theme.
+        const QColor track = groove(palette());
+        painter.setBrush(track);
         painter.drawPath(bar_path);
         // The signal, a run of lit columns at a time, within the bar's ends.
         const std::vector<bool> lit =
             signal_columns(map_.seconds, map_.levels, static_cast<int>(bar.width()));
         painter.save();
         painter.setClipPath(bar_path);
-        const QColor accent = palette().color(group, QPalette::Highlight);
+        const QColor accent = legible_on(palette().color(group, QPalette::Highlight), track, 2.5);
         for (std::size_t from = 0; from < lit.size();) {
             if (!lit[from]) {
                 ++from;
@@ -280,14 +294,14 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
     QFont small = badge_->font();
     small.setPointSizeF(small.pointSizeF() * 0.8);
     badge_->setFont(small);
-    badge_->setEnabled(false);  // the secondary text colour
-    badge_->setStyleSheet(QStringLiteral(
-        "QLabel#libraryBadge { border: 1px solid palette(mid); border-radius: 6px; "
-        "padding: 0px 4px; }"));
+    make_secondary(badge_);
+    badge_->setStyleSheet(QStringLiteral("QLabel#libraryBadge { border: 1px solid %1; border-radius: 6px; "
+                                         "padding: 0px 4px; }")
+                              .arg(outline(palette()).name()));
     badge_->hide();
     state_ = new ElidedLabel(this);
     metadata_ = new ElidedLabel(this);
-    metadata_->setEnabled(false);  // the secondary text colour
+    make_secondary(metadata_);
     auto* name_line = new QHBoxLayout;
     name_line->setContentsMargins(0, 0, 0, 0);
     name_line->setSpacing(6);
@@ -312,7 +326,7 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
     counter_->setToolTip(tr("Tape counter"));
     duration_ = new QLabel(position_line_);
     duration_->setFont(fixed);
-    duration_->setEnabled(false);
+    make_secondary(duration_);
     duration_->setToolTip(tr("Length of the tape"));
     counters->addWidget(counter_);
     counters->addStretch(1);
@@ -395,21 +409,21 @@ CassetteDeckRow::CassetteDeckRow(SessionCassette& cassette, ClientSettings* sett
     };
     // Back to the beginning: a seek to 0, the instant return to the start.
     add_key(CassetteKey::seek, QStringLiteral("beginning"), tr("Back to the beginning"),
-            themed("media-skip-backward", QStyle::SP_MediaSkipBackward, this));
+            transport_glyph("media-skip-backward", QStyle::SP_MediaSkipBackward, this));
     add_key(CassetteKey::rewind, QStringLiteral("rewind"), tr("Rewind"),
-            themed("media-seek-backward", QStyle::SP_MediaSeekBackward, this));
+            transport_glyph("media-seek-backward", QStyle::SP_MediaSeekBackward, this));
     add_key(CassetteKey::stop, QStringLiteral("stop"), tr("Stop"),
-            themed("media-playback-stop", QStyle::SP_MediaStop, this));
+            transport_glyph("media-playback-stop", QStyle::SP_MediaStop, this));
     add_key(CassetteKey::play, QStringLiteral("play"), tr("Play"),
-            themed("media-playback-start", QStyle::SP_MediaPlay, this));
+            transport_glyph("media-playback-start", QStyle::SP_MediaPlay, this));
     add_key(CassetteKey::record, QStringLiteral("record"), tr("Record"),
             record_icon(palette().color(QPalette::Active, QPalette::ButtonText)));
     add_key(CassetteKey::fast_forward, QStringLiteral("fastForward"), tr("Fast forward"),
-            themed("media-seek-forward", QStyle::SP_MediaSeekForward, this));
+            transport_glyph("media-seek-forward", QStyle::SP_MediaSeekForward, this));
     // To the end of the recordings: the server seeks to where they end,
     // ready to record after them. Momentary, as Back to the beginning.
     add_key(CassetteKey::append, QStringLiteral("toEnd"), tr("To the end of the recordings"),
-            themed("media-skip-forward", QStyle::SP_MediaSkipForward, this));
+            transport_glyph("media-skip-forward", QStyle::SP_MediaSkipForward, this));
     // The transport keys latch, as a mechanical deck's do: the one down is
     // the deck's status display.
     for (CassetteKey latching :
@@ -641,7 +655,8 @@ void CassetteDeckRow::present() {
     if (name_->font() != font) {
         name_->setFont(font);
     }
-    name_->setEnabled(inserted);
+    empty_ = !inserted;
+    update_name_tone();
     if (inserted) {
         name_->set_whole(deck.borrowed() && !deck.library_title.isEmpty() ? deck.library_title
                                                                           : deck.tape.name);
@@ -1134,8 +1149,18 @@ void CassetteDeckRow::drop_files(const QStringList& paths) {
 }
 
 void CassetteDeckRow::set_highlighted(bool highlighted) {
+    highlighted_ = highlighted;
     setBackgroundRole(highlighted ? QPalette::Highlight : QPalette::Window);
     setForegroundRole(highlighted ? QPalette::HighlightedText : QPalette::WindowText);
+    update_name_tone();
+}
+
+void CassetteDeckRow::update_name_tone() {
+    // An empty deck's line is a state of the row, not a control turned
+    // off: secondary, never the disabled tone.
+    name_->setForegroundRole(highlighted_ ? QPalette::HighlightedText
+                             : empty_     ? QPalette::PlaceholderText
+                                          : QPalette::WindowText);
 }
 
 void CassetteDeckRow::dragEnterEvent(QDragEnterEvent* event) {

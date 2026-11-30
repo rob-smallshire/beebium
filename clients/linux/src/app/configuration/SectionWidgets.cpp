@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/configuration/SectionWidgets.hpp"
+#include "app/Tones.hpp"
 
 #include <QEvent>
 #include <QPalette>
@@ -35,9 +36,7 @@ QLabel* section_heading(const QString& text, QWidget* parent) {
 QLabel* section_caption(QWidget* parent) {
     auto* label = new QLabel(parent);
     label->setWordWrap(true);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::PlaceholderText));
-    label->setPalette(palette);
+    make_secondary(label);
     return label;
 }
 
@@ -122,7 +121,7 @@ void DiagnosticLine::show_for(const std::vector<PresetDiagnostic>& diagnostics,
     }
     QPalette palette = this->palette();
     palette.setColor(QPalette::WindowText,
-                     error ? QColor(0xd0, 0x3b, 0x3b) : QColor(0xd9, 0x7a, 0x00));
+                     legible_on(error ? ERROR_COLOUR : WARNING_COLOUR, palette.color(QPalette::Window)));
     setPalette(palette);
     setText(lines.join(QLatin1Char('\n')));
     setVisible(!lines.isEmpty());

@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/Application.hpp"
+#include "app/Tones.hpp"
 
 #include "app/DeepLink.hpp"
 #include "app/DialogLocations.hpp"
@@ -69,6 +70,7 @@ QStringList launch_requests(const QStringList& connect_values, const QStringList
 Application::Application(QRhiWidget::Api graphics_api, QObject* parent)
     : QObject(parent),
       graphics_api_(graphics_api),
+      tones_(new ClientTones(this)),
       power_(SystemPowerMonitor::create_for_this_host()),
       launcher_(QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
                     .filePath(QStringLiteral("servers"))) {

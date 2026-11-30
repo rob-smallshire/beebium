@@ -37,6 +37,7 @@
 
 namespace beebium::linux_client {
 
+class ClientTones;
 class MainWindow;
 class SystemPowerMonitor;
 
@@ -146,6 +147,9 @@ private:
     void check_finished();
 
     QRhiWidget::Api graphics_api_;
+    // The client's tones in the application's palette, kept as the theme
+    // changes (#324).
+    ClientTones* tones_;
     ClientSettings settings_;
     std::unique_ptr<SystemPowerMonitor> power_;
     DiscoveredMachines discovery_;

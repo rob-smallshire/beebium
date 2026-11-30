@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/PresetsPage.hpp"
+#include "app/Tones.hpp"
 
 #include "app/CardGrid.hpp"
 #include "servers/PresetLibrary.hpp"
@@ -67,7 +68,7 @@ PresetsPage::PresetsPage(QString thumbnail_cache_dirpath, QWidget* parent)
     detail_ = new QLabel(this);
     detail_->setWordWrap(true);
     detail_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    detail_->setEnabled(false);  // the secondary text colour
+    make_secondary(detail_);
     detail_->hide();
     layout->addWidget(detail_);
 

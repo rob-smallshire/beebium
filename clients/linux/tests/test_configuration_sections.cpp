@@ -1168,6 +1168,17 @@ std::optional<ordered_json> entry_at(ConfigurationFixture& f, int slot) {
 
 }  // namespace
 
+TEST_CASE("An empty slot's title is secondary text on an enabled row, never the disabled tone",
+          "[configuration][memory]") {
+    ConfigurationFixture f(model_b_with_dfs());
+    auto* memory = f.section<MemorySection>();
+    // Slot 13 is empty, slot 15 holds BASIC.
+    CHECK(memory->row_title(2)->text() == QStringLiteral("Empty"));
+    CHECK(memory->row_title(2)->isEnabled());
+    CHECK(memory->row_title(2)->foregroundRole() == QPalette::PlaceholderText);
+    CHECK(memory->row_title(0)->foregroundRole() == QPalette::WindowText);
+}
+
 TEST_CASE("A slot's Library offers the usable sideways ROMs by title, and fits the one chosen by its id",
           "[configuration][memory][library]") {
     ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) { f.library = rom_library(); });

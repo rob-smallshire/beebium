@@ -157,6 +157,9 @@ private:
     void new_blank_disc(const BlankDiscTemplate& blank);
     void show_details();
     void set_highlighted(bool highlighted);
+    // The state line's tone: secondary for an empty drive, the highlighted
+    // text's while a drop is over the row.
+    void update_state_tone();
     void present();
 
     SessionDiscs& discs_;
@@ -185,6 +188,7 @@ private:
     DriveInfo::State shown_state_ = DriveInfo::State::empty;
     bool eject_stalled_ = false;
     bool highlighted_ = false;
+    bool empty_ = true;
 };
 
 // A storage device a peripheral publishes (a SCSI hard disc, a RAM disc),

@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/SoundSidebar.hpp"
+#include "app/Tones.hpp"
 
 #include "audio/AudioRenderer.hpp"
 
@@ -86,7 +87,7 @@ SoundSidebar::SoundSidebar(SessionAudio& audio, QWidget* parent)
     status_ = new QLabel(content);
     status_->setWordWrap(true);
     status_->setAlignment(Qt::AlignCenter);
-    status_->setEnabled(false);  // the secondary text colour
+    make_secondary(status_);
     layout->addWidget(status_);
 
     mixer_ = new QWidget(content);
@@ -115,7 +116,7 @@ SoundSidebar::SoundSidebar(SessionAudio& audio, QWidget* parent)
     auto* warning = new QLabel(health_);
     warning->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(16, 16));
     health_label_ = new QLabel(health_);
-    health_label_->setEnabled(false);
+    make_secondary(health_label_);
     health_layout->addWidget(warning);
     health_layout->addWidget(health_label_, 1);
     health_->setToolTip(tr("Audio glitches this session: underruns (host too busy to keep the "
@@ -200,7 +201,7 @@ void SoundSidebar::rebuild() {
         QFont medium = name->font();
         medium.setWeight(QFont::Medium);
         name->setFont(medium);
-        name->setEnabled(false);  // secondary, as the macOS header
+        make_secondary(name);
         header->addWidget(name, 1);
         section.mute = make_mute(controls.group_muted[g].load());
         section.mute->setParent(section.section);
@@ -222,10 +223,12 @@ void SoundSidebar::rebuild() {
         section.level = new QLabel(section.section);
         section.level->setMinimumWidth(44);
         section.level->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        section.level->setEnabled(false);
+        make_secondary(section.level);
         const auto show_level = [label = section.level](float value) {
             label->setText(sub_master_text(value));
-            label->setStyleSheet(value > 1.0f ? QStringLiteral("color: #d9822b;") : QString());
+            // Above unity, in the warning hue as the surface lets it read.
+            const QColor loud = legible_on(WARNING_COLOUR, label->palette().color(QPalette::Window));
+            label->setStyleSheet(value > 1.0f ? QStringLiteral("color: %1;").arg(loud.name()) : QString());
         };
         show_level(controls.group_volume[g].load());
         group_row->addWidget(section.slider, 1);
@@ -254,12 +257,12 @@ void SoundSidebar::rebuild() {
             auto* channel_name =
                 new QLabel(QString::fromStdString(layout.channels[c].name), section.section);
             channel_name->setMinimumWidth(50);
-            channel_name->setEnabled(false);
+            make_secondary(channel_name);
             auto* slider = make_slider(section.section, controls.channel_volume[c].load());
             auto* percent = new QLabel(section.section);
             percent->setMinimumWidth(36);
             percent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            percent->setEnabled(false);
+            make_secondary(percent);
             const auto show_percent = [percent](int position) {
                 percent->setText(QStringLiteral("%1%").arg(position * 100 / SLIDER_STEPS));
             };

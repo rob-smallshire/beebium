@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/HomeWindow.hpp"
+#include "app/Tones.hpp"
 
 #include "app/ApplicationInfo.hpp"
 #include "app/PresetsPage.hpp"
@@ -123,7 +124,7 @@ QWidget* HomeWindow::build_header() {
     font.setBold(true);
     name->setFont(font);
     auto* version = new QLabel(tr("Version %1").arg(text(client_version())), header);
-    version->setEnabled(false);  // the secondary text colour
+    make_secondary(version);
     words->addWidget(name);
     words->addWidget(version);
     layout->addLayout(words);

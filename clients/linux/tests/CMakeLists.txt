@@ -318,6 +318,10 @@ beebium_linux_add_test(test_rom_library_launch QT
 target_compile_definitions(test_rom_library_launch PRIVATE
     BEEBIUM_TEST_SERVER_FILEPATH="${BEEBIUM_TEST_SERVER_FILEPATH}")
 
+beebium_linux_add_test(test_tones QT
+    SOURCES test_tones.cpp
+    LIBRARIES beebium_linux_app)
+
 beebium_linux_add_test(test_dialog_locations QT
     SOURCES test_dialog_locations.cpp
     LIBRARIES beebium_linux_app)

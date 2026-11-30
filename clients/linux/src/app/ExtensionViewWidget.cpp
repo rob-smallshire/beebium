@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/ExtensionViewWidget.hpp"
+#include "app/Tones.hpp"
 
 #include "app/FileReveal.hpp"
 
@@ -46,14 +47,6 @@ QString text_of(const std::string& text) {
     return QString::fromStdString(text);
 }
 
-void make_secondary(QLabel* label, double scale = 1.0) {
-    QFont font = label->font();
-    font.setPointSizeF(font.pointSizeF() * scale);
-    label->setFont(font);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::PlaceholderText));
-    label->setPalette(palette);
-}
 
 QPixmap dot(const QColor& colour, int size = 8) {
     QPixmap pixmap(size, size);

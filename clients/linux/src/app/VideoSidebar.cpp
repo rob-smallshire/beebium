@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/VideoSidebar.hpp"
+#include "app/Tones.hpp"
 
 #include <QButtonGroup>
 #include <QFrame>
@@ -36,12 +37,7 @@ QFrame* divider(QWidget* parent) {
 // A section's name above its control: smaller, in the secondary colour.
 QLabel* heading(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
-    QFont font = label->font();
-    font.setPointSizeF(font.pointSizeF() * 0.9);
-    label->setFont(font);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::PlaceholderText));
-    label->setPalette(palette);
+    make_secondary(label, 0.9);
     return label;
 }
 

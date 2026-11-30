@@ -312,7 +312,10 @@ void MemorySection::describe() {
         row.label->setMinimumWidth(std::max(row.label->fontMetrics().horizontalAdvance(QStringLiteral("IC100 ")),
                                             row.label->sizeHint().width()));
         row.title->setText(title);
-        row.title->setEnabled(content.type != "empty" && !unfitted);
+        // Empty, or no cartridge: a state of the row, in the secondary tone,
+        // not the disabled one.
+        row.title->setForegroundRole(content.type == "empty" || unfitted ? QPalette::PlaceholderText
+                                                                         : QPalette::WindowText);
 
         QStringList slots;
         for (int slot : socket.slots) {

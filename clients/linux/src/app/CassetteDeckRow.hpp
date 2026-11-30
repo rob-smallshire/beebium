@@ -184,6 +184,9 @@ private:
     std::optional<LiveInputFormat> current_format(const QByteArray& id, const QString& channel) const;
     void new_blank_tape(const BlankTapeTemplate& blank);
     void set_highlighted(bool highlighted);
+    // The name line's tone: secondary for an empty deck, the highlighted
+    // text's while a drop is over the row.
+    void update_name_tone();
     void save_copy();
     QString borrowed_title() const;
     // The server's sentence for a library call's refusal, as the deck shows
@@ -197,6 +200,8 @@ private:
     ElidedLabel* name_;
     QLabel* badge_;
     ConfirmRestore confirm_restore_;
+    bool highlighted_ = false;
+    bool empty_ = true;
     ElidedLabel* state_;
     ElidedLabel* metadata_;
     QWidget* position_line_;

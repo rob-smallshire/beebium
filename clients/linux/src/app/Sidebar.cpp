@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/Sidebar.hpp"
+#include "app/Tones.hpp"
 
 #include "app/ElidedLabel.hpp"
 
@@ -39,12 +40,7 @@ Sidebar::Sidebar(QWidget* parent) : QWidget(parent) {
     // only, smaller and dimmer than the text below it.
     description_ = new ElidedLabel(this);
     description_->setObjectName(QStringLiteral("machineDescription"));
-    QFont subtitle = description_->font();
-    subtitle.setPointSizeF(subtitle.pointSizeF() * 0.85);
-    description_->setFont(subtitle);
-    QPalette dimmed = description_->palette();
-    dimmed.setColor(QPalette::WindowText, dimmed.color(QPalette::PlaceholderText));
-    description_->setPalette(dimmed);
+    make_secondary(description_, 0.85);
     description_->setContentsMargins(16, 6, 16, 0);
     description_->hide();
     layout->addWidget(description_);
@@ -83,7 +79,7 @@ Sidebar::Sidebar(QWidget* parent) : QWidget(parent) {
     banner_title_->setFont(bold);
     banner_detail_ = new QLabel(banner_);
     banner_detail_->setWordWrap(true);
-    banner_detail_->setEnabled(false);  // the secondary text colour
+    make_secondary(banner_detail_);
     banner_layout->addWidget(banner_title_);
     banner_layout->addWidget(banner_detail_);
     auto* banner_margin = new QHBoxLayout;

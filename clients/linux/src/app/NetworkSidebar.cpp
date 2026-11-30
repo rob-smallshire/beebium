@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/NetworkSidebar.hpp"
+#include "app/Tones.hpp"
 
 #include "app/ExtensionPanel.hpp"
 #include "app/SessionEconet.hpp"
@@ -44,14 +45,6 @@ QPixmap dot(const QColor& colour) {
     return pixmap;
 }
 
-void make_secondary(QLabel* label, double scale = 1.0) {
-    QFont font = label->font();
-    font.setPointSizeF(font.pointSizeF() * scale);
-    label->setFont(font);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::PlaceholderText));
-    label->setPalette(palette);
-}
 
 QLabel* named_label(const char* name, QWidget* parent) {
     auto* label = new QLabel(parent);
@@ -173,7 +166,7 @@ NetworkSidebar::NetworkSidebar(SessionEconet& econet, SessionExtensions& extensi
     field_->setObjectName(QStringLiteral("stationField"));
     error_ = named_label("stationError", editor_);
     QPalette red = error_->palette();
-    red.setColor(QPalette::WindowText, QColor(0xd0, 0x3b, 0x3b));
+    red.setColor(QPalette::WindowText, legible_on(ERROR_COLOUR, red.color(QPalette::Window)));
     error_->setPalette(red);
     error_->setWordWrap(true);
     info_ = named_label("stationInfo", editor_);
@@ -205,7 +198,7 @@ NetworkSidebar::NetworkSidebar(SessionEconet& econet, SessionExtensions& extensi
     collision_ = named_label("collision", status_box_);
     collision_->setWordWrap(true);
     QPalette orange = collision_->palette();
-    orange.setColor(QPalette::WindowText, QColor(0xd9, 0x7a, 0x00));
+    orange.setColor(QPalette::WindowText, legible_on(WARNING_COLOUR, orange.color(QPalette::Window)));
     collision_->setPalette(orange);
     collision_->setToolTip(tr("Two stations on the network claim the same number; the first live "
                               "one keeps it. Give the machines distinct station numbers."));
@@ -277,7 +270,8 @@ void NetworkSidebar::present() {
 
     const StationPresentation station = station_presentation(status);
     in_force_->setText(QString::number(station.in_force));
-    in_force_->setEnabled(current);  // last-known reads secondary
+    // Last known, no longer current: secondary, not a control turned off.
+    in_force_->setForegroundRole(current ? QPalette::WindowText : QPalette::PlaceholderText);
     pending_->setVisible(station.pending.has_value());
     break_->setVisible(station.pending.has_value());
     if (station.pending) {

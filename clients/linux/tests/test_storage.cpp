@@ -794,12 +794,14 @@ TEST_CASE("An empty drive's hint is set a level down: smaller, not bold, seconda
     CHECK(hint->font().pointSizeF() < s.row(0)->font().pointSizeF());
     CHECK(hint->font().weight() <= QFont::Normal);
     CHECK_FALSE(hint->font().bold());
-    CHECK_FALSE(hint->isEnabled());  // the secondary text colour
+    // Secondary: a state of the row, not a control turned off.
+    CHECK(hint->isEnabled());
+    CHECK(hint->foregroundRole() == QPalette::PlaceholderText);
     // A disc's name is the row's main line, at the row's own size.
     s.c.discs.insert(0, s.touch(QStringLiteral("a.ssd")));
     REQUIRE(wait_until([&] { return s.row(0)->state_text() == QStringLiteral("a.ssd"); }));
     CHECK(hint->font().pointSizeF() == s.row(0)->font().pointSizeF());
-    CHECK(hint->isEnabled());
+    CHECK(hint->foregroundRole() == QPalette::WindowText);
 }
 
 TEST_CASE("A long disc name ends in an ellipsis at the sidebar's edge, the whole in its tooltip",

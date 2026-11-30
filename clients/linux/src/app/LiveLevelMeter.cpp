@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/LiveLevelMeter.hpp"
+#include "app/Tones.hpp"
 
 #include <QPainter>
 
@@ -80,10 +81,12 @@ void LiveLevelMeter::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
     const QRect bar = bar_rect();
-    painter.fillRect(bar, palette().color(group, QPalette::Mid));
+    // A quiet groove, the level plain against it in either theme.
+    const QColor track = groove(palette());
+    painter.fillRect(bar, track);
     if (drawn_.bar >= 0) {
         painter.fillRect(QRect(bar.left(), bar.top(), drawn_.bar - bar.left() + 1, bar.height()),
-                         palette().color(group, QPalette::Highlight));
+                         legible_on(palette().color(group, QPalette::Highlight), track, 2.5));
     }
     const QColor ink = palette().color(group, QPalette::WindowText);
     painter.fillRect(tick_rect(), ink);

@@ -38,6 +38,8 @@
 #include "app/MachineSession.hpp"
 #include "app/MappingCatalogue.hpp"
 #include "app/MemorySidebar.hpp"
+#include "app/ModeIcon.hpp"
+#include "app/SidebarMode.hpp"
 #include "app/SelectionCoordinator.hpp"
 #include "app/SelectionOverlayWidget.hpp"
 
@@ -404,8 +406,9 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
     });
 
     auto* keyboard_glyph = new QLabel(status_strip_);
-    keyboard_glyph->setPixmap(QIcon::fromTheme(QStringLiteral("input-keyboard"))
-                                  .pixmap(glyph_size, glyph_size));
+    // The sidebar chooser's own keyboard, in its ink: the strip's icons
+    // share one weight with the chooser's, whatever the desktop's icons.
+    keyboard_glyph->setPixmap(sidebar_mode_icon(SidebarMode::keyboard).pixmap(glyph_size, glyph_size));
     mapping_label_ = new QLabel(status_strip_);
     mapping_label_->setObjectName(QStringLiteral("mappingName"));
     mapping_label_->setToolTip(tr("The keyboard mapping in use"));
@@ -1161,8 +1164,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 
 void MainWindow::update_link_control() {
     const int size = status_strip_->fontMetrics().height();
-    link_button_->setIcon(QIcon(link_glyph(!unlink_requested_,
-                                           palette().color(QPalette::PlaceholderText), size,
+    link_button_->setIcon(QIcon(link_glyph(!unlink_requested_, ModeIconEngine::ink(QIcon::Normal), size,
                                            devicePixelRatioF())));
     link_button_->setIconSize(QSize(size, size));
     link_button_->setToolTip(

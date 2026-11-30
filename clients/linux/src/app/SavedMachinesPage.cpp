@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/SavedMachinesPage.hpp"
+#include "app/Tones.hpp"
 
 #include "app/CardGrid.hpp"
 #include "app/FileReveal.hpp"
@@ -62,7 +63,7 @@ SavedMachinesPage::SavedMachinesPage(SavedMachines& machines, QWidget* parent)
     auto* empty_hint = new QLabel(tr("Save a running machine and it appears here."), empty_);
     for (QLabel* label : {empty_title, empty_hint}) {
         label->setAlignment(Qt::AlignCenter);
-        label->setEnabled(false);  // the secondary text colour
+        make_secondary(label);
     }
     empty_layout->addStretch(1);
     empty_layout->addWidget(empty_title);

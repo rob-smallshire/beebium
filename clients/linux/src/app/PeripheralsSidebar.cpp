@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/PeripheralsSidebar.hpp"
+#include "app/Tones.hpp"
 
 #include "app/ExtensionPanel.hpp"
 #include "app/SessionPeripherals.hpp"
@@ -33,12 +34,7 @@ const std::string SERIAL_PORT = "serial-port";
 QLabel* secondary(const QString& text, QWidget* parent, double scale = 1.0) {
     auto* label = new QLabel(text, parent);
     label->setWordWrap(true);
-    QFont font = label->font();
-    font.setPointSizeF(font.pointSizeF() * scale);
-    label->setFont(font);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::PlaceholderText));
-    label->setPalette(palette);
+    make_secondary(label, scale);
     return label;
 }
 

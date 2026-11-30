@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/MemorySidebar.hpp"
+#include "app/Tones.hpp"
 
 #include "app/FileReveal.hpp"
 #include "app/SessionSideways.hpp"
@@ -42,14 +43,6 @@ constexpr int PRIORITY_WIDTH = 22;
 constexpr int PADLOCK_WIDTH = 20;
 constexpr int STATUS_WIDTH = 34;
 
-void make_secondary(QLabel* label, double scale) {
-    QFont font = label->font();
-    font.setPointSizeF(font.pointSizeF() * scale);
-    label->setFont(font);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::PlaceholderText));
-    label->setPalette(palette);
-}
 
 // A one-line name elided in the middle, as macOS truncates it, never
 // widening the sidebar.

@@ -389,8 +389,7 @@ TEST_CASE("The sidebar's header carries the machine's description, the title its
     CHECK(live.window.windowTitle() == QStringLiteral("Model B #1[*]"));
     // Secondary, like a subtitle: smaller than the mode's header, and dimmer.
     CHECK(description->font().pointSizeF() < live.window.font().pointSizeF());
-    CHECK(description->palette().color(QPalette::WindowText) ==
-          live.window.palette().color(QPalette::PlaceholderText));
+    CHECK(description->foregroundRole() == QPalette::PlaceholderText);
     // Above the mode's content, in every mode.
     auto* sidebar = live.window.findChild<Sidebar*>();
     REQUIRE(sidebar);

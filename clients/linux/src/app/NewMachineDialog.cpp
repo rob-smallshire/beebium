@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/NewMachineDialog.hpp"
+#include "app/Tones.hpp"
 
 #include "app/ClientSettings.hpp"
 #include "app/DialogLocations.hpp"
@@ -57,9 +58,7 @@ std::vector<NewMachineDialog::SectionMaker>& section_makers() {
 QLabel* secondary(QWidget* parent) {
     auto* label = new QLabel(parent);
     label->setWordWrap(true);
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, palette.color(QPalette::PlaceholderText));
-    label->setPalette(palette);
+    make_secondary(label);
     return label;
 }
 

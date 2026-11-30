@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/CardGrid.hpp"
+#include "app/Tones.hpp"
 
 #include <QEvent>
 #include <QFontMetrics>
@@ -85,12 +86,14 @@ public:
 
         painter->setBrush(Qt::NoBrush);
         if (chosen) {
-            painter->setPen(QPen(palette.color(focused ? QPalette::Highlight : QPalette::Mid), 2));
+            // Chosen without focus: plainer than the highlight, plainer
+            // than an outline.
+            painter->setPen(QPen(focused ? palette.color(QPalette::Highlight) : secondary_text(palette), 2));
             QPainterPath ring;
             ring.addRoundedRect(card.adjusted(1, 1, -1, -1), CORNER_RADIUS, CORNER_RADIUS);
             painter->drawPath(ring);
         } else {
-            painter->setPen(QPen(palette.color(QPalette::Mid), 1));
+            painter->setPen(QPen(beebium::linux_client::outline(palette), 1));
             painter->drawPath(outline);
         }
         painter->restore();

@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "app/ColourChoice.hpp"
+#include "app/Tones.hpp"
 
 #include <QColorDialog>
 #include <QIcon>
@@ -73,7 +74,7 @@ void ColourChoice::set_colour(Rgb colour) {
     QPixmap swatch(well_->iconSize());
     swatch.fill(QColor(colour.r, colour.g, colour.b));
     QPainter frame(&swatch);
-    frame.setPen(well_->palette().color(QPalette::Mid));
+    frame.setPen(outline(well_->palette()));
     frame.drawRect(swatch.rect().adjusted(0, 0, -1, -1));
     frame.end();
     well_->setIcon(QIcon(swatch));
