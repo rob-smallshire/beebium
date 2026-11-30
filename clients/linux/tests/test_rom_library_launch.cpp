@@ -115,8 +115,8 @@ TEST_CASE("A real server's ROM set chosen from a B+ slot's Library fills that ba
     CHECK(logo->parts == 2);
     CHECK(logo->usable);
 
-    // Bank 9, whose neighbour 8 is empty on this preset; bank 2 has no
-    // bank 1 below it, so no set there.
+    // Bank 9, whose neighbour 8 is empty on this preset; bank 2, with no
+    // bank below it, is offered the set too, its part 2 going above.
     const int top = memory->row_at_slot(9);
     const int below = memory->row_at_slot(8);
     REQUIRE(top >= 0);
@@ -126,7 +126,7 @@ TEST_CASE("A real server's ROM set chosen from a B+ slot's Library fills that ba
         std::unique_ptr<QMenu> lowest(memory->row_menu(memory->row_at_slot(2)));
         QAction* library = find_action(lowest.get(), QStringLiteral("Library"));
         REQUIRE(library);
-        CHECK_FALSE(find_action(library->menu(), LOGO_TITLE));
+        CHECK(find_action(library->menu(), LOGO_TITLE));
     }
     {
         std::unique_ptr<QMenu> menu(memory->row_menu(top));
@@ -160,7 +160,7 @@ TEST_CASE("A real server's ROM set chosen from a B+ slot's Library fills that ba
         std::chrono::seconds(30)));
     CHECK(find_rom(f->dialog->rom_library(), LOGO_ID)->reason == QStringLiteral("Already fitted."));
 
-    // The server fits part 1 in bank 9 and part 2 in bank 8.
+    // Each bank names its part, and the server fits them there.
     const QString draft_filepath = f->directory.filePath(QStringLiteral("draft.json"));
     {
         QFile file(draft_filepath);

@@ -103,27 +103,29 @@ private:
     void set(int row, const SocketContent& content);
     // Empty the row, and the set it is part of, whole (5.10).
     void clear(int row);
-    // The library's ROM fitted by its id, a set into the rows below too.
+    // The library's ROM fitted by its id; a set's parts by their own file
+    // names, part 1 here and each further part in the nearest free row,
+    // below for preference and above otherwise (5.10).
     void fit_library(int row, const RomLibraryItem& item);
     void add_library_menu(QMenu* menu, int row);
+    // Move Up and Move Down, after a separator.
+    void add_moves(QMenu* menu, int row);
     // The Library submenu's items from the listing; null for one not yet in.
     void fill_library_menu(QMenu* library, int row, const std::vector<RomLibraryItem>* items);
     // The library item the row's entry names; null for none.
     const RomLibraryItem* library_item(int row) const;
-    // The rows below a set fitted from this one that it fills, in part
-    // order from part 2; empty for any other row.
-    std::vector<int> part_rows(int row) const;
-    // The row a set fitted from fills this one, and which part; nullopt
-    // when none does.
+    // The library set and part the row's image names ("<id>.<n>.rom");
+    // nullopt for any other row.
     struct Part {
-        int owner = -1;
+        const RomLibraryItem* set = nullptr;
         int number = 0;
     };
     std::optional<Part> part_of(int row) const;
-    bool in_set(int row) const { return part_of(row) || !part_rows(row).empty(); }
-    // Whether a set of so many parts fitted from the row finds the rows
-    // below it free.
-    bool fits_set(int row, int parts) const;
+    // The other rows holding parts of the set this row holds a part of.
+    std::vector<int> other_parts(int row) const;
+    // The nearest row free for a ROM to the row's slot, below for
+    // preference and above otherwise, skipping those taken; -1 for none.
+    int nearest_free(int row, const std::vector<int>& taken) const;
     void browse(int row);
     void show_mos();
     void browse_mos();

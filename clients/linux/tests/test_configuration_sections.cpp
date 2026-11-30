@@ -1224,36 +1224,30 @@ TEST_CASE("A slot's Library says so when it offers nothing", "[configuration][me
     CHECK_FALSE(library->actions().front()->isEnabled());
 }
 
-TEST_CASE("A ROM set fills its slot and the one below, shown as its part 2, and clears as a pair",
+TEST_CASE("A ROM set fills its slot and the one below, each part by its own file, and clears as a pair",
           "[configuration][memory][library]") {
     ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) { f.library = rom_library(); });
     auto* memory = f.section<MemorySection>();
     REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
     {
-        // Slot 12's lower neighbour, 11, holds BASIC: no set there.
-        std::unique_ptr<QMenu> menu(memory->row_menu(3));
-        CHECK(action_texts(submenu(menu.get(), QStringLiteral("Library"))) == QStringList{QStringLiteral("View A3.0")});
-    }
-    {
         std::unique_ptr<QMenu> menu(memory->row_menu(2));
         action(submenu(menu.get(), QStringLiteral("Library")), QStringLiteral("Logo 1.0e"))->trigger();
     }
-    // One entry, which the server fits into banks 13 and 12; none for 12.
-    CHECK(entry_at(f, 13) == ordered_json::parse(R"({"slot": 13, "type": "rom", "image_uri": "acornsoft-logo_1_0e"})"));
-    CHECK_FALSE(entry_at(f, 12));
+    // Each bank names its part, so the server fits them as any ROM.
+    CHECK(entry_at(f, 13) ==
+          ordered_json::parse(R"({"slot": 13, "type": "rom", "image_uri": "acornsoft-logo_1_0e.1.rom"})"));
+    CHECK(entry_at(f, 12) ==
+          ordered_json::parse(R"({"slot": 12, "type": "rom", "image_uri": "acornsoft-logo_1_0e.2.rom"})"));
     CHECK(memory->row_title(2)->text() == QStringLiteral("Logo 1.0e"));
     CHECK(memory->row_title(3)->text() == QStringLiteral("Logo 1.0e part 2"));
     CHECK(memory->row_title(3)->isEnabled());
     CHECK(memory->row_kind(3)->currentText() == QStringLiteral("ROM"));
     CHECK_FALSE(memory->row_kind(3)->isEnabled());
     {
-        // Nothing to choose for a part but to clear the set; the set moves
-        // as a whole or not at all.
+        // A further part clears with its set and moves on its own.
         std::unique_ptr<QMenu> part(memory->row_menu(3));
-        CHECK(action_texts(part.get()) == QStringList{QStringLiteral("Clear")});
-        std::unique_ptr<QMenu> whole(memory->row_menu(2));
-        CHECK_FALSE(action(whole.get(), QStringLiteral("Move Up"))->isEnabled());
-        CHECK_FALSE(action(whole.get(), QStringLiteral("Move Down"))->isEnabled());
+        CHECK(action_texts(part.get()) ==
+              QStringList({QStringLiteral("Clear"), QStringLiteral("Move Up"), QStringLiteral("Move Down")}));
         action(part.get(), QStringLiteral("Clear"))->trigger();
     }
     CHECK(memory->row_title(2)->text() == QStringLiteral("Empty"));
@@ -1276,24 +1270,137 @@ TEST_CASE("Clearing a set's own slot clears its part too", "[configuration][memo
     CHECK(entry_at(f, 12) == ordered_json::parse(R"({"slot": 12, "type": "empty"})"));
 }
 
-TEST_CASE("A set is not offered where the slot below does not exist", "[configuration][memory][library]") {
-    ConfigurationFixture f(model_b_with_disc(), [](ConfigurationFixture& f) {
-        f.library = rom_library();
-        auto schema = ordered_json::parse(f.schema_text);
-        for (auto& section : schema["sections"]) {
-            if (section["type"] == "sideways_bank") {
-                section["has_aliasing"] = false;
-                section["sockets"] = ordered_json::parse(R"([
-                    {"label": "Slot 15", "slots": [15], "capabilities": ["rom", "ram", "empty"]},
-                    {"label": "Slot 14", "slots": [14], "capabilities": ["rom", "ram", "empty"]}])");
+namespace {
+
+// A Model B draft on a board of one-slot sockets at these slots, highest
+// first, with BASIC in 15 and these slots' banks holding View.
+void single_slot_board(ConfigurationFixture& f, std::initializer_list<int> slots) {
+    auto schema = ordered_json::parse(f.schema_text);
+    for (auto& section : schema["sections"]) {
+        if (section["type"] == "sideways_bank") {
+            section["has_aliasing"] = false;
+            section["sockets"] = ordered_json::array();
+            for (int slot : slots) {
+                section["sockets"].push_back(
+                    {{"label", "Slot " + std::to_string(slot)}, {"slots", {slot}},
+                     {"capabilities", {"rom", "ram", "empty"}}});
             }
         }
-        f.schema_text = schema.dump();
+    }
+    f.schema_text = schema.dump();
+}
+
+ordered_json board_draft(std::initializer_list<int> view_slots) {
+    auto document = model_b_with_disc();
+    for (int slot : view_slots) {
+        document["sideways_bank"]["slots"].push_back(
+            {{"slot", slot}, {"type", "rom"}, {"image_uri", "view_3_0"}});
+    }
+    return document;
+}
+
+int row_of_slot(MemorySection* memory, int slot) {
+    for (int row = 0;; ++row) {
+        // "Slot 1", or "Slot 1 *" once changed; never "Slot 15".
+        if (memory->row_label(row)->text().section(QLatin1Char(' '), 0, 1) == QStringLiteral("Slot %1").arg(slot)) {
+            return row;
+        }
+    }
+}
+
+void choose_logo(MemorySection* memory, int row) {
+    std::unique_ptr<QMenu> menu(memory->row_menu(row));
+    QAction* logo = action(submenu(menu.get(), QStringLiteral("Library")), QStringLiteral("Logo 1.0e"));
+    REQUIRE(logo);
+    logo->trigger();
+}
+
+}  // namespace
+
+TEST_CASE("A set's part 2 goes to the next free slot below when its neighbour is taken",
+          "[configuration][memory][library]") {
+    ConfigurationFixture f(board_draft({12}), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        single_slot_board(f, {15, 14, 13, 12, 11, 10});
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    choose_logo(memory, row_of_slot(memory, 13));
+    CHECK(entry_at(f, 13) ==
+          ordered_json::parse(R"({"slot": 13, "type": "rom", "image_uri": "acornsoft-logo_1_0e.1.rom"})"));
+    CHECK(entry_at(f, 12) == ordered_json::parse(R"({"slot": 12, "type": "rom", "image_uri": "view_3_0"})"));
+    CHECK(entry_at(f, 11) ==
+          ordered_json::parse(R"({"slot": 11, "type": "rom", "image_uri": "acornsoft-logo_1_0e.2.rom"})"));
+    CHECK(memory->row_title(row_of_slot(memory, 11))->text() == QStringLiteral("Logo 1.0e part 2"));
+}
+
+TEST_CASE("A set's part 2 goes above when nothing below is free", "[configuration][memory][library]") {
+    ConfigurationFixture f(board_draft({12, 11}), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        single_slot_board(f, {15, 14, 13, 12, 11});
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    choose_logo(memory, row_of_slot(memory, 13));
+    CHECK(entry_at(f, 13) ==
+          ordered_json::parse(R"({"slot": 13, "type": "rom", "image_uri": "acornsoft-logo_1_0e.1.rom"})"));
+    CHECK(entry_at(f, 14) ==
+          ordered_json::parse(R"({"slot": 14, "type": "rom", "image_uri": "acornsoft-logo_1_0e.2.rom"})"));
+}
+
+TEST_CASE("A set chosen for slot 0 puts its part 2 in slot 1", "[configuration][memory][library]") {
+    ConfigurationFixture f(board_draft({}), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        single_slot_board(f, {15, 1, 0});
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    choose_logo(memory, row_of_slot(memory, 0));
+    CHECK(entry_at(f, 0) ==
+          ordered_json::parse(R"({"slot": 0, "type": "rom", "image_uri": "acornsoft-logo_1_0e.1.rom"})"));
+    CHECK(entry_at(f, 1) ==
+          ordered_json::parse(R"({"slot": 1, "type": "rom", "image_uri": "acornsoft-logo_1_0e.2.rom"})"));
+    CHECK(memory->row_title(row_of_slot(memory, 1))->text() == QStringLiteral("Logo 1.0e part 2"));
+}
+
+TEST_CASE("A set is offered on the lowest slot too, its part 2 going above",
+          "[configuration][memory][library]") {
+    ConfigurationFixture f(board_draft({}), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        single_slot_board(f, {15, 14});
     });
     auto* memory = f.section<MemorySection>();
     REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
     std::unique_ptr<QMenu> lowest(memory->row_menu(1));
-    CHECK_FALSE(action_texts(submenu(lowest.get(), QStringLiteral("Library"))).contains(QStringLiteral("Logo 1.0e")));
+    CHECK(action_texts(submenu(lowest.get(), QStringLiteral("Library"))).contains(QStringLiteral("Logo 1.0e")));
+}
+
+TEST_CASE("A set's parts move each on its own and still read as the set's",
+          "[configuration][memory][library]") {
+    ConfigurationFixture f(board_draft({}), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        single_slot_board(f, {15, 14, 13, 12});
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    choose_logo(memory, row_of_slot(memory, 14));  // part 2 into 13
+    {
+        std::unique_ptr<QMenu> part(memory->row_menu(row_of_slot(memory, 13)));
+        QAction* down = action(part.get(), QStringLiteral("Move Down"));
+        REQUIRE(down->isEnabled());
+        down->trigger();
+    }
+    CHECK(memory->row_title(row_of_slot(memory, 12))->text() == QStringLiteral("Logo 1.0e part 2"));
+    CHECK(memory->row_title(row_of_slot(memory, 13))->text() == QStringLiteral("Empty"));
+    {
+        std::unique_ptr<QMenu> whole(memory->row_menu(row_of_slot(memory, 14)));
+        CHECK(action(whole.get(), QStringLiteral("Move Up"))->isEnabled());
+        CHECK(action(whole.get(), QStringLiteral("Move Down"))->isEnabled());
+    }
+    // Apart, they still clear as a pair.
+    std::unique_ptr<QMenu> part(memory->row_menu(row_of_slot(memory, 12)));
+    action(part.get(), QStringLiteral("Clear"))->trigger();
+    CHECK(memory->row_title(row_of_slot(memory, 14))->text() == QStringLiteral("Empty"));
 }
 
 TEST_CASE("The MOS field's Library offers the server's MOS ROMs by title, and carries the one chosen by its id",

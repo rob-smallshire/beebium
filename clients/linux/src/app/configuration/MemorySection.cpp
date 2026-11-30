@@ -27,6 +27,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -291,18 +292,19 @@ void MemorySection::describe() {
             title = tr("ROM (no image)");
         } else if (const RomLibraryItem* item = library_item(static_cast<int>(i))) {
             title = item->title;
+        } else if (const auto part = part_of(static_cast<int>(i))) {
+            // A set's part, wherever it sits; part 1 reads as the set.
+            title = part->number == 1 ? part->set->title
+                                      : tr("%1 part %2").arg(part->set->title).arg(part->number);
         } else {
             title = rom ? rom->display_title() : QString();
             if (title.isEmpty()) {
                 title = file_name(content.image_uri);
             }
         }
-        // A part of a set fitted from the bank above: the draft names
-        // nothing here, the server fills it (5.10).
+        // A set's further part is the set's: its kind is not the row's to change.
         const auto part = unfitted ? std::nullopt : part_of(static_cast<int>(i));
-        if (part) {
-            title = tr("%1 part %2").arg(library_item(part->owner)->title).arg(part->number);
-        }
+        const bool further_part = part && part->number > 1;
         row.label->setText(QString::fromStdString(socket.label) +
                            (sideways_->changed(i) ? QStringLiteral(" \u2022") : QString()));
         // The socket's name whole, never squeezed for the notes beside it;
@@ -310,7 +312,7 @@ void MemorySection::describe() {
         row.label->setMinimumWidth(std::max(row.label->fontMetrics().horizontalAdvance(QStringLiteral("IC100 ")),
                                             row.label->sizeHint().width()));
         row.title->setText(title);
-        row.title->setEnabled((content.type != "empty" || part) && !unfitted);
+        row.title->setEnabled(content.type != "empty" && !unfitted);
 
         QStringList slots;
         for (int slot : socket.slots) {
@@ -340,10 +342,9 @@ void MemorySection::describe() {
 
         {
             const QSignalBlocker quiet(row.kind);
-            row.kind->setCurrentIndex(row.kind->findData(part ? QStringLiteral("rom")
-                                                              : QString::fromStdString(content.type)));
+            row.kind->setCurrentIndex(row.kind->findData(QString::fromStdString(content.type)));
         }
-        row.kind->setEnabled(!part);
+        row.kind->setEnabled(!further_part);
         {
             const QSignalBlocker quiet(row.padlock);
             row.padlock->setChecked(content.write_protected);
@@ -512,10 +513,13 @@ QMenu* MemorySection::row_menu(int number) {
         }
         return menu;
     }
-    if (part_of(number)) {
-        // A set's part is the set's: clearing it is all there is to do here.
+    const auto part = part_of(number);
+    if (part && part->number > 1) {
+        // A set's further part is the set's: it clears with the set, and
+        // moves on its own as any ROM does.
         QAction* clear = menu->addAction(tr("Clear"));
         connect(clear, &QAction::triggered, this, [this, number] { this->clear(number); });
+        add_moves(menu, number);
         return menu;
     }
     QAction* choose = menu->addAction(tr("Browse for ROM Image..."));
@@ -547,24 +551,7 @@ QMenu* MemorySection::row_menu(int number) {
             set(number, edited);
         });
     }
-    menu->addSeparator();
-    QAction* up = menu->addAction(tr("Move Up"));
-    // Not into a socket no cartridge provides.
-    // A set moves whole or not at all.
-    up->setEnabled(i > 0 && !rows_[i - 1].fit.unfitted() && !in_set(number) && !in_set(number - 1));
-    connect(up, &QAction::triggered, this, [this, i] {
-        sideways_->swap(i, i - 1);
-        reload();
-        Q_EMIT edited();
-    });
-    QAction* down = menu->addAction(tr("Move Down"));
-    down->setEnabled(i + 1 < rows_.size() && !rows_[i + 1].fit.unfitted() && !in_set(number) &&
-                     !in_set(number + 1));
-    connect(down, &QAction::triggered, this, [this, i] {
-        sideways_->swap(i, i + 1);
-        reload();
-        Q_EMIT edited();
-    });
+    add_moves(menu, number);
     // As resolved, where the socket has changed from it.
     if (sideways_->changed(i)) {
         menu->addSeparator();
@@ -605,13 +592,10 @@ void MemorySection::fill_library_menu(QMenu* library, int number, const std::vec
         library->addAction(tr("Checking the library..."))->setEnabled(false);
         return;
     }
-    // The server's verdict; a set only where the rows below are free to
-    // take its other parts.
+    // The server's verdict, a set's among them: usable means the draft has
+    // a free slot for each further part.
     LibraryMenuSections sections(library);
     for (const RomLibraryItem& item : offered_roms(*items, QStringLiteral("sideways"))) {
-        if (item.is_set() && !fits_set(number, item.parts)) {
-            continue;
-        }
         sections.before_item(item.from_preset);
         QAction* fit = library->addAction(item.title);
         fit->setToolTip(item.description);
@@ -630,68 +614,84 @@ const RomLibraryItem* MemorySection::library_item(int number) const {
     return find_rom(dialog_.rom_library(), QString::fromStdString(content.image_uri));
 }
 
-std::vector<int> MemorySection::part_rows(int number) const {
+std::optional<MemorySection::Part> MemorySection::part_of(int number) const {
+    const SocketContent content = sideways_->content(static_cast<std::size_t>(number));
+    if (content.type != "rom") {
+        return std::nullopt;
+    }
+    // "<id>.<n>.rom", the file name the library gives a set's part n.
+    static const QRegularExpression pattern(QStringLiteral("^(.+)\\.([1-9][0-9]*)\\.rom$"));
+    const QRegularExpressionMatch match = pattern.match(QString::fromStdString(content.image_uri));
+    if (!match.hasMatch()) {
+        return std::nullopt;
+    }
+    const RomLibraryItem* set = find_rom(dialog_.rom_library(), match.captured(1));
+    const int part = match.captured(2).toInt();
+    if (!set || !set->is_set() || part > set->parts) {
+        return std::nullopt;
+    }
+    return Part{set, part};
+}
+
+std::vector<int> MemorySection::other_parts(int number) const {
     std::vector<int> rows;
-    const RomLibraryItem* item = library_item(number);
-    if (!item || !item->is_set()) {
+    const auto part = part_of(number);
+    if (!part) {
         return rows;
     }
-    const int top = sideways_->slot(static_cast<std::size_t>(number));
-    for (int part = 1; part < item->parts; ++part) {
-        const int row = row_at_slot(top - part);
-        // A bank the draft names itself is not the set's: the server
-        // refuses the clash, and the row shows what the draft has.
-        if (row < 0 || row == number || sideways_->entry_index(static_cast<std::size_t>(row))) {
-            break;
+    for (int row = 0; row < row_count(); ++row) {
+        const auto other = row == number ? std::nullopt : part_of(row);
+        if (other && other->set->id == part->set->id) {
+            rows.push_back(row);
         }
-        rows.push_back(row);
     }
     return rows;
 }
 
-std::optional<MemorySection::Part> MemorySection::part_of(int number) const {
-    for (int owner = 0; owner < row_count(); ++owner) {
-        if (owner == number) {
+int MemorySection::nearest_free(int number, const std::vector<int>& taken) const {
+    const int slot = sideways_->slot(static_cast<std::size_t>(number));
+    int below = -1;
+    int above = -1;
+    for (int row = 0; row < row_count(); ++row) {
+        const std::size_t r = static_cast<std::size_t>(row);
+        if (row == number || std::find(taken.begin(), taken.end(), row) != taken.end() ||
+            rows_[r].fit.unfitted() || !sideways_->sockets()[r].can("rom") ||
+            sideways_->content(r).type != "empty") {
             continue;
         }
-        const std::vector<int> parts = part_rows(owner);
-        const auto found = std::find(parts.begin(), parts.end(), number);
-        if (found != parts.end()) {
-            return Part{owner, static_cast<int>(found - parts.begin()) + 2};
+        const int at = sideways_->slot(r);
+        if (at < slot && (below < 0 || at > sideways_->slot(static_cast<std::size_t>(below)))) {
+            below = row;
+        } else if (at > slot && (above < 0 || at < sideways_->slot(static_cast<std::size_t>(above)))) {
+            above = row;
         }
     }
-    return std::nullopt;
-}
-
-bool MemorySection::fits_set(int number, int parts) const {
-    const int top = sideways_->slot(static_cast<std::size_t>(number));
-    const std::vector<int> own = part_rows(number);
-    for (int part = 1; part < parts; ++part) {
-        const int row = row_at_slot(top - part);
-        if (row < 0 || row == number) {
-            return false;
-        }
-        const std::size_t r = static_cast<std::size_t>(row);
-        const bool ours = std::find(own.begin(), own.end(), row) != own.end();
-        if (!ours && (rows_[r].fit.unfitted() || !sideways_->sockets()[r].can("rom") ||
-                      sideways_->content(r).type != "empty" || part_of(row))) {
-            return false;
-        }
-    }
-    return true;
+    return below >= 0 ? below : above;
 }
 
 void MemorySection::fit_library(int number, const RomLibraryItem& item) {
-    // What a set fitted here before filled goes back to empty.
-    for (int row : part_rows(number)) {
+    // What a set here filled elsewhere goes back to empty.
+    for (int row : other_parts(number)) {
         sideways_->set(static_cast<std::size_t>(row), SocketContent{});
     }
-    sideways_->set(static_cast<std::size_t>(number), SocketContent{"rom", item.id.toStdString(), false});
-    // The server fits a set's other parts into the banks below, which the
-    // draft must leave unnamed.
-    const int top = sideways_->slot(static_cast<std::size_t>(number));
-    for (int part = 1; part < item.parts; ++part) {
-        sideways_->remove(static_cast<std::size_t>(row_at_slot(top - part)));
+    if (!item.is_set()) {
+        sideways_->set(static_cast<std::size_t>(number), SocketContent{"rom", item.id.toStdString(), false});
+    } else {
+        // Each part by its own file name, so the server fits it as any ROM
+        // wherever it sits, and it reads as the set's after a move.
+        const auto part_file = [&](int part) {
+            return item.id.toStdString() + "." + std::to_string(part) + ".rom";
+        };
+        sideways_->set(static_cast<std::size_t>(number), SocketContent{"rom", part_file(1), false});
+        std::vector<int> taken{number};
+        for (int part = 2; part <= item.parts; ++part) {
+            const int row = nearest_free(number, taken);
+            if (row < 0) {
+                break;  // the server says why at launch
+            }
+            sideways_->set(static_cast<std::size_t>(row), SocketContent{"rom", part_file(part), false});
+            taken.push_back(row);
+        }
     }
     describe();
     set_diagnostics(diagnostics_);
@@ -699,20 +699,39 @@ void MemorySection::fit_library(int number, const RomLibraryItem& item) {
 }
 
 void MemorySection::clear(int number) {
-    const auto part = part_of(number);
-    const int owner = part ? part->owner : number;
-    const std::vector<int> parts = part_rows(owner);
+    const std::vector<int> parts = other_parts(number);
     if (parts.empty()) {
-        set(owner, SocketContent{});
+        set(number, SocketContent{});
         return;
     }
-    sideways_->set(static_cast<std::size_t>(owner), SocketContent{});
+    sideways_->set(static_cast<std::size_t>(number), SocketContent{});
     for (int row : parts) {
         sideways_->set(static_cast<std::size_t>(row), SocketContent{});
     }
     describe();
     set_diagnostics(diagnostics_);
     Q_EMIT edited();
+}
+
+void MemorySection::add_moves(QMenu* menu, int number) {
+    const std::size_t i = static_cast<std::size_t>(number);
+    menu->addSeparator();
+    // Not into a socket no cartridge provides. A set's parts move each on
+    // its own (5.10).
+    QAction* up = menu->addAction(tr("Move Up"));
+    up->setEnabled(i > 0 && !rows_[i - 1].fit.unfitted());
+    connect(up, &QAction::triggered, this, [this, i] {
+        sideways_->swap(i, i - 1);
+        reload();
+        Q_EMIT edited();
+    });
+    QAction* down = menu->addAction(tr("Move Down"));
+    down->setEnabled(i + 1 < rows_.size() && !rows_[i + 1].fit.unfitted());
+    connect(down, &QAction::triggered, this, [this, i] {
+        sideways_->swap(i, i + 1);
+        reload();
+        Q_EMIT edited();
+    });
 }
 
 void MemorySection::browse(int number) {
@@ -745,10 +764,11 @@ void MemorySection::set(int number, const SocketContent& content) {
         describe();
         return;
     }
-    // A set replaced leaves the banks it filled empty, as the user saw them.
-    const std::vector<int> parts = part_rows(number);
+    // A set's part replaced leaves the banks its other parts filled empty,
+    // as the user saw them.
+    const std::vector<int> parts = other_parts(number);
     sideways_->set(i, content);
-    if (part_rows(number).empty()) {
+    if (!part_of(number)) {
         for (int row : parts) {
             sideways_->set(static_cast<std::size_t>(row), SocketContent{});
         }
