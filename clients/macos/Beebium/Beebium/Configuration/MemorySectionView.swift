@@ -193,7 +193,7 @@ struct MemorySectionView: View {
                 }
                 .listStyle(.plain)
                 .onAppear { revealIfNeeded(proxy) }
-                .onChange(of: navigator.revealSocketLabel) { _ in revealIfNeeded(proxy) }
+                .onChange(of: navigator.revealSocketID) { _ in revealIfNeeded(proxy) }
                 }
             }
         }
@@ -361,12 +361,11 @@ struct MemorySectionView: View {
     /// Scroll a bank row into view and briefly highlight it when a cartridge's
     /// Peripherals view sends the user here, then clear the one-shot cue.
     private func revealIfNeeded(_ proxy: ScrollViewProxy) {
-        guard let label = navigator.revealSocketLabel else { return }
-        navigator.revealSocketLabel = nil
-        // The navigator names a socket by its label (a cartridge bank, whose label
-        // is unique); resolve it to the row's own stable id, since labels can now
-        // repeat and the rows are keyed by id.
-        guard let rowID = rows.first(where: { $0.label == label })?.id else { return }
+        guard let rowID = navigator.revealSocketID else { return }
+        navigator.revealSocketID = nil
+        // The navigator names the socket by its own unique id (the rows' key), so
+        // a cartridge's two banks, which share a label, still reveal the right one.
+        guard rows.contains(where: { $0.id == rowID }) else { return }
         withAnimation { proxy.scrollTo(rowID, anchor: .center) }
         highlightedRowID = rowID
         Task { @MainActor in

@@ -286,12 +286,13 @@ struct AttachmentPointGroup: View {
                     Text("ROM images are loaded in the Memory section:")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    ForEach(sockets) { socket in
+                    ForEach(Array(sockets.enumerated()), id: \.element.id) { index, socket in
                         Button {
                             fieldEditCoordinator?.commitActiveEdit()
-                            navigator.goToMemory(socketLabel: socket.label)
+                            navigator.goToMemory(socketID: socket.id)
                         } label: {
-                            Label("\(socket.label) in the Memory section",
+                            Label(bankLinkText(socket, bankIndex: index,
+                                               ofBanks: sockets.count),
                                   systemImage: "arrow.right.circle")
                         }
                         .buttonStyle(.link)
@@ -301,6 +302,18 @@ struct AttachmentPointGroup: View {
                 .padding(.leading, 8)
             }
         }
+    }
+
+    /// The text of a provided-bank link. A cartridge's banks share one label now
+    /// (both "Rear cartridge"), so when it provides more than one, number them --
+    /// "Bank 0 in the Memory section", "Bank 1 ..." -- so the links read
+    /// differently (the surrounding section already names the cartridge). A lone
+    /// bank keeps its label, which is unambiguous.
+    private func bankLinkText(_ socket: SidewaysSocketSchema,
+                              bankIndex: Int, ofBanks count: Int) -> String {
+        count > 1
+            ? "Bank \(bankIndex) in the Memory section"
+            : "\(socket.label) in the Memory section"
     }
 
     // MARK: - Config read/write

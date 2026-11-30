@@ -49,6 +49,30 @@ final class CartridgeSocketsTests: XCTestCase {
         XCTAssertFalse(motherboard.isCartridgeProvided)
     }
 
+    /// The server de-duplicates socket labels, so a cartridge's two banks are both
+    /// "Rear cartridge". They must still have distinct ids, or the Memory rows and
+    /// the Peripherals bank links would collide (SwiftUI ForEach identity, the
+    /// reveal highlight). The id is the socket's slots, which never repeat.
+    func testSocketsSharingALabelHaveDistinctIds() throws {
+        let json = #"""
+        {
+          "type": "sideways_bank",
+          "has_aliasing": false,
+          "sockets": [
+            {"label": "Rear cartridge", "slots": [6], "capabilities": ["rom", "empty"],
+             "runtime_configurable": true, "provided_by_point": "cartridge-rear"},
+            {"label": "Rear cartridge", "slots": [7], "capabilities": ["rom", "empty"],
+             "runtime_configurable": true, "provided_by_point": "cartridge-rear"}
+          ],
+          "default_roms": []
+        }
+        """#
+        let section = try JSONDecoder().decode(SidewaysSchemaSection.self, from: Data(json.utf8))
+        XCTAssertEqual(section.sockets[0].label, section.sockets[1].label)
+        XCTAssertNotEqual(section.sockets[0].id, section.sockets[1].id,
+                          "same-labelled banks must be told apart by id")
+    }
+
     /// `provides_sideways` decodes onto a cartridge's catalogue entry; an
     /// extension that provides no sideways sockets leaves it nil.
     func testDecodesProvidesSidewaysOnCatalogueEntry() throws {

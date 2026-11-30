@@ -51,7 +51,14 @@ struct SidewaysSocketSchema: Codable, Identifiable {
     /// contributes the editable capabilities. See spec 5.9, issues #300/#301.
     var providedByPoint: String? = nil
 
-    var id: String { label }
+    /// A stable identity unique within a machine's sockets. The server
+    /// de-duplicates socket labels (a B+ has two "IC35" sockets; a cartridge's
+    /// two banks are both "Rear cartridge"), so the identity is the socket's own
+    /// slots, which never repeat. Falls back to the label for the degenerate case
+    /// of a socket with no slots.
+    var id: String {
+        slots.isEmpty ? label : "slots:" + slots.map(String.init).joined(separator: "-")
+    }
 
     /// Whether a cartridge, fitted at `providedByPoint`, provides this socket.
     var isCartridgeProvided: Bool { providedByPoint != nil }

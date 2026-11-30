@@ -116,14 +116,10 @@ struct SidewaysSocketEditor {
         /// Whether the current content differs from the original preset's.
         var isChanged: Bool
 
-        /// A stable identity unique within the machine's rows. Labels can repeat
-        /// now that the server de-duplicates them (a B+ has two "IC35" sockets), so
-        /// the identity is the socket's own slots, which never repeat. Falls back
-        /// to the label only for the degenerate case of a socket with no slots.
-        var id: String {
-            socket.slots.isEmpty ? socket.label
-                : "slots:" + socket.slots.map(String.init).joined(separator: "-")
-        }
+        /// The socket's own stable, unique identity (its slots). Labels can repeat
+        /// now that the server de-duplicates them, so rows are keyed by this, not
+        /// by the label.
+        var id: String { socket.id }
         var label: String { socket.label }
         var slots: [Int] { socket.slots }
         var priority: Int { socket.priority }

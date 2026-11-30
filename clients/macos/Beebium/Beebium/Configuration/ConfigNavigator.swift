@@ -31,10 +31,11 @@ final class ConfigNavigator: ObservableObject {
     /// slot a Memory row sends the user to). Cleared once consumed.
     @Published var revealPointId: String?
 
-    /// A Memory sideways-socket label to reveal and highlight on arrival (e.g. a
-    /// bank a cartridge's Peripherals view sends the user to). Cleared once
-    /// consumed.
-    @Published var revealSocketLabel: String?
+    /// A Memory sideways-socket id to reveal and highlight on arrival (e.g. a
+    /// bank a cartridge's Peripherals view sends the user to). Keyed by the
+    /// socket's unique id, not its label, since labels can repeat (a cartridge's
+    /// two banks share one). Cleared once consumed.
+    @Published var revealSocketID: String?
 
     init(section: ConfigurationEditor.ConfigSection = .storage) {
         self.section = section
@@ -43,16 +44,16 @@ final class ConfigNavigator: ObservableObject {
     /// Switch to Peripherals and reveal `point` (the attachment point a cartridge
     /// is, or would be, fitted to).
     func goToPeripherals(point: String) {
-        revealSocketLabel = nil
+        revealSocketID = nil
         revealPointId = point
         section = .peripherals
     }
 
-    /// Switch to Memory and reveal the socket row labelled `label` (a bank a
-    /// cartridge provides).
-    func goToMemory(socketLabel label: String) {
+    /// Switch to Memory and reveal the socket row with id `id` (a bank a cartridge
+    /// provides).
+    func goToMemory(socketID id: String) {
         revealPointId = nil
-        revealSocketLabel = label
+        revealSocketID = id
         section = .memory
     }
 }
