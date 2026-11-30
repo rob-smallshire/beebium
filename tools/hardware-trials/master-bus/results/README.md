@@ -38,9 +38,12 @@ the Video ULA, the 1770's latch (&FE24), &FE2C, ROMSEL, ACCCON, the ADLC,
 - **The modem port (&FE80-&FE9F) answers nothing**: the stale data bus, so no
   device is fitted there.
 
-The "mixed" groups in the summary (FE00-0F MMDD, FE80-9F) are not decoding.
-Some reads of undriven 1 MHz addresses return the fill byte &A5 with bit 6
-set (&E5), depending on where the read falls against the 1 MHz clock. With
+The summary marks a group of four M ("mixed") when its reads are neither all
+stale nor all decoded. FE00-03 and FE04-07 are mixed because the CRTC's even
+addresses are stale and its odd ones decoded. FE80-9F are mixed for another
+reason, which is not decoding: some reads of undriven 1 MHz addresses
+(there, and at &FE02 and &FE06) return the fill byte &A5 with bit 6 set
+(&E5), depending on where the read falls against the 1 MHz clock. With
 &5A, whose bit 6 is already set, every read is stale. Undriven 2 MHz
 addresses never do this. It looks like bit 6 of the floating bus drifting
 high during the longer 1 MHz cycle. Beebium does not model it.
