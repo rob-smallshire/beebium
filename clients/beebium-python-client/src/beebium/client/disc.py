@@ -172,16 +172,6 @@ class DiscEvent:
     disc_url: str
 
 
-@dataclass(frozen=True)
-class DiscControllerInfo:
-    """Information about an available disc controller type."""
-
-    id: str  # "acorn-1770"
-    display_name: str  # "Acorn 1770"
-    fdc_chip: str  # "WD1770"
-    description: str
-
-
 class EventStreamHandle:
     """Handle for a background event stream."""
 
@@ -530,13 +520,6 @@ class Disc:
         status = bbc.disc.status
         print(f"Controller: {status.controller_type}")
 
-        # List available controllers (for socketed machines)
-        for ctrl in bbc.disc.available_controllers:
-            print(f"{ctrl.id}: {ctrl.display_name}")
-
-        # Install a controller
-        bbc.disc.install_controller("acorn-1770")
-
         # Stream events
         for event in bbc.disc.events():
             print(f"Drive {event.drive}: {event.type.value}")
@@ -635,23 +618,12 @@ class Disc:
 
     @property
     def is_socketed(self) -> bool:
-        """True if controller can be changed at runtime."""
-        return self.status.is_socketed
+        """True if the machine has a disc controller socket.
 
-    @property
-    def available_controllers(self) -> list[DiscControllerInfo]:
-        """List available controller types (for socketed machines)."""
-        request = disc_pb2.ListAvailableControllersRequest()
-        response = self._stub.ListAvailableControllers(request)
-        return [
-            DiscControllerInfo(
-                id=ctrl.id,
-                display_name=ctrl.display_name,
-                fdc_chip=ctrl.fdc_chip,
-                description=ctrl.description,
-            )
-            for ctrl in response.controllers
-        ]
+        The controller in the socket is chosen when the machine is created
+        (--fdc, or a preset's storage.fdc_socket) and is fixed while it runs.
+        """
+        return self.status.is_socketed
 
     def list_blank_discs(self) -> list[BlankDisc]:
         """The blank disc templates the server ships, in file name order."""
@@ -702,29 +674,6 @@ class Disc:
                 kind=_CREATE_DISC_ERROR_KIND_FROM_PROTO.get(response.kind,
                                                             DiscErrorKind.UNSPECIFIED))
         return Path(response.created_path)
-
-    def install_controller(self, controller_id: str) -> str:
-        """Install a disc controller (socketed machines only).
-
-        The controller is fixed for the life of a running machine: a running
-        server refuses every change, which raises DiscError with its reason.
-        Choose the controller when the machine is created (--fdc, or a
-        preset's storage.fdc_socket).
-
-        Args:
-            controller_id: CLI identifier (e.g., "acorn-1770", "none").
-
-        Returns:
-            Name of installed controller type.
-
-        Raises:
-            DiscError: If installation fails.
-        """
-        request = disc_pb2.InstallDiscControllerRequest(controller_id=controller_id)
-        response = self._stub.InstallDiscController(request)
-        if not response.success:
-            raise DiscError(f"Failed to install controller: {response.error}")
-        return response.controller_type
 
     @property
     def spin_up_delay_enabled(self) -> bool:

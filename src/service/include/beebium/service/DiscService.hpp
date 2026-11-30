@@ -18,7 +18,6 @@
 #include "beebium/disc/DiscConcepts.hpp"
 #include "beebium/disc/DiscDrive.hpp"
 #include "beebium/disc/DiscLoader.hpp"
-#include "beebium/disc/DiscControllerRegistry.hpp"
 #include "beebium/library/Library.hpp"
 
 #include <grpcpp/grpcpp.h>
@@ -463,98 +462,6 @@ public:
         }
     }
 
-    grpc::Status ListAvailableControllers(
-        grpc::ServerContext* context,
-        const ListAvailableControllersRequest* request,
-        ListAvailableControllersResponse* response) override
-    {
-        (void)context;
-        (void)request;
-        // No locking needed - registry is const
-
-        // Return all available controller types from the registry
-        for (const auto& info : DiscControllerRegistry::available()) {
-            auto* ctrl_info = response->add_controllers();
-            ctrl_info->set_id(std::string(info.id));
-            ctrl_info->set_display_name(std::string(info.display_name));
-            ctrl_info->set_fdc_chip(std::string(info.fdc_chip));
-            ctrl_info->set_description(std::string(info.description));
-        }
-
-        return grpc::Status::OK;
-    }
-
-    grpc::Status InstallDiscController(
-        grpc::ServerContext* context,
-        const InstallDiscControllerRequest* request,
-        InstallDiscControllerResponse* response) override
-    {
-        (void)context;
-        std::lock_guard<std::mutex> lock(mutex_);
-
-        using Memory = typename MachineType::Memory;
-
-        if constexpr (!HasOptionalDiscController<Memory>) {
-            // Machine has built-in controller (Model B+) - can't change
-            response->set_success(false);
-            response->set_error("Machine has built-in disc controller (not socketed)");
-            return grpc::Status::OK;
-        } else {
-            // The controller is chosen when the machine is created and fixed
-            // for the life of the running machine (#292): it brings the
-            // drives and their LEDs, and the indicators are sealed at start.
-            if (machine_.state().memory.indicators.registration_closed()) {
-                response->set_success(false);
-                response->set_error(
-                    "This machine is running, so its disc controller cannot be changed; "
-                    "choose the controller when the machine is created.");
-                return grpc::Status::OK;
-            }
-
-            const std::string& controller_id = request->controller_id();
-
-            // Empty string or "none" removes the controller. The emulation
-            // thread drives the controller object through the memory map every
-            // cycle, so destroying it must happen with that thread parked (see
-            // InsertDisc) or it dereferences freed storage.
-            if (controller_id.empty() || controller_id == "none") {
-                machine_.with_emulation_paused([&] {
-                    machine_.state().memory.disc_socket.remove();
-                });
-                response->set_success(true);
-                response->set_controller_type("");
-                return grpc::Status::OK;
-            }
-
-            // Validate controller ID
-            if (!DiscControllerRegistry::is_valid(controller_id)) {
-                response->set_success(false);
-                response->set_error("Unknown disc controller type: " + controller_id);
-                return grpc::Status::OK;
-            }
-
-            // Create and install the controller
-            auto controller = DiscControllerRegistry::create(controller_id);
-            if (!controller) {
-                response->set_success(false);
-                response->set_error("Failed to create disc controller: " + controller_id);
-                return grpc::Status::OK;
-            }
-
-            std::string controller_name(controller->name());
-            // Installing replaces the live controller object in the socket the
-            // emulation thread dereferences each cycle; park it across the swap.
-            machine_.with_emulation_paused([&] {
-                machine_.state().memory.install_disc_controller(std::move(controller), controller_id);
-            });
-            attach_observers();
-
-            response->set_success(true);
-            response->set_controller_type(controller_name);
-            return grpc::Status::OK;
-        }
-    }
-
     // Where the blank disc templates are, found by the server as for the
     // CLI's list-blank-discs. Set before the service is reached; none means
     // no templates.
@@ -890,8 +797,8 @@ private:
         return machine_.state().memory.disc_drive(static_cast<int>(drive_num));
     }
 
-    // Tell the service of every change to each drive there is. Drives come
-    // into being with a controller, so this runs again after an install.
+    // Tell the service of every change to each drive there is. The drives
+    // come with the controller, which is fitted before the service exists.
     void attach_observers() {
         if constexpr (HasDiscDrives<typename MachineType::Memory>) {
             for (uint32_t n : {0u, 1u}) {

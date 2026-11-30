@@ -18,9 +18,6 @@ import type {
     DiscEvent as ProtoDiscEvent,
     GetSpinUpDelayResponse as ProtoGetSpinUpDelayResponse,
     SetSpinUpDelayResponse as ProtoSetSpinUpDelayResponse,
-    ListAvailableControllersResponse as ProtoListAvailableControllersResponse,
-    DiscControllerTypeInfo as ProtoDiscControllerTypeInfo,
-    InstallDiscControllerResponse as ProtoInstallDiscControllerResponse,
     ListBlankDiscsResponse as ProtoListBlankDiscsResponse,
     CreateDiscResponse as ProtoCreateDiscResponse,
 } from "./generated/disc.js";
@@ -118,13 +115,6 @@ export interface BlankDisc {
     /** "floppy". */
     kind: string;
     sizeBytes: number;
-}
-
-export interface DiscControllerInfo {
-    id: string;
-    displayName: string;
-    fdcChip: string;
-    description: string;
 }
 
 function toDriveState(proto: ProtoDiscDriveState): DriveState {
@@ -230,15 +220,6 @@ function toDiscEvent(proto: ProtoDiscEvent): DiscEvent {
         timestampCycles: proto.timestampCycles,
         disc: toDiscMetadata(proto.disc),
         discUrl: proto.discUrl,
-    };
-}
-
-function toDiscControllerInfo(proto: ProtoDiscControllerTypeInfo): DiscControllerInfo {
-    return {
-        id: proto.id,
-        displayName: proto.displayName,
-        fdcChip: proto.fdcChip,
-        description: proto.description,
     };
 }
 
@@ -474,16 +455,6 @@ export class Disc {
         };
     }
 
-    /** List available disc controller types. */
-    async getAvailableControllers(): Promise<DiscControllerInfo[]> {
-        const response = await promisify<{}, ProtoListAvailableControllersResponse>(
-            this.stub as unknown as Record<string, Function>,
-            "listAvailableControllers",
-            {},
-        );
-        return response.controllers.map(toDiscControllerInfo);
-    }
-
     /** List the blank disc templates the server ships, in file name order. */
     async listBlankDiscs(): Promise<BlankDisc[]> {
         const response = await promisify<{}, ProtoListBlankDiscsResponse>(
@@ -535,29 +506,6 @@ export class Disc {
             );
         }
         return response.createdPath;
-    }
-
-    /**
-     * Install a disc controller into the socket.
-     *
-     * The controller is fixed for the life of a running machine: a running
-     * server refuses every change, which throws a DiscError with its reason.
-     * Choose the controller when the machine is created (--fdc, or a preset's
-     * storage.fdc_socket).
-     *
-     * @param controllerId - CLI identifier (e.g. "acorn-1770").
-     * @returns The controller type name that was installed.
-     */
-    async installController(controllerId: string): Promise<string> {
-        const response = await promisify<{ controllerId: string }, ProtoInstallDiscControllerResponse>(
-            this.stub as unknown as Record<string, Function>,
-            "installDiscController",
-            { controllerId },
-        );
-        if (!response.success) {
-            throw new DiscError(`Install controller failed: ${response.error}`);
-        }
-        return response.controllerType;
     }
 
     /** Get whether the motor spin-up delay is enabled. */

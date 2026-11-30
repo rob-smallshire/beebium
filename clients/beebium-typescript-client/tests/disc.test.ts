@@ -87,22 +87,6 @@ function makeDiscStub(overrides?: Record<string, (req: any) => any>) {
         }),
         ejectDisc: () => ({ accepted: true, error: "" }),
         cancelEject: () => ({ cancelled: true, error: "" }),
-        listAvailableControllers: () => ({
-            controllers: [
-                {
-                    id: "acorn-1770",
-                    displayName: "Acorn 1770",
-                    fdcChip: "WD1770",
-                    description: "Standard Acorn 1770 controller",
-                },
-                {
-                    id: "watford-ddfs",
-                    displayName: "Watford DDFS",
-                    fdcChip: "WD1772",
-                    description: "Watford double density",
-                },
-            ],
-        }),
         ...overrides,
     });
 }
@@ -184,22 +168,6 @@ describe("Disc", () => {
             const disc = new Disc(stub as any);
             const status = await disc.getStatus();
             expect(status.drives[1]!.disc).toBeUndefined();
-        });
-    });
-
-    describe("getAvailableControllers", () => {
-        it("maps controller info", async () => {
-            const stub = makeDiscStub();
-            const disc = new Disc(stub as any);
-            const controllers = await disc.getAvailableControllers();
-            expect(controllers).toHaveLength(2);
-            expect(controllers[0]).toEqual({
-                id: "acorn-1770",
-                displayName: "Acorn 1770",
-                fdcChip: "WD1770",
-                description: "Standard Acorn 1770 controller",
-            });
-            expect(controllers[1]!.id).toBe("watford-ddfs");
         });
     });
 

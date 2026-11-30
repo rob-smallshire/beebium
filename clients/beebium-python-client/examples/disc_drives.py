@@ -17,8 +17,6 @@ from beebium.client import Beebium
 def demo(bbc: Beebium) -> None:
     disc = bbc.disc
     print(f"controller: present={disc.has_controller} type={disc.controller_type!r} socketed={disc.is_socketed}")
-    for info in disc.available_controllers:
-        print(f"  installable: {info}")
 
     # Optional: mount an image passed after `--` on the command line.
     image = _image_arg()

@@ -71,10 +71,6 @@ class DiscServiceStub:
     """Configure motor spin-up delay (for automation scenarios)"""
     GetSpinUpDelay: _grpc.UnaryUnaryMultiCallable[_disc_pb2.GetSpinUpDelayRequest, _disc_pb2.GetSpinUpDelayResponse]
     """Query spin-up delay configuration"""
-    ListAvailableControllers: _grpc.UnaryUnaryMultiCallable[_disc_pb2.ListAvailableControllersRequest, _disc_pb2.ListAvailableControllersResponse]
-    """List available disc controller types (for machines with sockets)"""
-    InstallDiscController: _grpc.UnaryUnaryMultiCallable[_disc_pb2.InstallDiscControllerRequest, _disc_pb2.InstallDiscControllerResponse]
-    """Install a disc controller into the socket (machines with sockets only)"""
     ListBlankDiscs: _grpc.UnaryUnaryMultiCallable[_disc_pb2.ListBlankDiscsRequest, _disc_pb2.ListBlankDiscsResponse]
     """List the blank disc templates the server ships, in file name order"""
     CreateDisc: _grpc.UnaryUnaryMultiCallable[_disc_pb2.CreateDiscRequest, _disc_pb2.CreateDiscResponse]
@@ -128,10 +124,6 @@ class DiscServiceAsyncStub(DiscServiceStub):
     """Configure motor spin-up delay (for automation scenarios)"""
     GetSpinUpDelay: _aio.UnaryUnaryMultiCallable[_disc_pb2.GetSpinUpDelayRequest, _disc_pb2.GetSpinUpDelayResponse]  # type: ignore[assignment]
     """Query spin-up delay configuration"""
-    ListAvailableControllers: _aio.UnaryUnaryMultiCallable[_disc_pb2.ListAvailableControllersRequest, _disc_pb2.ListAvailableControllersResponse]  # type: ignore[assignment]
-    """List available disc controller types (for machines with sockets)"""
-    InstallDiscController: _aio.UnaryUnaryMultiCallable[_disc_pb2.InstallDiscControllerRequest, _disc_pb2.InstallDiscControllerResponse]  # type: ignore[assignment]
-    """Install a disc controller into the socket (machines with sockets only)"""
     ListBlankDiscs: _aio.UnaryUnaryMultiCallable[_disc_pb2.ListBlankDiscsRequest, _disc_pb2.ListBlankDiscsResponse]  # type: ignore[assignment]
     """List the blank disc templates the server ships, in file name order"""
     CreateDisc: _aio.UnaryUnaryMultiCallable[_disc_pb2.CreateDiscRequest, _disc_pb2.CreateDiscResponse]  # type: ignore[assignment]
@@ -224,22 +216,6 @@ class DiscServiceServicer(metaclass=_abc_1.ABCMeta):
         context: _ServicerContext,
     ) -> _typing.Union[_disc_pb2.GetSpinUpDelayResponse, _abc.Awaitable[_disc_pb2.GetSpinUpDelayResponse]]:
         """Query spin-up delay configuration"""
-
-    @_abc_1.abstractmethod
-    def ListAvailableControllers(
-        self,
-        request: _disc_pb2.ListAvailableControllersRequest,
-        context: _ServicerContext,
-    ) -> _typing.Union[_disc_pb2.ListAvailableControllersResponse, _abc.Awaitable[_disc_pb2.ListAvailableControllersResponse]]:
-        """List available disc controller types (for machines with sockets)"""
-
-    @_abc_1.abstractmethod
-    def InstallDiscController(
-        self,
-        request: _disc_pb2.InstallDiscControllerRequest,
-        context: _ServicerContext,
-    ) -> _typing.Union[_disc_pb2.InstallDiscControllerResponse, _abc.Awaitable[_disc_pb2.InstallDiscControllerResponse]]:
-        """Install a disc controller into the socket (machines with sockets only)"""
 
     @_abc_1.abstractmethod
     def ListBlankDiscs(

@@ -215,14 +215,3 @@ def test_discless_model_b_refuses_a_disc(
     )
     assert excinfo.value.kind == DiscErrorKind.NO_CONTROLLER
 
-
-def test_running_machine_refuses_to_change_its_disc_controller(
-    bbc_discless: Beebium,
-) -> None:
-    with pytest.raises(DiscError) as excinfo:
-        bbc_discless.disc.install_controller("acorn-1770")
-
-    assert "cannot be changed; choose the controller when the machine is created" in str(
-        excinfo.value
-    )
-    assert not bbc_discless.disc.status.has_disc_controller

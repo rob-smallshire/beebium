@@ -85,16 +85,6 @@ class DiscServiceStub(object):
                 request_serializer=disc__pb2.GetSpinUpDelayRequest.SerializeToString,
                 response_deserializer=disc__pb2.GetSpinUpDelayResponse.FromString,
                 _registered_method=True)
-        self.ListAvailableControllers = channel.unary_unary(
-                '/beebium.DiscService/ListAvailableControllers',
-                request_serializer=disc__pb2.ListAvailableControllersRequest.SerializeToString,
-                response_deserializer=disc__pb2.ListAvailableControllersResponse.FromString,
-                _registered_method=True)
-        self.InstallDiscController = channel.unary_unary(
-                '/beebium.DiscService/InstallDiscController',
-                request_serializer=disc__pb2.InstallDiscControllerRequest.SerializeToString,
-                response_deserializer=disc__pb2.InstallDiscControllerResponse.FromString,
-                _registered_method=True)
         self.ListBlankDiscs = channel.unary_unary(
                 '/beebium.DiscService/ListBlankDiscs',
                 request_serializer=disc__pb2.ListBlankDiscsRequest.SerializeToString,
@@ -179,20 +169,6 @@ class DiscServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ListAvailableControllers(self, request, context):
-        """List available disc controller types (for machines with sockets)
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def InstallDiscController(self, request, context):
-        """Install a disc controller into the socket (machines with sockets only)
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
     def ListBlankDiscs(self, request, context):
         """List the blank disc templates the server ships, in file name order
         """
@@ -268,16 +244,6 @@ def add_DiscServiceServicer_to_server(servicer, server):
                     servicer.GetSpinUpDelay,
                     request_deserializer=disc__pb2.GetSpinUpDelayRequest.FromString,
                     response_serializer=disc__pb2.GetSpinUpDelayResponse.SerializeToString,
-            ),
-            'ListAvailableControllers': grpc.unary_unary_rpc_method_handler(
-                    servicer.ListAvailableControllers,
-                    request_deserializer=disc__pb2.ListAvailableControllersRequest.FromString,
-                    response_serializer=disc__pb2.ListAvailableControllersResponse.SerializeToString,
-            ),
-            'InstallDiscController': grpc.unary_unary_rpc_method_handler(
-                    servicer.InstallDiscController,
-                    request_deserializer=disc__pb2.InstallDiscControllerRequest.FromString,
-                    response_serializer=disc__pb2.InstallDiscControllerResponse.SerializeToString,
             ),
             'ListBlankDiscs': grpc.unary_unary_rpc_method_handler(
                     servicer.ListBlankDiscs,
@@ -493,60 +459,6 @@ class DiscService(object):
             '/beebium.DiscService/GetSpinUpDelay',
             disc__pb2.GetSpinUpDelayRequest.SerializeToString,
             disc__pb2.GetSpinUpDelayResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def ListAvailableControllers(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/beebium.DiscService/ListAvailableControllers',
-            disc__pb2.ListAvailableControllersRequest.SerializeToString,
-            disc__pb2.ListAvailableControllersResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def InstallDiscController(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/beebium.DiscService/InstallDiscController',
-            disc__pb2.InstallDiscControllerRequest.SerializeToString,
-            disc__pb2.InstallDiscControllerResponse.FromString,
             options,
             channel_credentials,
             insecure,
