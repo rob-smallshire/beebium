@@ -174,7 +174,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC35 (slot 2)",
+          "label": "IC35",
           "slots": [
             2
           ],
@@ -186,7 +186,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC35 (slot 3)",
+          "label": "IC35",
           "slots": [
             3
           ],
@@ -198,7 +198,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC44 (slot 4)",
+          "label": "IC44",
           "slots": [
             4
           ],
@@ -210,7 +210,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC44 (slot 5)",
+          "label": "IC44",
           "slots": [
             5
           ],
@@ -222,7 +222,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC57 (slot 6)",
+          "label": "IC57",
           "slots": [
             6
           ],
@@ -234,7 +234,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC57 (slot 7)",
+          "label": "IC57",
           "slots": [
             7
           ],
@@ -246,7 +246,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC62 (slot 8)",
+          "label": "IC62",
           "slots": [
             8
           ],
@@ -258,7 +258,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC62 (slot 9)",
+          "label": "IC62",
           "slots": [
             9
           ],
@@ -270,7 +270,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC68 (slot 10)",
+          "label": "IC68",
           "slots": [
             10
           ],
@@ -282,7 +282,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC68 (slot 11)",
+          "label": "IC68",
           "slots": [
             11
           ],

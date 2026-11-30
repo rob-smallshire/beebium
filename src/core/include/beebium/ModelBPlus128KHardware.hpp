@@ -1147,16 +1147,16 @@ public:
             {"IC71",          ic71_slots, false}, // BASIC (S13-selected pair, aliased)
             // User sockets: each 32K-capable chip presented as two
             // independent 16K slot rows. See ModelBPlusHardware.hpp.
-            {"IC35 (slot 2)",  {2}, false},
-            {"IC35 (slot 3)",  {3}, false},
-            {"IC44 (slot 4)",  {4}, false},
-            {"IC44 (slot 5)",  {5}, false},
-            {"IC57 (slot 6)",  {6}, false},
-            {"IC57 (slot 7)",  {7}, false},
-            {"IC62 (slot 8)",  {8}, false},
-            {"IC62 (slot 9)",  {9}, false},
-            {"IC68 (slot 10)", {10}, false},
-            {"IC68 (slot 11)", {11}, false},     // DFS by default
+            {"IC35",          {2}, false},
+            {"IC35",          {3}, false},
+            {"IC44",          {4}, false},
+            {"IC44",          {5}, false},
+            {"IC57",          {6}, false},
+            {"IC57",          {7}, false},
+            {"IC62",          {8}, false},
+            {"IC62",          {9}, false},
+            {"IC68",          {10}, false},
+            {"IC68",          {11}, false},     // DFS by default
             {"SRAM W", {12}, true},             // always RAM at slot 12
             {"SRAM X", {13}, true},             // always RAM at slot 13
             {"SRAM Y", sram_y_slots, true},     // RAM opposite IC71

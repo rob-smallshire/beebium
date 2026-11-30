@@ -86,12 +86,16 @@ inline std::string format_slot_list(const std::vector<int>& slots) {
     return out.str();
 }
 
-// "Socket IC52 (aliased to banks 0, 4, 8, 12)", or "Socket IC41".
+// "Socket IC52 (aliased to banks 0, 4, 8, 12)", or "Socket IC35 (bank 2)".
+// A label names the device, which may hold several banks in rows of their
+// own (the B+'s IC35, the Master's MegaROM), so the bank goes in the text.
 inline std::string format_socket_clause(const SocketSpec& spec) {
     std::ostringstream out;
     out << "Socket " << spec.label;
     if (spec.slots.size() > 1) {
         out << " (aliased to banks " << format_slot_list(spec.slots) << ")";
+    } else if (spec.slots.size() == 1) {
+        out << " (bank " << spec.slots.front() << ")";
     }
     return out.str();
 }

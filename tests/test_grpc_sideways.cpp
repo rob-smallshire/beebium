@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -1002,20 +1002,21 @@ TEST_CASE("SidewaysService GetSlotStatus reports populated Model B+ ROMs",
     // 1 IC71 + 10 user-socket slots (5 sockets x low/high) = 11.
     REQUIRE(response.sockets_size() == 11);
 
-    // Build a label-keyed view because iteration order is topology-defined.
-    auto find_socket = [&](const std::string& label)
-        -> const beebium::SocketStatus* {
+    // Find a socket by a slot it answers, because iteration order is
+    // topology-defined and a 32K device's two rows share its label.
+    auto find_socket = [&](uint32_t slot) -> const beebium::SocketStatus* {
         for (int i = 0; i < response.sockets_size(); ++i) {
-            if (response.sockets(i).socket_label() == label) {
-                return &response.sockets(i);
+            for (uint32_t s : response.sockets(i).aliased_slots()) {
+                if (s == slot) return &response.sockets(i);
             }
         }
         return nullptr;
     };
 
     SECTION("IC71 reports the loaded BASIC ROM") {
-        const auto* ic71 = find_socket("IC71");
+        const auto* ic71 = find_socket(15);
         REQUIRE(ic71 != nullptr);
+        CHECK(ic71->socket_label() == "IC71");
         CHECK(ic71->type() == beebium::SIDEWAYS_SLOT_TYPE_ROM);
         CHECK(ic71->populated());
         REQUIRE(ic71->has_rom_header());
@@ -1026,8 +1027,9 @@ TEST_CASE("SidewaysService GetSlotStatus reports populated Model B+ ROMs",
     }
 
     SECTION("IC68 slot 11 reports the loaded DFS ROM") {
-        const auto* ic68_hi = find_socket("IC68 (slot 11)");
+        const auto* ic68_hi = find_socket(11);
         REQUIRE(ic68_hi != nullptr);
+        CHECK(ic68_hi->socket_label() == "IC68");
         CHECK(ic68_hi->type() == beebium::SIDEWAYS_SLOT_TYPE_ROM);
         CHECK(ic68_hi->populated());
         REQUIRE(ic68_hi->has_rom_header());
@@ -1037,24 +1039,27 @@ TEST_CASE("SidewaysService GetSlotStatus reports populated Model B+ ROMs",
     }
 
     SECTION("IC68 slot 10 is empty (DFS is at slot 11, low half unloaded)") {
-        const auto* ic68_lo = find_socket("IC68 (slot 10)");
+        const auto* ic68_lo = find_socket(10);
         REQUIRE(ic68_lo != nullptr);
+        CHECK(ic68_lo->socket_label() == "IC68");
         CHECK(ic68_lo->type() == beebium::SIDEWAYS_SLOT_TYPE_EMPTY);
         CHECK_FALSE(ic68_lo->populated());
     }
 
     SECTION("Empty user socket halves report no ROM") {
-        const char* empty_labels[] = {
-            "IC35 (slot 2)", "IC35 (slot 3)",
-            "IC44 (slot 4)", "IC44 (slot 5)",
-            "IC57 (slot 6)", "IC57 (slot 7)",
-            "IC62 (slot 8)", "IC62 (slot 9)",
-            "IC68 (slot 10)",
+        // One device, one label, across its two rows.
+        const std::pair<uint32_t, const char*> empty_halves[] = {
+            {2, "IC35"}, {3, "IC35"},
+            {4, "IC44"}, {5, "IC44"},
+            {6, "IC57"}, {7, "IC57"},
+            {8, "IC62"}, {9, "IC62"},
+            {10, "IC68"},
         };
-        for (const char* label : empty_labels) {
-            const auto* sock = find_socket(label);
+        for (const auto& [slot, label] : empty_halves) {
+            const auto* sock = find_socket(slot);
             REQUIRE(sock != nullptr);
-            INFO("socket label: " << label);
+            INFO("slot " << slot);
+            CHECK(sock->socket_label() == label);
             CHECK(sock->type() == beebium::SIDEWAYS_SLOT_TYPE_EMPTY);
             CHECK_FALSE(sock->populated());
             CHECK_FALSE(sock->has_rom_header());
@@ -1099,16 +1104,14 @@ TEST_CASE("SidewaysService GetSlotStatus reports B+ 128K topology, S13=South",
         CHECK(ic71->aliased_slots(0) == 14);
         CHECK(ic71->aliased_slots(1) == 15);
 
-        // IC68 is now two distinct rows for slots 10 and 11.
-        const auto* ic68_lo = find_socket_by_label(response, "IC68 (slot 10)");
-        REQUIRE(ic68_lo != nullptr);
-        REQUIRE(ic68_lo->aliased_slots_size() == 1);
-        CHECK(ic68_lo->aliased_slots(0) == 10);
-
-        const auto* ic68_hi = find_socket_by_label(response, "IC68 (slot 11)");
-        REQUIRE(ic68_hi != nullptr);
-        REQUIRE(ic68_hi->aliased_slots_size() == 1);
-        CHECK(ic68_hi->aliased_slots(0) == 11);
+        // IC68 is two distinct rows, for slots 10 and 11, under one label.
+        std::vector<uint32_t> ic68_slots;
+        for (const auto& socket : response.sockets()) {
+            if (socket.socket_label() != "IC68") continue;
+            REQUIRE(socket.aliased_slots_size() == 1);
+            ic68_slots.push_back(socket.aliased_slots(0));
+        }
+        CHECK(ic68_slots == std::vector<uint32_t>{10, 11});
     }
 
     SECTION("SRAM W is always at slot 12") {
@@ -1657,8 +1660,8 @@ TEST_CASE("GetSlotStatus reports unloaded RAM and unfitted sockets on a Model B+
           "[grpc][sideways][slot_status][model_b_plus]") {
     const auto response = slot_status_after<beebium::ModelBPlus>(
         [](auto& memory) { memory.configure_slot_as_ram(2); });
-    check_unloaded_ram(socket_for_slot(response, 2));  // IC35 (slot 2)
-    check_unfitted(socket_for_slot(response, 4));      // IC44 (slot 4)
+    check_unloaded_ram(socket_for_slot(response, 2));  // IC35's low half
+    check_unfitted(socket_for_slot(response, 4));      // IC44's low half
 }
 
 TEST_CASE("GetSlotStatus reports unloaded SRAM W/X/Y/Z and unfitted sockets on a B+ 128K",
@@ -1669,7 +1672,7 @@ TEST_CASE("GetSlotStatus reports unloaded SRAM W/X/Y/Z and unfitted sockets on a
         REQUIRE(sram != nullptr);
         check_unloaded_ram(*sram);
     }
-    check_unfitted(socket_for_slot(response, 4));      // IC44 (slot 4)
+    check_unfitted(socket_for_slot(response, 4));      // IC44's low half
 }
 
 TEST_CASE("GetSlotStatus reports unloaded RAM and unfitted sockets on the ROM/RAM board",

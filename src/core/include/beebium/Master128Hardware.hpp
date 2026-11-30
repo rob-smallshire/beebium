@@ -73,9 +73,9 @@ struct DefaultSidewaysRom {
     std::string_view image_filename;
 };
 
-// The Master's MOS ROM is one 128K chip: the MOS half and sideways banks 9 to
-// 15, which travel together. A set is named by its MOS image's bare name;
-// bank 12 is the language ROM, the other six banks are sideways_roms.
+// The Master's MOS shares one 128K device, the MegaROM in IC24, with sideways
+// banks 9 to 15, which travel with it. A set is named by its MOS image's bare
+// name; bank 12 is the language ROM, the other six banks are sideways_roms.
 struct MosRomSet {
     std::string_view mos_rom_name;   // bare name of the MOS half, without ".rom"
     std::string_view language_rom;   // bank 12
@@ -90,8 +90,9 @@ struct MosRomSet {
 //   &8000-&BFFF  the sideways bank ROMSEL selects; ANDY, 4K, over
 //                &8000-&8FFF while ROMSEL bit 7 is set
 //   &C000-&FFFF  the MOS; HAZEL, 8K, over &C000-&DFFF while ACCCON Y is set
-//   Sideways banks 4-7 are RAM; 9-15 are the 128K MOS ROM's other seven
-//   parts, locked; 8 is the IC27 socket; 0-3 the two cartridge slots.
+//   Sideways banks 4-7 are RAM; 9-15 are the MegaROM's seven sideways
+//   parts, which share the device with the MOS, locked; 8 is the IC27
+//   socket; 0-3 the two cartridge slots.
 //
 // The two paging registers are readable:
 //   ROMSEL &FE30-&FE33  bits 0-3 bank, bit 7 ANDY; bits 4-6 are not kept
@@ -164,7 +165,7 @@ public:
     }};
     static constexpr const MosRomSet& DEFAULT_MOS_ROM_SET = MOS_ROM_SETS[0];
 
-    // The banks the MOS ROM fills: 9 to 15.
+    // The banks the MegaROM fills beside the MOS: 9 to 15.
     static constexpr uint8_t FIRST_MOS_ROM_SLOT = 9;
     static constexpr uint8_t LAST_MOS_ROM_SLOT = 15;
 
@@ -996,7 +997,9 @@ public:
 //   cartridge (an extension at cartridge-rear or cartridge-front) fills them;
     // - 4-7: sideways RAM, or with LK18/LK19 East the halves of IC41/IC37;
     // - 8: the IC27 socket, ROM or empty;
-    // - 9-15: the MOS ROM's sideways parts, locked inside the chip.
+    // - 9-15: the MegaROM's sideways parts, locked inside the device it
+    //   shares with the MOS.
+    // A label names the device, not the bank, which the slot already gives.
     static SlotTopology slot_topology() { return slot_topology(MotherboardLinks{}); }
     static SlotTopology slot_topology(MotherboardLinks links) {
         SlotTopology topo;
@@ -1010,30 +1013,29 @@ public:
             if (slot < FIRST_SIDEWAYS_RAM_SLOT) {
                 // Filled by a cartridge fitted to the slot (an extension at
                 // cartridge-rear or cartridge-front), not by --sideways.
-                spec.label = std::string(slot < 2 ? "Rear cartridge" : "Front cartridge") +
-                             " (bank " + std::to_string(slot) + ")";
+                spec.label = slot < 2 ? "Rear cartridge" : "Front cartridge";
                 spec.supports_rom = false;
                 spec.supports_ram = false;
                 spec.supports_empty = true;
                 spec.provided_by_point = slot < 2 ? "cartridge-rear" : "cartridge-front";
             } else if (slot <= LAST_SIDEWAYS_RAM_SLOT && links.rom_socket(slot)) {
-                spec.label = std::string(slot < 6 ? "IC41" : "IC37") + " (bank " +
-                             std::to_string(slot) + ")";
+                spec.label = slot < 6 ? "IC41" : "IC37";
                 spec.supports_rom = true;
                 spec.supports_ram = false;
                 spec.supports_empty = true;
             } else if (slot <= LAST_SIDEWAYS_RAM_SLOT) {
-                spec.label = "Sideways RAM (bank " + std::to_string(slot) + ")";
+                // No socket of its own, so a description stands in.
+                spec.label = "Sideways RAM";
                 spec.supports_rom = false;
                 spec.supports_ram = true;
                 spec.supports_empty = false;
             } else if (slot == IC27_SLOT) {
-                spec.label = "IC27 (bank 8)";
+                spec.label = "IC27";
                 spec.supports_rom = true;
                 spec.supports_ram = false;
                 spec.supports_empty = true;
             } else {
-                spec.label = "MOS ROM (bank " + std::to_string(slot) + ")";
+                spec.label = "MegaROM";
                 spec.supports_rom = true;
                 spec.supports_ram = false;
                 spec.supports_empty = false;

@@ -641,7 +641,7 @@ TEST_CASE("Master 128 LK18 and LK19 East give 32K ROM sockets for banks 4-7",
         REQUIRE(spec);
         CHECK(spec->supports_rom);
         CHECK_FALSE(spec->supports_ram);
-        CHECK(spec->label.find("IC41") != std::string::npos);
+        CHECK(spec->label == "IC41");
     }
     CHECK(topo.find_socket_for_slot(6)->supports_ram);  // LK19 still West
 
@@ -658,6 +658,32 @@ TEST_CASE("Master 128 LK18 and LK19 East give 32K ROM sockets for banks 4-7",
     REQUIRE(described.size() == 2);
     CHECK(described[0].value == "east");
     CHECK(described[1].value == "west");
+}
+
+TEST_CASE("Master 128 socket labels name the device, not the bank",
+          "[master128][hardware][sideways]") {
+    // The slot column gives the bank; the label gives what holds it.
+    const auto topo = HW::slot_topology();
+    REQUIRE(topo.sockets.size() == 16);
+    const char* expected[16] = {
+        "Rear cartridge", "Rear cartridge", "Front cartridge", "Front cartridge",
+        "Sideways RAM", "Sideways RAM", "Sideways RAM", "Sideways RAM",
+        "IC27",
+        "MegaROM", "MegaROM", "MegaROM", "MegaROM", "MegaROM", "MegaROM", "MegaROM",
+    };
+    for (int slot = 0; slot < 16; ++slot) {
+        INFO("slot " << slot);
+        const auto* spec = topo.find_socket_for_slot(slot);
+        REQUIRE(spec);
+        CHECK(spec->label == expected[slot]);
+    }
+
+    HW::MotherboardLinks links;
+    REQUIRE_FALSE(links.parse("lk18", "east"));  // no error
+    REQUIRE_FALSE(links.parse("lk19", "east"));
+    const auto linked = HW::slot_topology(links);
+    for (int slot : {4, 5}) CHECK(linked.find_socket_for_slot(slot)->label == "IC41");
+    for (int slot : {6, 7}) CHECK(linked.find_socket_for_slot(slot)->label == "IC37");
 }
 
 TEST_CASE("Master 128 a cartridge provides its slot's two banks, chosen by ROMQA",

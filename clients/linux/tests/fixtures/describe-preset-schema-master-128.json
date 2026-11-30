@@ -83,7 +83,7 @@
       "has_aliasing": false,
       "sockets": [
         {
-          "label": "Rear cartridge (bank 0)",
+          "label": "Rear cartridge",
           "slots": [
             0
           ],
@@ -94,7 +94,7 @@
           "provided_by_point": "cartridge-rear"
         },
         {
-          "label": "Rear cartridge (bank 1)",
+          "label": "Rear cartridge",
           "slots": [
             1
           ],
@@ -105,7 +105,7 @@
           "provided_by_point": "cartridge-rear"
         },
         {
-          "label": "Front cartridge (bank 2)",
+          "label": "Front cartridge",
           "slots": [
             2
           ],
@@ -116,7 +116,7 @@
           "provided_by_point": "cartridge-front"
         },
         {
-          "label": "Front cartridge (bank 3)",
+          "label": "Front cartridge",
           "slots": [
             3
           ],
@@ -127,7 +127,7 @@
           "provided_by_point": "cartridge-front"
         },
         {
-          "label": "Sideways RAM (bank 4)",
+          "label": "Sideways RAM",
           "slots": [
             4
           ],
@@ -137,7 +137,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "Sideways RAM (bank 5)",
+          "label": "Sideways RAM",
           "slots": [
             5
           ],
@@ -147,7 +147,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "Sideways RAM (bank 6)",
+          "label": "Sideways RAM",
           "slots": [
             6
           ],
@@ -157,7 +157,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "Sideways RAM (bank 7)",
+          "label": "Sideways RAM",
           "slots": [
             7
           ],
@@ -167,7 +167,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "IC27 (bank 8)",
+          "label": "IC27",
           "slots": [
             8
           ],
@@ -178,7 +178,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "MOS ROM (bank 9)",
+          "label": "MegaROM",
           "slots": [
             9
           ],
@@ -188,7 +188,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "MOS ROM (bank 10)",
+          "label": "MegaROM",
           "slots": [
             10
           ],
@@ -198,7 +198,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "MOS ROM (bank 11)",
+          "label": "MegaROM",
           "slots": [
             11
           ],
@@ -208,7 +208,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "MOS ROM (bank 12)",
+          "label": "MegaROM",
           "slots": [
             12
           ],
@@ -218,7 +218,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "MOS ROM (bank 13)",
+          "label": "MegaROM",
           "slots": [
             13
           ],
@@ -228,7 +228,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "MOS ROM (bank 14)",
+          "label": "MegaROM",
           "slots": [
             14
           ],
@@ -238,7 +238,7 @@
           "runtime_configurable": false
         },
         {
-          "label": "MOS ROM (bank 15)",
+          "label": "MegaROM",
           "slots": [
             15
           ],

@@ -1061,16 +1061,16 @@ public:
             {"IC71",         ic71_slots}, // BASIC (link S13 selects pair, aliased)
             // User sockets: each 32K-capable chip presented as two
             // independent 16K slot rows.
-            {"IC35 (slot 2)", {2}},
-            {"IC35 (slot 3)", {3}},
-            {"IC44 (slot 4)", {4}},
-            {"IC44 (slot 5)", {5}},
-            {"IC57 (slot 6)", {6}},
-            {"IC57 (slot 7)", {7}},
-            {"IC62 (slot 8)", {8}},
-            {"IC62 (slot 9)", {9}},
-            {"IC68 (slot 10)", {10}},
-            {"IC68 (slot 11)", {11}}   // DFS by default
+            {"IC35",         {2}},
+            {"IC35",         {3}},
+            {"IC44",         {4}},
+            {"IC44",         {5}},
+            {"IC57",         {6}},
+            {"IC57",         {7}},
+            {"IC62",         {8}},
+            {"IC62",         {9}},
+            {"IC68",         {10}},
+            {"IC68",         {11}}   // DFS by default
         };
         for (size_t i = 0; i < entries.size(); ++i) {
             SocketSpec spec;

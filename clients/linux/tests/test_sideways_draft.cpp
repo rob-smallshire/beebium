@@ -96,11 +96,11 @@ TEST_CASE("A socket the draft does not name holds what it can: empty, else its R
         return made;
     };
     MachineDraft draft(ordered_json::parse(R"({"model": "master-128", "sideways_bank": {"slots": []}})"));
-    const SidewaysDraft sideways(draft, {socket("MOS ROM (bank 9)", 9, {"rom"}),
-                                         socket("Sideways RAM (bank 4)", 4, {"ram"}),
-                                         socket("IC27 (bank 8)", 8, {"rom", "empty"})});
+    const SidewaysDraft sideways(draft, {socket("MegaROM", 9, {"rom"}),
+                                         socket("Sideways RAM", 4, {"ram"}),
+                                         socket("IC27", 8, {"rom", "empty"})});
     // Highest priority first: 9, 8, 4.
-    REQUIRE(sideways.sockets()[2].label == "Sideways RAM (bank 4)");
+    REQUIRE(sideways.sockets()[2].label == "Sideways RAM");
     CHECK(sideways.content(0).type == "rom");
     CHECK(sideways.content(1).type == "empty");
     CHECK(sideways.content(2).type == "ram");
@@ -164,7 +164,7 @@ std::vector<SchemaSocket> master_mos_sockets() {
     std::vector<SchemaSocket> sockets;
     for (int slot : {14, 15}) {
         SchemaSocket socket;
-        socket.label = "MOS ROM (bank " + std::to_string(slot) + ")";
+        socket.label = "MegaROM";
         socket.slots = {slot};
         socket.capabilities = {"rom"};
         sockets.push_back(socket);

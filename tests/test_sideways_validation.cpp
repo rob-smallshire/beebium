@@ -443,7 +443,7 @@ TEST_CASE("Validation reports multiple distinct problems in one message",
     auto err = validate_sideways_configs(topo, configs);
     REQUIRE(err.has_value());
     REQUIRE_THAT(*err, ContainsSubstring("Bank 12 does not exist"));
-    REQUIRE_THAT(*err, ContainsSubstring("IC68"));
+    REQUIRE_THAT(*err, ContainsSubstring("Socket IC68 (bank 10) has conflicting ROM image"));
 }
 
 // ============================================================================
