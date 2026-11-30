@@ -95,13 +95,13 @@ struct KeyboardSectionView: View {
                 })) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Auto-boot")
-                    Text(Self.autoBootBehaviour(layout: layout))
+                    Text(Self.autoBootBehaviour)
                         .font(.caption2).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .toggleStyle(.checkbox)
-            .help(Self.autoBootBehaviour(layout: layout))
+            .help(Self.autoBootBehaviour)
         }
     }
 
@@ -216,15 +216,12 @@ struct KeyboardSectionView: View {
     /// accepts a `&` or `0x` prefix (see parseHexByte).
     static func formatHexByte(_ byte: Int) -> String { String(format: "%02X", byte) }
 
-    /// The explanatory text shown beneath the friendly auto-boot toggle. It comes
-    /// from the schema's auto_boot link entry, so the toggle and that bit's own
-    /// link check box describe the bit from one source; a built-in sentence
-    /// stands in only when the schema gives no description. Either way it names
-    /// the power-on reset as well as BREAK, which the link also governs.
-    static func autoBootBehaviour(layout: StartupSchemaSection.LinksLayout) -> String {
-        let behaviour = layout.autoBootBitEntry?.description ?? ""
-        return behaviour.isEmpty
-            ? "reset or BREAK boots; SHIFT+reset or SHIFT+BREAK does not"
-            : behaviour
+    /// The explanatory text shown beneath the friendly auto-boot toggle: the
+    /// client's own one-line statement of what the control does. Link 5's own
+    /// check box still carries the schema's description, which is worded for a
+    /// link ("when this link is made ..."); the Auto-boot control is not a link,
+    /// so it states the behaviour plainly in its own words instead.
+    static var autoBootBehaviour: String {
+        "reset or BREAK boots; SHIFT+reset or SHIFT+BREAK does not"
     }
 }

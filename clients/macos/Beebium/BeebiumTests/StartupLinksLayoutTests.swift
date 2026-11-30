@@ -120,27 +120,11 @@ final class StartupLinksLayoutTests: XCTestCase {
 
     // MARK: - Auto-boot label
 
-    /// The friendly auto-boot toggle takes its explanatory text verbatim from the
-    /// schema's auto_boot link entry, so there is one source for the bit's
-    /// description (here, core-dev's reworded wording that covers reset).
-    func testAutoBootBehaviourFromSchema() throws {
-        let json = """
-        { "min": 0, "max": 255, "default": 255,
-          "link_made_when": "clear", "screen_mode_bits": [0, 1, 2],
-          "auto_boot_bit": 3, "auto_boot_true_when": "clear",
-          "bits": [ {"bit":3,"link":"Link 5","label":"Filing system / auto-boot",
-                     "description":"When this link is made, a reset or BREAK boots the disc and SHIFT+reset or SHIFT+BREAK does not; when it is open, SHIFT+reset or SHIFT+BREAK boots as usual."} ] }
-        """
-        let l = try JSONDecoder().decode(StartupSchemaSection.LinksLayout.self, from: Data(json.utf8))
-        XCTAssertEqual(KeyboardSectionView.autoBootBehaviour(layout: l),
-                       "When this link is made, a reset or BREAK boots the disc and SHIFT+reset or SHIFT+BREAK does not; when it is open, SHIFT+reset or SHIFT+BREAK boots as usual.")
-    }
-
-    /// With no schema description, a built-in sentence stands in -- and it names
-    /// the power-on reset as well as BREAK.
-    func testAutoBootBehaviourFallback() throws {
-        let l = try layout()   // bit 3 here has no description
-        XCTAssertEqual(KeyboardSectionView.autoBootBehaviour(layout: l),
+    /// The Auto-boot control's note is the client's own one-line statement, not
+    /// link 5's schema description (which is worded for a link). The description
+    /// stays on link 5's own check box; it must not leak into the Auto-boot note.
+    func testAutoBootBehaviourIsTheClientsOwnStatement() {
+        XCTAssertEqual(KeyboardSectionView.autoBootBehaviour,
                        "reset or BREAK boots; SHIFT+reset or SHIFT+BREAK does not")
     }
 
