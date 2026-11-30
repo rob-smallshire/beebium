@@ -42,6 +42,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLabel>
+#include <QComboBox>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
@@ -252,12 +253,26 @@ TEST_CASE("The client's screens in a desktop theme, as pictures for review", "[t
     client.new_machine(home);
     NewMachineDialog* dialog = client.new_machine_dialog();
     REQUIRE(dialog);
+    const QSize default_size = dialog->size();
     dialog->resize(900, 1000);
     Captures::settle(std::chrono::seconds(3));
     QListWidget* sections = dialog->section_list();
     for (int row = 0; row < sections->count(); ++row) {
         sections->setCurrentRow(row);
         captures.save(dialog, QStringLiteral("new-machine-") + sections->item(row)->text().toLower());
+    }
+    // As the dialog first opens, where a section squeezed to fit shows it,
+    // on a Model B, whose Keyboard section holds the startup links.
+    dialog->resize(default_size);
+    QComboBox* picker = dialog->preset_picker();
+    const int model_b = picker->findText(QStringLiteral("  Model B"));
+    REQUIRE(model_b >= 0);
+    picker->setCurrentIndex(model_b);
+    Q_EMIT picker->activated(model_b);
+    Captures::settle(std::chrono::seconds(3));
+    for (int row = 0; row < sections->count(); ++row) {
+        sections->setCurrentRow(row);
+        captures.save(dialog, QStringLiteral("new-machine-default-size-") + sections->item(row)->text().toLower());
     }
     dialog->hide();
 

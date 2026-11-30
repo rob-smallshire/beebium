@@ -56,6 +56,7 @@ private:
     void show_links();
 
     NewMachineDialog& dialog_;
+    QWidget* content_;
     std::optional<LinksLayout> layout_;
     QComboBox* screen_mode_;
     QCheckBox* auto_boot_;

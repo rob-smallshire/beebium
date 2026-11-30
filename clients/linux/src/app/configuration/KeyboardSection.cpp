@@ -12,6 +12,7 @@
 
 #include "app/configuration/KeyboardSection.hpp"
 
+#include "app/Tones.hpp"
 #include "app/configuration/SectionWidgets.hpp"
 
 #include <QCheckBox>
@@ -41,45 +42,52 @@ QLabel* subheading(const QString& text, QWidget* parent) {
 
 KeyboardSection::KeyboardSection(NewMachineDialog& dialog) : dialog_(dialog) {
     setObjectName(QStringLiteral("keyboardSection"));
-    auto* layout = new QVBoxLayout(this);
-    layout->addWidget(section_heading(tr("Startup"), this));
+    // Scrolled, so each link's note shows whole however small the dialog,
+    // rather than squeezed to fit it.
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* scroll = new VerticalScrollArea(this);
+    outer->addWidget(scroll);
+    content_ = new QWidget(scroll);
+    auto* layout = new QVBoxLayout(content_);
+    layout->addWidget(section_heading(tr("Startup"), content_));
 
     auto* mode_row = new QHBoxLayout;
-    auto* mode_label = new QLabel(tr("Screen mode"), this);
+    auto* mode_label = new QLabel(tr("Screen mode"), content_);
     mode_row->addWidget(mode_label);
-    screen_mode_ = new QComboBox(this);
+    screen_mode_ = new QComboBox(content_);
     screen_mode_->setObjectName(QStringLiteral("startupScreenMode"));
     mode_label->setBuddy(screen_mode_);
     mode_row->addWidget(screen_mode_);
     mode_row->addStretch(1);
     layout->addLayout(mode_row);
 
-    auto_boot_ = new QCheckBox(tr("Auto-boot"), this);
+    auto_boot_ = new QCheckBox(tr("Auto-boot"), content_);
     auto_boot_->setObjectName(QStringLiteral("startupAutoBoot"));
     layout->addWidget(auto_boot_);
-    auto_boot_description_ = section_caption(this);
+    auto_boot_description_ = section_caption(content_);
     layout->addWidget(auto_boot_description_);
 
-    auto* rule = new QFrame(this);
+    auto* rule = new QFrame(content_);
     rule->setFrameShape(QFrame::HLine);
     rule->setFrameShadow(QFrame::Sunken);
     layout->addWidget(rule);
 
-    layout->addWidget(subheading(tr("Links"), this));
+    layout->addWidget(subheading(tr("Links"), content_));
     links_layout_ = new QVBoxLayout;
     layout->addLayout(links_layout_);
 
     auto* byte_row = new QHBoxLayout;
-    auto* hex_label = new QLabel(tr("Hex"), this);
+    auto* hex_label = new QLabel(tr("Hex"), content_);
     byte_row->addWidget(hex_label);
-    hex_ = new QLineEdit(this);
+    hex_ = new QLineEdit(content_);
     hex_->setObjectName(QStringLiteral("startupHex"));
     hex_->setMaximumWidth(hex_->fontMetrics().horizontalAdvance(QStringLiteral("0x000")) + 16);
     hex_label->setBuddy(hex_);
     byte_row->addWidget(hex_);
-    auto* decimal_label = new QLabel(tr("Decimal"), this);
+    auto* decimal_label = new QLabel(tr("Decimal"), content_);
     byte_row->addWidget(decimal_label);
-    decimal_ = new QLineEdit(this);
+    decimal_ = new QLineEdit(content_);
     decimal_->setObjectName(QStringLiteral("startupDecimal"));
     decimal_->setMaximumWidth(hex_->maximumWidth());
     decimal_label->setBuddy(decimal_);
@@ -87,9 +95,10 @@ KeyboardSection::KeyboardSection(NewMachineDialog& dialog) : dialog_(dialog) {
     byte_row->addStretch(1);
     layout->addLayout(byte_row);
 
-    diagnostic_ = new DiagnosticLine(this);
+    diagnostic_ = new DiagnosticLine(content_);
     layout->addWidget(diagnostic_);
     layout->addStretch(1);
+    scroll->set_content(content_);
 
     connect(screen_mode_, &QComboBox::activated, this, [this](int index) {
         StartupLinks edited = links();
@@ -152,12 +161,9 @@ void KeyboardSection::reload() {
             screen_mode_->addItem(QString::number(mode), mode);
         }
     }
-    QString behaviour = tr("reset or BREAK boots; SHIFT+reset or SHIFT+BREAK does not");
-    for (const auto& bit : layout_->bits) {
-        if (bit.bit == layout_->auto_boot_bit && !bit.description.empty()) {
-            behaviour = QString::fromStdString(bit.description);
-        }
-    }
+    // The client's own words: the auto-boot link's description is worded
+    // for the link, and stays under it.
+    const QString behaviour = tr("reset or BREAK boots; SHIFT+reset or SHIFT+BREAK does not");
     auto_boot_description_->setText(behaviour);
     auto_boot_->setToolTip(behaviour);
 
@@ -168,7 +174,7 @@ void KeyboardSection::reload() {
     link_rows_.clear();
     link_boxes_.clear();
     for (const auto& bit : layout_->bits) {
-        auto* row = new QWidget(this);
+        auto* row = new QWidget(content_);
         auto* rows = new QVBoxLayout(row);
         rows->setContentsMargins(0, 0, 0, 0);
         auto* box = new QCheckBox(
@@ -177,7 +183,10 @@ void KeyboardSection::reload() {
         box->setObjectName(QStringLiteral("startupLinkBit%1").arg(bit.bit));
         rows->addWidget(box);
         if (!bit.description.empty()) {
+            // A note on the link, in smaller secondary text.
             QLabel* description = section_caption(row);
+            description->setObjectName(QStringLiteral("startupLinkNote%1").arg(bit.bit));
+            make_secondary(description, 0.9);
             description->setText(QString::fromStdString(bit.description));
             rows->addWidget(description);
             box->setToolTip(description->text());

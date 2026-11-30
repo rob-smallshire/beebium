@@ -38,7 +38,15 @@ using nlohmann::ordered_json;
 
 StorageSection::StorageSection(NewMachineDialog& dialog) : dialog_(dialog) {
     setObjectName(QStringLiteral("storageSection"));
-    auto* layout = new QVBoxLayout(this);
+    // Scrolled, so the drives and hard discs keep their height however many
+    // there are, rather than squeezed to the dialog. Each widget added to
+    // a layout below moves into the scrolled content.
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* scroll = new VerticalScrollArea(this);
+    outer->addWidget(scroll);
+    auto* content = new QWidget(scroll);
+    auto* layout = new QVBoxLayout(content);
     // The cassette first, as the sidebar puts the deck above the drives.
     cassette_row_ = new QWidget(this);
     cassette_row_->setObjectName(QStringLiteral("cassetteRow"));
@@ -119,6 +127,7 @@ StorageSection::StorageSection(NewMachineDialog& dialog) : dialog_(dialog) {
     hard->addLayout(discs_layout_);
     layout->addWidget(hard_discs_);
     layout->addStretch(1);
+    scroll->set_content(content);
 
     connect(add_disc_, &QPushButton::clicked, this, [this] {
         // With several adapters the button's menu asks which.

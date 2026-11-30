@@ -35,6 +35,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QTemporaryDir>
 #include <QToolButton>
 
@@ -622,6 +623,66 @@ TEST_CASE("A refused byte shows the byte as it is", "[configuration][keyboard]")
     Q_EMIT keyboard->decimal()->editingFinished();
     CHECK(keyboard->decimal()->text() == QStringLiteral("255"));
     CHECK_FALSE(f.dialog->draft().changed("/startup"));
+}
+
+TEST_CASE("Keyboard scrolls, each link's note whole and smaller than its link, at the dialog's default size",
+          "[configuration][keyboard]") {
+    ConfigurationFixture f(model_b_with_startup());
+    f.dialog->show();
+    f.dialog->reveal(SidebarMode::keyboard, std::string());
+    QCoreApplication::processEvents();
+    auto* keyboard = f.section<KeyboardSection>();
+    auto* scroll = keyboard->findChild<QScrollArea*>();
+    REQUIRE(scroll);
+    // Scrolled down only: the content fits across what shows of it.
+    CHECK(scroll->widget()->width() <= scroll->viewport()->width());
+    int notes = 0;
+    for (QLabel* label : keyboard->findChildren<QLabel*>()) {
+        if (!label->isVisibleTo(keyboard) || !label->wordWrap() || label->text().isEmpty()) {
+            continue;
+        }
+        INFO(label->text().toStdString());
+        // Never squeezed to fit the dialog: every line of it shows.
+        CHECK(label->height() >= label->heightForWidth(label->width()));
+    }
+    for (int bit = 0; bit < 8; ++bit) {
+        QCheckBox* box = keyboard->link(bit);
+        REQUIRE(box);
+        auto* note = keyboard->findChild<QLabel*>(QStringLiteral("startupLinkNote%1").arg(bit));
+        if (!note) {
+            continue;
+        }
+        ++notes;
+        INFO(box->text().toStdString());
+        // A note on the link, not a label: the smaller secondary text.
+        CHECK(note->font().pointSizeF() < box->font().pointSizeF());
+        CHECK(note->foregroundRole() == QPalette::PlaceholderText);
+    }
+    CHECK(notes == 8);
+}
+
+TEST_CASE("Auto-boot says what it does in the client's words, not a link's", "[configuration][keyboard]") {
+    ConfigurationFixture f(model_b_with_startup());
+    auto* keyboard = f.section<KeyboardSection>();
+    const QString own = QStringLiteral("reset or BREAK boots; SHIFT+reset or SHIFT+BREAK does not");
+    CHECK(keyboard->auto_boot()->toolTip() == own);
+    CHECK(shows(keyboard, own));
+    // The link's own description stays under the link.
+    REQUIRE(keyboard->link(3));
+    auto* note = keyboard->findChild<QLabel*>(QStringLiteral("startupLinkNote3"));
+    REQUIRE(note);
+    CHECK(note->text().startsWith(QStringLiteral("When this link is made")));
+}
+
+TEST_CASE("Storage scrolls rather than squeezing its drives and discs to the dialog", "[configuration][storage]") {
+    ConfigurationFixture f(model_b_with_disc());
+    f.dialog->show();
+    f.dialog->reveal(SidebarMode::storage, std::string());
+    QCoreApplication::processEvents();
+    auto* storage = f.section<StorageSection>();
+    auto* scroll = storage->findChild<QScrollArea*>();
+    REQUIRE(scroll);
+    CHECK(scroll->widget()->width() <= scroll->viewport()->width());
 }
 
 TEST_CASE("Processor holds the Tube's coprocessor and the speed", "[configuration][processor]") {
