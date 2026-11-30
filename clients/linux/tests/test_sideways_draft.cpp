@@ -84,6 +84,30 @@ TEST_CASE("Sockets come highest priority first, each read at any of its slots",
     CHECK_FALSE(sideways.changed(0));
 }
 
+TEST_CASE("A socket the draft does not name holds what it can: empty, else its RAM or ROM",
+          "[preset][sideways]") {
+    // As a Master's: its fixed sideways RAM in banks 4 to 7 and its MOS
+    // ROM banks, which a resolved preset does not name unless it must.
+    const auto socket = [](const char* label, int slot, std::vector<std::string> capabilities) {
+        SchemaSocket made;
+        made.label = label;
+        made.slots = {slot};
+        made.capabilities = std::move(capabilities);
+        return made;
+    };
+    MachineDraft draft(ordered_json::parse(R"({"model": "master-128", "sideways_bank": {"slots": []}})"));
+    const SidewaysDraft sideways(draft, {socket("MOS ROM (bank 9)", 9, {"rom"}),
+                                         socket("Sideways RAM (bank 4)", 4, {"ram"}),
+                                         socket("IC27 (bank 8)", 8, {"rom", "empty"})});
+    // Highest priority first: 9, 8, 4.
+    REQUIRE(sideways.sockets()[2].label == "Sideways RAM (bank 4)");
+    CHECK(sideways.content(0).type == "rom");
+    CHECK(sideways.content(1).type == "empty");
+    CHECK(sideways.content(2).type == "ram");
+    CHECK(sideways.resolved(2).type == "ram");
+    CHECK_FALSE(sideways.changed(2));
+}
+
 TEST_CASE("A socket's new content is written explicitly at its slot", "[preset][sideways]") {
     MachineDraft draft = resolved();
     SidewaysDraft sideways(draft, model_b_sockets());

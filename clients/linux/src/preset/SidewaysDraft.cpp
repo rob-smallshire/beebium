@@ -47,7 +47,13 @@ SidewaysDraft::SidewaysDraft(MachineDraft& draft, std::vector<SchemaSocket> sock
 }
 
 SocketContent SidewaysDraft::read(const ordered_json& slots, std::size_t socket) const {
+    // Unnamed, a socket holds what it can hold: nothing where it may be
+    // empty, else its RAM (a Master's banks 4 to 7) or its ROM.
     SocketContent content;
+    const SchemaSocket& schema = sockets_[socket];
+    if (!schema.can("empty")) {
+        content.type = schema.can("ram") && !schema.can("rom") ? "ram" : "rom";
+    }
     if (!slots.is_array()) {
         return content;
     }
