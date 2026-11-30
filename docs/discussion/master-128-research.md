@@ -446,7 +446,21 @@ Rob's Master is available (the November ADC trials ran on it). Each of these is 
 assembler test. The self-running trial disc in `tools/hardware-trials/master-bus` (#325, where
 its tester's instructions are) measures items 2, 3, 6 and 11, item 4's speed question, item 7's
 IRQ entry cycle (#303), and item 1 for code in HAZEL and an instruction straddling &BFFF/&C000;
-an opcode at &DFFF is not tested, since its operand would come from the MOS ROM:
+an opcode at &DFFF is not tested, since its operand would come from the MOS ROM.
+
+Its first run, on Bobblen's Master (MOS 3.20, 2026-11-30;
+`tools/hardware-trials/master-bus/results/`), found:
+- item 1: with Y = 1, E has no effect on code in HAZEL or straddling &BFFF/&C000 (Y
+  suppresses E, as B2, beebjit and jsbeeb have it; Beebium does not yet);
+- item 2: ROMSEL bits 4-6 read 0, the other bits and all of ACCCON's (TST aside) read back;
+- items 3 and 6: the Video ULA and the CRTC's address register read as the stale data bus;
+  the ADC decodes eight bytes; the 1770 latch, &FE2C-&FE2F and &FEC0 are stale;
+- item 4: the 1770's registers are 1 MHz, as the Reference Manual says;
+- item 7: no eighth cycle of IRQ entry; the interrupt reaches the CPU one 2 MHz cycle later
+  than in Beebium (#303);
+- item 11: nothing answers at &FE80-&FE9F.
+
+The items:
 
 1. The shadow rule's window: an access from code at &BFFF, &C000, &DFFF and &E000 with
    Y = 0, X = 0, E = 1; operand fetches versus data accesses (the SYNC rule says operands are

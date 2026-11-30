@@ -140,3 +140,14 @@ This prints a report against Beebium's model:
 It also writes `decode.csv` and `readback.csv`. Returned discs belong in
 `results/`, byte-exact, beside their reports, as `../tube-probe/results/`
 has them.
+
+## Results
+
+`results/README.md` has every run and what it found. Thank you to Bobblen,
+whose Master gave the first results, on 2026-11-30:
+- bus speeds as Beebium has them, with the 1770's registers at 1 MHz;
+- ROMSEL bits 4-6 read 0, and neither the Video ULA nor the CRTC's address
+  register is readable;
+- with Y set, E has no effect on code in HAZEL;
+- the IRQ reaches the CPU one 2 MHz cycle later than in Beebium, and entry
+  takes seven cycles, not eight.

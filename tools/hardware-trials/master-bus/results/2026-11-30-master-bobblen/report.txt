@@ -1,0 +1,221 @@
+Master 128 bus and paging trials: results from bobblen_master-bus-trials.ssd
+  MOS type 3; sum of &E000-&FBFF &CCA24; at the start ACCCON &08, ROMSEL &0C (&F4 &0C); anything in a cartridge socket or on the 1 MHz bus: N
+
+1. Bus speeds: 256 reads of each address, against RAM at &2000
+  row    address       us  extra 2 MHz cycles/read  MHz  Beebium
+  RAM    &2000        599                     0.00    2        2
+  LYNNE  &3000 X      599                     0.00    2        2
+  SWROM  &8000        599                     0.00    2        2
+  MOS    &C000        599                     0.00    2        2
+  HAZEL  &C000 Y      599                     0.00    2        2
+  FRED   &FC00        840                     1.88    1        1
+  FREDc  &FC00 IFJ    599                     0.00    2        2
+  JIM    &FD00        840                     1.88    1        1
+  JIMc   &FD00 IFJ    599                     0.00    2        2
+  FE00   &FE00        840                     1.88    1        1
+  FE08   &FE08        840                     1.88    1        1
+  FE18   &FE18        840                     1.88    1        1
+  FE1C   &FE1C        840                     1.88    1        1
+  FE20   &FE20        599                     0.00    2        2
+  FE24   &FE24        599                     0.00    2        2
+  FE28   &FE28        840                     1.88    1        1
+  FE2C   &FE2C        599                     0.00    2        2
+  FE30   &FE30        599                     0.00    2        2
+  FE34   &FE34        599                     0.00    2        2
+  FE42   &FE42        840                     1.88    1        1
+  FE62   &FE62        840                     1.88    1        1
+  FE80   &FE80        840                     1.88    1        1
+  FE90   &FE90        840                     1.88    1        1
+  FEA0   &FEA0        599                     0.00    2        2
+  FEC0   &FEC0        599                     0.00    2        2
+  FEE0   &FEE0        599                     0.00    2        2
+  FEE0i  &FEE0 ITU    599                     0.00    2        2
+  All as Beebium has them.
+
+2a. ROMSEL and ACCCON read back (written through one mirror, read through another)
+  ROMSEL: bits that read back as written: &8F (of &FF tested)
+    bit 4 (bit 4) reads 1 in 0 of 256
+    bit 5 (bit 5) reads 1 in 0 of 256
+    bit 6 (bit 6) reads 1 in 0 of 256
+  ACCCON: bits that read back as written: &BF (of &BF tested)
+  Beebium: every bit of both reads back as written, through every mirror.
+  (every value is in tools/hardware-trials/master-bus/results/2026-11-30-master-bobblen/readback.csv)
+
+2b. What SHEILA reads with one byte filling screen memory (two reads each)
+  address   Mode 7 &5A  Mode 7 &A5  Mode 0 &5A  Mode 0 &A5   reads
+  &FE00     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE01     00 00      00 00      00 00      00 00   decoded
+  &FE02     5A 5A      A5 E5      5A 5A      E5 E5   mixed
+  &FE03     00 00      00 00      00 00      00 00   decoded
+  &FE04     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE05     00 00      00 00      00 00      00 00   decoded
+  &FE06     5A 5A      A5 E5      5A 5A      E5 E5   mixed
+  &FE07     00 00      00 00      00 00      00 00   decoded
+  &FE08     13 13      13 13      13 13      13 13   decoded
+  &FE09     00 00      00 00      00 00      00 00   decoded
+  &FE0A     12 12      12 12      12 12      12 12   decoded
+  &FE0B     00 00      00 00      00 00      00 00   decoded
+  &FE0C     12 12      12 12      12 12      12 12   decoded
+  &FE0D     00 00      00 00      00 00      00 00   decoded
+  &FE0E     12 12      12 12      12 12      12 12   decoded
+  &FE0F     00 00      00 00      00 00      00 00   decoded
+  &FE18     BA BA      BB BB      B8 B8      B9 B9   decoded
+  &FE19     C5 C5      C5 C5      D0 D0      CC CC   decoded
+  &FE1A     A0 A0      20 20      20 20      90 90   decoded
+  &FE1B     A0 A0      20 20      20 20      90 90   decoded
+  &FE1C     BA BA      BB BB      B8 B8      B9 B9   decoded
+  &FE1D     C5 C5      C5 C5      D0 D0      CC CC   decoded
+  &FE1E     A0 A0      20 20      20 20      90 90   decoded
+  &FE1F     A0 A0      20 20      20 20      90 90   decoded
+  &FE20     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE21     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE22     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE23     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE24     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE25     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE26     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE27     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE28     80 80      80 80      00 00      00 00   decoded
+  &FE29     08 08      09 09      09 09      09 09   decoded
+  &FE2A     08 08      00 00      02 02      04 04   decoded
+  &FE2B     00 00      00 00      00 00      00 00   decoded
+  &FE2C     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE2D     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE2E     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE2F     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE30     0C 0C      0C 0C      0C 0C      0C 0C   decoded
+  &FE31     0C 0C      0C 0C      0C 0C      0C 0C   decoded
+  &FE32     0C 0C      0C 0C      0C 0C      0C 0C   decoded
+  &FE33     0C 0C      0C 0C      0C 0C      0C 0C   decoded
+  &FE34     08 08      08 08      08 08      08 08   decoded
+  &FE35     08 08      08 08      08 08      08 08   decoded
+  &FE36     08 08      08 08      08 08      08 08   decoded
+  &FE37     08 08      08 08      08 08      08 08   decoded
+  &FE38     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE39     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE3A     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE3B     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE3C     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE3D     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE3E     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE3F     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE80     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE81     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE82     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE83     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE84     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE85     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE86     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE87     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE88     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE89     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE8A     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE8B     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE8C     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE8D     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE8E     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE8F     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE90     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE91     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE92     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE93     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE94     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE95     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE96     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE97     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE98     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE99     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE9A     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE9B     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FE9C     5A 5A      A5 A5      5A 5A      A5 E5   mixed
+  &FE9D     5A 5A      E5 E5      5A 5A      E5 E5   mixed
+  &FE9E     5A 5A      E5 E5      5A 5A      A5 A5   mixed
+  &FE9F     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA0     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA1     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA2     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA3     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA4     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA5     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA6     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA7     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA8     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEA9     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEAA     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEAB     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEAC     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEAD     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEAE     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEAF     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB0     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB1     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB2     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB3     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB4     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB5     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB6     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB7     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB8     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEB9     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEBA     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEBB     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEBC     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEBD     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEBE     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEBF     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC0     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC1     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC2     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC3     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC4     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC5     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC6     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC7     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC8     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEC9     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FECA     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FECB     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FECC     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FECD     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FECE     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FECF     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED0     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED1     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED2     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED3     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED4     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED5     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED6     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED7     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED8     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FED9     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEDA     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEDB     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEDC     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEDD     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEDE     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  &FEDF     5A 5A      A5 A5      5A 5A      A5 A5   stale bus
+  (every read is in tools/hardware-trials/master-bus/results/2026-11-30-master-bobblen/decode.csv)
+  By four: MMDDDDSSDSDDSSMMMMMMMMSSSSSSSSSSSSSSSS
+
+3. The shadow window, with Y set (M main RAM, L LYNNE, B both, ? neither, ! a pointer moved, - no sideways RAM)
+  Sideways RAM bank used for the straddling probes: 4
+  X0 E0: MMM MMMM MM   as Beebium, as B2/beebjit (Y suppresses E)
+  X0 E1: MMM MMMM MM   as B2/beebjit (Y suppresses E)
+  X1 E0: LLL LLLL LL   as Beebium, as B2/beebjit (Y suppresses E)
+  X1 E1: LLL LLLL LL   as Beebium, as B2/beebjit (Y suppresses E)
+  Columns: main RAM (LDA, JMP (ind), STA); HAZEL (LDA at &C000, LDA at &DFFC,
+  JMP (&3000) at &DFFD, STA at &C002); opcode at &BFFF, opcode at &BFFE.
+    X0 E1 opcode at &BFFF, operand at &C000: A=&00, main &3000=&00, LYNNE &3000=&03
+    X0 E1 opcode at &BFFE, operand ends at &C000: A=&00, main &3000=&00, LYNNE &3000=&03
+
+4. IRQ entry: timer 1's low byte read p cycles into the IRQ1V handler
+  Signature &1C04AB; runs without an IRQ: 0; each run repeated alike: yes
+  sled   n   p=2  3  4  5  6  7  8  9      Beebium
+  NOP    20   14 14 13 13 12 12 11 11      FF FF 14 14 13 13 12 12
+  NOP    21   FF FF 15 15 14 14 13 13      00 00 FF FF 15 15 14 14
+  NOP    22   00 00 FF FF 16 16 15 15      01 01 00 00 FF FF 16 16
+  BIT zp 20   14 13 13 12 12 11 11 10      FF FF 14 14 13 13 12 12
+  BIT zp 21   00 FF FF 15 15 14 14 13      00 FF FF 15 15 14 14 13
+  BIT zp 22   00 00 FF FF 16 16 15 15      00 00 FF FF 16 16 15 15
+  No single shift explains the difference (fits: []).
