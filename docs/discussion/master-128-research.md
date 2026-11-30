@@ -443,7 +443,10 @@ Master (item 7, below), and it settled the CMOS encodings of section 1.4 and dec
 against MOS 3.20's own `*STATUS` on the emulated machine, not on hardware.
 
 Rob's Master is available (the November ADC trials ran on it). Each of these is a short BASIC or
-assembler test:
+assembler test. The self-running trial disc in `tools/hardware-trials/master-bus` (#325, where
+its tester's instructions are) measures items 2, 3, 6 and 11, item 4's speed question, and item
+1 for code in HAZEL and an instruction straddling &BFFF/&C000; an opcode at &DFFF is not
+tested, since its operand would come from the MOS ROM:
 
 1. The shadow rule's window: an access from code at &BFFF, &C000, &DFFF and &E000 with
    Y = 0, X = 0, E = 1; operand fetches versus data accesses (the SYNC rule says operands are

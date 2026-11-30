@@ -1,0 +1,122 @@
+# Master 128 bus and paging trials: the self-running disc
+
+This directory builds `master-bus-trials.ssd`, a bootable DFS disc that
+measures a real BBC Master 128's bus speeds, register read-back, SHEILA
+decode and shadow window. These are research section 5 items 1, 2, 3, 4,
+6 and 11 (`docs/discussion/master-128-research.md`). It is the hardware
+side of issue #325, which also carries the tester's instructions.
+
+The disc asks one Y/N question, runs for about two minutes, writes its
+results back to the same disc and ends on a single summary screen. It never
+writes the CMOS. Everything it changes, it puts back:
+- ROMSEL and ACCCON, with interrupts off;
+- a few bytes of HAZEL, main RAM and LYNNE;
+- one byte at &BFFE-&BFFF of the first writable sideways RAM bank among 4-7.
+
+It sets `*FX114,1` (non-shadow modes), which lasts until the next Break. A
+second processor must not be active, because the programs would run on it.
+
+## The tests
+
+| Program | Results | What it measures |
+|---|---|---|
+| `MASTER.bas` | `R.INFO` | The checks, the question, the MOS (sum of &E000-&FBFF), ACCCON and ROMSEL at the start, the summary |
+| `T1.bas` | `R.SPD` | The time of 256 reads of each of 27 addresses, against RAM, by User VIA timer 1: which wait for the 1 MHz clock |
+| `T2.bas` | `R.RBK`, `D.ROM`, `D.ACC`, `D.D0`-`D.D3` | ROMSEL's 256 values and ACCCON's 128 (TST clear), each written through one mirror and read through another; then &FE00-&FE0F, &FE18-&FE3F and &FE80-&FEDF read twice each with screen memory filled with &5A, then &A5, in Mode 7 and Mode 0 |
+| `T3.bas` | `R.SHD` | With Y set, for each of X and E: which RAM answers at &3000 for LDA, JMP (&3000) and STA in main RAM and at both ends of HAZEL, and for an LDA whose opcode is at &BFFF or &BFFE in sideways RAM with its operand in HAZEL |
+
+T1 leaves out the Serial ULA (&FE10), because a read of it is a write. T2's
+fill makes a stale-bus read return the fill byte, while a decoded register
+doesn't. In T3, main RAM's &3000 holds the address of one routine and LYNNE's
+holds another, so an LDA, a JMP (&3000) or an STA shows which RAM answered.
+The trials leave out TST and the clock's RESET pin.
+
+The other files:
+- `COMMON.bas`: the shared procedures, appended to every program.
+- `BOOT.txt`: the text of `!BOOT`.
+- `build_disc.py`, `decode_results.py` and `selftest_beebium.py`.
+- `master-bus-trials.ssd`: the built disc.
+
+The sources are 7-bit ASCII BBC BASIC with inline assembler. The machine
+code uses only NMOS 6502 instructions. It and its buffers lie below &3000,
+because ACCCON X gives &3000-&7FFF to LYNNE (`PROCroom` checks this).
+
+## Building
+
+You need `uv` on the PATH. The scripts use only the Python standard library,
+and call `uvx oaknut-basic` and `uvx oaknut-disc` (12.10.0 or later).
+
+```
+python3 tools/hardware-trials/master-bus/build_disc.py OUTPUT_DIRPATH
+```
+
+The built copy kept here must be the build of the sources beside it. After
+changing a source, rebuild it into this directory, run the self-test on it,
+and commit both together.
+
+## Running it on Beebium
+
+```
+cd clients/beebium-python-client
+uv run python ../../tools/hardware-trials/master-bus/selftest_beebium.py \
+    ../../tools/hardware-trials/master-bus/master-bus-trials.ssd OUTPUT_DISC_FILEPATH
+python3 ../../tools/hardware-trials/master-bus/decode_results.py OUTPUT_DISC_FILEPATH
+```
+
+The self-test types `*DISC` and `CHAIN"MASTER"`, answers N and prints the
+summary. Beebium's own summary is the model's prediction:
+
+```
+1. Bus speeds (vs Beebium)
+ 1MHz: FRED JIM FE00 FE08 FE18 FE1C FE28
+ FE42 FE62 FE80 FE90
+ All 27 as Beebium has them
+2. Read-back and decode
+ ROMSEL bits read as written &FF
+ ACCCON bits read as written &BF of &BF
+ FE00-0F DDDD  FE18-3F DDDSDSDDSS
+ FE80-DF SSSSSSSSSSSSSSSSSSSSSSSS
+ (by 4: S stale, D decoded, M mixed)
+3. Shadow window (M main, L LYNNE)
+ X0 E0: MMM MMMM MM
+ X0 E1: MMM LLLL MM
+ X1 E0: LLL LLLL LL
+ X1 E1: LLL LLLL LL
+```
+
+In the shadow rows, the groups are:
+- main RAM (LDA, JMP, STA);
+- HAZEL (LDA at &C000, LDA at &DFFC, JMP (&3000) at &DFFD, STA at &C002);
+- the opcode at &BFFF, then the opcode at &BFFE.
+
+B2, beebjit and jsbeeb, where Y suppresses E (`Y_SUPPRESSES_E`), would give
+`MMM MMMM MM` for X0 E1. On Beebium, ACCCON reads &08 (Y set) at the BASIC
+prompt, which the MOS leaves there.
+
+## Running it on a Master 128
+
+The tester's instructions are in issue #325. In short:
+- No coprocessor may be active.
+- Use a writable disc in drive 0, and press Shift+Break. With ADFS configured,
+  type `*DISC` and then `CHAIN"MASTER"`.
+- Answer the one question.
+- Photograph the summary, and send back the disc image.
+
+Shift+Break after an error carries on from the test that failed, because the
+finished tests' results are kept on the disc.
+
+## Decoding a returned disc
+
+```
+python3 tools/hardware-trials/master-bus/decode_results.py DISC_FILEPATH [OUTPUT_DIRPATH]
+```
+
+This prints a report against Beebium's model:
+- each address's time and speed;
+- ROMSEL's and ACCCON's bits, and the mirrors;
+- every decode read, with its classification;
+- the shadow rows set against both models.
+
+It also writes `decode.csv` and `readback.csv`. Returned discs belong in
+`results/`, byte-exact, beside their reports, as `../tube-probe/results/`
+has them.
