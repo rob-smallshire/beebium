@@ -301,8 +301,8 @@ that directory is installed. The L3FS image is a SCSI hard disc, not a
 floppy, and waits for a hard-disc kind.
 
 **Protocol.** New service and new fields, so the fingerprint changes and
-this is a minor-release item. #319 (remove `InstallDiscController`) rides
-the same bump.
+this is a minor-release item. #319 (remove `InstallDiscController`) rode
+the same bump, before 0.24.0.
 
 ## CI
 

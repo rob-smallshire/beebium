@@ -476,39 +476,7 @@ A disc controller brings two drives (#292), so a Model B with an empty socket ha
 
 ### gRPC Configuration
 
-The DiscService lists the controllers and can install one. The controller is fixed for the life of a running machine (#292): it brings the drives and their LEDs, and the indicators are sealed when the machine starts, so once it is running `InstallDiscController` refuses every change, installing into an empty socket, exchanging one controller for another or removing it with `"none"`, with `success` false and the error "This machine is running, so its disc controller cannot be changed; choose the controller when the machine is created." Choose the controller with `--fdc` or a preset's `storage.fdc_socket`. Before start (machine assembly, unit tests) any change is allowed.
-
-```protobuf
-service DiscService {
-    // List available controller types
-    rpc ListAvailableControllers(ListAvailableControllersRequest)
-        returns (ListAvailableControllersResponse);
-
-    // Install a controller (socketed machines only)
-    rpc InstallDiscController(InstallDiscControllerRequest)
-        returns (InstallDiscControllerResponse);
-
-    // GetDriveStatus reports is_socketed and installed_controller_id
-}
-```
-
-**Example workflow:**
-```python
-# Check if machine supports controller installation
-status = disc_service.GetDriveStatus()
-if status.is_socketed:
-    # List available controllers
-    available = disc_service.ListAvailableControllers()
-    for ctrl in available.controllers:
-        print(f"{ctrl.id}: {ctrl.display_name} ({ctrl.fdc_chip})")
-
-    # Install a controller: refused on a running machine (see above)
-    result = disc_service.InstallDiscController(controller_id="acorn-1770")
-    if result.success:
-        print(f"Installed: {result.controller_type}")
-    else:
-        print(result.error)
-```
+The controller is chosen when the machine is created, with `--fdc` or a preset's `storage.fdc_socket`, and is fixed for the life of a running machine (#292): it brings the drives and their LEDs, and the indicators are sealed when the machine starts. There is no RPC to install, exchange or remove a controller on a running server; `InstallDiscController` and `ListAvailableControllers` were removed under #319, since a disc interface is fitted before the machine is powered up. Before launch, `list-fdcs` and `describe-preset-schema` give the controllers a model takes, and `GetDriveStatus` reports `is_socketed` and `installed_controller_id` on the running machine. In-process installation (machine assembly, unit tests) is unchanged.
 
 ### NMI Handling
 

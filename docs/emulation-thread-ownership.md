@@ -130,7 +130,7 @@ never takes a service's mutex, so a handler may hold its own `mutex_` and call
 - **A mutation** of emulated state -- installing or removing a device, writing
   guest memory or a CPU register, retyping or rewriting a sideways bank,
   fitting or removing Econet hardware -- **must** run inside
-  `with_emulation_paused`. `DiscService::InsertDisc` and `InstallDiscController`,
+  `with_emulation_paused`. `DiscService::InsertDisc`,
   `SidewaysService::ConfigureSlot`, `EconetService::EnableEconet`/`DisableEconet`,
   and `DebuggerService`'s `WriteMemory`/`WriteRegion`/`SetCpuState` all do.
 - **A read that must be consistent** -- a bulk copy that would tear if the
