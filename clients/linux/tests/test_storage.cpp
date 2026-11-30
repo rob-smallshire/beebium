@@ -14,6 +14,7 @@
 // events, and inserts, ejects and blank discs with classified outcomes.
 
 #include "app/ClientSettings.hpp"
+#include "app/LibraryListing.hpp"
 #include "app/SessionDiscs.hpp"
 #include "app/SessionIndicators.hpp"
 #include "app/SessionPeripherals.hpp"
@@ -35,6 +36,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -569,7 +571,13 @@ TEST_CASE("A borrowed read-only disc offers neither action", "[storage][sidebar]
     }
     s.c.discs.start(channel_to(s.c.server));
     REQUIRE(wait_until([&] { return s.c.server.library.list_requests == 2; }));
-    REQUIRE(wait_until([&] { return !s.sidebar.rows().empty() && !s.c.discs.library_discs().empty(); }));
+    // The second listing's answer, in which the disc is read-only, not the
+    // first's, which the discs keep until it arrives.
+    REQUIRE(wait_until([&] {
+        const LibraryEntry* disc =
+            find_library_entry(s.c.discs.library_discs(), QStringLiteral("acorn-welcome-disc_1_22"));
+        return !s.sidebar.rows().empty() && disc && !disc->writable;
+    }));
     s.c.discs.insert_from_library(0, QStringLiteral("acorn-welcome-disc_1_22"),
                                   QStringLiteral("Acorn Welcome Disc 1.22"));
     REQUIRE(wait_until([&] { return s.row(0)->shows_library_badge(); }));
@@ -652,7 +660,13 @@ TEST_CASE("With no usable library disc the Library menu says so in one greyed li
     }
     s.c.discs.start(channel_to(s.c.server));
     REQUIRE(wait_until([&] { return s.c.server.library.list_requests == 2; }));
-    REQUIRE(wait_until([&] { return !s.sidebar.rows().empty() && !s.c.discs.library_discs().empty(); }));
+    // The second listing's answer, not the first's, which the discs keep
+    // until it arrives.
+    REQUIRE(wait_until([&] {
+        const auto& discs = s.c.discs.library_discs();
+        return !s.sidebar.rows().empty() && !discs.empty() &&
+               std::none_of(discs.begin(), discs.end(), [](const LibraryEntry& disc) { return disc.usable; });
+    }));
     QMenu* menu = s.row(0)->browse_menu();
     Q_EMIT menu->aboutToShow();
     QMenu* library = menu_action(menu, QStringLiteral("Library"))->menu();

@@ -529,7 +529,13 @@ TEST_CASE("With no usable library tape the Library menu says so, and a remote se
     }
     d.cassette.start(channel_to(d.server));
     REQUIRE(wait_until([&] { return d.server.library.list_requests == 2; }));
-    REQUIRE(wait_until([&] { return d.cassette.deck().known && !d.cassette.library_tapes().empty(); }));
+    // The second listing's answer, not the first's: the deck kept the
+    // usable tapes the fixture's own start listed until this one arrives.
+    REQUIRE(wait_until([&] {
+        const auto& tapes = d.cassette.library_tapes();
+        return d.cassette.deck().known && !tapes.empty() &&
+               std::none_of(tapes.begin(), tapes.end(), [](const LibraryEntry& tape) { return tape.usable; });
+    }));
     d.local = false;
     d.row.refresh();
     QMenu* menu = d.row.browse_menu();
