@@ -443,7 +443,13 @@ Clients are expected to display sockets, not slots, when they need to
 show the user a hardware-faithful view. The `aliased_slots` and
 `socket_label` fields together let a UI render "Socket IC52 (slots 0,
 4, 8, 12)" without baking machine-specific assumptions into client
-code.
+code. A label names the device and nothing else: "IC52", "IC35",
+"IC27", "MegaROM", "Front cartridge", "Sideways RAM". It never carries
+the bank or slot number, which `aliased_slots` gives and the UI shows in
+its own column; so a 32K device that answers two banks (the B+'s IC35
+at 2 and 3, the Master's MegaROM at 9 to 15) reads as one device across
+its rows, and two sockets may share a label. Code identifies a socket by
+`socket_index`, never by label.
 
 ## Future work
 
@@ -487,7 +493,8 @@ that was confusion with the Model B's links of the same number.
 
 Banks 0-3 are the two cartridge slots, which cartridge extensions provide
 (see `runtime_configurable` above); banks 4-7 sideways RAM; bank 8 the IC27
-ROM socket; banks 9-15 the MOS ROM's sideways parts, locked. Links LK18 and
+ROM socket; banks 9-15 the MegaROM, locked: the 1 Mbit ROM in IC24 that holds the
+MOS in its other half, so these banks follow the MOS. Links LK18 and
 LK19 (`--motherboard-link lk18=east`, `lk19=east`) turn banks 4/5 and 6/7
 from sideways RAM (West, as shipped) into the halves of a 32K ROM in IC41 and
 IC37, filled with `--sideways`.

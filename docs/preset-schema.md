@@ -357,7 +357,8 @@ refused, with a sentence naming the bank and the slot to fit a cartridge at.
 
 ### The MOS's banks (Master 128)
 
-On the Master, banks 9 to 15 are part of the MOS ROM chip, not sockets, so
+On the Master, banks 9 to 15 are the MegaROM, the 1 Mbit chip in IC24 whose
+other half is the MOS; they are not sockets, so
 a bank the preset does not name follows the MOS (see
 [mos_image_uri](#mos_image_uri)). `resolve-preset` writes such a bank with
 one more key, `"source": "mos"`:

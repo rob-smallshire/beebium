@@ -991,7 +991,10 @@ banks 9-15), the server re-derives those banks from the MOS in force, so changin
 the MOS alone does not strand the previous MOS's bank images; the client shows
 each such bank as the image it holds and re-resolves the draft after a MOS change
 so the rows reflect the new set before launch, never guessing the server's
-defaults itself.
+defaults itself. Such a row is read-only and says nothing more about why: its
+socket label ("MegaROM", the 1 Mbit chip the MOS shares) and its title already
+tell the story, and a marker such as "From the MOS" is wrong in fact (the bank is
+not the MOS) and redundant in effect.
 
 Rests on: `describe-preset-schema`'s `mos_image_uri` section (the model's default
 MOS); the `mos_image_uri` preset key; `describe-rom` for the MOS's title.
@@ -2518,7 +2521,13 @@ sockets (with their aliased slot sets), not raw slots, for a hardware-faithful v
 highest boot priority first. Each socket shows its ROM title (parsed server-side from
 the ROM header), a ROM/RAM/empty status, and, where applicable, a write-protect or
 hide (read-protect) control. ROM-header parsing and all topology are the server's;
-the client only maps and displays them.
+the client only maps and displays them. The server's socket label names the
+device alone ("IC101", "IC35", "MegaROM", "Front cartridge", "Sideways RAM"),
+never the bank or slot number, which the row shows in its own column; the client
+shows the label as given and adds no number of its own, so the rows of one device
+read as one device. Two sockets may share a label (the B+'s IC35 at banks 2 and 3,
+the Master's MegaROM at 9 to 15); a client keys a row by the socket's index, never
+by its label.
 
 The live view is read-only except for protection. Protection is modelled
 board-agnostically as named groups of slots a single switch governs (a one-slot
@@ -2545,7 +2554,7 @@ never told its OS ROM answers FAILED_PRECONDITION, which no real start produces,
 the section is then simply absent. The server's resolved image path is a path on the
 server, shown (as a tooltip on the row, never on its action button) only when the
 server shares this filesystem, like every other path here. This matters most on the
-Master 128, whose sideways banks 9-15 are the MOS itself.
+Master 128, whose sideways banks 9-15 share the MegaROM with the MOS.
 
 Row tooltips and action buttons. A tooltip on a row is welcome; a tooltip on the
 row's action (three-dots) button is not, because it appears as the menu opens and

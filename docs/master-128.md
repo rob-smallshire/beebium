@@ -68,7 +68,7 @@ The sideways banks (`Master128Hardware::slot_topology`):
 | 2, 3 | the front cartridge slot: the same |
 | 4-7 | sideways RAM; with LK18 East (4, 5) or LK19 East (6, 7) the halves of a 32K ROM in IC41 or IC37, filled with `--sideways` |
 | 8 | the IC27 ROM socket, empty by default |
-| 9-15 | the MOS ROM's sideways parts, ROM only and never empty: DFS 2.24, ViewSheet B1.0, Edit 1.00, BASIC IV, ADFS 1.50, View B3.0, Terminal 1.20 (the MOS 3.20 set; `MOS_ROM_SETS` holds 3.50's too, and the banks follow the MOS, see [Presets](#presets); `DEFAULT_LANGUAGE_SLOT` 12) |
+| 9-15 | the MegaROM (the 1 Mbit ROM in IC24, whose other half is the MOS), ROM only and never empty: DFS 2.24, ViewSheet B1.0, Edit 1.00, BASIC IV, ADFS 1.50, View B3.0, Terminal 1.20 (the MOS 3.20 set; `MOS_ROM_SETS` holds 3.50's too, and the banks follow the MOS, see [Presets](#presets); `DEFAULT_LANGUAGE_SLOT` 12) |
 
 `docs/sideways-slots.md` has the topology in the terms the other models use.
 
