@@ -11,7 +11,7 @@ measurements: never rebuild or overwrite them. A new run gets a new directory.
 ## 2026-11-30, Bobblen's Master
 
 The disc ran through all four tests. The summary screen, photographed by the
-tester, matches the results on the disc.
+tester, matches the results on the disc; `screen.txt` transcribes it.
 
 ### 1. Bus speeds: as Beebium
 

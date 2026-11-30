@@ -1,0 +1,28 @@
+Transcription of the tester's photograph of the summary screen (Mode 7),
+2026-11-30. The photograph itself is not kept. The screen had scrolled by
+part of a line, so the top line is cut off in the photograph; ">" at the end
+is BASIC's prompt.
+
+Master 128 bus and paging trials
+ MOS &CCA24 ACCCON &08 cart/1MHz N
+1. Bus speeds (vs Beebium)
+ 1MHz: FRED JIM FE00 FE08 FE18 FE1C FE28
+ FE42 FE62 FE80 FE90
+ All 27 as Beebium has them
+2. Read-back and decode
+ ROMSEL bits read as written &8F
+ ACCCON bits read as written &BF of &BF
+ FE00-0F MMDD  FE18-3F DDSSDSDDSS
+ FE80-DF MMMMMMMMSSSSSSSSSSSSSSSS
+ (by 4: S stale, D decoded, M mixed)
+3. Shadow window (M main, L LYNNE)
+ X0 E0: MMM MMMM MM
+ X0 E1: MMM MMMM MM
+ X1 E0: LLL LLLL LL
+ X1 E1: LLL LLLL LL
+ (main: LDA JMP STA; HAZEL: C000 DFFC
+  JMP STA; opcode at BFFF, BFFE)
+4. IRQ entry timing
+ Signature &1C04AB: NOT as Beebium
+Photograph this screen, or send back
+the disc image. Thank you.>
