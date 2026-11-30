@@ -13,7 +13,7 @@
 
 """Build master-bus-trials.ssd, the bootable Master 128 bus and paging trial disc.
 
-Each program (MASTER.bas, T1.bas, T2.bas, T3.bas) has COMMON.bas appended,
+Each program (MASTER.bas and T1.bas to T4.bas) has COMMON.bas appended,
 is tokenised with oaknut-basic and put on a fresh DFS image with
 oaknut-disc, alongside a !BOOT that chains MASTER, with the boot option set
 to EXEC.
@@ -30,7 +30,7 @@ import tempfile
 from pathlib import Path
 
 SOURCE_DIRPATH = Path(__file__).resolve().parent
-PROGRAM_NAMES = ["MASTER", "T1", "T2", "T3"]
+PROGRAM_NAMES = ["MASTER", "T1", "T2", "T3", "T4"]
 COMMON_FILENAME = "COMMON.bas"
 BOOT_FILENAME = "BOOT.txt"
 SSD_FILENAME = "master-bus-trials.ssd"

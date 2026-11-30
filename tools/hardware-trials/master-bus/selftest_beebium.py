@@ -25,7 +25,9 @@ Run with the Python client's environment, from the repository root:
 
     cd clients/beebium-python-client
     uv run python ../../tools/hardware-trials/master-bus/selftest_beebium.py \\
-        DISC_FILEPATH OUTPUT_DISC_FILEPATH
+        DISC_FILEPATH OUTPUT_DISC_FILEPATH [PRESET]
+
+PRESET is master-128 (MOS 3.20, the default) or master-128-mos-3-50.
 """
 
 import shutil
@@ -51,13 +53,14 @@ def screen(bbc):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
+    preset_name = sys.argv[3] if len(sys.argv) == 4 else "master-128"
     source_filepath = Path(sys.argv[1]).resolve()
     disc_filepath = Path(sys.argv[2]).resolve()
     shutil.copyfile(source_filepath, disc_filepath)
 
-    preset = resolve_preset("master-128", server=ServerInstallation.default(), variant="master-128")
+    preset = resolve_preset(preset_name, server=ServerInstallation.default(), variant="master-128")
     with Beebium.launch(variant="master-128", preset=preset,
                         extra_args=["--floppy", f"0:{disc_filepath}"]) as bbc:
         drive = bbc.disc.drive(0)

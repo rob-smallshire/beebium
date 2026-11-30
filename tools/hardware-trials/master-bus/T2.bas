@@ -15,7 +15,7 @@
 150 FOR Q%=0 TO 2 STEP 2:PROCasm(Q%):NEXT
 160 PROCroom(P%):PROCroom(rbuf%+900)
 170 *FX114,1
-180 MODE 7:PRINT "Bus trials 2 of 3: read-back, decode"'
+180 MODE 7:PRINT "Bus trials 2 of 4: read-back, decode"'
 190 FOR I%=0 TO 127:vt%?I%=(I% AND &3F)+(I% AND &40)*2:NEXT
 200 CALL rs:CALL ac
 210 OSCLI "SAVE D.ROM "+STR$~rb%+" +100"

@@ -15,8 +15,8 @@
 
 Usage: decode_results.py DISC_FILEPATH [OUTPUT_DIRPATH]
 
-Reads R.INFO, R.SPD, R.RBK and R.SHD (key=value text) and the raw reads
-D.ROM, D.ACC and D.D0 ... D.D3, prints a report that sets each result
+Reads R.INFO, R.SPD, R.RBK, R.SHD and R.IRQ (key=value text) and the raw
+reads D.ROM, D.ACC, D.D0 ... D.D3 and D.IRQ, prints a report that sets each result
 against Beebium's model, and writes decode.csv (address, pass, fill, first
 read, second read) and readback.csv (register, value written, write
 address, read address, value read) to OUTPUT_DIRPATH (default: <disc
@@ -54,6 +54,16 @@ PROBES = [("main RAM", "LDA &3000"), ("main RAM", "JMP (&3000)"), ("main RAM", "
           ("HAZEL", "JMP (&3000) at &DFFD"), ("HAZEL", "STA &3000 at &C002"),
           ("straddle", "opcode at &BFFF, operand at &C000"),
           ("straddle", "opcode at &BFFE, operand ends at &C000")]
+# T4: Beebium's reads for (sled, timer start), p = 2..9. MOS 3.20 and 3.50
+# give the same.
+IRQ_BEEBIUM = {
+    (0, 20): [0xFF, 0xFF, 0x14, 0x14, 0x13, 0x13, 0x12, 0x12],
+    (0, 21): [0x00, 0x00, 0xFF, 0xFF, 0x15, 0x15, 0x14, 0x14],
+    (0, 22): [0x01, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0x16, 0x16],
+    (1, 20): [0xFF, 0xFF, 0x14, 0x14, 0x13, 0x13, 0x12, 0x12],
+    (1, 21): [0x00, 0xFF, 0xFF, 0x15, 0x15, 0x14, 0x14, 0x13],
+    (1, 22): [0x00, 0x00, 0xFF, 0xFF, 0x16, 0x16, 0x15, 0x15],
+}
 CONFIGS = [("x0e0", "X0 E0"), ("x0e1", "X0 E1"), ("x1e0", "X1 E0"), ("x1e1", "X1 E1")]
 # With Y set, as Beebium has it (Y_SUPPRESSES_E false: Acorn, B-Em, BeebEm,
 # MAME) and as B2, beebjit and jsbeeb have it ((Y and X) or (not Y and E)).
@@ -224,6 +234,39 @@ def report_shadow(values):
                           f"LYNNE &3000=&{lynne:02X}")
 
 
+def report_irq(disc_filepath, values):
+    print("\n4. IRQ entry: timer 1's low byte read p cycles into the IRQ1V handler")
+    data = read_file(disc_filepath, "D.IRQ")
+    if data is None or len(data) < 96:
+        print("  not run")
+        return
+    print(f"  Signature &{values.get('signature', '?')}; runs without an IRQ: "
+          f"{values.get('missed', '?')}; each run repeated alike: "
+          f"{'yes' if values.get('repeatable') == '1' else 'NO'}")
+    print(f"  {'sled':5} {'n':>2}   p=2  3  4  5  6  7  8  9      Beebium")
+    shifts = None
+    for sled in range(2):
+        for start in range(20, 23):
+            base = (sled * 3 + start - 20) * 16
+            got = [data[base + 2 * k] for k in range(8)]
+            want = IRQ_BEEBIUM[(sled, start)]
+            print(f"  {('NOP', 'BIT zp')[sled]:6} {start:2}   "
+                  + " ".join(f"{v:02X}" for v in got) + "      "
+                  + " ".join(f"{v:02X}" for v in want))
+            fits = {shift for shift in range(-4, 5)
+                    if all(got[k] == want[k + shift] for k in range(8) if 0 <= k + shift < 8)}
+            shifts = fits if shifts is None else shifts & fits
+    if shifts == {0}:
+        print("  As Beebium: the CPU enters IRQ in the cycles Beebium charges.")
+    elif shifts and 0 not in shifts:
+        for shift in sorted(shifts):
+            print(f"  The reads match Beebium's {abs(shift)} pad cycle(s) "
+                  f"{'later' if shift > 0 else 'earlier'}: the Master takes {abs(shift)} 2 MHz "
+                  f"cycle(s) {'more' if shift > 0 else 'less'} to reach the handler.")
+    else:
+        print(f"  No single shift explains the difference (fits: {sorted(shifts or [])}).")
+
+
 def parse_with_shows(data):
     values = parse_keys(data)
     values["_shows"] = [line.split("=", 1)[1]
@@ -255,6 +298,7 @@ def main():
     report_readback(disc_filepath, None, output_dirpath)
     report_decode(disc_filepath, parse_keys(read_file(disc_filepath, "R.RBK")), output_dirpath)
     report_shadow(parse_with_shows(read_file(disc_filepath, "R.SHD")))
+    report_irq(disc_filepath, parse_keys(read_file(disc_filepath, "R.IRQ")))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@
 120 N%=27:DIM ad%(N%),fl%(N%),ex%(N%),L$(N%),t%(N%)
 130 RESTORE 1000:FOR I%=0 TO N%-1:READ ad%(I%),fl%(I%),ex%(I%),L$(I%):NEXT
 140 *FX114,1
-150 MODE 7:PRINT "Bus trials 1 of 3: bus speeds"'
+150 MODE 7:PRINT "Bus trials 1 of 4: bus speeds"'
 160 FOR I%=0 TO N%-1:t%(I%)=FNtime(ad%(I%),fl%(I%))
 170 PRINT L$(I%);TAB(8);t%(I%);" us";:IF I% MOD 2 THEN PRINT ELSE PRINT TAB(20);
 180 NEXT

@@ -13,7 +13,7 @@
 130 FOR Q%=0 TO 2 STEP 2:PROCasm(Q%):NEXT
 140 PROCroom(P%):PROCroom(rbuf%+900)
 150 *FX114,1
-160 MODE 7:PRINT "Bus trials 3 of 3: the shadow window"'
+160 MODE 7:PRINT "Bus trials 3 of 4: the shadow window"'
 170 CALL fb
 180 rptr%=rbuf%:PROCw("swr_bank",STR$?bank)
 190 FOR c%=0 TO 3

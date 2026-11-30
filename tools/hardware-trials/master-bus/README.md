@@ -2,11 +2,12 @@
 
 This directory builds `master-bus-trials.ssd`, a bootable DFS disc that
 measures a real BBC Master 128's bus speeds, register read-back, SHEILA
-decode and shadow window. These are research section 5 items 1, 2, 3, 4,
-6 and 11 (`docs/discussion/master-128-research.md`). It is the hardware
-side of issue #325, which also carries the tester's instructions.
+decode, shadow window and IRQ entry time. These are research section 5
+items 1, 2, 3, 4, 6, 11 and 7's extra IRQ entry cycle (#303), in
+`docs/discussion/master-128-research.md`. It is the hardware side of issue
+#325, which also carries the tester's instructions.
 
-The disc asks one Y/N question, runs for about two minutes, writes its
+The disc asks one Y/N question, runs for about three minutes, writes its
 results back to the same disc and ends on a single summary screen. It never
 writes the CMOS. Everything it changes, it puts back:
 - ROMSEL and ACCCON, with interrupts off;
@@ -24,12 +25,23 @@ second processor must not be active, because the programs would run on it.
 | `T1.bas` | `R.SPD` | The time of 256 reads of each of 27 addresses, against RAM, by User VIA timer 1: which wait for the 1 MHz clock |
 | `T2.bas` | `R.RBK`, `D.ROM`, `D.ACC`, `D.D0`-`D.D3` | ROMSEL's 256 values and ACCCON's 128 (TST clear), each written through one mirror and read through another; then &FE00-&FE0F, &FE18-&FE3F and &FE80-&FEDF read twice each with screen memory filled with &5A, then &A5, in Mode 7 and Mode 0 |
 | `T3.bas` | `R.SHD` | With Y set, for each of X and E: which RAM answers at &3000 for LDA, JMP (&3000) and STA in main RAM and at both ends of HAZEL, and for an LDA whose opcode is at &BFFF or &BFFE in sideways RAM with its operand in HAZEL |
+| `T4.bas` | `R.IRQ`, `D.IRQ` | User VIA timer 1 interrupts a sled of NOPs or BIT zp; through the MOS to IRQ1V, the handler waits 2-9 cycles and reads the timer's low byte. The pad at which the value steps gives the entry time to the 2 MHz cycle (#303) |
 
 T1 leaves out the Serial ULA (&FE10), because a read of it is a write. T2's
 fill makes a stale-bus read return the fill byte, while a decoded register
 doesn't. In T3, main RAM's &3000 holds the address of one routine and LYNNE's
 holds another, so an LDA, a JMP (&3000) or an STA shows which RAM answered.
 The trials leave out TST and the clock's RESET pin.
+
+In T4, every other interrupt source is off for the run (both VIAs' IER, put
+back after it), and the handler drops the interrupt's stack frame rather
+than return into the sled. The read waits for the 1 MHz clock, so its value
+steps every second pad cycle. The two sleds end the interrupted instruction
+on opposite parities, so a one-cycle change in the entry time moves every
+step by one pad. The path runs through the MOS's IRQ code, which is the
+same length in MOS 3.20 and 3.50, as Beebium's runs of both show. A
+difference against Beebium could also come from the VIA's interrupt timing
+rather than the CPU's.
 
 The other files:
 - `COMMON.bas`: the shared procedures, appended to every program.
@@ -59,7 +71,8 @@ and commit both together.
 ```
 cd clients/beebium-python-client
 uv run python ../../tools/hardware-trials/master-bus/selftest_beebium.py \
-    ../../tools/hardware-trials/master-bus/master-bus-trials.ssd OUTPUT_DISC_FILEPATH
+    ../../tools/hardware-trials/master-bus/master-bus-trials.ssd OUTPUT_DISC_FILEPATH \
+    [master-128-mos-3-50]
 python3 ../../tools/hardware-trials/master-bus/decode_results.py OUTPUT_DISC_FILEPATH
 ```
 
@@ -82,7 +95,12 @@ summary. Beebium's own summary is the model's prediction:
  X0 E1: MMM LLLL MM
  X1 E0: LLL LLLL LL
  X1 E1: LLL LLLL LL
+4. IRQ entry timing
+ Signature &197773: as Beebium
 ```
+
+The signature is a hash of T4's reads. T4 holds Beebium's signature for
+each MOS it knows (3.20 and 3.50, by the sum of &E000-&FBFF).
 
 In the shadow rows, the groups are:
 - main RAM (LDA, JMP, STA);
@@ -115,7 +133,9 @@ This prints a report against Beebium's model:
 - each address's time and speed;
 - ROMSEL's and ACCCON's bits, and the mirrors;
 - every decode read, with its classification;
-- the shadow rows set against both models.
+- the shadow rows set against both models;
+- T4's reads beside Beebium's, and the number of 2 MHz cycles by which a
+  real Master's IRQ entry differs, if one shift explains them all.
 
 It also writes `decode.csv` and `readback.csv`. Returned discs belong in
 `results/`, byte-exact, beside their reports, as `../tube-probe/results/`
