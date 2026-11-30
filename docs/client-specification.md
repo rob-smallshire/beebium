@@ -1926,8 +1926,10 @@ section sits above the floppy drives, which sit above the hard discs.
   ordinary state of a tape waiting for the machine to ask for it (before a
   `*LOAD` is typed, or between files), not a fault, and the client shows it as
   such; so is "Recording, motor off", before a `SAVE` is typed.
-- The loaded tape shows its name and format, and the image's own title, origin and
-  target machine where the server reports them.
+- The loaded tape shows its name and format, and the image's own title and
+  target machine where the server reports them. The tool that made the image
+  (`TapeMetadata.origin`, a UEF's &0000 chunk) is never shown: it is provenance
+  for the server, not information for the person at the deck.
 - The signal map. When the server reports the tape's signal map ready
   (`DeckStatus.signal_map_ready`, fetched with `GetTapeSignalMap`: one level per
   second of tape, 0 silent to 255 signal throughout), the position indicator's bar
