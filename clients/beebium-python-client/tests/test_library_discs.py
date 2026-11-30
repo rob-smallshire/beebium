@@ -338,11 +338,17 @@ def test_a_rom_set_named_by_its_id_is_fitted_whole(run) -> None:
         pytest.skip(f"the server's library has no {LOGO}")
     rows = _rom_rows(run, "--sideways", f"slot=11:type=rom:image={LOGO}")
     assert rows[LOGO]["reason"] == "Already fitted."
-    taken = run("list-library", "rom", "--sideways", f"slot=11:type=rom:image={LOGO}",
-                "--sideways", "slot=10:type=empty")
-    assert taken.returncode != 0
-    assert ("Logo 1.0e, fitted from sideways bank 11, needs bank 10 for its part 2, "
-            "which another entry already names.") in taken.stderr
+    # Bank 10 named: part 2 goes to the nearest free bank below instead.
+    apart = _rom_rows(run, "--sideways", f"slot=11:type=rom:image={LOGO}",
+                      "--sideways", "slot=10:type=empty")
+    assert apart[LOGO]["reason"] == "Already fitted."
+    # The B+'s user sockets are banks 2-11 (14 and 15 hold MOS and BASIC and
+    # cannot be emptied): with 2-10 named, no free bank is left for part 2.
+    others = [arg for bank in range(2, 11) for arg in ("--sideways", f"slot={bank}:type=empty")]
+    full = run("list-library", "rom", "--sideways", f"slot=11:type=rom:image={LOGO}", *others)
+    assert full.returncode != 0
+    assert ("Logo 1.0e, fitted from sideways bank 11, has no free sideways bank left for "
+            "its part 2.") in full.stderr
 
 
 def test_copy_from_library_copies_each_part_of_a_rom_set(run, tmp_path: Path) -> None:

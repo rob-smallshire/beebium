@@ -746,14 +746,26 @@ std::optional<std::string> preset_model_error(const PresetConfig& preset) {
     return std::nullopt;
 }
 
+template<typename MachineType>
+beebium::SlotTopology fitted_slot_topology(const ServerConfig<MachineType>& config,
+                                           beebium::SlotTopology topology);
+
 // The MOS and sideways banks named by a ROM library id (#321): a bare name
 // with no extension that a ROM sidecar in the ROM directory describes
 // (rom_library_item_named). The MOS's id names its file, and an id that is
-// not a MOS's is an error. A single sideways ROM's id names its file. A set's id at bank N fits the whole set into adjacent
-// banks in descending order, part 1 in N, part 2 in N - 1 and so on: Beebium's
-// convention for fitting a set, which nothing else requires of a machine. A
-// bank a part needs that does not exist, or that another entry already names,
-// is an error. Any other reference is left for the ROM search to find.
+// not a MOS's is an error. A single sideways ROM's id names its file.
+//
+// A set's id at bank N puts part 1 in N and each later part in the nearest
+// free bank, searching below N first (N - 1, N - 2, ...) and then above
+// (N + 1, N + 2, ...): adjacency is Beebium's preference, which nothing in the
+// ROMs requires. A bank is free when its socket can hold a ROM and can be
+// empty (so not the Master's MOS banks, which always hold theirs), and no
+// entry names any bank of that socket and no earlier part took one: on a
+// Model B, whose four sockets each answer on four banks, naming bank 13 takes
+// banks 1, 5 and 9 too. A cartridge socket counts only with an extension
+// placed there (fitted_slot_topology). A set with no free bank left for a part
+// is an error. Part files named one by one are ordinary ROMs, fitted where
+// they are named. Any other reference is left for the ROM search to find.
 template<typename MachineType>
 std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config) {
     const auto rom_dirpath = config.launch.rom_dirpath.empty()
@@ -792,6 +804,34 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
     }
     auto& configs = config.machine.sideways_configs;
     std::vector<SidewaysConfig> more_parts;
+    using Memory = typename MachineType::Memory;
+    std::optional<beebium::SlotTopology> topology;
+    if constexpr (requires { Memory::slot_topology(config.board.motherboard_links); }) {
+        topology = fitted_slot_topology(config,
+                                        Memory::slot_topology(config.board.motherboard_links));
+    }
+    // A bank a part may go to: see the comment above.
+    auto free_bank = [&](int bank, const std::vector<SidewaysConfig>& taken) {
+        auto named = [&](int slot) {
+            auto names = [slot](const SidewaysConfig& other) { return other.slot == slot; };
+            return std::any_of(configs.begin(), configs.end(), names) ||
+                   std::any_of(taken.begin(), taken.end(), names);
+        };
+        if (!topology) return !named(bank);
+        const auto* socket = topology->find_socket_for_slot(bank);
+        if (socket == nullptr || !socket->supports_rom || !socket->supports_empty) return false;
+        return std::none_of(socket->slots.begin(), socket->slots.end(), named);
+    };
+    auto free_bank_near =
+        [&](int top, const std::vector<SidewaysConfig>& taken) -> std::optional<int> {
+        for (int bank = top - 1; bank >= 0; --bank) {
+            if (free_bank(bank, taken)) return bank;
+        }
+        for (int bank = top + 1; bank < 16; ++bank) {
+            if (free_bank(bank, taken)) return bank;
+        }
+        return std::nullopt;
+    };
     for (auto& c : configs) {
         if (c.type != SidewaysSlotType::Rom) continue;
         library::Item item;
@@ -810,22 +850,15 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
         }
         const int top = c.slot;
         const int parts = static_cast<int>(item.parts.size());
-        if (top - parts + 1 < 0) {
-            return item.title + " fills " + library::detail::count_in_words(parts) +
-                   " adjacent sideways banks, part 1 in the highest, so it cannot start at "
-                   "bank " + std::to_string(top) + ".";
-        }
         for (int i = 1; i < parts; ++i) {
-            const int bank = top - i;
-            auto names = [bank](const SidewaysConfig& other) { return other.slot == bank; };
-            if (std::any_of(configs.begin(), configs.end(), names) ||
-                std::any_of(more_parts.begin(), more_parts.end(), names)) {
+            const auto bank = free_bank_near(top, more_parts);
+            if (!bank) {
                 return item.title + ", fitted from sideways bank " + std::to_string(top) +
-                       ", needs bank " + std::to_string(bank) + " for its part " +
-                       std::to_string(i + 1) + ", which another entry already names.";
+                       ", has no free sideways bank left for its part " +
+                       std::to_string(i + 1) + ".";
             }
             SidewaysConfig part = c;
-            part.slot = static_cast<std::uint8_t>(bank);
+            part.slot = static_cast<std::uint8_t>(*bank);
             part.image_filepath =
                 reference_of(item, item.parts[static_cast<std::size_t>(i)].filename);
             more_parts.push_back(std::move(part));
@@ -853,15 +886,17 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
 template<typename MachineType>
 std::vector<Diagnostic> fold_in_preset(ServerConfig<MachineType>& config) {
     merge_preset_sideways_configs(config);
-    if (auto error = fit_rom_library_ids(config)) {
-        return {Diagnostic{"/sideways_bank", *error, Diagnostic::Severity::Error}};
-    }
     merge_preset_startup(config);
     if (auto errors = normalise_preset_extensions(config); !errors.empty()) {
         return errors;
     }
     merge_preset_extensions(config);
     assign_extension_ids(config);
+    // After the extensions are merged, so that a cartridge the preset places
+    // counts its socket as free for a ROM set's parts.
+    if (auto error = fit_rom_library_ids(config)) {
+        return {Diagnostic{"/sideways_bank", *error, Diagnostic::Severity::Error}};
+    }
     if (auto errors = check_extension_attachments(config); !errors.empty()) {
         return errors;
     }

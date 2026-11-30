@@ -172,7 +172,7 @@ beebium::server::SidewaysConfig rom_at(int slot, const std::string& image) {
 
 }  // namespace
 
-TEST_CASE("A ROM set named by its id fills adjacent banks, part 1 highest",
+TEST_CASE("A ROM set named by its id puts part 2 in the bank below when it is free",
           "[preset-resolution][library]") {
     beebium::test::ScopedTempDir dir("beebium-rom-sets-");
     write_rom_library(dir.path());
@@ -190,22 +190,119 @@ TEST_CASE("A ROM set named by its id fills adjacent banks, part 1 highest",
     CHECK(config.machine.sideways_configs[3].slot == 12);
 }
 
-TEST_CASE("A ROM set cannot be fitted over another entry or below bank 0",
+namespace {
+
+// A machine with sixteen independent sockets, where every bank is its own.
+using RomRamConfig = ServerConfig<beebium::ModelBRomRamBoard>;
+
+RomRamConfig rom_ram_config(const std::filesystem::path& rom_dirpath,
+                            std::vector<beebium::server::SidewaysConfig> configs) {
+    RomRamConfig config;
+    config.launch.rom_dirpath = rom_dirpath.string();
+    config.machine.sideways_configs = std::move(configs);
+    return config;
+}
+
+// Empty entries naming every bank in [first, last].
+std::vector<beebium::server::SidewaysConfig> fill_banks(int first, int last) {
+    std::vector<beebium::server::SidewaysConfig> configs;
+    for (int bank = first; bank <= last; ++bank) {
+        configs.push_back({static_cast<std::uint8_t>(bank), SidewaysSlotType::Empty, ""});
+    }
+    return configs;
+}
+
+}  // namespace
+
+TEST_CASE("A ROM set's part 2 goes to the nearest free bank, below first, then above",
           "[preset-resolution][library]") {
     beebium::test::ScopedTempDir dir("beebium-rom-sets-");
     write_rom_library(dir.path());
-    Config taken;
-    taken.launch.rom_dirpath = dir.path().string();
-    taken.machine.sideways_configs = {rom_at(13, "logo"), rom_at(12, "basic")};
-    CHECK(fit_rom_library_ids(taken) ==
-          "T, fitted from sideways bank 13, needs bank 12 for its part 2, which another "
-          "entry already names.");
-    Config bottom;
-    bottom.launch.rom_dirpath = dir.path().string();
-    bottom.machine.sideways_configs = {rom_at(0, "logo")};
-    CHECK(fit_rom_library_ids(bottom) ==
-          "T fills two adjacent sideways banks, part 1 in the highest, so it cannot start at "
-          "bank 0.");
+
+    SECTION("13 and 12 when 12 is free") {
+        auto config = rom_ram_config(dir.path(), {rom_at(13, "logo")});
+        CHECK_FALSE(fit_rom_library_ids(config).has_value());
+        CHECK(config.machine.rom_slots.at(13) == "logo.1.rom");
+        CHECK(config.machine.rom_slots.at(12) == "logo.2.rom");
+    }
+    SECTION("13 and 11 when 12 is taken and 11 is free") {
+        auto config = rom_ram_config(dir.path(), {rom_at(13, "logo"), rom_at(12, "basic")});
+        CHECK_FALSE(fit_rom_library_ids(config).has_value());
+        CHECK(config.machine.rom_slots.at(11) == "logo.2.rom");
+        CHECK(config.machine.rom_slots.at(12) == "basic.rom");
+    }
+    SECTION("13 and 14 when nothing below is free") {
+        auto configs = fill_banks(0, 12);
+        configs.push_back(rom_at(13, "logo"));
+        auto config = rom_ram_config(dir.path(), configs);
+        CHECK_FALSE(fit_rom_library_ids(config).has_value());
+        CHECK(config.machine.rom_slots.at(14) == "logo.2.rom");
+    }
+    SECTION("0 and 1, above only, from bank 0") {
+        auto config = rom_ram_config(dir.path(), {rom_at(0, "logo")});
+        CHECK_FALSE(fit_rom_library_ids(config).has_value());
+        CHECK(config.machine.rom_slots.at(0) == "logo.1.rom");
+        CHECK(config.machine.rom_slots.at(1) == "logo.2.rom");
+    }
+}
+
+TEST_CASE("A ROM set with no free bank left for a part is an error",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    auto configs = fill_banks(0, 12);
+    for (auto& more : fill_banks(14, 15)) configs.push_back(more);
+    configs.push_back(rom_at(13, "logo"));
+    auto config = rom_ram_config(dir.path(), configs);
+    CHECK(fit_rom_library_ids(config) ==
+          "T, fitted from sideways bank 13, has no free sideways bank left for its part 2.");
+}
+
+TEST_CASE("On a Model B a ROM set's part never shares a socket that another bank names",
+          "[preset-resolution][library]") {
+    // The Model B's four sockets each answer on four banks: socket 0 on 0, 4,
+    // 8 and 12, socket 1 on 1, 5, 9 and 13, and so on.
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    Config below;
+    below.launch.rom_dirpath = dir.path().string();
+    below.machine.sideways_configs = {rom_at(13, "logo"), rom_at(12, "basic")};
+    CHECK_FALSE(fit_rom_library_ids(below).has_value());
+    CHECK(below.machine.rom_slots.at(11) == "logo.2.rom");
+    // With sockets 0, 2 and 3 named, only part 1's own socket is left, and
+    // bank 9, which reaches it, is not free.
+    Config none;
+    none.launch.rom_dirpath = dir.path().string();
+    none.machine.sideways_configs = {rom_at(13, "logo"), rom_at(12, "basic"),
+                                     {14, SidewaysSlotType::Empty, ""},
+                                     {15, SidewaysSlotType::Empty, ""}};
+    CHECK(fit_rom_library_ids(none) ==
+          "T, fitted from sideways bank 13, has no free sideways bank left for its part 2.");
+}
+
+TEST_CASE("A ROM set's part files named one by one are fitted where they are named",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    auto config = rom_ram_config(dir.path(), {rom_at(13, "logo.2.rom"), rom_at(5, "logo.1.rom")});
+    CHECK_FALSE(fit_rom_library_ids(config).has_value());
+    CHECK(config.machine.sideways_configs.size() == 2);
+    CHECK(config.machine.sideways_configs[0].image_filepath == "logo.2.rom");
+    CHECK(config.machine.sideways_configs[1].image_filepath == "logo.1.rom");
+    CHECK_FALSE(validate_sideways_slots(config).has_value());
+}
+
+TEST_CASE("A preset may name a ROM set at bank 0 when a bank above is free",
+          "[preset-resolution][library]") {
+    beebium::test::ScopedTempDir dir("beebium-rom-sets-");
+    write_rom_library(dir.path());
+    RomRamConfig config;
+    config.launch.rom_dirpath = dir.path().string();
+    apply_preset(config, load(dir, R"({"sideways_bank": {"slots": [
+        {"slot": 0, "type": "rom", "image_uri": "logo"}]}})"));
+    CHECK(fold_in_preset(config).empty());
+    CHECK(config.machine.rom_slots.at(0) == "logo.1.rom");
+    CHECK(config.machine.rom_slots.at(1) == "logo.2.rom");
 }
 
 TEST_CASE("The MOS named by its library id is its file, and only a MOS's id is",
