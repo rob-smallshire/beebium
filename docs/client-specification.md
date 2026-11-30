@@ -1095,12 +1095,16 @@ usable items whose socket is `sideways`, sorted by title as the disc menus
 are, with one greyed line "No library ROMs for this slot" when there are none;
 unusable items are dropped, not shown disabled, as in section 9.8. Choosing
 one sets the slot's image to the bare id (`slot=N:type=rom:image=<id>`). A ROM
-set (Logo, ISO Pascal: two ROMs fitted together) is one row; choosing it for
-slot N fills N with part 1 and N-1 with part 2, the server's rule, and the
+set (Logo, ISO Pascal: two ROMs fitted together) is one row, offered on any
+empty slot while the draft has a free slot for each further part, which is
+the server's own verdict; choosing it for slot N fills N with part 1 and
+puts part 2 in the nearest free slot, below N for preference and above it
+otherwise (the server's rule for a bare set id, the same), and the
 configurator shows both rows taken, the second as the set's part 2, so the
-user sees the pair before launch; a slot whose lower neighbour is taken or
-does not exist does not offer a set. The server refuses the launch with a
-sentence if a clash gets through regardless. The library never appears on
+user sees the pair before launch. The parts need not be adjacent: nothing in
+the ROMs asks for it, and the preference only keeps the pair together where
+it can. The server refuses the launch with a sentence if a clash gets
+through regardless. The library never appears on
 a running machine's Memory sidebar; fitting a ROM there is #77 and is not
 part of this capability.
 
@@ -1138,10 +1142,9 @@ a draft whose ROM sockets are all taken would offer nothing on every slot,
 including the one the user is trying to change. The verdict for an empty
 slot is the draft's own listing, fetched as the draft changes.
 
-The rows a set fills move together, or not at all: in a Memory list that
-reorders banks by dragging, a set's parts are anchors like an unfitted
-cartridge bank, so the pair cannot be split into non-adjacent banks and
-refused at launch.
+Once fitted, a set's parts are ordinary ROMs in their banks: in a Memory
+list that reorders banks by dragging, each moves on its own, and the pair
+may end up apart. The set reads as a set wherever its parts sit.
 
 ## 6. Display
 

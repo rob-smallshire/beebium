@@ -83,10 +83,13 @@ sidecar.
 Pascal each fill two sideways sockets and are useless apart, so one
 sidecar lists them as `parts` (`acornsoft-logo_1_0e.1.rom` and `.2.rom`
 under `acornsoft-logo_1_0e.json`), the picker shows one row, and the
-machine fits the pair in adjacent banks, part 1 highest, a convention for
-consistency rather than a demand of the ROMs (Logo's fitting guide allows
-either order). Two chained single-ROM items would have made the user fit
-two things to get one.
+machine fits part 1 in the chosen bank and part 2 in the nearest free
+bank, below for preference and above otherwise. Adjacency is a preference,
+not a rule: nothing in the ROMs asks for it (Logo's fitting guide allows
+either order, and ISO Pascal's halves find each other through the MOS), and
+a rule that demanded the bank below left slot 0, and every slot above a
+taken one, unable to offer a set (Rob, 2026-11-30). Two chained single-ROM
+items would have made the user fit two things to get one.
 
 **Writability is a property of the item, not the kind**, and the server
 knows it without the manifest saying so. A floppy image and a plain UEF are
@@ -418,7 +421,7 @@ follow the listing. Shipped in the next minor release with #319.
 | Description | One per item; two sentences means two items or `notes` |
 | Files without a sidecar | Discs and tapes: ignored, built out progressively. ROMs: every shipped ROM has one |
 | A ROM the machine already has | Not offered: same SHA-1 fitted, or the same filing system provided. The server's check, not a sidecar field |
-| A ROM delivered as several sideways ROMs | One item, one sidecar with `parts`; files `<id>.1.rom`, `<id>.2.rom`; fitted whole into adjacent banks, part 1 highest |
+| A ROM delivered as several sideways ROMs | One item, one sidecar with `parts`; files `<id>.1.rom`, `<id>.2.rom`; fitted whole, part 1 in the chosen bank and each later part in the nearest free bank, below first; adjacency preferred, never required |
 | Any-of requirements | Not expressible; a new key names what is really needed |
 | Presets | Create machines; may carry a `library/` of their own, copied into the machine's directory, borrowed per machine; borrow nothing from the built-in library |
 | A preset hiding the built-in library | Per kind, `library.hide_builtin`; the preset's own items always show; default hides nothing |

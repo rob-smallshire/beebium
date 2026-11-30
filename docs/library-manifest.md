@@ -188,11 +188,13 @@ today.
 ### ROM sets
 
 A ROM with `parts` is fitted as a whole or not at all. It needs as many
-free sideways sockets as it has parts, and the parts go into adjacent
-banks in descending order, part 1 in the highest. That order is Beebium's
-convention, so a set is always fitted the same way, not a demand of the
-ROMs: Acornsoft's Logo fitting guide lets its two ROMs sit in either
-order. Fewer free sockets fails with "Needs two free sideways sockets;
+free sideways sockets as it has parts. Part 1 goes into the bank named for
+the set and each later part into the nearest free bank, the one below for
+preference and the one above otherwise, so a pair sits together where it
+can and apart where it must. Adjacency is Beebium's preference, not a
+demand of the ROMs: Acornsoft's Logo fitting guide lets its two ROMs sit in
+either order, and ISO Pascal's halves find each other through the MOS.
+Fewer free sockets fails with "Needs two free sideways sockets;
 this machine has one." The same check applies to a single sideways ROM
 on a machine with every ROM-capable socket taken: "Needs a free sideways
 socket; this machine has none." Free sockets are the empty ROM-capable
