@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -523,7 +523,27 @@ public:
         return static_cast<uint8_t>(2 * m_line + (m_crs ? 1 : 0));
     }
     [[nodiscard]] TeletextCharset charset() const { return m_charset; }
-    [[nodiscard]] bool is_flash_enabled() const { return !m_text_visible; }
+    // The set the graphics codes select at this point of the line: contiguous
+    // or separated (Contiguous/Separated Graphics).
+    [[nodiscard]] TeletextCharset graphics_charset() const { return m_graphics_charset; }
+    // Text is hidden by Flash at this point of the line: the Flash attribute
+    // is set and the flash cycle is in its hidden phase.
+    [[nodiscard]] bool text_hidden_by_flash() const { return !m_text_visible; }
+    // The flash cycle: the field count, 0-63, stepped at each DEW leading edge
+    // (vsync()), and whether flashing characters show on this field (they are
+    // hidden for the first 16 fields of the cycle).
+    [[nodiscard]] uint8_t flash_field() const { return m_frame; }
+    [[nodiscard]] bool flash_visible() const { return m_frame_flash_visible; }
+    // Conceal Display and Hold Graphics, as set at this point of the line, and
+    // the character code of the mosaic Hold Graphics shows.
+    [[nodiscard]] bool conceal() const { return m_conceal; }
+    [[nodiscard]] bool hold() const { return m_hold; }
+    [[nodiscard]] uint8_t held_character() const { return m_held.character; }
+    // Double Height: set at this point of the line, set anywhere on the row so
+    // far, and whether this row is the bottom half of a double-height row.
+    [[nodiscard]] bool double_height() const { return m_raster_shift != 0; }
+    [[nodiscard]] bool row_has_double_height() const { return m_any_double_height; }
+    [[nodiscard]] bool double_height_bottom_half() const { return m_raster_offset != 0; }
 
 private:
     // The mosaic Hold Graphics shows: the glyph line it drew, its code and

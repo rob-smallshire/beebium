@@ -667,6 +667,7 @@ Read-only access to BBC Micro peripheral state. Host-only; parasite returns UNIM
 | `GetUserViaState` | `ViaState` | User VIA (IC69): user port, printer, timer interrupts |
 | `GetCrtcState` | `CrtcState` | 6845 CRTC: 18 registers, timing counters, sync state, and the beam's field parity and cycles since the field's vsync |
 | `GetVideoUlaState` | `VideoUlaState` | Video ULA: control register and 16-entry palette |
+| `GetSaa5050State` | `Saa5050State` | SAA5050 teletext character generator (Mode 7): its line in the character row and CRS, the flash cycle (field 0-63 and whether flashing text shows), and the attributes in force at this point of the line: colours, character set, Flash, Conceal, Hold and the held mosaic, Double Height. Clocked by the video renderer, so it stands still on a machine with no video output |
 | `GetAddressableLatchState` | `AddressableLatchState` | IC32 latch: screen base, LEDs, sound/speech enables |
 | `GetSoundGeneratorState` | `SoundGeneratorState` | SN76489: 4 channels with frequency, volume, LFSR state |
 | `GetTubeState` | `TubeState` | Tube ULA: control flags, all registers, FIFOs, status, interrupts, transfer counters |

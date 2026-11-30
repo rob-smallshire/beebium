@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -334,16 +334,16 @@ TEST_CASE("SAA5050 flash control code", "[saa5050][mode7][flash]") {
         // Now at frame 64 which wraps to 0, flash_visible = false (frame < 16)
 
         chip.start_of_line();
-        CHECK_FALSE(chip.is_flash_enabled());  // Flash not enabled yet
+        CHECK_FALSE(chip.text_hidden_by_flash());  // Flash not enabled yet
 
         chip.byte(0x08, 1);  // Flash on
-        // After flash code, is_flash_enabled returns opposite of text_visible
+        // After flash code, text_hidden_by_flash returns opposite of text_visible
         // text_visible was set to frame_flash_visible (false at frame 0)
-        // So is_flash_enabled() should be true
-        CHECK(chip.is_flash_enabled());
+        // So text_hidden_by_flash() should be true
+        CHECK(chip.text_hidden_by_flash());
 
         chip.byte(0x09, 1);  // Steady
-        CHECK_FALSE(chip.is_flash_enabled());
+        CHECK_FALSE(chip.text_hidden_by_flash());
     }
 
     SECTION("flash mode alternates with frame counter") {
@@ -360,7 +360,7 @@ TEST_CASE("SAA5050 flash control code", "[saa5050][mode7][flash]") {
             chip.start_of_line();
             chip.byte(0x08, 1);  // Re-enable flash each line
 
-            if (chip.is_flash_enabled()) {
+            if (chip.text_hidden_by_flash()) {
                 saw_flash_on = true;
             } else {
                 saw_flash_off = true;
@@ -391,7 +391,7 @@ TEST_CASE("SAA5050 start_of_line resets state", "[saa5050][mode7][state]") {
         CHECK(chip.foreground() == 7);  // White
         CHECK(chip.background() == 0);  // Black
         CHECK(chip.charset() == TeletextCharset::Alpha);
-        CHECK_FALSE(chip.is_flash_enabled());
+        CHECK_FALSE(chip.text_hidden_by_flash());
     }
 }
 

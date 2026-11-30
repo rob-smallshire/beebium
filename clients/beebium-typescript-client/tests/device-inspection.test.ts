@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { Crtc } from "../src/crtc.js";
 import { VideoUla } from "../src/video-ula.js";
+import { Saa5050, formatSaa5050State } from "../src/saa5050.js";
 import { AddressableLatch } from "../src/latch.js";
 import { Sound } from "../src/sound.js";
 import { TubeUlaInspection } from "../src/tube-ula.js";
@@ -377,6 +378,53 @@ describe("TubeUlaInspection", () => {
             expect(state.hostStatus.r1Status).toBe(0);
             expect(state.interrupts.hirq).toBe(false);
             expect(state.counters.r1H2pWrites).toBe(0);
+        });
+    });
+});
+
+describe("Saa5050", () => {
+    describe("getState", () => {
+        it("maps every field, with the character sets as names", async () => {
+            const stub = createMockStub({
+                getSaa5050State: () => ({
+                    line: 4,
+                    crs: true,
+                    glyphLine: 9,
+                    flashField: 20,
+                    flashVisible: true,
+                    foreground: 3,
+                    background: 1,
+                    characterSet: 2,
+                    graphicsCharacterSet: 2,
+                    textHiddenByFlash: false,
+                    conceal: true,
+                    hold: true,
+                    heldCharacter: 0x7f,
+                    doubleHeight: true,
+                    rowHasDoubleHeight: true,
+                    doubleHeightBottomHalf: false,
+                }),
+            });
+            const state = await new Saa5050(stub as any).getState();
+            expect(state.line).toBe(4);
+            expect(state.crs).toBe(true);
+            expect(state.glyphLine).toBe(9);
+            expect(state.flashField).toBe(20);
+            expect(state.flashVisible).toBe(true);
+            expect(state.foreground).toBe(3);
+            expect(state.background).toBe(1);
+            expect(state.characterSet).toBe("separated-graphics");
+            expect(state.graphicsCharacterSet).toBe("separated-graphics");
+            expect(state.conceal).toBe(true);
+            expect(state.hold).toBe(true);
+            expect(state.heldCharacter).toBe(0x7f);
+            expect(state.doubleHeight).toBe(true);
+            expect(state.rowHasDoubleHeight).toBe(true);
+            expect(state.doubleHeightBottomHalf).toBe(false);
+            expect(stub.getSaa5050State).toHaveBeenCalledOnce();
+            const text = formatSaa5050State(state);
+            expect(text).toContain("Flash field 20/64 (visible)");
+            expect(text).toContain("held 0x7f");
         });
     });
 });

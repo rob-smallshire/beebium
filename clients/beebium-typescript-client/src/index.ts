@@ -93,6 +93,14 @@ export { Via, ViaId, type ViaState } from "./via.js";
 export { Crtc, type CrtcState } from "./crtc.js";
 export { RealTimeClock, type RealTimeClockState, FIRST_CMOS_REGISTER } from "./real-time-clock.js";
 export { VideoUla, type VideoUlaState } from "./video-ula.js";
+export {
+    Saa5050,
+    type Saa5050State,
+    type Saa5050CharacterSet,
+    formatSaa5050State,
+    FLASH_CYCLE_FIELDS,
+    FLASH_HIDDEN_FIELDS,
+} from "./saa5050.js";
 export { AddressableLatch, type AddressableLatchState } from "./latch.js";
 export { Sound, type SoundChannelState, type SoundGeneratorState } from "./sound.js";
 export { TubeUlaInspection, type TubeUlaState } from "./tube-ula.js";

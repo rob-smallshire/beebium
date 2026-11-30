@@ -64,6 +64,7 @@ from beebium.client.tube import Tube
 from beebium.client.tube_ula import TubeUlaInspection
 from beebium.client.via import Via, ViaId
 from beebium.client.video import Video
+from beebium.client.saa5050 import Saa5050
 from beebium.client.video_ula import VideoUla
 
 # A PAL field at the standard 6845 programming, for sizing wall-clock deadlines.
@@ -121,6 +122,7 @@ class Beebium:
         self._crtc: Crtc | None = None
         self._real_time_clock: RealTimeClock | None = None
         self._video_ula: VideoUla | None = None
+        self._saa5050: Saa5050 | None = None
         self._addressable_latch: AddressableLatch | None = None
         self._sound: Sound | None = None
         self._system: System | None = None
@@ -452,6 +454,13 @@ class Beebium:
         if self._video_ula is None:
             self._video_ula = VideoUla(self._connection.device_inspection_stub)
         return self._video_ula
+
+    @property
+    def saa5050(self) -> Saa5050:
+        """Access the SAA5050 teletext character generator's state (Mode 7)."""
+        if self._saa5050 is None:
+            self._saa5050 = Saa5050(self._connection.device_inspection_stub)
+        return self._saa5050
 
     @property
     def addressable_latch(self) -> AddressableLatch:

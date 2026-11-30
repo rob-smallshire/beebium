@@ -419,7 +419,7 @@ TEST_CASE("V15: flashing text is hidden for 16 fields of every 64",
         chip.byte(FLASH, 1);
         const bool hidden = fields % 64 < 16;
         INFO("fields " << fields);
-        CHECK(chip.is_flash_enabled() == hidden);
+        CHECK(chip.text_hidden_by_flash() == hidden);
         // The mosaic after FLASH lights its top line only in the visible phase.
         chip.byte(BLOCK, 1);
         PixelBatch discard, left, right;
@@ -428,6 +428,46 @@ TEST_CASE("V15: flashing text is hidden for 16 fields of every 64",
         chip.emit_pixels(right, PALETTE.data());
         CHECK(same_colour(left.pixels.pixels[0], PALETTE[hidden ? K : W]));
     }
+}
+
+TEST_CASE("The flash cycle is visible through flash_field and flash_visible",
+          "[saa5050][attributes][flash][inspection]") {
+    Saa5050 chip;
+    for (int fields = 1; fields <= 130; ++fields) {
+        chip.vsync();
+        INFO("fields " << fields);
+        CHECK(chip.flash_field() == fields % 64);
+        CHECK(chip.flash_visible() == (fields % 64 >= 16));
+    }
+}
+
+TEST_CASE("The line's attributes are visible through the inspection getters",
+          "[saa5050][attributes][inspection]") {
+    Saa5050 chip;
+    chip.start_of_line();
+    CHECK(chip.graphics_charset() == TeletextCharset::ContiguousGraphics);
+    CHECK_FALSE(chip.conceal());
+    CHECK_FALSE(chip.hold());
+    CHECK_FALSE(chip.double_height());
+    CHECK_FALSE(chip.row_has_double_height());
+    for (uint8_t code : {GRAPHICS_WHITE, DOUBLE_HEIGHT, SEPARATED, BLOCK, HOLD, CONCEAL}) {
+        chip.byte(code, 1);
+    }
+    CHECK(chip.graphics_charset() == TeletextCharset::SeparatedGraphics);
+    CHECK(chip.hold());
+    CHECK(chip.held_character() == (BLOCK & 0x7F));
+    CHECK(chip.conceal());
+    CHECK(chip.double_height());
+    CHECK(chip.row_has_double_height());
+    CHECK_FALSE(chip.double_height_bottom_half());
+    // The rest of the row's ten lines, then the next row is its bottom half.
+    for (int line = 0; line < 10; ++line) chip.end_of_line();
+    CHECK(chip.double_height_bottom_half());
+    // A new line starts with the attributes cleared.
+    chip.start_of_line();
+    CHECK_FALSE(chip.hold());
+    CHECK_FALSE(chip.conceal());
+    CHECK_FALSE(chip.double_height());
 }
 
 // --- Glyphs (R21; study defect 6.5) ----------------------------------------

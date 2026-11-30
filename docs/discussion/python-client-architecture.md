@@ -28,7 +28,7 @@ with per-service modules and generated stubs committed under
 ### 1.1 Service coverage
 
 Covered (module + wired stub): `DebuggerControl`, `ParasiteDebuggerControl`,
-`DeviceInspection` (cpu/memory/via/crtc/video_ula/latch/sound/tube_ula),
+`DeviceInspection` (cpu/memory/via/crtc/video_ula/saa5050/latch/sound/tube_ula),
 `KeyboardService`, `VideoService`, `SystemService`, `DiscService`,
 `EconetService`, `EconetTransportService`, `SerialService`,
 `IndicatorService`, `SidewaysService`, `TubeService`, plus the extension

@@ -39,6 +39,7 @@ import { Via, ViaId } from "./via.js";
 import { Crtc } from "./crtc.js";
 import { RealTimeClock } from "./real-time-clock.js";
 import { VideoUla } from "./video-ula.js";
+import { Saa5050 } from "./saa5050.js";
 import { AddressableLatch } from "./latch.js";
 import { Sound } from "./sound.js";
 import { TubeUlaInspection } from "./tube-ula.js";
@@ -109,6 +110,7 @@ export class Beebium {
     private _crtc?: Crtc;
     private _realTimeClock?: RealTimeClock;
     private _videoUla?: VideoUla;
+    private _saa5050?: Saa5050;
     private _addressableLatch?: AddressableLatch;
     private _sound?: Sound;
     private _tubeUla?: TubeUlaInspection;
@@ -546,6 +548,14 @@ export class Beebium {
             this._videoUla = new VideoUla(this.connection.deviceInspectionStub);
         }
         return this._videoUla;
+    }
+
+    /** The SAA5050 teletext character generator's state (Mode 7). */
+    get saa5050(): Saa5050 {
+        if (this._saa5050 === undefined) {
+            this._saa5050 = new Saa5050(this.connection.deviceInspectionStub);
+        }
+        return this._saa5050;
     }
 
     /** Access addressable latch (IC32) state. */

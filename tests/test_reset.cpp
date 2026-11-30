@@ -270,20 +270,26 @@ TEMPLATE_TEST_CASE("Break leaves the Video ULA and the SAA5050 alone; power-on r
     const uint8_t palette_15 = hw->video_ula.palette(15);
     hw->saa5050.set_crs(true);
     for (int i = 0; i < 5; ++i) hw->saa5050.end_of_line();
+    for (int i = 0; i < 20; ++i) hw->saa5050.vsync();  // into the flash cycle's visible phase
     const uint8_t line = hw->saa5050.line();
     REQUIRE(line != 0);
+    REQUIRE(hw->saa5050.flash_field() == 20);
+    REQUIRE(hw->saa5050.flash_visible());
 
     hw->soft_reset();
     CHECK(hw->video_ula.control() == 0x4B);
     CHECK(hw->video_ula.palette(15) == palette_15);
     CHECK(hw->saa5050.crs());
     CHECK(hw->saa5050.line() == line);
+    CHECK(hw->saa5050.flash_field() == 20);
+    CHECK(hw->saa5050.flash_visible());
 
     hw->reset();
     CHECK(hw->video_ula.control() == 0);
     CHECK(hw->video_ula.palette(15) == 0);
     CHECK_FALSE(hw->saa5050.crs());
     CHECK(hw->saa5050.line() == 0);
+    CHECK(hw->saa5050.flash_field() == 0);
 }
 
 TEST_CASE("Soft reset does not clear RAM", "[reset]") {

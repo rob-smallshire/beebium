@@ -92,6 +92,7 @@ service DeviceInspection {
     rpc GetUserViaState(GetUserViaStateRequest) returns (ViaState);
     rpc GetCrtcState(GetCrtcStateRequest) returns (CrtcState);
     rpc GetVideoUlaState(GetVideoUlaStateRequest) returns (VideoUlaState);
+    rpc GetSaa5050State(GetSaa5050StateRequest) returns (Saa5050State);
     rpc GetAddressableLatchState(GetAddressableLatchStateRequest) returns (AddressableLatchState);
     rpc GetSoundGeneratorState(GetSoundGeneratorStateRequest) returns (SoundGeneratorState);
     rpc GetTubeState(GetTubeStateRequest) returns (TubeState);
@@ -535,6 +536,52 @@ message VideoUlaState {
     // Palette (16 entries, logical colour -> physical colour)
     // Written via 0xFE21, not directly readable by CPU
     repeated uint32 palette = 2;
+}
+
+// === SAA5050 teletext character generator (Mode 7) ===
+
+message GetSaa5050StateRequest {}
+
+// The SAA5050's character sets. (video.proto's TeletextCharacterSet names the
+// same three for the screen-text API; protos here do not import one another.)
+enum Saa5050CharacterSet {
+    SAA5050_CHARACTER_SET_ALPHA = 0;
+    SAA5050_CHARACTER_SET_CONTIGUOUS_GRAPHICS = 1;
+    SAA5050_CHARACTER_SET_SEPARATED_GRAPHICS = 2;
+}
+
+// The chip's state at the moment of the read. The attributes are those in
+// force at this point of the line: the chip clears them at the start of every
+// line (LOSE), so between lines they read as the defaults. The chip is clocked
+// by the video renderer, so a machine with no video output (headless, as in
+// some tests) leaves it where it was; a server always renders.
+message Saa5050State {
+    // Line timing
+    uint32 line = 1;        // The chip's line within the character row, 0-9:
+                            // cleared by DEW, advanced by LOSE
+    bool crs = 2;           // CRS, from the 6845's RA0: which of each font
+                            // line's two rounded lines is drawn
+    uint32 glyph_line = 3;  // Line of the 20-line expanded glyph: 2 x line + CRS
+
+    // Flash cycle
+    uint32 flash_field = 4;   // Field count, 0-63, stepped at each DEW leading edge
+    bool flash_visible = 5;   // Flashing characters show on this field (they are
+                              // hidden for fields 0-15)
+
+    // Attributes at this point of the line
+    uint32 foreground = 6;                            // Colour 0-7
+    uint32 background = 7;                            // Colour 0-7
+    Saa5050CharacterSet character_set = 8;           // Alpha, or the graphics set in use
+    Saa5050CharacterSet graphics_character_set = 9;  // Contiguous or separated: what
+                                                      // the graphics codes select
+    bool text_hidden_by_flash = 10;  // Flash is set and the cycle is in its hidden phase
+    bool conceal = 11;               // Conceal Display
+    bool hold = 12;                  // Hold Graphics
+    uint32 held_character = 13;      // Code of the mosaic Hold Graphics shows (0: none)
+    bool double_height = 14;              // Double Height is set
+    bool row_has_double_height = 15;      // Double Height was set somewhere on this row
+    bool double_height_bottom_half = 16;  // This row is the bottom half of a
+                                          // double-height row
 }
 
 // === Addressable Latch (IC32 74LS259 on Model B) ===

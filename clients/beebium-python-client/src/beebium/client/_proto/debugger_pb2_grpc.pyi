@@ -623,6 +623,7 @@ class DeviceInspectionStub:
     GetUserViaState: _grpc.UnaryUnaryMultiCallable[_debugger_pb2.GetUserViaStateRequest, _debugger_pb2.ViaState]
     GetCrtcState: _grpc.UnaryUnaryMultiCallable[_debugger_pb2.GetCrtcStateRequest, _debugger_pb2.CrtcState]
     GetVideoUlaState: _grpc.UnaryUnaryMultiCallable[_debugger_pb2.GetVideoUlaStateRequest, _debugger_pb2.VideoUlaState]
+    GetSaa5050State: _grpc.UnaryUnaryMultiCallable[_debugger_pb2.GetSaa5050StateRequest, _debugger_pb2.Saa5050State]
     GetAddressableLatchState: _grpc.UnaryUnaryMultiCallable[_debugger_pb2.GetAddressableLatchStateRequest, _debugger_pb2.AddressableLatchState]
     GetSoundGeneratorState: _grpc.UnaryUnaryMultiCallable[_debugger_pb2.GetSoundGeneratorStateRequest, _debugger_pb2.SoundGeneratorState]
     GetTubeState: _grpc.UnaryUnaryMultiCallable[_debugger_pb2.GetTubeStateRequest, _debugger_pb2.TubeState]
@@ -641,6 +642,7 @@ class DeviceInspectionAsyncStub(DeviceInspectionStub):
     GetUserViaState: _aio.UnaryUnaryMultiCallable[_debugger_pb2.GetUserViaStateRequest, _debugger_pb2.ViaState]  # type: ignore[assignment]
     GetCrtcState: _aio.UnaryUnaryMultiCallable[_debugger_pb2.GetCrtcStateRequest, _debugger_pb2.CrtcState]  # type: ignore[assignment]
     GetVideoUlaState: _aio.UnaryUnaryMultiCallable[_debugger_pb2.GetVideoUlaStateRequest, _debugger_pb2.VideoUlaState]  # type: ignore[assignment]
+    GetSaa5050State: _aio.UnaryUnaryMultiCallable[_debugger_pb2.GetSaa5050StateRequest, _debugger_pb2.Saa5050State]  # type: ignore[assignment]
     GetAddressableLatchState: _aio.UnaryUnaryMultiCallable[_debugger_pb2.GetAddressableLatchStateRequest, _debugger_pb2.AddressableLatchState]  # type: ignore[assignment]
     GetSoundGeneratorState: _aio.UnaryUnaryMultiCallable[_debugger_pb2.GetSoundGeneratorStateRequest, _debugger_pb2.SoundGeneratorState]  # type: ignore[assignment]
     GetTubeState: _aio.UnaryUnaryMultiCallable[_debugger_pb2.GetTubeStateRequest, _debugger_pb2.TubeState]  # type: ignore[assignment]
@@ -680,6 +682,13 @@ class DeviceInspectionServicer(metaclass=_abc_1.ABCMeta):
         request: _debugger_pb2.GetVideoUlaStateRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_debugger_pb2.VideoUlaState, _abc.Awaitable[_debugger_pb2.VideoUlaState]]: ...
+
+    @_abc_1.abstractmethod
+    def GetSaa5050State(
+        self,
+        request: _debugger_pb2.GetSaa5050StateRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_debugger_pb2.Saa5050State, _abc.Awaitable[_debugger_pb2.Saa5050State]]: ...
 
     @_abc_1.abstractmethod
     def GetAddressableLatchState(

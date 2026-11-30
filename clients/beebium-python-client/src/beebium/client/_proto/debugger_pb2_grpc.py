@@ -2473,6 +2473,11 @@ class DeviceInspectionStub(object):
                 request_serializer=debugger__pb2.GetVideoUlaStateRequest.SerializeToString,
                 response_deserializer=debugger__pb2.VideoUlaState.FromString,
                 _registered_method=True)
+        self.GetSaa5050State = channel.unary_unary(
+                '/beebium.DeviceInspection/GetSaa5050State',
+                request_serializer=debugger__pb2.GetSaa5050StateRequest.SerializeToString,
+                response_deserializer=debugger__pb2.Saa5050State.FromString,
+                _registered_method=True)
         self.GetAddressableLatchState = channel.unary_unary(
                 '/beebium.DeviceInspection/GetAddressableLatchState',
                 request_serializer=debugger__pb2.GetAddressableLatchStateRequest.SerializeToString,
@@ -2529,6 +2534,12 @@ class DeviceInspectionServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetVideoUlaState(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetSaa5050State(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -2592,6 +2603,11 @@ def add_DeviceInspectionServicer_to_server(servicer, server):
                     servicer.GetVideoUlaState,
                     request_deserializer=debugger__pb2.GetVideoUlaStateRequest.FromString,
                     response_serializer=debugger__pb2.VideoUlaState.SerializeToString,
+            ),
+            'GetSaa5050State': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSaa5050State,
+                    request_deserializer=debugger__pb2.GetSaa5050StateRequest.FromString,
+                    response_serializer=debugger__pb2.Saa5050State.SerializeToString,
             ),
             'GetAddressableLatchState': grpc.unary_unary_rpc_method_handler(
                     servicer.GetAddressableLatchState,
@@ -2734,6 +2750,33 @@ class DeviceInspection(object):
             '/beebium.DeviceInspection/GetVideoUlaState',
             debugger__pb2.GetVideoUlaStateRequest.SerializeToString,
             debugger__pb2.VideoUlaState.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSaa5050State(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/beebium.DeviceInspection/GetSaa5050State',
+            debugger__pb2.GetSaa5050StateRequest.SerializeToString,
+            debugger__pb2.Saa5050State.FromString,
             options,
             channel_credentials,
             insecure,

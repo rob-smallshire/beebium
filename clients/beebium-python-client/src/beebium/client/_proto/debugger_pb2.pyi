@@ -134,6 +134,26 @@ only.
 """
 Global___ConditionVariableScope: _TypeAlias = ConditionVariableScope  # noqa: Y015
 
+class _Saa5050CharacterSet:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _Saa5050CharacterSetEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Saa5050CharacterSet.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    SAA5050_CHARACTER_SET_ALPHA: _Saa5050CharacterSet.ValueType  # 0
+    SAA5050_CHARACTER_SET_CONTIGUOUS_GRAPHICS: _Saa5050CharacterSet.ValueType  # 1
+    SAA5050_CHARACTER_SET_SEPARATED_GRAPHICS: _Saa5050CharacterSet.ValueType  # 2
+
+class Saa5050CharacterSet(_Saa5050CharacterSet, metaclass=_Saa5050CharacterSetEnumTypeWrapper):
+    """The SAA5050's character sets. (video.proto's TeletextCharacterSet names the
+    same three for the screen-text API; protos here do not import one another.)
+    """
+
+SAA5050_CHARACTER_SET_ALPHA: Saa5050CharacterSet.ValueType  # 0
+SAA5050_CHARACTER_SET_CONTIGUOUS_GRAPHICS: Saa5050CharacterSet.ValueType  # 1
+SAA5050_CHARACTER_SET_SEPARATED_GRAPHICS: Saa5050CharacterSet.ValueType  # 2
+Global___Saa5050CharacterSet: _TypeAlias = Saa5050CharacterSet  # noqa: Y015
+
 @_typing.final
 class Empty(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
@@ -1651,6 +1671,124 @@ class VideoUlaState(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___VideoUlaState: _TypeAlias = VideoUlaState  # noqa: Y015
+
+@_typing.final
+class GetSaa5050StateRequest(_message.Message):
+    """=== SAA5050 teletext character generator (Mode 7) ==="""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetSaa5050StateRequest: _TypeAlias = GetSaa5050StateRequest  # noqa: Y015
+
+@_typing.final
+class Saa5050State(_message.Message):
+    """The chip's state at the moment of the read. The attributes are those in
+    force at this point of the line: the chip clears them at the start of every
+    line (LOSE), so between lines they read as the defaults. The chip is clocked
+    by the video renderer, so a machine with no video output (headless, as in
+    some tests) leaves it where it was; a server always renders.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    LINE_FIELD_NUMBER: _builtins.int
+    CRS_FIELD_NUMBER: _builtins.int
+    GLYPH_LINE_FIELD_NUMBER: _builtins.int
+    FLASH_FIELD_FIELD_NUMBER: _builtins.int
+    FLASH_VISIBLE_FIELD_NUMBER: _builtins.int
+    FOREGROUND_FIELD_NUMBER: _builtins.int
+    BACKGROUND_FIELD_NUMBER: _builtins.int
+    CHARACTER_SET_FIELD_NUMBER: _builtins.int
+    GRAPHICS_CHARACTER_SET_FIELD_NUMBER: _builtins.int
+    TEXT_HIDDEN_BY_FLASH_FIELD_NUMBER: _builtins.int
+    CONCEAL_FIELD_NUMBER: _builtins.int
+    HOLD_FIELD_NUMBER: _builtins.int
+    HELD_CHARACTER_FIELD_NUMBER: _builtins.int
+    DOUBLE_HEIGHT_FIELD_NUMBER: _builtins.int
+    ROW_HAS_DOUBLE_HEIGHT_FIELD_NUMBER: _builtins.int
+    DOUBLE_HEIGHT_BOTTOM_HALF_FIELD_NUMBER: _builtins.int
+    line: _builtins.int
+    """Line timing
+    The chip's line within the character row, 0-9:
+    """
+    crs: _builtins.bool
+    """cleared by DEW, advanced by LOSE
+    CRS, from the 6845's RA0: which of each font
+    """
+    glyph_line: _builtins.int
+    """line's two rounded lines is drawn
+    Line of the 20-line expanded glyph: 2 x line + CRS
+    """
+    flash_field: _builtins.int
+    """Flash cycle
+    Field count, 0-63, stepped at each DEW leading edge
+    """
+    flash_visible: _builtins.bool
+    """Flashing characters show on this field (they are"""
+    foreground: _builtins.int
+    """hidden for fields 0-15)
+
+    Attributes at this point of the line
+    Colour 0-7
+    """
+    background: _builtins.int
+    """Colour 0-7"""
+    character_set: Global___Saa5050CharacterSet.ValueType
+    """Alpha, or the graphics set in use"""
+    graphics_character_set: Global___Saa5050CharacterSet.ValueType
+    """Contiguous or separated: what"""
+    text_hidden_by_flash: _builtins.bool
+    """the graphics codes select
+    Flash is set and the cycle is in its hidden phase
+    """
+    conceal: _builtins.bool
+    """Conceal Display"""
+    hold: _builtins.bool
+    """Hold Graphics"""
+    held_character: _builtins.int
+    """Code of the mosaic Hold Graphics shows (0: none)"""
+    double_height: _builtins.bool
+    """Double Height is set"""
+    row_has_double_height: _builtins.bool
+    """Double Height was set somewhere on this row"""
+    double_height_bottom_half: _builtins.bool
+    """This row is the bottom half of a"""
+    def __init__(
+        self,
+        *,
+        line: _builtins.int = ...,
+        crs: _builtins.bool = ...,
+        glyph_line: _builtins.int = ...,
+        flash_field: _builtins.int = ...,
+        flash_visible: _builtins.bool = ...,
+        foreground: _builtins.int = ...,
+        background: _builtins.int = ...,
+        character_set: Global___Saa5050CharacterSet.ValueType = ...,
+        graphics_character_set: Global___Saa5050CharacterSet.ValueType = ...,
+        text_hidden_by_flash: _builtins.bool = ...,
+        conceal: _builtins.bool = ...,
+        hold: _builtins.bool = ...,
+        held_character: _builtins.int = ...,
+        double_height: _builtins.bool = ...,
+        row_has_double_height: _builtins.bool = ...,
+        double_height_bottom_half: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["background", b"background", "character_set", b"character_set", "conceal", b"conceal", "crs", b"crs", "double_height", b"double_height", "double_height_bottom_half", b"double_height_bottom_half", "flash_field", b"flash_field", "flash_visible", b"flash_visible", "foreground", b"foreground", "glyph_line", b"glyph_line", "graphics_character_set", b"graphics_character_set", "held_character", b"held_character", "hold", b"hold", "line", b"line", "row_has_double_height", b"row_has_double_height", "text_hidden_by_flash", b"text_hidden_by_flash"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___Saa5050State: _TypeAlias = Saa5050State  # noqa: Y015
 
 @_typing.final
 class GetAddressableLatchStateRequest(_message.Message):

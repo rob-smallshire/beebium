@@ -14,6 +14,7 @@
 #define BEEBIUM_SERVICE_DEVICE_INSPECTION_SERVICE_HPP
 
 #include "debugger.grpc.pb.h"
+#include <beebium/Saa5050.hpp>
 #include <beebium/devices/Mc146818Rtc.hpp>
 #include <beebium/devices/Upd7002.hpp>
 #include <beebium/tube/TubeConcepts.hpp>
@@ -336,6 +337,47 @@ public:
             for (int i = 0; i < 16; ++i) {
                 response->add_palette(ula.palette(static_cast<uint8_t>(i)));
             }
+        });
+
+        return grpc::Status::OK;
+    }
+
+    grpc::Status GetSaa5050State(
+        grpc::ServerContext* /*context*/,
+        const GetSaa5050StateRequest* /*request*/,
+        Saa5050State* response) override
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+
+        machine_.with_emulation_paused([&] {
+            const auto& chip = machine_.memory().saa5050;
+            auto character_set = [](TeletextCharset charset) {
+                switch (charset) {
+                case TeletextCharset::ContiguousGraphics:
+                    return SAA5050_CHARACTER_SET_CONTIGUOUS_GRAPHICS;
+                case TeletextCharset::SeparatedGraphics:
+                    return SAA5050_CHARACTER_SET_SEPARATED_GRAPHICS;
+                case TeletextCharset::Alpha:
+                    break;
+                }
+                return SAA5050_CHARACTER_SET_ALPHA;
+            };
+            response->set_line(chip.line());
+            response->set_crs(chip.crs());
+            response->set_glyph_line(chip.glyph_line());
+            response->set_flash_field(chip.flash_field());
+            response->set_flash_visible(chip.flash_visible());
+            response->set_foreground(chip.foreground());
+            response->set_background(chip.background());
+            response->set_character_set(character_set(chip.charset()));
+            response->set_graphics_character_set(character_set(chip.graphics_charset()));
+            response->set_text_hidden_by_flash(chip.text_hidden_by_flash());
+            response->set_conceal(chip.conceal());
+            response->set_hold(chip.hold());
+            response->set_held_character(chip.held_character());
+            response->set_double_height(chip.double_height());
+            response->set_row_has_double_height(chip.row_has_double_height());
+            response->set_double_height_bottom_half(chip.double_height_bottom_half());
         });
 
         return grpc::Status::OK;

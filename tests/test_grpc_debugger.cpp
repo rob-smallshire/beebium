@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -2540,6 +2540,61 @@ TEST_CASE("ExecutionState counts a halted CPU as at a boundary", "[grpc][debugge
 TEST_CASE("ExecutionState at a fresh stop is at a boundary", "[grpc][debugger][boundary]") {
     DebuggerTestFixture fixture;
     CHECK(get_state_via_grpc(fixture).at_instruction_boundary());
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// Saa5050State: the teletext chip through DeviceInspection
+//////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE("Saa5050State reports the chip, and its flash cycle follows the fields",
+          "[grpc][debugger][saa5050]") {
+    DebuggerTestFixture fixture;
+    auto& machine = fixture.machine();
+    // The SAA5050 is clocked by the renderer, which runs only with a video
+    // output (as a server always has); nothing drains it here, and a full
+    // queue drops batches without stopping the chip.
+    machine.memory().enable_video_output();
+    machine.run(2'000'000);  // boot into MODE 7
+
+    auto saa5050_state = [&] {
+        grpc::ClientContext ctx;
+        beebium::GetSaa5050StateRequest req;
+        beebium::Saa5050State state;
+        REQUIRE(fixture.device_inspection().GetSaa5050State(&ctx, req, &state).ok());
+        return state;
+    };
+    auto field = [&] {
+        grpc::ClientContext ctx;
+        beebium::GetCrtcStateRequest req;
+        beebium::CrtcState state;
+        REQUIRE(fixture.device_inspection().GetCrtcState(&ctx, req, &state).ok());
+        return state.field();
+    };
+
+    const auto& chip = machine.memory().saa5050;
+    for (int step = 0; step < 6; ++step) {
+        const uint64_t field_before = field();
+        const auto before = saa5050_state();
+        machine.run(150'000);  // a few fields
+        const uint64_t fields_run = field() - field_before;
+        const auto after = saa5050_state();
+        INFO("step " << step << ", fields run " << fields_run);
+        REQUIRE(fields_run > 0);
+        CHECK(after.flash_field() == (before.flash_field() + fields_run) % 64);
+        CHECK(after.flash_visible() == (after.flash_field() >= 16));
+
+        CHECK(after.line() == chip.line());
+        CHECK(after.line() < 10);
+        CHECK(after.crs() == chip.crs());
+        CHECK(after.glyph_line() == chip.glyph_line());
+        CHECK(after.flash_field() == chip.flash_field());
+        CHECK(after.foreground() == chip.foreground());
+        CHECK(after.background() == chip.background());
+        CHECK(after.conceal() == chip.conceal());
+        CHECK(after.hold() == chip.hold());
+        CHECK(after.double_height() == chip.double_height());
+        CHECK(after.text_hidden_by_flash() == chip.text_hidden_by_flash());
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////////
