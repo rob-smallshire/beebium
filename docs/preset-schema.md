@@ -322,8 +322,14 @@ one above otherwise, so
 bank 12 when 12 is free, in 11 when 12 is taken and 11 is free, and in 14
 when nothing below is free. Adjacency is Beebium's preference, not a need
 of the ROMs, so a machine whose halves sit apart or the other way round,
-fitted by file name, is not refused. A set with no free bank left for a
-part is an error. `--sideways
+fitted by file name, is not refused. Free is judged by socket: on a Model B
+each of the four sockets answers on four banks, so a set at bank 13 also
+takes 1, 5 and 9, and a later part never lands on its own set's socket;
+sockets that cannot be empty (the Master's MOS banks 9 to 15, the B+'s MOS
+and BASIC) never count; a cartridge the preset places counts as a socket,
+since the set is fitted after the preset's extensions are merged. A set
+that runs out of banks is refused: "Logo 1.0e, fitted from sideways bank
+11, has no free sideways bank left for its part 2." `--sideways
 slot=13:type=rom:image=acornsoft-logo_1_0e` does the same. `resolve-preset`
 writes each part's bank with its file name. Any other name is looked for as
 a file, as above.
