@@ -322,6 +322,14 @@ beebium_linux_add_test(test_tones QT
     SOURCES test_tones.cpp
     LIBRARIES beebium_linux_app)
 
+# Pictures of the client's screens in a desktop theme, for review (#324):
+# against the real servers beside that one, gated on BEEBIUM_CAPTURE_DIRPATH.
+beebium_linux_add_test(test_theme_captures QT
+    SOURCES test_theme_captures.cpp
+    LIBRARIES beebium_linux_app)
+target_compile_definitions(test_theme_captures PRIVATE
+    BEEBIUM_TEST_SERVER_FILEPATH="${BEEBIUM_TEST_SERVER_FILEPATH}")
+
 beebium_linux_add_test(test_dialog_locations QT
     SOURCES test_dialog_locations.cpp
     LIBRARIES beebium_linux_app)
