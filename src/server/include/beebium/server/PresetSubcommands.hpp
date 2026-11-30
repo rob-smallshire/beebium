@@ -488,10 +488,10 @@ private:
             {6, "Not used",
              "The MOS does not use this link; it is reserved for applications, which "
              "may read it."},
-            {5, "Disc timing (link 3)",
+            {5, "Disc timing",
              "With link 4, sets the disc drive step and settle times; the times depend "
              "on the disc controller and the filing system ROM fitted."},
-            {4, "Disc timing (link 4)",
+            {4, "Disc timing",
              "With link 3, sets the disc drive step and settle times; the times depend "
              "on the disc controller and the filing system ROM fitted."},
             {3, "SHIFT+BREAK action",

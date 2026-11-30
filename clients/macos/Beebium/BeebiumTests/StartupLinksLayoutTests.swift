@@ -29,8 +29,8 @@ final class StartupLinksLayoutTests: XCTestCase {
           "bits": [
             {"bit":7,"link":"Link 1","label":"Filing system"},
             {"bit":6,"link":"Link 2","label":"Not used"},
-            {"bit":5,"link":"Link 3","label":"Disc timing (link 3)"},
-            {"bit":4,"link":"Link 4","label":"Disc timing (link 4)"},
+            {"bit":5,"link":"Link 3","label":"Disc timing"},
+            {"bit":4,"link":"Link 4","label":"Disc timing"},
             {"bit":3,"link":"Link 5","label":"SHIFT+BREAK action"},
             {"bit":2,"link":"Link 6","label":"Screen mode bit 2"},
             {"bit":1,"link":"Link 7","label":"Screen mode bit 1"},

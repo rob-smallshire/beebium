@@ -56,13 +56,13 @@
           {
             "bit": 5,
             "link": "Link 3",
-            "label": "Disc timing (link 3)",
+            "label": "Disc timing",
             "description": "With link 4, sets the disc drive step and settle times; the times depend on the disc controller and the filing system ROM fitted."
           },
           {
             "bit": 4,
             "link": "Link 4",
-            "label": "Disc timing (link 4)",
+            "label": "Disc timing",
             "description": "With link 3, sets the disc drive step and settle times; the times depend on the disc controller and the filing system ROM fitted."
           },
           {

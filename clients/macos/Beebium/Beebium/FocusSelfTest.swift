@@ -228,8 +228,8 @@ final class FocusSelfTest {
             "bits": [
               {"bit": 7, "link": "1", "label": "Filing system"},
               {"bit": 6, "link": "2", "label": "Not used"},
-              {"bit": 5, "link": "3", "label": "Disc timing (link 3)"},
-              {"bit": 4, "link": "4", "label": "Disc timing (link 4)"},
+              {"bit": 5, "link": "3", "label": "Disc timing"},
+              {"bit": 4, "link": "4", "label": "Disc timing"},
               {"bit": 3, "link": "5", "label": "SHIFT+BREAK action"},
               {"bit": 2, "link": "6", "label": "Screen mode bit 2"},
               {"bit": 1, "link": "7", "label": "Screen mode bit 1"},
