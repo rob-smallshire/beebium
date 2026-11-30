@@ -408,13 +408,13 @@ struct CassetteDeckView: View {
         }
     }
 
-    /// Format and, where the server reports them, the image's own title, origin
-    /// and target machine -- one muted line, so the tape says what it is without
-    /// a catalogue.
+    /// Format and, where the server reports them, the image's own title and
+    /// target machine -- one muted line, so the tape says what it is without
+    /// a catalogue. The origin is provenance for the server, not shown here.
     @ViewBuilder
     private var metadataLine: some View {
         if let tape = cassetteClient.tape {
-            let parts = [tape.format, tape.title, tape.origin, tape.targetMachine]
+            let parts = [tape.format, tape.title, tape.targetMachine]
                 .filter { !$0.isEmpty }
             if !parts.isEmpty {
                 Text(parts.joined(separator: " - "))
