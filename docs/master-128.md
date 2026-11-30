@@ -319,7 +319,9 @@ cartridge at the slot the schema shows its banks with `provided_by_point` and on
 and an image for one is refused with a sentence naming the slot to fit one at. A socket
 with nothing in it leaves its bank empty: the stale bus, and no image in `SidewaysService`. A
 RAM cartridge, a 27513 taking its page from a write, or a cartridge with FRED/JIM I/O follows
-the same shape with a writable provider or bus handlers beside.
+the same shape with a writable provider or bus handlers beside. The slot carries more than the banks:
+its CRTC RST pin lets a cartridge reset the 6845, which nothing in Beebium exposes yet
+(`docs/master-128/README.md`, "The 6845's reset and the cartridge slots' CRTC RST line").
 
 **The modem connector.** The attachment point `modem-connector` is declared, with nothing to
 fit yet. nMODEM decodes &FE80-&FE9F at 1 MHz, and the connector carries A0-A3 only, so the

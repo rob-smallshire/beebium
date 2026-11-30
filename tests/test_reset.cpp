@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -25,9 +25,11 @@
 //   2 = hard reset (Ctrl-Break or power-on)
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include "beebium/Machines.hpp"
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <vector>
 
 using namespace beebium;
@@ -208,6 +210,48 @@ TEST_CASE("Power-on reset clears System VIA and RAM", "[reset][via]") {
     // RAM should be cleared
     CHECK(machine.peek(0x0400) == 0x00);
     CHECK(machine.peek(0x0401) == 0x00);
+}
+
+// Break does not reset the 6845: its registers and counters carry on, so the
+// frame in progress continues through the reset. Only power-on resets it. On
+// the Master 128 the circuit diagram shows why: the 6845's RESET is CRTC RST,
+// fed from PRST, the power-on reset, while Break drives only RST. B2, B-Em,
+// BeebEm, jsbeeb, beebjit and MAME all leave the 6845 running through Break
+// on every model (#322).
+TEMPLATE_TEST_CASE("Break leaves the 6845 running; power-on resets it", "[reset][break][crtc]",
+                   ModelBHardware, ModelBPlusHardware, ModelBPlus128KHardware,
+                   ModelBRomRamBoardHardware, ModelBAtplSidewiseHardware,
+                   ModelBWatfordRomRamHardware, ModelBIntegraBHardware, Master128Hardware) {
+    auto hw = std::make_unique<TestType>();
+    // Mode 7's timing, started at &2800 (the screen at &7C00).
+    const uint8_t mode7[] = {0x3F, 0x28, 0x33, 0x24, 0x1E, 0x02, 0x19, 0x1B,
+                             0x93, 0x12, 0x72, 0x13, 0x28, 0x00};
+    for (uint8_t r = 0; r < sizeof(mode7); ++r) {
+        hw->crtc.write(0, r);
+        hw->crtc.write(1, mode7[r]);
+    }
+    for (int i = 0; i < 12345; ++i) hw->crtc.tick();
+    const uint8_t column = hw->crtc.column();
+    const uint8_t row = hw->crtc.row();
+    const uint8_t raster = hw->crtc.raster();
+    const uint16_t address = hw->crtc.address();
+    REQUIRE((column | row | raster | address) != 0);
+
+    hw->soft_reset();
+    for (uint8_t r = 0; r < sizeof(mode7); ++r) {
+        INFO("R" << int{r});
+        CHECK(hw->crtc.reg(r) == mode7[r]);
+    }
+    CHECK(hw->crtc.column() == column);
+    CHECK(hw->crtc.row() == row);
+    CHECK(hw->crtc.raster() == raster);
+    CHECK(hw->crtc.address() == address);
+
+    hw->reset();
+    CHECK(hw->crtc.reg(0) == 0);
+    CHECK(hw->crtc.reg(12) == 0);
+    CHECK(hw->crtc.address() == 0);
+    CHECK(hw->crtc.column() == 0);
 }
 
 TEST_CASE("Soft reset does not clear RAM", "[reset]") {

@@ -665,7 +665,7 @@ public:
         // The uPD7002 has no reset pin: a conversion in flight completes.
         // Do NOT reset system_via - this is how MOS detects soft vs hard reset
         user_via.reset();
-        crtc.reset();
+        // Not the 6845: Break does not reach its RESET (#322).
         video_ula.reset();
         saa5050.reset();
         sound_chip.reset();

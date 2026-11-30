@@ -749,7 +749,7 @@ public:
     // paging registers and the clock's RESET pin are on the reset line.
     void soft_reset() {
         user_via.reset();
-        crtc.reset();
+        // Not the 6845: Break does not reach its RESET (#322).
         video_ula.reset();
         saa5050.reset();
         sound_chip.reset();

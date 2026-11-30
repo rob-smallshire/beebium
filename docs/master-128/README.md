@@ -41,3 +41,43 @@ For Beebium: the built-in `acorn-rom-cartridge` extension provides these two
 sockets, the lower answering on the slot's even bank and the upper on the odd
 one, and the ROMs in them are those banks' `sideways_bank` entries; a paged 27513 cartridge would be a later provider that turns
 a write into a page change (research document, section 1.6).
+
+## The 6845's reset and the cartridge slots' CRTC RST line
+
+From the Master 128 main PCB circuit diagram (Acorn drawing 0143,000/C, as
+redrawn by Richard Webb in April 2024; in the gitignored `docs/manuals/`),
+traced for #322:
+
+- **The 6845 has its own reset net.** Its RST input (IC22, pin 2) is on the
+  net CRTC RST, which sheet 2 takes from sheet 1. It isn't on the CPU's RST.
+- **CRTC RST comes from PRST, the power-on reset,** through R67 (3K3), on
+  sheet 1 beside the cartridge connector.
+- **PRST is power-on only.** R52 (27K) and C21 (47uF) charge from +5V into
+  IC19 (74LS14) and IC39 (74LS02) to give PRST. The CPU's RST (IC14, pin 40)
+  is IC39 NORing that same power-on signal with the Break key's own RC network
+  (R53, C22). So Break asserts RST and never PRST, and the 6845 is reset at
+  power-on but not by Break.
+- **The CRTC address multiplexer is on PRST too.** IC31 (CF30048) takes its
+  NRST (pin 33) directly from PRST.
+- **CRTC RST is brought out to the cartridge connector.** On SK3 the pin is
+  labelled CRTC RST, between the 16 MHz clock and AN OUT. The same drawing
+  shows nINFC, nINFD, AA14, AN OUT, A GND and SPEECH on the connector. SK4
+  wasn't checked.
+- **Because R67 is in series, a cartridge can drive the line.** It can pull
+  CRTC RST low against PRST, which is high once power-on is over, and so
+  reset the 6845 itself. A 6845's RESET is a level input: the counters are
+  cleared while it is held low and start again when it is released (the 6845
+  data sheets; not checked against a copy in this repo). That would let a
+  cartridge restart or hold the display, presumably for video or genlock
+  hardware. No cartridge that uses the line is known here.
+
+For Beebium:
+- **Break:** no hardware policy resets the 6845 at Break; only power-on does
+  (#322, matching B2, B-Em, BeebEm, jsbeeb, beebjit and MAME). On the Master
+  this is what the drawing shows; on the Model B and B+ it is the emulators'
+  consensus, not yet measured.
+- **Cartridges:** `CartridgeSlot` (`extension/CartridgeSlot.hpp`) doesn't
+  expose CRTC RST, or any connector signal other than the two banks. A
+  cartridge that drives it would need two things: a slot method to assert and
+  release the line, which the Master ORs with power-on; and a level-held reset
+  in `Crtc6845`, whose `reset()` is a single event today.
