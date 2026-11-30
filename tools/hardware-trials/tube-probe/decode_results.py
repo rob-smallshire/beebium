@@ -108,10 +108,10 @@ def report_probe(values):
 
 def verdict(by_side, totals, breaks):
     print("\nWhat this says")
-    print("  Beebium (from e8754ac4) reads &FF from an empty external Tube and the last video")
-    print("  fetch from the empty internal socket, as measured on real Masters. Its internal")
-    print("  probe passes about a quarter of the time in tests 1 and 2, and it gives Break A")
-    print("  HUNG, Break B no hang in test 3.")
+    print("  Beebium reads &FF from an empty external Tube and the last video fetch from the")
+    print("  empty internal socket, as measured on real Masters, and keeps the 6845 running")
+    print("  through Break. Its internal probe passes about a quarter of the time in tests 1")
+    print("  and 2, and it gives Break A no hang, Break B no hang in test 3.")
     for tube in ("internal", "external"):
         runs = by_side.get((tube, "FEE0"))
         if not runs:

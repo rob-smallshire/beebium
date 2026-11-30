@@ -116,15 +116,17 @@ Before asking for Shift+Break, the program does two things:
 A Break the machine survives keeps the marker. A hang needs a power cycle,
 which loses it.
 
-On Beebium, after Break, the first probe's two reads return the bytes at
-&0D12 and &0D42 (raster 2 or 3 of those characters, the 6845 restarting from
-address 0). That is the internal Tube with INTUBE configured and the external
-Tube with EXTUBE, so the setting doesn't matter. Phase A puts &00 then &01 there, which passes the probe, so the
-machine hangs. Phase B is the other half of the cycle, so it doesn't.
+The fill was designed against Beebium as it was when the disc was built. Then
+Beebium reset the 6845 at Break, so the first probe's two reads returned the
+bytes at &0D12 and &0D42 (raster 2 or 3 of those characters, with the 6845
+restarting from address 0). Phase A put &00 then &01 there, which passed the
+probe, and the machine hung; phase B was the other half of the cycle.
 
-Expected on Beebium: **A hung, B no hang**. On a real Master the probe may
-sample a different point, but if the stale bus behaves as Beebium models it,
-one of the two phases should hang.
+On a real Master with TUBE configured, neither phase hung (fesh0r's run in
+`results/`). The Master's circuit diagram shows why: the 6845's reset is on
+the power-on reset alone, so Break leaves the frame running and the probe
+doesn't sample that workspace. Beebium no longer resets the 6845 at Break on
+any model, and now gives **A no hang, B no hang**, as the real Master did.
 
 ## Decoding a returned disc
 
@@ -172,33 +174,32 @@ The script drives the disc through Beebium's `master-128` preset:
 
 It follows the program through zero page &8F (1 is a question, with &8E
 saying which; 2 is waiting for Break; 4 is finished; 5 is stopped). These are
-real measurements of Beebium's model, not made-up data. A run on Beebium at
-e8754ac4 gave:
+real measurements of Beebium's model, not made-up data. A run on Beebium with the empty external Tube reading &FF and the 6845 running
+through Break gave:
 
 ```
 Master 128 Tube probe trials: results
  MOS type 3, probe at &E375 as MOS 3.20
  CMOS 5=&CD 15=&2D 16=&82
 1. Empty Tube reads (ok = probe passes)
- M7 int FEE0 ok=34 n=82 20:213 29:13
- M7 int FEC0 ok=57 n=73 3E:16 4C:16
+ M7 int FEE0 ok=33 n=84 20:214 29:11
+ M7 int FEC0 ok=59 n=89 4C:15 3E:13
  M7 ext FEE0 ok=0 n=1 FF:512
- M7 ext FEC0 ok=57 n=70 7A:25 69:18
- M0 int FEE0 ok=67 n=221 3A:6 49:6
- M0 int FEC0 ok=73 n=216 02:6 3D:6
+ M7 ext FEC0 ok=62 n=90 24:18 39:12
+ M0 int FEE0 ok=54 n=228 DF:7 27:6
+ M0 int FEC0 ok=73 n=221 4A:7 56:6
  M0 ext FEE0 ok=0 n=1 FF:512
- M0 ext FEC0 ok=63 n=220 46:7 8E:6
+ M0 ext FEC0 ok=71 n=215 E3:8 8F:7
 2. MOS probe through the frame, of 320
- Mode 7: internal 58 external 0
- Mode 0: internal 107 external 0
+ Mode 7: internal 82 external 0
+ Mode 0: internal 78 external 0
 3. Break, workspace set to pass probe
- A: HUNG    B: no hang
+ A: no hang    B: no hang
 Photograph this screen, or send back
 the disc image. Thank you.
 ```
 
-Tests 1 and 2 now match the real Masters. Test 3 does not: on a real Master
-with TUBE configured, neither Break hung (#322).
+All three tests now match the real Masters.
 
 With NOTUBE configured (`*CONFIGURE NOTUBE` before starting), test 3 reads
 `skipped: NOTUBE configured`, and a tester who answers N reads

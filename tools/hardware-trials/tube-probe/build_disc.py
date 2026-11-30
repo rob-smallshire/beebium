@@ -69,10 +69,12 @@ def combined_source(program_name, common_text):
 
 
 def check_first_line(tokenised):
-    """TUBE's first line sits at PAGE (&0E00). After Break, the second read of
-    Beebium's external Tube probe returns the byte at &0E02 or &0E03 (raster 2
-    or 3): the line number's low byte or the line length. Both must have bit 0
-    clear, so that only the workspace fill decides Break test B."""
+    """TUBE's first line sits at PAGE (&0E00). The Break test was designed when
+    Beebium reset the 6845 at Break, so that the external probe's second read
+    returned the byte at &0E02 or &0E03 (raster 2 or 3): the line number's low
+    byte or the line length. Both must have bit 0 clear for the workspace fill
+    alone to decide Break test B. The check keeps the disc as the testers have
+    it."""
     if tokenised[2] & 1 or tokenised[3] & 1:
         sys.exit(f"TUBE's first line has number low byte &{tokenised[2]:02X} and length "
                  f"&{tokenised[3]:02X}; both must be even. Lengthen or shorten its REM.")
