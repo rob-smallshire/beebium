@@ -29,13 +29,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <beebium/BusStretching.hpp>
 #include <beebium/Machines.hpp>
 
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -98,15 +98,23 @@ bool run_to(ModelB& machine, uint16_t pc, uint64_t max_cycles) {
 
 }  // namespace
 
-TEST_CASE("Only pages FC to FE wait for the 1 MHz clock on the Model B", "[bus][stretch]") {
-    CHECK(is_1mhz_access(0xFC00));
-    CHECK(is_1mhz_access(0xFDFF));
-    CHECK(is_1mhz_access(0xFE40));
-    CHECK(is_1mhz_access(0xFE7F));
-    // The MOS ROM's top page, whose low bits match SHEILA's 1 MHz slots.
-    for (uint16_t addr : {0xFF00, 0xFF1F, 0xFF40, 0xFF7F, 0xFFC0, 0xFFDF, 0xFFFF}) {
+// The frame every machine shares (CpuBinding's is_1mhz_access_for): the
+// MOS ROM's top page is read at 2 MHz, though its low address bits match
+// SHEILA's 1 MHz registers, on the Model B family and on the Master alike.
+TEST_CASE("Only pages FC to FE can wait for the 1 MHz clock, on the Model B and the Master",
+          "[bus][stretch]") {
+    const auto model_b = std::make_unique<ModelBHardware>();
+    const auto master = std::make_unique<Master128Hardware>();
+    for (uint16_t addr : {0xFC00, 0xFDFF, 0xFE00, 0xFE40, 0xFE7F}) {
         INFO("address &" << std::hex << addr);
-        CHECK_FALSE(is_1mhz_access(addr));
+        CHECK(is_1mhz_access_for(*model_b, addr));
+        CHECK(is_1mhz_access_for(*master, addr));
+    }
+    for (uint16_t addr : {0x0000, 0xC000, 0xFBFF, 0xFF00, 0xFF1F, 0xFF40, 0xFF7F, 0xFFC0, 0xFFDF,
+                          0xFFFF}) {
+        INFO("address &" << std::hex << addr);
+        CHECK_FALSE(is_1mhz_access_for(*model_b, addr));
+        CHECK_FALSE(is_1mhz_access_for(*master, addr));
     }
 }
 

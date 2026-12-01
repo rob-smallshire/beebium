@@ -705,15 +705,15 @@ public:
         return memory_map_.peek(addr);
     }
 
-    // Which accesses wait for the 1 MHz clock (the I/O controller holds RDY):
-    // &FE00-&FE1F, &FE28-&FE2B and &FE40-&FE9F, as beebjit and B2 have it,
-    // and FRED and JIM while IFJ leaves them on the external 1 MHz bus.
-    bool is_1mhz_access(uint16_t addr) const {
-        if (addr < 0xFC00 || addr >= 0xFF00) return false;
-        if (addr < 0xFE00) return (acccon_ & ACCCON_IFJ) == 0;
-        const uint8_t low = static_cast<uint8_t>(addr);
-        return low < 0x20 || (low >= 0x28 && low < 0x2C) || (low >= 0x40 && low < 0xA0);
+    // Which accesses wait for the 1 MHz clock (the I/O controller holds RDY),
+    // within the frame every machine shares (CpuBinding is_1mhz_access_for):
+    // SHEILA's &FE00-&FE1F, &FE28-&FE2B and &FE40-&FE9F, as beebjit and B2
+    // have it, and FRED and JIM while IFJ leaves them on the external 1 MHz
+    // bus.
+    static constexpr bool sheila_is_1mhz(uint8_t offset) {
+        return offset < 0x20 || (offset >= 0x28 && offset < 0x2C) || (offset >= 0x40 && offset < 0xA0);
     }
+    bool fred_jim_on_1mhz_bus() const { return (acccon_ & ACCCON_IFJ) == 0; }
 
     // =========================================================================
     // Video

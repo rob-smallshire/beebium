@@ -34,22 +34,27 @@ concept HasOpcodeFetchLatch = requires(T& m, uint16_t addr, uint8_t val) {
 };
 
 
-// A memory policy with its own map of the 1 MHz devices, as the Master's I/O
-// controller has: it says which accesses wait for the 1 MHz clock.
+// A memory policy whose 1 MHz bus differs from the Model B family's, as the
+// Master's I/O controller does: it states which SHEILA registers are 1 MHz
+// devices and whether FRED and JIM are on the 1 MHz bus now.
 template<typename T>
-concept HasOneMhzMap = requires(const T& m, uint16_t addr) {
-    { m.is_1mhz_access(addr) } -> std::same_as<bool>;
+concept HasOwnOneMhzMap = requires(const T& m, uint8_t offset) {
+    { m.sheila_is_1mhz(offset) } -> std::same_as<bool>;
+    { m.fred_jim_on_1mhz_bus() } -> std::same_as<bool>;
 };
 
-// Whether an access to `addr` waits for the 1 MHz clock: by the policy's own
-// map where it has one, else by the Model B's (BusStretching.hpp).
+// Whether an access to `addr` waits for the 1 MHz clock: the frame every
+// machine shares (BusStretching.hpp is_1mhz_access), with the policy's own
+// SHEILA map and FRED/JIM rule where it has them, else the Model B family's
+// (FRED and JIM always).
 template<typename MemoryPolicy>
 bool is_1mhz_access_for(const MemoryPolicy& memory, uint16_t addr) {
-    if constexpr (HasOneMhzMap<MemoryPolicy>) {
-        return memory.is_1mhz_access(addr);
+    if constexpr (HasOwnOneMhzMap<MemoryPolicy>) {
+        return is_1mhz_access(addr, memory.fred_jim_on_1mhz_bus(),
+                              [&memory](uint8_t offset) { return memory.sheila_is_1mhz(offset); });
     } else {
         (void)memory;
-        return is_1mhz_access(addr);
+        return is_1mhz_access(addr, true, model_b_sheila_is_1mhz);
     }
 }
 
@@ -123,9 +128,10 @@ public:
     // Returns bitmask of which VIAs were pre-ticked (don't tick those again)
     uint8_t via_pre_tick_mask() const { return via_pre_tick_mask_; }
 
-    // The accessed VIA's IRQ level before this cycle's access acted (false
-    // when the cycle accessed no VIA). The Machine holds the CPU's IRQ input
-    // at least at this level until the access's stretch ends.
+    // The accessed VIA's IRQ level before the last CPU cycle's access acted
+    // (false when it accessed no VIA). It holds through that access's stretch
+    // cycles, on which the CPU does not run, and clears at the next CPU
+    // cycle; the Machine keeps the CPU's IRQ input at least at this level.
     bool irq_held_through_access() const { return irq_held_through_access_; }
     bool system_via_pre_ticked() const { return via_pre_tick_mask_ & kPreTickSystemVia; }
     bool user_via_pre_ticked() const { return via_pre_tick_mask_ & kPreTickUserVia; }

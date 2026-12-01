@@ -41,9 +41,8 @@ namespace beebium {
 // Reference: jsbeeb 6502.js is1MHzAccess() and polltimeAddr()
 // Reference: beebjit bbc.c bbc_is_1MHz_address() and bbc_do_pre_read_write_tick_handling()
 
-// Lookup table for SHEILA ($FE00-$FEFF) address ranges.
-// Indexed by bits [7:5] of the address.
-// 1 = 1MHz (requires stretching), 0 = fast (no stretching)
+// The Model B family's SHEILA ($FE00-$FEFF) map, indexed by bits [7:5] of
+// the address: 1 = 1MHz (requires stretching), 0 = fast.
 //
 // Index 0 ($FE00-$FE1F): CRTC/ACIA/Serial ULA - 1MHz
 // Index 1 ($FE20-$FE3F): Video ULA - fast
@@ -55,24 +54,26 @@ namespace beebium {
 // Index 7 ($FEE0-$FEFF): Tube - fast
 constexpr uint8_t kSheilaSlowdownMask = 0b01001101;
 
-/// Returns true if the given address requires 1MHz bus stretching.
+/// Whether the SHEILA register at `offset` (&FE00 + offset) is a 1MHz device
+/// on the Model B family.
+constexpr bool model_b_sheila_is_1mhz(uint8_t offset) {
+    return (kSheilaSlowdownMask >> (offset >> 5)) & 1;
+}
+
+/// Whether an access to `addr` waits for the 1MHz clock, on any machine.
 ///
-/// The BBC Micro's bus controller inserts wait cycles when the 2MHz CPU
-/// accesses peripherals on the 1MHz bus. This function identifies which
-/// addresses require this synchronization.
-constexpr bool is_1mhz_access(uint16_t addr) {
-    // Only pages &FC-&FE are on the 1MHz bus: the slow-down circuit acts on
-    // "a valid 1MHz address" (Advanced User Guide 28.5), as jsbeeb's
-    // is1MHzAccess and beebjit's bbc_is_1MHz_address bound it. &FF00-&FFFF is
-    // the MOS ROM, read at 2MHz (#327: Nightshade's loader EORs &FF00,Y).
+/// Only pages &FC-&FE can be on the 1MHz bus: the slow-down circuit acts on
+/// "a valid 1MHz address" (Advanced User Guide 28.5), as jsbeeb's
+/// is1MHzAccess and beebjit's bbc_is_1MHz_address bound it, and &FF00-&FFFF
+/// is the MOS ROM, read at 2MHz (#327: Nightshade's loader EORs &FF00,Y).
+/// Within that, a machine says only what differs: whether FRED and JIM
+/// (&FC00-&FDFF) are on the 1MHz bus, and which SHEILA registers are, by
+/// `sheila_is_1mhz(offset)`.
+template<typename SheilaMap>
+constexpr bool is_1mhz_access(uint16_t addr, bool fred_jim_on_1mhz_bus, SheilaMap sheila_is_1mhz) {
     if (addr < 0xFC00 || addr >= 0xFF00) return false;
-
-    // FRED ($FC00-$FCFF) and JIM ($FD00-$FDFF) are always 1MHz
-    if (addr < 0xFE00) return true;
-
-    // SHEILA ($FE00-$FEFF): consult lookup table based on bits [7:5]
-    const uint8_t slot = (addr >> 5) & 7;
-    return (kSheilaSlowdownMask >> slot) & 1;
+    if (addr < 0xFE00) return fred_jim_on_1mhz_bus;
+    return sheila_is_1mhz(static_cast<uint8_t>(addr));
 }
 
 /// Calculate the number of stretch cycles needed for a 1MHz bus access.
@@ -144,7 +145,7 @@ constexpr uint8_t unmapped_read_value(uint16_t addr, uint8_t last_bus_value, Ope
                 return 0xFF;
             }
             // Slow 1MHz: pull-downs discharge to 0x00
-            if (is_1mhz_access(addr)) {
+            if (is_1mhz_access(addr, true, model_b_sheila_is_1mhz)) {
                 return 0x00;
             }
             // Fast 2MHz: capacitance holds previous bus value

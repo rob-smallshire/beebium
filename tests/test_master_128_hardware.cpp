@@ -401,17 +401,17 @@ TEST_CASE("Master 128 stretches the 1 MHz devices, and FRED and JIM while IFJ is
                           uint16_t{0xFE40}, uint16_t{0xFE7F}, uint16_t{0xFE80}, uint16_t{0xFE9F},
                           uint16_t{0xFC00}, uint16_t{0xFDFF}}) {
         INFO("address " << std::hex << addr);
-        CHECK(hw->is_1mhz_access(addr));
+        CHECK(is_1mhz_access_for(*hw, addr));
     }
     for (uint16_t addr : {uint16_t{0xFE20}, uint16_t{0xFE24}, uint16_t{0xFE2C}, uint16_t{0xFE30},
                           uint16_t{0xFE34}, uint16_t{0xFE38}, uint16_t{0xFEA0}, uint16_t{0xFEC0},
                           uint16_t{0xFEE0}, uint16_t{0xFF00}, uint16_t{0x3000}, uint16_t{0xC000}}) {
         INFO("address " << std::hex << addr);
-        CHECK_FALSE(hw->is_1mhz_access(addr));
+        CHECK_FALSE(is_1mhz_access_for(*hw, addr));
     }
     hw->write(0xFE34, HW::ACCCON_IFJ);
-    CHECK_FALSE(hw->is_1mhz_access(0xFC00));
-    CHECK_FALSE(hw->is_1mhz_access(0xFDFF));
+    CHECK_FALSE(is_1mhz_access_for(*hw, 0xFC00));
+    CHECK_FALSE(is_1mhz_access_for(*hw, 0xFDFF));
 }
 
 TEST_CASE("Master 128 Break clears ROMSEL and ACCCON", "[master128][hardware][reset]") {
@@ -625,8 +625,8 @@ TEST_CASE("Master 128 modem connector: &FE80-&FE9F, 16 registers mirrored, unfit
     CHECK(hw->read(0xFE80) == 0x20);
     CHECK(hw->read(0xFE90) == 0x20);
     CHECK(hw->read(0xFE9F) == 0x20);
-    CHECK(hw->is_1mhz_access(0xFE80));
-    CHECK(hw->is_1mhz_access(0xFE9F));
+    CHECK(is_1mhz_access_for(*hw, 0xFE80));
+    CHECK(is_1mhz_access_for(*hw, 0xFE9F));
 }
 
 TEST_CASE("Master 128 LK18 and LK19 East give 32K ROM sockets for banks 4-7",

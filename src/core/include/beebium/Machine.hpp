@@ -161,7 +161,6 @@ public:
         state_.cycle_count = 0;
         reset_cycle_.store(0, std::memory_order_relaxed);
         irq_delay_line_ = false;
-        irq_held_through_access_ = false;
         in_reset_ = false;
         in_nmi_handler_ = false;
         in_irq_handler_ = false;
@@ -388,7 +387,6 @@ private:
             // the non-accessed VIA(s) so their timers don't lose cycles.
             stretch_cycles_remaining_ = cpu_binding_.stretch_cycle_count();
             stretch_via_pre_tick_mask_ = cpu_binding_.via_pre_tick_mask();
-            irq_held_through_access_ = cpu_binding_.irq_held_through_access();
             cpu_binding_.clear_stretch();
         }
 
@@ -1073,7 +1071,7 @@ private:
     // The IRQ sources' level this cycle, with the accessed VIA's level held
     // through a 1 MHz access (CpuBinding::irq_held_through_access).
     bool irq_level() {
-        return state_.memory.poll_irq() != 0 || irq_held_through_access_;
+        return state_.memory.poll_irq() != 0 || cpu_binding_.irq_held_through_access();
     }
 
     // The IRQ level the CPU sees this cycle: the level of
@@ -1172,7 +1170,6 @@ private:
     bool in_nmi_handler_ = false;
     bool in_irq_handler_ = false;
     bool irq_delay_line_ = false;  // see delayed_irq()
-    bool irq_held_through_access_ = false;  // see irq_level()
 
     // 1MHz bus stretch handling
     // When CPU accesses a 1MHz peripheral, we insert extra cycles
@@ -1229,7 +1226,6 @@ private:
         // level the accessed VIA had before the access holds until the
         // stretch ends (see CpuBinding::irq_held_through_access).
         update_irq(delayed_irq(irq_level()));
-        if (stretch_cycles_remaining_ == 1) irq_held_through_access_ = false;
 
         // Tick Econet during stretch cycles. Both the FourWayHandshake
         // (network-layer protocol timers) and the ADLC (byte trickle)
