@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -925,6 +925,55 @@ TEST_CASE("Via6522 write IFR same cycle as IRQ - timer firing wins", "[via][time
 
     // Flag should be SET because timer firing takes precedence
     REQUIRE((via.peek(Via6522::REG_IFR) & 0x40) == 0x40);
+}
+
+// A counter write or a counter-low read on the tick a timer times out does
+// not clear its flag, at the access as well as after the leading edge, for
+// T1 and T2 alike; jsbeeb's via.js skips the clear when its justhit bit for
+// that timer is set (#327).
+TEST_CASE("Via6522 a counter write or low read on the time-out tick leaves the flag set",
+          "[via][timer][timing][ack]") {
+    struct Timer {
+        const char* name;
+        uint16_t latch_low;
+        uint16_t counter_low;
+        uint16_t counter_high;
+        uint8_t flag;
+        bool (*timed_out)(const Via6522&);
+    };
+    const Timer timers[] = {
+        {"T1", Via6522::REG_T1LL, Via6522::REG_T1CL, Via6522::REG_T1CH, 0x40,
+         [](const Via6522& v) { return v.state().t1_timeout; }},
+        {"T2", Via6522::REG_T2CL, Via6522::REG_T2CL, Via6522::REG_T2CH, 0x20,
+         [](const Via6522& v) { return v.state().t2_timeout; }},
+    };
+    for (const auto& timer : timers) {
+        for (bool write : {true, false}) {
+            DYNAMIC_SECTION(timer.name << (write ? " counter high write" : " counter low read")) {
+                Via6522 via;
+                via.write(Via6522::REG_ACR, 0x00);
+                via.write(Via6522::REG_IER, 0x80 | timer.flag);
+                via.write(timer.latch_low, 2);
+                via.write(timer.counter_high, 0);
+                for (int i = 0; i < 3; i++) {
+                    via.update_phi2_trailing_edge();
+                    via.update_phi2_leading_edge();
+                }
+                via.update_phi2_trailing_edge();
+                REQUIRE(timer.timed_out(via));
+                REQUIRE((via.peek(Via6522::REG_IFR) & timer.flag) == timer.flag);
+
+                if (write) {
+                    via.write(timer.counter_high, 0);
+                } else {
+                    via.read(timer.counter_low);
+                }
+                CHECK((via.peek(Via6522::REG_IFR) & timer.flag) == timer.flag);
+                via.update_phi2_leading_edge();
+                CHECK((via.peek(Via6522::REG_IFR) & timer.flag) == timer.flag);
+            }
+        }
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////////

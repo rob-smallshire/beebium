@@ -169,20 +169,18 @@ TEST_CASE("Tom Walker's T1 test takes the first and third interrupts, as a real 
     CHECK(machine.read(0x4005) == 0x14);
 }
 
-// Nightshade's &0D1B-&0D20, CPX &FE48 : ROR &FE49, with System T2 timing out
-// during the ROR's read. The ROR writes T2C-H twice, and the first write (the
-// unmodified value) clears T2's flag, but the 6522 acts on it only at the end
-// of its 1 MHz cycle: IRQ is still asserted when the 6502 samples it before
-// the final write, so the interrupt is taken, and the handler finds IFR
-// without the flag. Tom Walker: "a timer 2 interrupt occurs just as the 6502
-// writes to the timer high register - the IFR is cleared, but the interrupt
-// is taken anyway!" (p4947). jsbeeb takes it the same way.
-//
-// Known, not tuned: with T2 latch 8 instead of 7 the final write lands on
-// the tick T2 fires. There is no hardware data for that case; jsbeeb keeps
-// the flag, Beebium clears it, and Nightshade never reaches it.
-TEST_CASE("A T2 time-out during ROR on T2C-H is taken although the write clears IFR",
-          "[via][irq][timing]") {
+namespace {
+
+struct RorOnT2Result {
+    int interrupts;     // taken
+    uint8_t ifr;        // IFR as the handler found it
+    uint8_t stacked_pc_low;
+};
+
+// Nightshade's &0D1B-&0D20, CPX &FE48 : ROR &FE49, after CLI : NOP : NOP,
+// with System T2 started at `t2_latch` (one-shot, its only interrupt). The
+// IRQ vector goes straight to a handler that notes IFR and the stacked PC.
+RorOnT2Result ror_on_t2(uint8_t t2_latch) {
     constexpr uint16_t CODE = 0x0400;
     constexpr uint16_t HANDLER = 0x0500;
     ModelB machine;
@@ -202,10 +200,10 @@ TEST_CASE("A T2 time-out during ROR on T2C-H is taken although the write clears 
         0x8D, 0x4E, 0xFE,  // STA &FE4E: System T2 on
         0xA9, 0x00,        // LDA #0
         0x8D, 0x4B, 0xFE,  // STA &FE4B: T2 one-shot
-        0xA9, 0x07,        // LDA #7
+        0xA9, t2_latch,    // LDA #t2_latch
         0x8D, 0x48, 0xFE,  // STA &FE48
         0xA9, 0x00,        // LDA #0
-        0x8D, 0x49, 0xFE,  // STA &FE49: start T2 at &0007
+        0x8D, 0x49, 0xFE,  // STA &FE49: start T2
         0x58,              // CLI
         0xEA, 0xEA,        // NOP : NOP
         0xEC, 0x48, 0xFE,  // CPX &FE48
@@ -229,10 +227,39 @@ TEST_CASE("A T2 time-out during ROR on T2C-H is taken although the write clears 
     }
     machine.write(0x82, 0);
     for (int i = 0; i < 400; ++i) machine.step_instruction();
+    return {machine.read(0x82), machine.read(0x80), machine.read(0x83)};
+}
 
-    REQUIRE(machine.read(0x82) == 1);           // taken
-    CHECK(machine.read(0x83) == 0x26);          // straight after the ROR
-    CHECK((machine.read(0x80) & 0xA0) == 0);    // with no flag to say why
+}  // namespace
+
+// T2 at &0007 times out during the ROR's read. The ROR writes T2C-H twice,
+// and the first write (the unmodified value) clears T2's flag, but the 6522
+// acts on it only at the end of its 1 MHz cycle: IRQ is still asserted when
+// the 6502 samples it before the final write, so the interrupt is taken, and
+// the handler finds IFR without the flag. Tom Walker: "a timer 2 interrupt
+// occurs just as the 6502 writes to the timer high register - the IFR is
+// cleared, but the interrupt is taken anyway!" (p4947). jsbeeb takes it the
+// same way.
+TEST_CASE("A T2 time-out during ROR on T2C-H is taken although the write clears IFR",
+          "[via][irq][timing]") {
+    const auto result = ror_on_t2(0x07);
+    REQUIRE(result.interrupts == 1);          // taken
+    CHECK(result.stacked_pc_low == 0x26);     // straight after the ROR
+    CHECK((result.ifr & 0xA0) == 0);          // with no flag to say why
+}
+
+// T2 at &0008 times out a tick later, on the ROR's first write. A write to
+// T2C-H on the tick T2 times out does not clear its flag (jsbeeb's justhit,
+// Via6522's t2_timeout), so the flag survives that write and the final write,
+// a tick later, clears it; the interrupt, seen before the final write, is
+// still taken. There is no hardware data for this case; Beebium does what
+// jsbeeb does, case for case, over T2 latches 2-23 and pads of 0-2 NOPs.
+TEST_CASE("A T2 time-out on ROR's first write to T2C-H is taken and the final write clears IFR",
+          "[via][irq][timing]") {
+    const auto result = ror_on_t2(0x08);
+    REQUIRE(result.interrupts == 1);
+    CHECK(result.stacked_pc_low == 0x26);
+    CHECK((result.ifr & 0xA0) == 0);
 }
 
 // BeebInC's harness (p4832) sets both VIAs up as Nightshade's loader does,
