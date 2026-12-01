@@ -169,5 +169,18 @@ def commstar_prestel_bbc(
 def pytest_configure(config):
     config.addinivalue_line(
         "markers",
-        "slow: a test that runs for minutes of wall time (a tape streamed live in real time).",
+        "slow: a test that runs for minutes of wall time (a tape streamed live in real time, a "
+        "whole tape loaded); skipped unless -m names slow.",
     )
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip tests marked 'slow' unless -m names "slow", as the integration_tests
+    suites do: ``pytest -m slow`` runs only them, and ``-m "slow or not slow"``
+    (the weekly integration workflow's form) runs everything."""
+    if config.getoption("-m", default="") and "slow" in config.getoption("-m"):
+        return
+    skip_slow = pytest.mark.skip(reason="slow test -- run with pytest -m slow")
+    for item in items:
+        if "slow" in item.keywords:
+            item.add_marker(skip_slow)
