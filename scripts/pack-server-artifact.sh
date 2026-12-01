@@ -12,6 +12,8 @@
 #   src/server/beebium-server         the multi-call server
 #   src/server/beebium-<model>        each model's name, a link to it
 #   src/server/{presets,blank-discs,blank-tapes,extensions}/
+#   src/server/{discs,tapes}/library/  the floppy and tape libraries, each
+#                                      payload beside its sidecar
 #   lib/libbeebium_extension_api.{so,dylib}, lib/libbeebium_extension_ui_proto.{so,dylib}
 #   src/extensions/acorn-aes-coprocessor/tube-log/, when the build has it
 #
@@ -58,7 +60,7 @@ done
 [ "${#model_relpaths[@]}" -gt 0 ] || fail "no beebium-<model> links beside ${server_relpath}"
 
 tree_relpaths=()
-for name in presets blank-discs blank-tapes extensions; do
+for name in presets blank-discs blank-tapes extensions discs/library tapes/library; do
     [ -d "src/server/${name}" ] || fail "${build_dirpath}/src/server/${name}/ is missing"
     tree_relpaths+=("src/server/${name}")
 done

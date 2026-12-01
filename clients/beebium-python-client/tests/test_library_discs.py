@@ -114,7 +114,8 @@ def test_an_unknown_library_id_is_refused(bbc_b_plus: Beebium) -> None:
 
 
 def test_a_launch_disc_named_by_library_id_is_borrowed(
-        user_dirpath: Path, beebium_server_filepath: Path | None) -> None:
+        run, user_dirpath: Path, beebium_server_filepath: Path | None) -> None:
+    _skip_without_floppy(run, MUSIC_SYSTEM)
     try:
         with _launch(user_dirpath, beebium_server_filepath, "model-b-plus",
                      ["--floppy", f"0:{MUSIC_SYSTEM}"]) as bbc:
@@ -180,7 +181,16 @@ def _preset_naming(dirpath: Path, image_uri: str) -> Path:
     return dirpath
 
 
+def _skip_without_floppy(run, library_id: str) -> None:
+    """Skip when the server's built-in floppy library has no `library_id`."""
+    listed = run("--format", "jsonl", "list-library", "floppy-disc")
+    ids = {json.loads(line)["id"] for line in listed.stdout.splitlines() if line}
+    if library_id not in ids:
+        pytest.skip(f"the server's library has no {library_id}")
+
+
 def test_create_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
+    _skip_without_floppy(run, MUSIC_SYSTEM)
     result = run("create-preset", "--name", "Borrowing", "--floppy", f"0:{MUSIC_SYSTEM}",
                  "--output", tmp_path / "borrowing.beebium-preset")
     assert result.returncode != 0
@@ -189,6 +199,7 @@ def test_create_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
 
 
 def test_a_preset_naming_a_library_id_is_refused_at_load(run, tmp_path: Path) -> None:
+    _skip_without_floppy(run, MUSIC_SYSTEM)
     preset = _preset_naming(tmp_path / "borrowing", MUSIC_SYSTEM)
     result = run("start", "--preset", preset, "--port", "0", "--wait=api")
     assert result.returncode != 0
@@ -196,6 +207,7 @@ def test_a_preset_naming_a_library_id_is_refused_at_load(run, tmp_path: Path) ->
 
 
 def test_import_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
+    _skip_without_floppy(run, MUSIC_SYSTEM)
     preset = _preset_naming(tmp_path / "borrowing", MUSIC_SYSTEM)
     result = run("import-preset", preset)
     assert result.returncode != 0
@@ -203,7 +215,8 @@ def test_import_preset_refuses_a_library_id(run, tmp_path: Path) -> None:
 
 
 def test_a_saved_machine_launched_with_a_library_disc_borrows_it_again(
-        user_dirpath: Path, beebium_server_filepath: Path | None, tmp_path: Path) -> None:
+        run, user_dirpath: Path, beebium_server_filepath: Path | None, tmp_path: Path) -> None:
+    _skip_without_floppy(run, MUSIC_SYSTEM)
     machine = tmp_path / "Borrower.beebium-machine"
     try:
         with _launch(user_dirpath, beebium_server_filepath, "model-b-plus",
@@ -283,9 +296,7 @@ def test_save_copy_refuses_your_own_file(bbc_b_plus: Beebium, tmp_path: Path) ->
 
 
 def test_copy_from_library_copies_the_master(run, tmp_path: Path) -> None:
-    listed = run("--format", "jsonl", "list-library", "floppy-disc")
-    if MUSIC_SYSTEM not in listed.stdout:
-        pytest.skip(f"the server's library has no {MUSIC_SYSTEM}")
+    _skip_without_floppy(run, MUSIC_SYSTEM)
     result = run("copy-from-library", MUSIC_SYSTEM, tmp_path / "mine")
     assert result.returncode == 0, result.stderr
     copy = Path(result.stdout.strip())
@@ -574,6 +585,7 @@ def test_a_preset_may_name_its_own_library_disc_by_id(run, tmp_path: Path) -> No
 
 
 def test_a_preset_item_with_a_built_in_id_takes_its_place(run, tmp_path: Path) -> None:
+    _skip_without_floppy(run, MUSIC_SYSTEM)
     preset = _own_library_preset(tmp_path / "own", MUSIC_SYSTEM, "My system disc")
     listed = run("--format", "jsonl", "list-library", "floppy-disc", "--preset", preset)
     assert listed.returncode == 0, listed.stderr

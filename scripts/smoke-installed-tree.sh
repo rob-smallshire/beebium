@@ -215,4 +215,16 @@ blank_tape_count="$(printf '%s\n' "${blank_tape_out}" | tail -n +2 | grep -c .)"
     || fail "list-blank-tapes lists no templates -- create-tape needs share/beebium/blank-tapes"
 echo "found ${blank_tape_count} blank tape template(s)"
 
+for kind_dirname in "floppy-disc discs" "tape tapes"; do
+    kind="${kind_dirname%% *}"
+    dirname="${kind_dirname#* }"
+    echo "== ${kind} library discovered (share/beebium/${dirname}/library) =="
+    library_out="$(run_model model-b --format tsv list-library "${kind}")" \
+        || fail "list-library ${kind} failed"
+    library_count="$(printf '%s\n' "${library_out}" | tail -n +2 | grep -c .)" || true
+    [ "${library_count}" -gt 0 ] \
+        || fail "list-library ${kind} lists no items -- the library needs share/beebium/${dirname}/library"
+    echo "found ${library_count} ${kind} library item(s)"
+done
+
 echo "SMOKE PASS: ${prefix} (${layout} layout) is runnable on $(uname -m)/$(uname -s)"

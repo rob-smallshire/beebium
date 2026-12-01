@@ -188,13 +188,13 @@ jobs:
       # eight beebium-<model> links would each upload a whole server, and it
       # drops executable bits. See scripts/pack-server-artifact.sh; consumers
       # extract it with tar -xzf into build/.
-      - name: Pack server binaries, presets, blank discs and blank tapes
+      - name: Pack server binaries, presets, libraries, blank discs and blank tapes
         # Preserve the built binaries even if a step failed, so a re-run of a
         # dependent job can reuse them instead of forcing a full rebuild.
         if: always()
         run: bash scripts/pack-server-artifact.sh build "${{ runner.temp }}/server-artifact/beebium-server.tar.gz"
 
-      - name: Upload server binaries, presets, blank discs and blank tapes
+      - name: Upload server binaries, presets, libraries, blank discs and blank tapes
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -401,13 +401,13 @@ jobs:
       # eight beebium-<model> links would each upload a whole server, and it
       # drops executable bits. See scripts/pack-server-artifact.sh; consumers
       # extract it with tar -xzf into build/.
-      - name: Pack server binaries, presets, blank discs and blank tapes
+      - name: Pack server binaries, presets, libraries, blank discs and blank tapes
         # Preserve the built binaries even if a step failed, so a re-run of a
         # dependent job can reuse them instead of forcing a full rebuild.
         if: always()
         run: bash scripts/pack-server-artifact.sh build "${{ runner.temp }}/server-artifact/beebium-server.tar.gz"
 
-      - name: Upload server binaries, presets, blank discs and blank tapes
+      - name: Upload server binaries, presets, libraries, blank discs and blank tapes
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -562,13 +562,13 @@ jobs:
       # eight beebium-<model> links would each upload a whole server, and it
       # drops executable bits. See scripts/pack-server-artifact.sh; consumers
       # extract it with tar -xzf into build/.
-      - name: Pack server binaries, presets, blank discs and blank tapes
+      - name: Pack server binaries, presets, libraries, blank discs and blank tapes
         # Preserve the built binaries even if a step failed, so a re-run of a
         # dependent job can reuse them instead of forcing a full rebuild.
         if: always()
         run: bash scripts/pack-server-artifact.sh build "${{ runner.temp }}/server-artifact/beebium-server.tar.gz"
 
-      - name: Upload server binaries, presets, blank discs and blank tapes
+      - name: Upload server binaries, presets, libraries, blank discs and blank tapes
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -671,13 +671,13 @@ jobs:
       # eight beebium-<model> links would each upload a whole server, and it
       # drops executable bits. See scripts/pack-server-artifact.sh; consumers
       # extract it with tar -xzf into build/.
-      - name: Pack server binaries, presets, blank discs and blank tapes
+      - name: Pack server binaries, presets, libraries, blank discs and blank tapes
         # Preserve the built binaries even if a step failed, so a re-run of a
         # dependent job can reuse them instead of forcing a full rebuild.
         if: always()
         run: bash scripts/pack-server-artifact.sh build "${{ runner.temp }}/server-artifact/beebium-server.tar.gz"
 
-      - name: Upload server binaries, presets, blank discs and blank tapes
+      - name: Upload server binaries, presets, libraries, blank discs and blank tapes
         if: always()
         uses: actions/upload-artifact@v7
         with:
