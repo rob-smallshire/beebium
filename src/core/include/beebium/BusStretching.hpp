@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -36,6 +36,7 @@ namespace beebium {
 //   $FE80-$FE9F: Disc controller (WD1770)
 //   $FEA0-$FEBF: Econet
 //   $FEE0-$FEFF: Tube
+//   $FF00-$FFFF: the MOS ROM
 //
 // Reference: jsbeeb 6502.js is1MHzAccess() and polltimeAddr()
 // Reference: beebjit bbc.c bbc_is_1MHz_address() and bbc_do_pre_read_write_tick_handling()
@@ -60,8 +61,11 @@ constexpr uint8_t kSheilaSlowdownMask = 0b01001101;
 /// accesses peripherals on the 1MHz bus. This function identifies which
 /// addresses require this synchronization.
 constexpr bool is_1mhz_access(uint16_t addr) {
-    // Fast path: addresses below $FC00 never need stretching
-    if (addr < 0xFC00) return false;
+    // Only pages &FC-&FE are on the 1MHz bus: the slow-down circuit acts on
+    // "a valid 1MHz address" (Advanced User Guide 28.5), as jsbeeb's
+    // is1MHzAccess and beebjit's bbc_is_1MHz_address bound it. &FF00-&FFFF is
+    // the MOS ROM, read at 2MHz (#327: Nightshade's loader EORs &FF00,Y).
+    if (addr < 0xFC00 || addr >= 0xFF00) return false;
 
     // FRED ($FC00-$FCFF) and JIM ($FD00-$FDFF) are always 1MHz
     if (addr < 0xFE00) return true;
