@@ -103,6 +103,13 @@ public:
     using Cpu = CpuPolicy;
     using Memory = MemoryPolicy;
 
+    // A 6522's interrupt reaches the 6502 one 2 MHz cycle after the VIA
+    // raises it, on the Model B as on the Master. Measured on a real Master
+    // (the bus trial disc's test 4, #303) and on a real Model B (Tom Walker's
+    // timer test, Stardot "Nightshade protection [technical]" p4855, run by
+    // BeebInC p4857/p4860: &4004 = &07, &4005 = &14; #327).
+    static constexpr unsigned IRQ_INPUT_DELAY_CYCLES = 1;
+
     using State = MachineState<MemoryPolicy>;
     using CpuBindingType = CpuBinding<MemoryPolicy>;
     using VideoBindingType = VideoBinding<MemoryPolicy>;
@@ -1061,21 +1068,14 @@ private:
         if (on_guest_ready_) on_guest_ready_();
     }
 
-    // The IRQ level the CPU sees this cycle. A machine whose interrupt
-    // reaches the CPU later than the Model B's declares IRQ_DELAY_CYCLES
-    // (the Master 128: one), and the level passes through that many cycles
-    // of the CPU's clock first; stretch cycles, which stop that clock, do
-    // not advance it.
+    // The IRQ level the CPU sees this cycle: the sources' level of
+    // IRQ_INPUT_DELAY_CYCLES cycles of the CPU's clock before; stretch
+    // cycles, which stop that clock, do not advance it.
     bool delayed_irq(bool level) {
-        if constexpr (requires { MemoryPolicy::IRQ_DELAY_CYCLES; }) {
-            static_assert(MemoryPolicy::IRQ_DELAY_CYCLES == 1,
-                          "only a one-cycle IRQ delay is modelled");
-            const bool seen = irq_delay_line_;
-            irq_delay_line_ = level;
-            return seen;
-        } else {
-            return level;
-        }
+        static_assert(IRQ_INPUT_DELAY_CYCLES == 1, "only a one-cycle IRQ delay is modelled");
+        const bool seen = irq_delay_line_;
+        irq_delay_line_ = level;
+        return seen;
     }
 
     // Drive the CPU's IRQ input to the level of the IRQ sources, sampled

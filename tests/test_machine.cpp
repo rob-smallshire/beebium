@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -396,18 +396,23 @@ TEST_CASE("Machine keeps the CPU's IRQ line at the IRQ sources' level",
     machine.step();
     CHECK((machine.cpu().device_irq_flags & kIrqDeviceMask) == 0);
 
-    SECTION("the line follows a VIA timer interrupt cycle by cycle") {
+    SECTION("the line follows a VIA timer interrupt a cycle later") {
+        // Machine::IRQ_INPUT_DELAY_CYCLES: the CPU sees the level the sources
+        // had one cycle before. The NOP slide never stretches, so every
+        // cycle clocks the delay.
         auto& via = machine.memory().system_via;
         via.write(0x0E, 0xC0);  // IER: enable T1
         via.write(0x04, 0x04);  // T1 latch low
         via.write(0x05, 0x00);  // T1 high: start, one-shot
         bool saw_irq = false;
         int mismatches = 0;
+        bool previous_sources = machine.memory().poll_irq() != 0;
         for (int i = 0; i < 100; ++i) {
             machine.step();
             const bool sources = machine.memory().poll_irq() != 0;
             const bool line = (machine.cpu().device_irq_flags & kIrqDeviceMask) != 0;
-            if (sources != line) ++mismatches;
+            if (previous_sources != line) ++mismatches;
+            previous_sources = sources;
             saw_irq = saw_irq || sources;
         }
         CHECK(saw_irq);

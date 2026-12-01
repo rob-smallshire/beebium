@@ -10,16 +10,17 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
-// When the Master 128 takes an IRQ, against the Model B (#303). The bus
-// trial disc's test 4 (tools/hardware-trials/master-bus, results from a real
-// Master on 2026-11-30) found that a VIA's interrupt reaches the Master's
-// CPU one 2 MHz cycle later than Beebium had it, with entry itself taking
-// seven cycles. The test runs one program on both machines: User VIA timer
-// 1 interrupts a NOP sled, entered after a pad of 2 or 3 cycles so that the
-// two pads put the interrupt on opposite cycles of a NOP. One cycle late, the
-// Master runs one NOP more than the Model B for one pad and the same number
-// for the other. A whole extra cycle of entry would make no difference to
-// the count; a two-cycle delay would add a NOP for both pads.
+// When the Master 128 takes an IRQ, against the Model B (#303, #327). The
+// bus trial disc's test 4 (tools/hardware-trials/master-bus, results from a
+// real Master on 2026-11-30) found that a VIA's interrupt reaches the
+// Master's CPU one 2 MHz cycle later than Beebium had it, with entry itself
+// taking seven cycles. Tom Walker's timer test on a real Model B (Stardot
+// p4855, p4857) found the same delay there, so it belongs to the 6522-to-6502
+// path of both machines (Machine::IRQ_INPUT_DELAY_CYCLES), and the two take
+// a VIA's interrupt on the same cycle. The test runs one program on both
+// machines: User VIA timer 1 interrupts a NOP sled, entered after a pad of 2
+// or 3 cycles so that the two pads put the interrupt on opposite cycles of a
+// NOP; a delay on one machine alone would show as one NOP more for one pad.
 
 #include <beebium/Machines.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -98,10 +99,9 @@ int nops_before_irq(MachineType& machine, uint8_t latch, bool three_cycle_pad) {
 
 }  // namespace
 
-TEST_CASE("Master 128 takes a VIA's IRQ one 2 MHz cycle later than the Model B",
+TEST_CASE("Master 128 takes a VIA's IRQ on the same cycle as the Model B",
           "[master128][irq][timing]") {
     for (uint8_t latch : {uint8_t{10}, uint8_t{11}, uint8_t{20}}) {
-        int extra[2] = {};
         for (int pad = 0; pad < 2; ++pad) {
             ModelB model_b;
             Master128 master;
@@ -110,10 +110,7 @@ TEST_CASE("Master 128 takes a VIA's IRQ one 2 MHz cycle later than the Model B",
             INFO("latch " << int{latch} << ", pad " << (pad + 2) << " cycles: Model B " << b
                           << " NOPs, Master " << m);
             CHECK(b > 0);
-            extra[pad] = m - b;
+            CHECK(m == b);
         }
-        INFO("latch " << int{latch});
-        CHECK(extra[0] + extra[1] == 1);
-        CHECK((extra[0] == 0 || extra[0] == 1));
     }
 }

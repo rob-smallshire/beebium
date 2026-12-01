@@ -231,12 +231,6 @@ public:
     // BeebEm and MAME ignore Y. It matters only to code running out of HAZEL.
     static constexpr bool Y_SUPPRESSES_E = true;
 
-    // A VIA's interrupt reaches the CPU one 2 MHz cycle after the Model B's
-    // would: the Machine delays the CPU's IRQ input by this many cycles.
-    // Measured on a real Master (research section 5 item 7, #303); entry
-    // itself takes the seven cycles it takes on the Model B.
-    static constexpr unsigned IRQ_DELAY_CYCLES = 1;
-
     static constexpr PacingConfig default_pacing_config() {
         return {
             .base_clock_hz = timing::CPU_HZ,  // 2 MHz
