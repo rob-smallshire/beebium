@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -122,6 +122,11 @@ public:
 
     // Returns bitmask of which VIAs were pre-ticked (don't tick those again)
     uint8_t via_pre_tick_mask() const { return via_pre_tick_mask_; }
+
+    // The accessed VIA's IRQ level before this cycle's access acted (false
+    // when the cycle accessed no VIA). The Machine holds the CPU's IRQ input
+    // at least at this level until the access's stretch ends.
+    bool irq_held_through_access() const { return irq_held_through_access_; }
     bool system_via_pre_ticked() const { return via_pre_tick_mask_ & kPreTickSystemVia; }
     bool user_via_pre_ticked() const { return via_pre_tick_mask_ & kPreTickUserVia; }
 
@@ -154,12 +159,14 @@ private:
     uint8_t via_pre_tick_mask_ = kPreTickNone;
     uint8_t stretch_count_ = 0;
     uint64_t current_cycle_ = 0;
+    bool irq_held_through_access_ = false;
 
     void execute_cycle() {
         // Reset stretch flag at start of each cycle
         needs_stretch_ = false;
         via_pre_tick_mask_ = kPreTickNone;
         stretch_count_ = 0;
+        irq_held_through_access_ = false;
 
         // Instruction callback at start of new instruction
         if (instruction_callback_ && M6502_IsAboutToExecute(&cpu)) {
@@ -216,6 +223,15 @@ private:
                         else memory.user_via.tick_falling();
                     }
                 }
+
+                // The 6522 acts on an access at the end of its 1 MHz phi2,
+                // so the IRQ level it had before this access holds through the
+                // access's stretched cycle: a read or write that clears a flag
+                // leaves IRQ asserted while the CPU samples it, and an RMW's
+                // dummy write cannot hide a time-out from the final cycle
+                // (Stardot "Nightshade protection [technical]" p4855, p4947).
+                irq_held_through_access_ = is_system_via ? memory.system_via.irq_pending()
+                                                         : memory.user_via.irq_pending();
 
                 // For timer reads, skip prediction since we pre-ticked
                 if (cpu.read) {

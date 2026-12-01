@@ -161,6 +161,7 @@ public:
         state_.cycle_count = 0;
         reset_cycle_.store(0, std::memory_order_relaxed);
         irq_delay_line_ = false;
+        irq_held_through_access_ = false;
         in_reset_ = false;
         in_nmi_handler_ = false;
         in_irq_handler_ = false;
@@ -387,11 +388,12 @@ private:
             // the non-accessed VIA(s) so their timers don't lose cycles.
             stretch_cycles_remaining_ = cpu_binding_.stretch_cycle_count();
             stretch_via_pre_tick_mask_ = cpu_binding_.via_pre_tick_mask();
+            irq_held_through_access_ = cpu_binding_.irq_held_through_access();
             cpu_binding_.clear_stretch();
         }
 
         // IRQ handling - poll aggregator and set CPU IRQ line
-        update_irq(delayed_irq(state_.memory.poll_irq() != 0));
+        update_irq(delayed_irq(irq_level()));
 
         // NMI handling — disc controller at 1MHz, Econet at 2MHz.
         //
@@ -1068,9 +1070,14 @@ private:
         if (on_guest_ready_) on_guest_ready_();
     }
 
-    // The IRQ level the CPU sees this cycle: the sources' level of
-    // IRQ_INPUT_DELAY_CYCLES cycles of the CPU's clock before; stretch
-    // cycles, which stop that clock, do not advance it.
+    // The IRQ sources' level this cycle, with the accessed VIA's level held
+    // through a 1 MHz access (CpuBinding::irq_held_through_access).
+    bool irq_level() {
+        return state_.memory.poll_irq() != 0 || irq_held_through_access_;
+    }
+
+    // The IRQ level the CPU sees this cycle: the level of
+    // IRQ_INPUT_DELAY_CYCLES cycles before.
     bool delayed_irq(bool level) {
         static_assert(IRQ_INPUT_DELAY_CYCLES == 1, "only a one-cycle IRQ delay is modelled");
         const bool seen = irq_delay_line_;
@@ -1165,6 +1172,7 @@ private:
     bool in_nmi_handler_ = false;
     bool in_irq_handler_ = false;
     bool irq_delay_line_ = false;  // see delayed_irq()
+    bool irq_held_through_access_ = false;  // see irq_level()
 
     // 1MHz bus stretch handling
     // When CPU accesses a 1MHz peripheral, we insert extra cycles
@@ -1214,6 +1222,14 @@ private:
                 state_.memory.user_via.tick_falling();
             }
         }
+
+        // The VIAs run on while the CPU's clock is held, and the 6502 samples
+        // IRQ through its stretched phi2, so the IRQ input follows the sources
+        // on stretch cycles too; a time-out during the stretch is seen. The
+        // level the accessed VIA had before the access holds until the
+        // stretch ends (see CpuBinding::irq_held_through_access).
+        update_irq(delayed_irq(irq_level()));
+        if (stretch_cycles_remaining_ == 1) irq_held_through_access_ = false;
 
         // Tick Econet during stretch cycles. Both the FourWayHandshake
         // (network-layer protocol timers) and the ADLC (byte trickle)
