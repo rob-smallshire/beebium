@@ -26,6 +26,16 @@ environment variable BEEBIUM_PROTECTION_DISC_FILEPATH names it, or when it is
 at tests/assets/discs/local-Protection.ssd (local-* is never committed); they
 skip otherwise. Each takes a few seconds of emulated time.
 
+Nightshade's whole tape is a slow test, run only when -m names slow: it
+loads the HQ UEF of the original tape, about eight and a half minutes, and
+must reach the game, whose start address &6CAC the last decoder's RTS pulls
+off the stack (Stardot "Nightshade protection [technical]" p4624), with the
+cassette motor off. Before #327's changes the first decoder failed and the
+loader hung with the motor off at 3m43s. The tape image is never committed
+either: the test runs when BEEBIUM_NIGHTSHADE_UEF_FILEPATH names it or it is
+at tests/assets/tapes/local-Nightshade.uef, and skips otherwise. Run it with
+``pytest -m slow tests/test_protection_loaders.py``.
+
 The quick checks of the hardware facts behind these loaders are the C++ tests
 in tests/test_via_irq_real_hardware.cpp, which run with the regular suite.
 """
@@ -46,6 +56,11 @@ DISC_FILEPATH_VARIABLE = "BEEBIUM_PROTECTION_DISC_FILEPATH"
 LOCAL_DISC_FILENAME = "local-Protection.ssd"
 
 DECODED_PAGE = 0x0E00
+UEF_FILEPATH_VARIABLE = "BEEBIUM_NIGHTSHADE_UEF_FILEPATH"
+LOCAL_UEF_FILENAME = "local-Nightshade.uef"
+NIGHTSHADE_START = 0x6CAC
+# Wall seconds: the load takes about 510, the tape is 494 long.
+TAPE_LOAD_SECONDS = 720.0
 # Emulated seconds; each loader decodes in a few.
 DECODE_SECONDS = 60.0
 
@@ -88,5 +103,49 @@ def test_a_protection_loader_decodes_its_next_stage(
                 f"{loader} did not reach &{DECODED_PAGE:04X} in {DECODE_SECONDS:.0f} seconds; "
                 f"it is at &{pc:04X}, as after its failed check."
             )
+    except ServerNotFoundError as e:
+        pytest.skip(str(e))
+
+
+@pytest.fixture(scope="module")
+def nightshade_uef_filepath() -> Path:
+    named = os.environ.get(UEF_FILEPATH_VARIABLE)
+    if named:
+        path = Path(named)
+        if not path.is_file():
+            pytest.skip(f"{UEF_FILEPATH_VARIABLE} names {path}, which is not a file.")
+        return path
+    repo_root = Path(__file__).parent.parent.parent.parent
+    path = repo_root / "tests" / "assets" / "tapes" / LOCAL_UEF_FILENAME
+    if not path.is_file():
+        pytest.skip(
+            f"The Nightshade tape is not at hand: set {UEF_FILEPATH_VARIABLE} to its HQ UEF, "
+            f"or put it at {path}."
+        )
+    return path
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(900)
+def test_nightshade_loads_from_its_tape_to_the_game(
+    nightshade_uef_filepath: Path, beebium_server_filepath: Path | None
+) -> None:
+    try:
+        with Beebium.launch(server=beebium_server_filepath, variant="model-b", startup_timeout=20) as bbc:
+            Basic(bbc).wait_for_prompt(timeout=20)
+            bbc.cassette.insert(nightshade_uef_filepath)
+            bbc.debugger.add_breakpoint(NIGHTSHADE_START)
+            bbc.keyboard.type('*TAPE\rCHAIN""\r')
+            bbc.cassette.play()
+            deadline = time.monotonic() + TAPE_LOAD_SECONDS
+            while bbc.debugger.get_state().is_running and time.monotonic() < deadline:
+                time.sleep(1.0)
+            pc = bbc.cpu.registers.pc
+            deck = bbc.cassette.status()
+            assert pc == NIGHTSHADE_START, (
+                f"Nightshade did not reach its start, &{NIGHTSHADE_START:04X}, in {TAPE_LOAD_SECONDS:.0f} "
+                f"seconds; it is at &{pc:04X}, with the tape at {deck.position_seconds:.0f} seconds."
+            )
+            assert not deck.motor_on, "The loader left the cassette motor on."
     except ServerNotFoundError as e:
         pytest.skip(str(e))
