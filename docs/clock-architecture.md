@@ -85,6 +85,8 @@ The BBC Micro's 2MHz CPU can access 1MHz peripherals, but these accesses require
 
 ### Affected Address Ranges
 
+Only pages &FC-&FE can be on the 1MHz bus: the slow-down circuit acts on "a valid 1MHz address" (Advanced User Guide 28.5). &FF00-&FFFF is the MOS ROM and is read at 2MHz, as is everything below &FC00. This bound exists once, in `BusStretching.hpp` `is_1mhz_access`, the frame every machine shares; a hardware policy states only what differs within it, which SHEILA registers are 1MHz devices and whether FRED and JIM are on the 1MHz bus now (`CpuBinding::is_1mhz_access_for`; the Master's `sheila_is_1mhz` and `fred_jim_on_1mhz_bus`, see `docs/master-128.md`). The Model B family's map is the table below, with FRED and JIM always on the 1MHz bus. Before #327 the bound was missing from the Model B's copy of the predicate, so Nightshade's loader, which EORs its decryption key against &FF00,Y, was stretched as though the MOS ROM were SHEILA.
+
 | Address Range | Device | 1MHz? |
 |---------------|--------|-------|
 | $FC00-$FCFF | FRED (external I/O) | Yes |
@@ -137,9 +139,19 @@ constexpr uint8_t stretch_cycles(uint64_t cycle_count) {
 }
 ```
 
+### Interrupt timing
+
+Three rules, each defined once in `Machine.hpp` and `CpuBinding.hpp` and shared by every machine (#327, #303):
+
+1. **A VIA interrupt reaches the CPU one 2MHz cycle late.** `Machine::IRQ_INPUT_DELAY_CYCLES` is one for all machines, and `Machine::delayed_irq` passes the IRQ level through one cycle of the CPU's clock before the CPU samples it. A real Master measured it first (#303). Tom Walker's measurement on a real Model B (Stardot thread 696, a System VIA T1 of &0040 in continuous mode read by `LDA &FE44 : STA &4100,X` in a loop, giving &07 and &14 at the two sampled offsets) shows the Model B agrees, so the Master-only constant was removed.
+2. **A VIA access acts at the end of its stretched 1MHz cycle.** The 6522 latches a write, and clears a flag on a read, at the end of phi2, so the IRQ level the accessed VIA had before the access holds through the access's stretch cycles (`CpuBinding::irq_held_through_access`, read by `Machine::irq_level`). In a read-modify-write on a timer register (`ROR &FE49`, `DEC &FE48`) the NMOS 6502's dummy write therefore still sees the interrupt asserted, and the interrupt is not lost. Kevin Edwards's tape protection decoders depend on this; the BeebInC real-hardware trace of 256 interrupts in Stardot thread 696 (post p4832) is reproduced byte for byte.
+3. **IRQ is live during stretch cycles.** `Machine::step` updates the CPU's IRQ input on each stretch cycle, so a timer that times out while the CPU waits for the 1MHz clock is seen at the right cycle (B-Em's "mystery interrupt" fix).
+
+The tests are `tests/test_via_irq_real_hardware.cpp`: the page bound for both the Model B and the Master policy, Tom Walker's &07/&14 reads, the time-out during a stretched read-modify-write, and the BeebInC dump. Each was red before the three rules and is green with them. One shape is recorded there as open, with no hardware data either way: a timer latch of 8 rather than 7 lands the final T2C-H write on the tick the timer fires; jsbeeb keeps the flag and Beebium clears it.
+
 ### Validation
 
-This implementation passes hardware-validated timing tests from jsbeeb (VIA.AC1, VIA.T12) which were measured against real BBC Master hardware by @scarybeasts.
+This implementation passes hardware-validated timing tests from jsbeeb (VIA.AC1, VIA.T12) which were measured against real BBC Master hardware by @scarybeasts, and the real-machine tests above. The Python client's `tests/test_protection_loaders.py` runs Kevin Edwards's three protection loaders from the Protection.ssd disc (jsbeeb's and beebjit's test disc, used with his permission) when `BEEBIUM_PROTECTION_DISC_FILEPATH` names a copy, and loads the Nightshade tape to the game when `BEEBIUM_NIGHTSHADE_UEF_FILEPATH` does; the tape test takes eight minutes and is marked `slow`, so it runs only when `-m` names `slow`.
 
 ## Real-time Pacing
 

@@ -147,7 +147,12 @@ no Mode 7 alias at &3C00: teletext addresses are &7C00-&7FFF, as on every model.
 
 ### The 1 MHz map
 
-`Master128Hardware::is_1mhz_access`, which `CpuBinding` uses in place of the Model B's map.
+Every machine shares one rule for which accesses wait for the 1 MHz clock
+(`BusStretching.hpp` `is_1mhz_access`, applied by `CpuBinding::is_1mhz_access_for`): only
+pages &FC-&FE can be on the 1 MHz bus, and within them a policy states just what differs,
+which SHEILA registers are 1 MHz devices and whether FRED and JIM are on the 1 MHz bus now.
+The Master states those two things (`sheila_is_1mhz`, `fred_jim_on_1mhz_bus`), as
+`docs/clock-architecture.md` describes.
 Accesses to &FE00-&FE1F, &FE28-&FE2B and &FE40-&FE9F, and to FRED and JIM while IFJ is
 clear, wait for the 1 MHz clock, at the Model B's cost in cycles. This is beebjit's and B2's
 table, and a real Master agrees at every address it was timed at, the 1770's registers among
@@ -169,14 +174,17 @@ ADLC probe and read-invert-write RAM detection depend on it (research section 1.
 
 ### Interrupt timing
 
-A VIA's interrupt reaches the Master's CPU one 2 MHz cycle later than the Model B's: the
-policy declares `IRQ_DELAY_CYCLES = 1`, and `Machine::delayed_irq` passes the IRQ level
-through one cycle of the CPU's clock before the CPU samples it. Entry itself takes seven
-cycles, as on the Model B. A real Master measured this (the bus trial disc's test 4,
-`tools/hardware-trials/master-bus/results/`, #303). Its reads rule out the eighth cycle of
-entry that research section 1.2 reported, and a two-cycle delay. They cannot say whether the
-VIAs raise IRQ later or the 65SC12 samples it later; the delay applies to every IRQ source,
-the Tube's and the ADLC's included. NMI is not delayed: nothing has measured it.
+A VIA's interrupt reaches the CPU one 2 MHz cycle after the VIA raises it, on the Master as
+on every other machine: `Machine::IRQ_INPUT_DELAY_CYCLES` is one for all of them, and
+`Machine::delayed_irq` passes the IRQ level through one cycle of the CPU's clock before the
+CPU samples it (`docs/clock-architecture.md`, "Interrupt timing"). Entry itself takes seven
+cycles. A real Master measured this first (the bus trial disc's test 4,
+`tools/hardware-trials/master-bus/results/`, #303); the Model B was thought to differ until
+#327, when Tom Walker's real Model B measurement showed the same delay there, and the
+Master-only constant was removed. The Master's reads rule out the eighth cycle of entry that
+research section 1.2 reported, and a two-cycle delay. They cannot say whether the VIAs raise
+IRQ later or the CPU samples it later; the delay applies to every IRQ source, the Tube's and
+the ADLC's included. NMI is not delayed: nothing has measured it.
 
 ## The clock and the CMOS RAM
 
@@ -411,8 +419,8 @@ can change it (research section 5):
 - That the stale bus is the video system's fetch is measured for &FEC0 and the internal Tube socket (#322); which fetch, to the cycle, is not. A real Master's undriven 1 MHz reads sometimes read bit 6 as 1 where the bus held 0 (the bus trial disc); that is not modelled.
 - The keypad's matrix positions are the manual's (item 8).
 - The 65C12 timing passes dp111's 1 MHz suite; the 2 MHz build and a real Master's run of it
-  are open (item 7). Whether the IRQ's one-cycle delay belongs to the VIAs or to the 65SC12
-  is not known (see "Interrupt timing").
+  are open (item 7). Whether the IRQ's one-cycle delay, which every machine shares, belongs
+  to the VIAs or to the CPU is not known (see "Interrupt timing").
 
 ## Not yet built
 
