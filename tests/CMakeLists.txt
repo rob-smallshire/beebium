@@ -1100,6 +1100,15 @@ add_executable(test_via_timing test_via_timing.cpp)
 target_link_libraries(test_via_timing PRIVATE beebium_core Catch2::Catch2WithMain)
 catch_discover_tests(test_via_timing)
 
+# VIA interrupt timing against real Model B measurements (#327)
+add_executable(test_via_irq_real_hardware test_via_irq_real_hardware.cpp)
+target_link_libraries(test_via_irq_real_hardware PRIVATE beebium_core Catch2::Catch2WithMain)
+target_compile_definitions(test_via_irq_real_hardware PRIVATE
+    BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"
+    BEEBIUM_TEST_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+catch_discover_tests(test_via_irq_real_hardware)
+
 # Memory map tests
 add_executable(test_memory_map test_memory_map.cpp)
 target_link_libraries(test_memory_map PRIVATE beebium_core Catch2::Catch2WithMain)
