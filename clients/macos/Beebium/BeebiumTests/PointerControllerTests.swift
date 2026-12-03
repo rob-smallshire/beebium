@@ -331,4 +331,165 @@ final class PointerControllerTests: XCTestCase {
         XCTAssertEqual(
             PointerController.pressedDeviceButtonIndices(buttons: [.left, .right], option: false), [0, 2])
     }
+
+    // MARK: - Cursor ownership (milestone 3)
+
+    /// Feed a move to the view's centre, which the aspect-correct helper
+    /// geometry maps inside the display, so the pointer is over the display.
+    private func moveOverDisplay(_ host: FakeHostPointer) {
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+    }
+
+    /// The pure decision: hidden only over the display, with an observer,
+    /// converged, not constrained, and neither reveal control in force.
+    func testShouldHideHostCursorByCombination() {
+        for observer in [PointerObserverKind.none, .memory, .sprite] {
+            for converged in [false, true] {
+                for constrained in [false, true] {
+                    let guestOwns = observer != .none && converged && !constrained
+                    XCTAssertEqual(
+                        PointerController.shouldHideHostCursor(
+                            overDisplay: true, observer: observer, converged: converged,
+                            constrained: constrained, commandHeld: false, showAlways: false),
+                        guestOwns,
+                        "observer=\(observer) converged=\(converged) constrained=\(constrained)")
+                    // Off the display is always shown, whatever the status.
+                    XCTAssertFalse(PointerController.shouldHideHostCursor(
+                        overDisplay: false, observer: observer, converged: converged,
+                        constrained: constrained, commandHeld: false, showAlways: false))
+                    // Either reveal control always shows.
+                    XCTAssertFalse(PointerController.shouldHideHostCursor(
+                        overDisplay: true, observer: observer, converged: converged,
+                        constrained: constrained, commandHeld: true, showAlways: false))
+                    XCTAssertFalse(PointerController.shouldHideHostCursor(
+                        overDisplay: true, observer: observer, converged: converged,
+                        constrained: constrained, commandHeld: false, showAlways: true))
+                }
+            }
+        }
+    }
+
+    func testGuestOwnershipHidesTheCursorOnlyOnceOverTheDisplay() {
+        let (controller, host, _, _) = makeController(device: amx)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [], "nothing until the pointer is over the display")
+        moveOverDisplay(host)
+        XCTAssertEqual(host.cursorHiddenCalls, [true], "hidden once the guest owns the pointer over it")
+    }
+
+    func testConstrainedShowsTheCursorAgain() {
+        let (controller, host, _, _) = makeController(device: amx)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true])
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: true)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "the machine holding the pointer shows it")
+    }
+
+    func testLeavingTheViewShowsTheCursor() {
+        let (controller, host, _, _) = makeController(device: amx)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true])
+        host.viewPointerLeft()
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false])
+    }
+
+    func testLetterboxShowsTheCursor() {
+        let (controller, host, _, geo) = makeController(device: amx)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true])
+        // A drawable far wider than the content pillarboxes it: a point near the
+        // left edge now lands in the background, off the display.
+        let wide = CGSize(width: 2560, height: 256)
+        geo.geometry = geometry(drawable: wide)
+        controller.viewSize = wide
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.02, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "the letterbox is off the display")
+    }
+
+    func testCommandHeldRevealsTheCursorAndReleaseRestores() {
+        let (controller, host, _, _) = makeController(device: amx)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true])
+        controller.setCommandHeld(true)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "Command reveals the host cursor")
+        controller.setCommandHeld(false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false, true], "release restores the rule")
+    }
+
+    func testShowHostPointerToggleShowsRegardlessAndRestores() {
+        let (controller, host, _, _) = makeController(device: amx)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true])
+        controller.setShowHostPointerAlways(true)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "the toggle shows the host cursor")
+        // A status that would otherwise hide must not while the toggle is on.
+        controller.updateGuestStatus(observer: .sprite, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "the toggle wins over the status")
+        controller.setShowHostPointerAlways(false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false, true], "turning it off restores the rule")
+    }
+
+    func testNoHideOrShowWhenNothingChanged() {
+        let (controller, host, _, _) = makeController(device: amx)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true])
+        // Another move at the same place with the same status: a position is
+        // still sent, but the cursor state did not change, so nothing is asked.
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        controller.setCommandHeld(false)
+        controller.setShowHostPointerAlways(false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true], "an unchanged decision asks for nothing")
+    }
+
+    func testShowHostCursorOnTeardown() {
+        let (controller, host, _, _) = makeController(device: amx)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [true])
+        controller.showHostCursor()
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "teardown never leaves the cursor hidden")
+    }
+
+    func testNoDeviceNeverHidesTheCursor() {
+        let (controller, host, _, _) = makeController(device: nil)
+        moveOverDisplay(host)
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
+        XCTAssertEqual(host.cursorHiddenCalls, [], "with no device listed the cursor is never touched")
+    }
+
+    // MARK: - The constrained indicator and the persisted toggle
+
+    func testConstrainedIndicatorAppearsAndClears() {
+        let model = PointerStatusModel()
+        var status = Beebium_PointerStatus()
+        status.observer = .memory
+        status.converged = true
+        status.constrained = true
+        model.apply(status)
+        XCTAssertTrue(model.constrained, "the machine-holds-pointer indicator shows while constrained")
+        XCTAssertFalse(PointerStatusModel.machineHoldsPointerText.isEmpty)
+        status.constrained = false
+        model.apply(status)
+        XCTAssertFalse(model.constrained, "and clears when the guest lets go")
+    }
+
+    func testShowHostPointerPreferenceDefaultsOffAndPersists() {
+        let suiteName = "beebium.pointer.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let prefs = PointerPreferences(defaults: defaults)
+        XCTAssertFalse(prefs.showHostPointer, "the setting defaults off")
+        prefs.showHostPointer = true
+        XCTAssertTrue(PointerPreferences(defaults: defaults).showHostPointer,
+                      "and persists under the shared key")
+    }
 }

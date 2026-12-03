@@ -188,6 +188,10 @@ struct ContentView: View {
     @StateObject private var transportsClient = EconetTransportsClient()
     @StateObject private var sidewaysClient = SidewaysClient()
     @StateObject private var pointerClient = PointerClient()
+
+    /// The "Show Host Pointer" View-menu toggle, shared with the menu through
+    /// the one UserDefaults key and pushed to the pointer client.
+    @AppStorage(PointerPreferences.showHostPointerKey) private var showHostPointer = false
     /// The app's authoritative mirror of the machine's CAPS/SHIFT LOCK state,
     /// followed from the lock-LED change signal (issue #73).
     @StateObject private var lockReconciler = LockStateReconciler()
@@ -392,6 +396,7 @@ struct ContentView: View {
             keyboardClient: keyboardClient,
             keyboardMappingManager: keyboardMappingManager,
             machineManager: MachineManager.shared,
+            pointerStatus: pointerClient.statusModel,
             connectionTarget: videoClient.target,
             onToggleUnlink: { toggleUnlinkCurrentMachine() }
         )
@@ -495,6 +500,9 @@ struct ContentView: View {
         .onChange(of: systemClient.machineDirpath) { _ in syncMachineDocument() }
         .onChange(of: systemClient.machineName) { _ in syncMachineDocument() }
         .onChange(of: systemClient.templateMediaWritten) { _ in applyUnsavedChangesDot() }
+        .onChange(of: showHostPointer) { newValue in
+            pointerClient.setShowHostPointerAlways(newValue)
+        }
         .alert(
             "Server / app version mismatch",
             isPresented: Binding(
@@ -753,6 +761,9 @@ struct ContentView: View {
                 peripheralsClient.connect(channel: channel)
                 transportsClient.connect(channel: channel)
                 pointerClient.connect(channel: channel)
+                // Apply the persisted "Show Host Pointer" toggle to the new
+                // connection (a controller built on ListPointers reads it).
+                pointerClient.setShowHostPointerAlways(showHostPointer)
 
                 // Register this connection
                 if let window = currentWindow {

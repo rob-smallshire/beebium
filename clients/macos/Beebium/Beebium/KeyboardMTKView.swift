@@ -66,6 +66,12 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
     /// Tracking area for hover (mouse-moved) and enter/leave over the view.
     private var pointerTrackingArea: NSTrackingArea?
 
+    /// Supplies the cursor to install over the view, or nil for the real
+    /// cursor. Set by the production host-pointer seam, which owns the
+    /// (invisible) cursor; the view only installs it as a cursor rect so AppKit
+    /// confines it and restores the real cursor on leave. nil until wired.
+    var hostCursorRectProvider: (() -> NSCursor?)?
+
     // MARK: - First Responder
 
     override var acceptsFirstResponder: Bool {
@@ -188,6 +194,25 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
             owner: self, userInfo: nil)
         addTrackingArea(area)
         pointerTrackingArea = area
+    }
+
+    /// Install the host-pointer seam's cursor over the view when it asks for
+    /// one (the invisible cursor, while the guest owns the pointer). AppKit
+    /// confines the rect to the view and restores the real cursor on leave, so
+    /// the host cursor can never be left hidden.
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if let cursor = hostCursorRectProvider?() {
+            addCursorRect(bounds, cursor: cursor)
+        }
+    }
+
+    /// Re-evaluate the host cursor rect. The seam calls this when its desired
+    /// state changes with no mouse movement (a status, Command, or toggle
+    /// change); invalidating the rects makes AppKit re-apply the cursor under
+    /// the pointer at once.
+    func refreshHostCursorRects() {
+        window?.invalidateCursorRects(for: self)
     }
 
     /// Whether a pointing device is attached and streaming. When false, the
@@ -402,6 +427,15 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
             Self.modifierKeyIsDown(keyCode: $0, rawFlags: current.rawValue)
         }
 
+        // Hold-to-reveal: Command held shows the host cursor over the display
+        // (Command already means "the host's pointer" for Cmd-drag). The view
+        // drops a mouse sample made under Command, so Command's own transitions
+        // reach the pointer controller only here. Fed on every flags change,
+        // including while a selection owns the qualifiers below.
+        if pointerIsActive {
+            pointerClient?.controller?.setCommandHeld(current.contains(.command))
+        }
+
         // While a host drag owns the screen, further modifiers qualify the
         // selection rather than reaching the machine. Update the interpretation
         // and swallow the change so no spurious modifier press or release is
@@ -588,6 +622,10 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
     func releaseHeldKeysOnFocusLoss() {
         keyboardClient?.releaseAllKeys()
         lastModifiers = []
+        // Focus is leaving: the host cursor must be the host's again, and a
+        // Command held at this moment will not get its release here (it goes to
+        // whoever gains focus), so clear the reveal state too.
+        pointerClient?.controller?.showHostCursor()
     }
 
     // MARK: - Edit Menu

@@ -31,6 +31,11 @@ final class PointerStatusModel: ObservableObject {
     /// ROM idle). Drives the quiet indicator in milestone 3.
     @Published private(set) var constrained = false
 
+    /// The quiet indicator text shown while the guest is holding the pointer
+    /// (a dialog pinning its arrow, *MOUSE OFF, the ROM idle). Shown in the
+    /// status bar when `constrained`, gone when it clears.
+    static let machineHoldsPointerText = "The machine holds the pointer"
+
     func apply(_ status: Beebium_PointerStatus) {
         observer = Self.observerKind(status.observer)
         guestPosition = status.hasGuestPosition
@@ -95,6 +100,38 @@ final class PointerController {
     /// themselves are never coalesced.
     private var lastLeftDisplayButtons: Set<Int>?
 
+    // MARK: - Cursor ownership (milestone 3)
+    //
+    // While the host pointer is over the display and the guest owns the pointer
+    // (the server reports it following, converged, and not constrained), the
+    // host cursor is hidden over the display so the guest's pointer is the only
+    // one the hand sees. Over the letterbox or outside the view it is always
+    // shown. Holding Command or the "Show Host Pointer" toggle reveals it. The
+    // decision is pure (`shouldHideHostCursor`); the controller holds the inputs
+    // and asks the seam to hide or show only when the answer changes.
+
+    /// Whether the host pointer is over the active display area (not the
+    /// letterbox, not off the view). Updated from each sample.
+    private var pointerOverDisplay = false
+
+    /// The host Command key, fed separately from the samples: the view drops a
+    /// sample made under Command (it is the host's qualifier), so Command's own
+    /// transitions reach the controller through `setCommandHeld`.
+    private var commandHeld = false
+
+    /// The "Show Host Pointer" View-menu toggle: when on, the host cursor is
+    /// always shown over the display, the loop unchanged.
+    private var showHostPointerAlways = false
+
+    /// The guest-pointer status the server reports, mirrored for the decision.
+    private var guestObserver: PointerObserverKind = .none
+    private var guestConverged = false
+    private var guestConstrained = false
+
+    /// The hidden state last asked of the seam, so an unchanged decision asks
+    /// for nothing.
+    private var cursorHidden = false
+
     init(device: PointerDevice?, sink: PointerStreamSink?) {
         self.device = device
         self.sink = sink
@@ -135,6 +172,7 @@ final class PointerController {
             if let pixel = framePixel(forNormalizedPoint: point),
                pixel.x.isFinite, pixel.y.isFinite {
                 lastLeftDisplayButtons = nil
+                pointerOverDisplay = true
                 var position = Beebium_FramePosition()
                 position.x = Float(pixel.x)
                 position.y = Float(pixel.y)
@@ -144,11 +182,72 @@ final class PointerController {
                 // which count as off the display -- or an ill-formed geometry
                 // that could only yield a non-finite pixel (which the server
                 // rejects). Either way the pointer is not over anything to hit.
+                pointerOverDisplay = false
                 emitLeftDisplay(pressed: pressed, device: device, sink: sink)
             }
         case .left:
+            pointerOverDisplay = false
             emitLeftDisplay(pressed: pressed, device: device, sink: sink)
         }
+
+        updateCursorOwnership()
+    }
+
+    // MARK: - Cursor ownership
+
+    /// The View toggle: when on, the host cursor is always shown over the
+    /// display.
+    func setShowHostPointerAlways(_ always: Bool) {
+        guard showHostPointerAlways != always else { return }
+        showHostPointerAlways = always
+        updateCursorOwnership()
+    }
+
+    /// The host Command key's state, fed from the view's modifier events.
+    func setCommandHeld(_ held: Bool) {
+        guard commandHeld != held else { return }
+        commandHeld = held
+        updateCursorOwnership()
+    }
+
+    /// The guest-pointer status the server reports, which decides ownership.
+    func updateGuestStatus(observer: PointerObserverKind, converged: Bool, constrained: Bool) {
+        guestObserver = observer
+        guestConverged = converged
+        guestConstrained = constrained
+        updateCursorOwnership()
+    }
+
+    /// Force the host cursor shown and forget the over-display and Command
+    /// state. Called on teardown (disconnect, focus loss) so the cursor is
+    /// never left hidden.
+    func showHostCursor() {
+        pointerOverDisplay = false
+        commandHeld = false
+        updateCursorOwnership()
+    }
+
+    /// Whether the host cursor should be hidden over the display. Pure, so each
+    /// combination is unit-tested. Hidden only while the pointer is over the
+    /// display, the guest owns it (an observer, converged, not constrained),
+    /// and neither reveal control is in force.
+    static func shouldHideHostCursor(overDisplay: Bool, observer: PointerObserverKind,
+                                     converged: Bool, constrained: Bool,
+                                     commandHeld: Bool, showAlways: Bool) -> Bool {
+        guard overDisplay else { return false }      // letterbox or off the view
+        if commandHeld || showAlways { return false }  // reveal controls
+        return observer != .none && converged && !constrained
+    }
+
+    private func updateCursorOwnership() {
+        guard let hostPointer else { return }
+        let hide = Self.shouldHideHostCursor(
+            overDisplay: pointerOverDisplay, observer: guestObserver,
+            converged: guestConverged, constrained: guestConstrained,
+            commandHeld: commandHeld, showAlways: showHostPointerAlways)
+        guard hide != cursorHidden else { return }   // unchanged: ask for nothing
+        cursorHidden = hide
+        hostPointer.setCursorHidden(hide)
     }
 
     private func emit(_ input: Beebium_PointerEvent.OneOf_Input,

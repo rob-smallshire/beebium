@@ -235,6 +235,7 @@ struct BeebiumApp: App {
     @FocusedBinding(\.isImmersive) private var isImmersive
     @FocusedValue(\.pasteCoordinator) private var pasteCoordinator
     @FocusedValue(\.selectionCoordinator) private var selectionCoordinator
+    @AppStorage(PointerPreferences.showHostPointerKey) private var showHostPointer = false
     @StateObject private var keyboardMappingManager = KeyboardMappingManager()
     @StateObject private var connectWindowState = ConnectWindowState.shared
     @Environment(\.openWindow) private var openWindow
@@ -263,6 +264,11 @@ struct BeebiumApp: App {
                 }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(isImmersive == nil)
+
+                // A checkmark state control: when on, the host cursor stays
+                // visible over the display even while the guest owns the
+                // pointer (the loop is unchanged). Persisted; default off.
+                Toggle("Show Host Pointer", isOn: $showHostPointer)
             }
             CommandGroup(before: .sidebar) {
                 Button(showSidebar == true ? "Hide Sidebar" : "Show Sidebar") {

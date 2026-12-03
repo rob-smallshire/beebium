@@ -144,6 +144,30 @@ protocol PointerStreamSink: AnyObject {
 // selection does (`MetalRenderer` is the live source, a crafted geometry the
 // test source), so the two never drift and there is one geometry seam.
 
+// MARK: - Preferences
+
+/// The persisted "Show Host Pointer" View-menu setting, behind one key so the
+/// menu (`@AppStorage`) and the client read the same place. Default off: the
+/// ownership rule hides the host cursor when the guest owns the pointer unless
+/// the user turns this on. Takes an injectable `UserDefaults` so a test uses an
+/// isolated suite and never touches the host's real settings.
+struct PointerPreferences {
+    static let showHostPointerKey = "ShowHostPointer"
+
+    var defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// Whether the host cursor is always shown over the display. `false` when
+    /// unset, which is the default.
+    var showHostPointer: Bool {
+        get { defaults.bool(forKey: Self.showHostPointerKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.showHostPointerKey) }
+    }
+}
+
 // MARK: - View routing (pure, testable)
 
 /// Whether a plain mouse interaction over the machine view is the guest

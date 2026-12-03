@@ -15,46 +15,75 @@ import AppKit
 /// The production `HostPointer`: the one place the client touches the real host
 /// cursor. Events arrive from the machine view, which reads them off `NSEvent`
 /// and calls `viewPointer(...)` (the protocol's default turns them into
-/// samples); the cursor is controlled through `NSCursor`.
+/// samples); the cursor is hidden and shown through `NSCursor`.
+///
+/// Hiding is a per-view invisible cursor, not `NSCursor.hide()`: a transparent
+/// `NSCursor` installed as the machine view's cursor rect (see the view's
+/// `resetCursorRects`). AppKit confines it to the view and restores the real
+/// cursor the instant the pointer leaves, when the window deactivates, or when
+/// this seam goes away, so nothing can be left hidden. The transparent
+/// `NSCursor` lives here and nowhere else.
 ///
 /// The concrete type is file-private on purpose. The test target links the app
 /// and sees its `internal` symbols, so making this `private` is what keeps a
 /// test from naming or constructing it -- the test drives the controller
-/// through the `HostPointer` protocol with a fake. No cursor is hidden this
-/// milestone (`setCursorHidden` is milestone 3's), and nothing here moves,
-/// warps or dissociates the cursor; that too is milestone 3, added behind this
-/// same seam.
+/// through the `HostPointer` protocol with a fake that records the hide/show
+/// calls and never touches a real cursor.
 private final class SystemHostPointer: HostPointer {
     var onSample: ((HostPointerSample) -> Void)?
 
-    /// How many unbalanced hide requests are outstanding. `NSCursor.hide()` and
-    /// `.unhide()` are a counted pair application-wide, so the seam balances
-    /// them and never leaves the cursor hidden.
-    private var hiddenDepth = 0
+    /// The machine view whose cursor rect carries the invisible cursor. Weak:
+    /// the view owns this seam.
+    private weak var view: KeyboardMTKView?
+
+    /// Whether the invisible cursor rect should be installed. The view's
+    /// `resetCursorRects` reads it through the provider below.
+    private var cursorHidden = false
+
+    /// A fully transparent 1x1 cursor: the host cursor made invisible over the
+    /// view without hiding the application-wide cursor.
+    private let invisibleCursor: NSCursor = {
+        let image = NSImage(size: NSSize(width: 1, height: 1))
+        image.lockFocus()
+        NSColor.clear.set()
+        NSBezierPath.fill(NSRect(x: 0, y: 0, width: 1, height: 1))
+        image.unlockFocus()
+        return NSCursor(image: image, hotSpot: .zero)
+    }()
+
+    /// Wire the seam to the view: the view asks the provider, from its
+    /// `resetCursorRects`, for the cursor to install (the invisible one while
+    /// hidden, nil otherwise, which leaves the real cursor).
+    func attach(to view: KeyboardMTKView) {
+        self.view = view
+        view.hostCursorRectProvider = { [weak self] in
+            (self?.cursorHidden ?? false) ? self?.invisibleCursor : nil
+        }
+    }
 
     func setCursorHidden(_ hidden: Bool) {
-        if hidden {
-            hiddenDepth += 1
-            NSCursor.hide()
-        } else if hiddenDepth > 0 {
-            hiddenDepth -= 1
-            NSCursor.unhide()
-        }
+        guard hidden != cursorHidden else { return }
+        cursorHidden = hidden
+        // Re-evaluate the cursor rect now, so a change with no mouse movement
+        // (a status, Command, or toggle change) takes effect at once.
+        view?.refreshHostCursorRects()
     }
 
     deinit {
-        // Never leave the shared cursor hidden if we go away mid-hide.
-        while hiddenDepth > 0 {
-            hiddenDepth -= 1
-            NSCursor.unhide()
-        }
+        // The provider is weak on self, so once this seam is gone it returns
+        // nil and the real cursor shows; make that take effect immediately.
+        cursorHidden = false
+        view?.refreshHostCursorRects()
     }
 }
 
-/// Build the production host-pointer seam. Internal so the view wiring can
-/// install it; the concrete type stays file-private, so a test that reaches for
-/// the production implementation cannot name it.
+/// Build the production host-pointer seam and wire it to the view for cursor
+/// control. Internal so the view wiring can install it; the concrete type stays
+/// file-private, so a test that reaches for the production implementation
+/// cannot name it.
 @MainActor
-func makeSystemHostPointer() -> HostPointer {
-    SystemHostPointer()
+func makeSystemHostPointer(for view: KeyboardMTKView) -> HostPointer {
+    let seam = SystemHostPointer()
+    seam.attach(to: view)
+    return seam
 }

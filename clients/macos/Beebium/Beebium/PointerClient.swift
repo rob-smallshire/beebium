@@ -54,6 +54,11 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
     private weak var geometrySource: RenderGeometrySource?
     private var viewSize: CGSize?
 
+    /// The "Show Host Pointer" View-menu toggle, persisted in UserDefaults and
+    /// pushed down from the SwiftUI layer. Kept so a controller built later (on
+    /// ListPointers) starts with the current value.
+    private var showHostPointerAlways = false
+
     func connect(channel: GRPCChannel) {
         client = Beebium_PointerServiceNIOClient(channel: channel)
         Task { @MainActor in await self.refreshAndStart() }
@@ -93,6 +98,13 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
         controller?.viewSize = size
     }
 
+    /// Set the "Show Host Pointer" toggle. Stored (so a controller built later
+    /// picks it up) and pushed to the live controller.
+    func setShowHostPointerAlways(_ always: Bool) {
+        showHostPointerAlways = always
+        controller?.setShowHostPointerAlways(always)
+    }
+
     private func wireControllerIfPossible() {
         guard let controller, let hostPointer, let geometrySource else { return }
         controller.viewSize = viewSize
@@ -126,6 +138,7 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
     private func startStreaming(device: PointerDevice, client: Beebium_PointerServiceNIOClient) {
         let controller = PointerController(device: device, sink: self)
         self.controller = controller
+        controller.setShowHostPointerAlways(showHostPointerAlways)
         wireControllerIfPossible()
 
         let call = client.streamPointer()
@@ -155,6 +168,11 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
             Task { @MainActor [weak self] in
                 guard let self, generation == self.statusGeneration else { return }
                 self.statusModel.apply(status)
+                // The same status drives the cursor-ownership decision.
+                self.controller?.updateGuestStatus(
+                    observer: PointerStatusModel.observerKind(status.observer),
+                    converged: status.converged,
+                    constrained: status.constrained)
             }
         }
         statusCall = call
@@ -163,6 +181,8 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
     /// End the `StreamPointer` call. Releases every button on the server and
     /// lets the server exit; idempotent.
     private func endStream() {
+        // Never leave the host cursor hidden when the stream goes away.
+        controller?.showHostCursor()
         if let streamCall {
             _ = streamCall.sendEnd()
         }

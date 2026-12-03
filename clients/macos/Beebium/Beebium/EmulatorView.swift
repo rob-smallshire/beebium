@@ -88,7 +88,7 @@ struct EmulatorView: NSViewRepresentable {
         // and let the view feed it and the client drive it. The seam is kept
         // even when no device is attached; the view forwards nothing until a
         // device's stream is active, so it behaves as before meanwhile.
-        let hostPointer = makeSystemHostPointer()
+        let hostPointer = makeSystemHostPointer(for: mtkView)
         mtkView.hostPointer = hostPointer
         mtkView.pointerClient = pointerClient
         pointerClient.setHostPointer(hostPointer)
