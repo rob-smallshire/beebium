@@ -95,6 +95,7 @@
 		35CCC11B17FEB11EF5844F10 /* KeyboardMappingFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BB655B9391362AB6D1F5101 /* KeyboardMappingFileTests.swift */; };
 		361BFD07D5C734F4857DAEFF /* AudioLimiterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3162BA8FF05AE79259EC5AA /* AudioLimiterTests.swift */; };
 		3F667D2AC8607EDEAE5AEC00 /* PointerControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 196E25E17BDD25811809E7EA /* PointerControllerTests.swift */; };
+		36613C15AB2286D7B21D0660 /* TestsAvoidRealCursorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6026FFA7539758B21A3F0D1B /* TestsAvoidRealCursorTests.swift */; };
 		3922D2EE613A705A5EC066D7 /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1E96BF7B20865AFD600D53F /* JSONValue.swift */; };
 		3939CC1082E3E030342C0A0C /* MosSchemaSectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56859CE870DD7B8CD302515 /* MosSchemaSectionTests.swift */; };
 		394059FE9C2A8CC58886CC50 /* PeripheralsModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4F91689B09CACC55C956BA2 /* PeripheralsModeView.swift */; };
@@ -707,6 +708,7 @@
 		F309AF35B280ABE8DDCE6E15 /* MemoryModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryModeView.swift; sourceTree = "<group>"; };
 		F3162BA8FF05AE79259EC5AA /* AudioLimiterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioLimiterTests.swift; sourceTree = "<group>"; };
 		196E25E17BDD25811809E7EA /* PointerControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerControllerTests.swift; sourceTree = "<group>"; };
+		6026FFA7539758B21A3F0D1B /* TestsAvoidRealCursorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestsAvoidRealCursorTests.swift; sourceTree = "<group>"; };
 		F33A5D132AFA4CD909D300ED /* EconetStationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EconetStationTests.swift; sourceTree = "<group>"; };
 		F37B21F11E49C33D674D902C /* library.grpc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = library.grpc.swift; sourceTree = "<group>"; };
 		F4F91689B09CACC55C956BA2 /* PeripheralsModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeripheralsModeView.swift; sourceTree = "<group>"; };
@@ -1089,6 +1091,7 @@
 				2032E94043C24124273018D1 /* AudioEngineOutputTests.swift */,
 				F3162BA8FF05AE79259EC5AA /* AudioLimiterTests.swift */,
 				196E25E17BDD25811809E7EA /* PointerControllerTests.swift */,
+				6026FFA7539758B21A3F0D1B /* TestsAvoidRealCursorTests.swift */,
 				D0D01B8A395DCAD93419F4DD /* AudioMixerStateTests.swift */,
 				1576454956E7BA5E1797A53F /* AudioPreRollTests.swift */,
 				CB59783F295E0122C4DF3A8D /* AudioRendererTests.swift */,
@@ -1333,6 +1336,7 @@
 				17235882C914C21F8A259D93 /* AudioEngineOutputTests.swift in Sources */,
 				361BFD07D5C734F4857DAEFF /* AudioLimiterTests.swift in Sources */,
 				3F667D2AC8607EDEAE5AEC00 /* PointerControllerTests.swift in Sources */,
+				36613C15AB2286D7B21D0660 /* TestsAvoidRealCursorTests.swift in Sources */,
 				9B710F684F62B2B4976E205E /* AudioMixerStateTests.swift in Sources */,
 				418D98871B7DBD60523323D9 /* AudioPreRollTests.swift in Sources */,
 				0C7D8FBEE3E4006E99C883D0 /* AudioRendererTests.swift in Sources */,

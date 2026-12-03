@@ -16,7 +16,8 @@ import XCTest
 /// The pointing-device hover path, driven entirely through the `HostPointer`
 /// seam with a fake: no window, no channel, and -- by construction -- no real
 /// cursor. The production seam (`SystemHostPointer`) is file-private and cannot
-/// be named here, so a test cannot reach the real `NSCursor`/`NSEvent` path.
+/// be named here, so a test cannot reach the real cursor or event APIs. A
+/// separate guard (TestsAvoidRealCursorTests) enforces that none is named.
 @MainActor
 final class PointerControllerTests: XCTestCase {
 
