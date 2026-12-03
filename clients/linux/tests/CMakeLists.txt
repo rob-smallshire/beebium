@@ -320,6 +320,14 @@ beebium_linux_add_test(test_cartridge_launch QT
 target_compile_definitions(test_cartridge_launch PRIVATE
     BEEBIUM_TEST_SERVER_FILEPATH="${BEEBIUM_TEST_SERVER_FILEPATH}")
 
+# Against a real server with an AMX Mouse, gated on BEEBIUM_POINTER_INTEGRATION.
+beebium_linux_add_test(test_pointer_server QT
+    SOURCES test_pointer_server.cpp
+    LIBRARIES beebium_linux_app)
+target_compile_definitions(test_pointer_server PRIVATE
+    BEEBIUM_TEST_SERVER_FILEPATH="${BEEBIUM_TEST_SERVER_FILEPATH}"
+    BEEBIUM_ROMS_DIRPATH="${BEEBIUM_REPO_DIRPATH}/roms")
+
 # The disc library against the beebium-model-b-plus-128k beside that server,
 # gated further on BEEBIUM_LIBRARY_INTEGRATION, since it spawns a server.
 beebium_linux_add_test(test_library_launch QT

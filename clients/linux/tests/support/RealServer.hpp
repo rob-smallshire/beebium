@@ -23,6 +23,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QString>
+#include <QStringList>
 #include <QTcpServer>
 
 #include <chrono>
@@ -72,10 +73,12 @@ public:
 
     // Started and answering on its port, or false with the server's words
     // in `output()`.
-    bool start(std::chrono::milliseconds timeout = std::chrono::seconds(30)) {
+    bool start(std::chrono::milliseconds timeout = std::chrono::seconds(30),
+               const QStringList& machine_arguments = {}) {
         port_ = free_port();
         process_.setProgram(executable_filepath());
-        process_.setArguments({QStringLiteral("--port"), QString::number(port_)});
+        process_.setArguments(QStringList{QStringLiteral("--port"), QString::number(port_)} +
+                              machine_arguments);
         process_.setProcessChannelMode(QProcess::MergedChannels);
         process_.start();
         if (!process_.waitForStarted(5000)) {
