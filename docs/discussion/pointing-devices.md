@@ -88,7 +88,7 @@ Consequences for the design:
   and a ROM that copes with a real mouse copes with Beebium at that ceiling.
 - The RB2 gives 200 pulses per ball revolution on a 57 mm ball. No
   counts-per-inch figure for the AMX mouse was found in any source; it only
-  matters for the default gain of captured mode (section 5.3), where it is a
+  matters for the default gain under capture (section 5.3), where it is a
   tunable, and for nothing in hover mode.
 - The AMX ROM adds 2^sx graphics units per count (`*SENSITIVITY`, default
   sx=2, so 4 units, one MODE 4 pixel) into a 0 to 1279 by 0 to 1023 space
@@ -145,7 +145,7 @@ Rules the engine keeps, each pinned by a unit test:
 - The backlog is bounded. An owed count beyond the bound is dropped, never
   banked: a flick must not leave the guest pointer travelling after the hand
   has stopped. In hover mode the loop re-derives the target from the host's
-  position anyway; in captured mode the drop is the lesser evil, as MAME
+  position anyway; under capture the drop is the lesser evil, as MAME
   found.
 - No gating on the guest's IFR by default. BeebEm and B-Em refuse the next
   edge until the ROM has cleared the previous flag, which paces motion by the
@@ -207,7 +207,7 @@ service PointerService {
   host points together with the view's size in points, so the server can
   express the delta as a fraction of the screen; plus the state of every
   button and a client sequence number. Position events are hover mode;
-  motion events are captured mode (section 5). The stream ending releases
+  motion events are capture (section 5.2). The stream ending releases
   every button, as focus loss does on the keyboard.
 - `WatchPointerStatus`: a server stream, on change: the mode the server is
   in (hover, captured), the observer in use (guest memory, sprite, none),
@@ -290,12 +290,19 @@ cursor is never warped, in either mode.
 
 ## 5. The host side (clients)
 
-Two modes, as the third #211 note has them. Both exist because they suit
-different software: hover for the desktop-like AMX programs where the user
-also wants the host's menus and other windows, captured for anything where
-the guest pointer should be the only pointer.
+One mode, hover, which the third #211 note calls uncaptured, with capture
+kept as an explicit command for the rare software that needs it rather than
+as a second mode the user must understand. With the ownership rule of 5.1,
+hover over the display already feels like capture: host cursor hidden, guest
+pointer under the hand, clicks delivered; in immersive mode the display fills
+the screen and hover is capture in all but name. What capture adds (the user
+is pinned by a guest constraint, the hand never meets the display's edge in a
+purely relative-use program) is marginal on the Beeb, and what it costs (a
+chord, a stolen first click, focus-loss rules, a title marker, a second mental
+model) is exactly the part of every surveyed emulator its users complain
+about.
 
-### 5.1 Hover mode (default while a pointer is attached)
+### 5.1 Hover mode (the mode)
 
 The host cursor is visible and the loop keeps the guest pointer under it
 whenever it is over the machine view. Transitions:
@@ -348,27 +355,28 @@ Cmd-drag selection on macOS and its Linux equivalent keep working: the
 display view already reserves the plain drag for the machine and the
 qualified drag for selection.
 
-### 5.2 Captured mode
+### 5.2 Capture (a command, built only if needed)
 
-Entered by a click on the machine view (configurable, b2's "capture on
-click") or by a command whose shortcut is always honoured, left by a chord
-(Ctrl+Alt as BeebEm, or the client's immersive-exit chord), by focus loss
-or by the window closing, with every button released on leaving. While
-captured the host cursor is hidden and the view owns relative motion (macOS:
+"Capture Pointer", a command with a shortcut that is always honoured, for
+software that uses the mouse as a purely relative device or that must pin the
+user as it pins its arrow. Left by a chord (Ctrl+Alt as BeebEm, or the
+client's immersive-exit chord), by focus loss or by the window closing, with
+every button released on leaving. While captured the host cursor is hidden
+and the view owns relative motion (macOS:
 `CGAssociateMouseAndMouseCursorPosition(false)` with `NSEvent` deltas, as
 games do; Linux: X11 pointer grab with XInput2 raw motion, Wayland pointer
-constraints and relative pointer, which Qt 6 does not expose publicly and
-which is a client-round question). The client sends motion events. The
-guest pointer is the only pointer the user sees, so a guest constraint just
-works. The state is shown as the window's immersive and captured states are
-today. On release the host cursor is shown where the guest pointer was, when
-an observer gives that position, so nothing jumps.
+constraints and relative pointer, which Qt 6 does not expose publicly). The
+client sends motion events. On release the host cursor is shown where the
+guest pointer is, when an observer gives that position, so nothing jumps. No
+capture-on-click: a click over the display is the guest's. This is built
+after the Linux client, and only if milestone 3's measurements turn up
+software that hover cannot serve.
 
 ### 5.3 Velocity
 
 In hover mode velocity needs no tuning: the guest pointer follows the host
 pointer, whose motion the host already accelerates and scales to the user's
-taste. In captured mode the server converts a host delta into counts as
+taste. Under capture the server converts a host delta into counts as
 `delta_points * (guest_width_units / view_width_points) / gain`, with the
 remainder carried (BeebEm's scaler), so moving the hand by a given distance
 moves the guest pointer the same fraction of the screen that the host
@@ -427,16 +435,19 @@ later rounds. Whether any of it enters the library is a curation decision.
 1. **Engine and device**: quadrature engine, pin maps, `amx-mouse` extension,
    the core tests, a test-only way to request counts; OSWORD 64 from disc on
    a Model B. No service yet.
-2. **Service and captured mode**: `PointerService`, Python and TypeScript
-   bindings, the macOS client's captured mode. Open loop. This alone is at
-   least as good as any emulator surveyed.
-3. **Observers and hover mode**: the perturbation search and its cache, the
-   loop, `PointerStatus`, the macOS client's hover mode and indicator, the
-   sprite observer if the AMX programs need it.
-4. **Linux client**: both modes, with the Wayland question answered.
+2. **Service and hover, open loop**: `PointerService`, Python and
+   TypeScript bindings, the macOS client's hover mode with the host cursor
+   visible, the hold-to-reveal key and the View menu toggle. Two pointers
+   that may drift, for one milestone.
+3. **Observers and the ownership rule**: the passive memory search and its
+   cache, the loop, `PointerStatus`, the hidden cursor over the display, the
+   constrained indicator, the sprite observer if the AMX programs need it,
+   and the measurements of 4.1 and 5.2.
+4. **Linux client**: hover, with the Wayland question answered if capture
+   is ever built.
 5. **The RB2 tracker ball**, then the 512 mouse: the Compact pin map, their
    extensions, the RB2's ceiling; the Watford mouse and others as their
-   wiring is confirmed.
+   wiring is confirmed. Capture, if milestone 3 showed a need.
 6. **Library**: the AMX presets and whatever curation admits.
 
 ## 9. Open points
