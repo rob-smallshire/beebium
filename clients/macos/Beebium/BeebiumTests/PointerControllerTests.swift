@@ -1,0 +1,333 @@
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+import XCTest
+@testable import Beebium
+
+/// The pointing-device hover path, driven entirely through the `HostPointer`
+/// seam with a fake: no window, no channel, and -- by construction -- no real
+/// cursor. The production seam (`SystemHostPointer`) is file-private and cannot
+/// be named here, so a test cannot reach the real `NSCursor`/`NSEvent` path.
+@MainActor
+final class PointerControllerTests: XCTestCase {
+
+    // MARK: - Fakes
+
+    /// Records every event the controller sends, in order.
+    private final class FakeSink: PointerStreamSink {
+        var events: [Beebium_PointerEvent] = []
+        func send(_ event: Beebium_PointerEvent) { events.append(event) }
+    }
+
+    /// A host-pointer seam a test feeds. Uses the protocol's default sample
+    /// building, and records the cursor calls so a test can prove none happen.
+    private final class FakeHostPointer: HostPointer {
+        var onSample: ((HostPointerSample) -> Void)?
+        var cursorHiddenCalls: [Bool] = []
+        func setCursorHidden(_ hidden: Bool) { cursorHiddenCalls.append(hidden) }
+    }
+
+    /// Returns a crafted render geometry, so the view-to-frame mapping can be
+    /// checked at more than one window size.
+    private final class FakeGeometrySource: RenderGeometrySource {
+        var geometry: ScreenRenderGeometry?
+        func captureRenderGeometry() -> ScreenRenderGeometry? { geometry }
+    }
+
+    // MARK: - Helpers
+
+    /// The AMX mouse's buttons, in the device's left-to-right order.
+    private let amx = PointerDevice(
+        id: "amx-mouse", displayName: "AMX Mouse",
+        buttonIDs: ["execute", "move", "cancel"])
+
+    /// A plain 640x256 display with no borders and no edge margin, laid into a
+    /// drawable of the given size. With an aspect-matching drawable the picture
+    /// fills the view, so a normalised point maps linearly to frame pixels; a
+    /// wider or narrower drawable pillarboxes or letterboxes it.
+    private func geometry(drawable: CGSize) -> ScreenRenderGeometry {
+        ScreenRenderGeometry(
+            drawableSize: drawable,
+            textureSize: CGSize(width: 640, height: 256),
+            displaySize: CGSize(width: 640, height: 256),
+            totalSize: CGSize(width: 640, height: 256),
+            borderOffset: .zero,
+            parScale: 1.0,
+            interlaced: false,
+            edgeMargin: 0.0,
+            regions: [])
+    }
+
+    /// A controller wired to fresh fakes, with the view size and geometry set to
+    /// an aspect-correct `size` (so the picture fills the view). Returns the
+    /// pieces a test asserts on.
+    private func makeController(device: PointerDevice?, size: CGSize = CGSize(width: 640, height: 512))
+        -> (controller: PointerController, host: FakeHostPointer, sink: FakeSink, geo: FakeGeometrySource) {
+        let sink = FakeSink()
+        let host = FakeHostPointer()
+        let geo = FakeGeometrySource()
+        geo.geometry = geometry(drawable: size)
+        let controller = PointerController(device: device, sink: sink)
+        controller.viewSize = size
+        controller.attach(hostPointer: host, geometrySource: geo)
+        controller.beginStream()
+        retained.append(controller)
+        retained.append(host)
+        retained.append(sink)
+        retained.append(geo)
+        return (controller, host, sink, geo)
+    }
+
+    /// Keeps the controller and its fakes alive for the test's lifetime. The
+    /// controller holds the sink and the geometry weakly (as it does in the app,
+    /// where the client and the renderer own them), and the seam holds the
+    /// controller weakly, so without this they would deallocate the moment
+    /// `makeController` returned and nothing would be emitted.
+    private var retained: [AnyObject] = []
+
+    override func tearDown() {
+        retained.removeAll()
+        super.tearDown()
+    }
+
+    private func pressed(_ event: Beebium_PointerEvent, _ id: String) -> Bool {
+        event.buttons.first { $0.id == id }?.pressed ?? false
+    }
+
+    // MARK: - Nothing attached
+
+    func testNoDeviceSendsNothing() {
+        let (_, host, sink, _) = makeController(device: nil)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.left], optionHeld: false, commandHeld: false)
+        host.viewPointerLeft()
+        XCTAssertTrue(sink.events.isEmpty,
+                      "with no device listed, nothing is ever sent")
+    }
+
+    // MARK: - View point -> frame pixels
+
+    func testViewPointMapsToFramePixelsAtTwoWindowSizes() {
+        for size in [CGSize(width: 640, height: 512), CGSize(width: 1280, height: 1024)] {
+            let (_, host, sink, _) = makeController(device: amx, size: size)
+            host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                             buttons: [], optionHeld: false, commandHeld: false)
+            XCTAssertEqual(sink.events.count, 1)
+            guard case .position(let p)? = sink.events.first?.input else {
+                return XCTFail("expected a position event at \(size)")
+            }
+            // The centre of an aspect-correct view maps to the centre of the
+            // 640x256 frame, whatever the window size.
+            XCTAssertEqual(p.x, 320, accuracy: 0.5, "x at \(size)")
+            XCTAssertEqual(p.y, 128, accuracy: 0.5, "y at \(size)")
+        }
+    }
+
+    func testOffCentrePointMaps() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.25, y: 0.75),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        guard case .position(let p)? = sink.events.first?.input else {
+            return XCTFail("expected a position event")
+        }
+        XCTAssertEqual(p.x, 160, accuracy: 0.5)
+        XCTAssertEqual(p.y, 192, accuracy: 0.5)
+    }
+
+    // MARK: - Sequence
+
+    func testSequenceRisesWithinTheStream() {
+        let (_, host, sink, _) = makeController(device: amx)
+        for _ in 0..<3 {
+            host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                             buttons: [], optionHeld: false, commandHeld: false)
+        }
+        XCTAssertEqual(sink.events.map { $0.sequence }, [1, 2, 3])
+    }
+
+    func testBeginStreamRestartsTheSequence() {
+        let (controller, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        controller.beginStream()
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        XCTAssertEqual(sink.events.map { $0.sequence }, [1, 1])
+    }
+
+    // MARK: - Buttons
+
+    func testEveryEventCarriesEveryButton() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        XCTAssertEqual(sink.events.first?.buttons.map { $0.id }, ["execute", "move", "cancel"])
+    }
+
+    func testLeftMapsToFirstButton() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.left], optionHeld: false, commandHeld: false)
+        let event = sink.events[0]
+        XCTAssertTrue(pressed(event, "execute"))
+        XCTAssertFalse(pressed(event, "move"))
+        XCTAssertFalse(pressed(event, "cancel"))
+    }
+
+    func testRightMapsToThirdButton() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.right], optionHeld: false, commandHeld: false)
+        let event = sink.events[0]
+        XCTAssertTrue(pressed(event, "cancel"))
+        XCTAssertFalse(pressed(event, "execute"))
+        XCTAssertFalse(pressed(event, "move"))
+    }
+
+    func testMiddleMapsToSecondButton() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.middle], optionHeld: false, commandHeld: false)
+        let event = sink.events[0]
+        XCTAssertTrue(pressed(event, "move"))
+        XCTAssertFalse(pressed(event, "execute"))
+        XCTAssertFalse(pressed(event, "cancel"))
+    }
+
+    func testOptionClickIsTheMiddleButton() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.left], optionHeld: true, commandHeld: false)
+        let event = sink.events[0]
+        XCTAssertTrue(pressed(event, "move"), "Option-left is the middle button")
+        XCTAssertFalse(pressed(event, "execute"))
+    }
+
+    // MARK: - Command and selection never reach the guest
+
+    func testCommandHeldSendsNothing() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.left], optionHeld: false, commandHeld: true)
+        XCTAssertTrue(sink.events.isEmpty, "a Command input never reaches the guest")
+    }
+
+    func testRoutingReservesCommandAndSelectionForTheHost() {
+        XCTAssertTrue(PointerInputRouting.reachesGuest(commandHeld: false, selectionActive: false))
+        XCTAssertFalse(PointerInputRouting.reachesGuest(commandHeld: true, selectionActive: false),
+                       "Command is the host's qualifier")
+        XCTAssertFalse(PointerInputRouting.reachesGuest(commandHeld: false, selectionActive: true),
+                       "a live selection owns the drag")
+    }
+
+    // MARK: - Leaving the display
+
+    func testLeavingTheViewSendsLeftDisplayOnce() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointerLeft()
+        host.viewPointerLeft()
+        XCTAssertEqual(sink.events.count, 1, "a run of leaves is not resent")
+        guard case .leftDisplay(let gone)? = sink.events.first?.input else {
+            return XCTFail("expected a left_display event")
+        }
+        XCTAssertTrue(gone)
+    }
+
+    func testPointInTheLetterboxIsOffTheDisplay() {
+        // A drawable far wider than the content pillarboxes it: a point near the
+        // left edge lands in the background, off the display.
+        let (controller, host, sink, geo) = makeController(device: amx)
+        let wide = CGSize(width: 2560, height: 256)
+        geo.geometry = geometry(drawable: wide)
+        controller.viewSize = wide  // the mapping uses the live window shape
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.02, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        guard case .leftDisplay? = sink.events.first?.input else {
+            return XCTFail("a point in the pillarbox is off the display")
+        }
+    }
+
+    func testReturningOverTheViewSendsAPositionAfterALeave() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointerLeft()
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        XCTAssertEqual(sink.events.count, 2)
+        guard case .leftDisplay? = sink.events[0].input,
+              case .position? = sink.events[1].input else {
+            return XCTFail("expected left_display then a position")
+        }
+    }
+
+    // MARK: - Pointer id on every event
+
+    func testEveryEventNamesThePointer() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [], optionHeld: false, commandHeld: false)
+        host.viewPointerLeft()
+        XCTAssertEqual(Set(sink.events.map { $0.pointerID }), ["amx-mouse"])
+    }
+
+    // MARK: - No cursor touched this milestone
+
+    func testCursorIsNeverHiddenInMilestone2() {
+        let (_, host, sink, _) = makeController(device: amx)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.left], optionHeld: false, commandHeld: false)
+        host.viewPointerLeft()
+        XCTAssertFalse(sink.events.isEmpty)
+        XCTAssertTrue(host.cursorHiddenCalls.isEmpty,
+                      "hover mode keeps the host cursor visible; nothing hides it")
+    }
+
+    // MARK: - Status model
+
+    func testStatusModelReflectsTheGuestPosition() {
+        let model = PointerStatusModel()
+        var status = Beebium_PointerStatus()
+        status.observer = .memory
+        var position = Beebium_FramePosition()
+        position.x = 100
+        position.y = 50
+        status.guestPosition = position
+        status.converged = true
+        status.constrained = false
+        model.apply(status)
+        XCTAssertEqual(model.observer, .memory)
+        XCTAssertEqual(model.guestPosition, CGPoint(x: 100, y: 50))
+        XCTAssertTrue(model.converged)
+        XCTAssertFalse(model.constrained)
+    }
+
+    func testStatusModelHasNoGuestPositionUntilThereIsOne() {
+        let model = PointerStatusModel()
+        var status = Beebium_PointerStatus()
+        status.observer = .none
+        status.constrained = true
+        model.apply(status)
+        XCTAssertNil(model.guestPosition, "absent until the server has a position")
+        XCTAssertEqual(model.observer, .none)
+        XCTAssertTrue(model.constrained)
+    }
+
+    // MARK: - Button mapping (pure)
+
+    func testButtonMappingByIndex() {
+        XCTAssertEqual(PointerController.pressedDeviceButtonIndices(buttons: [.left], option: false), [0])
+        XCTAssertEqual(PointerController.pressedDeviceButtonIndices(buttons: [.middle], option: false), [1])
+        XCTAssertEqual(PointerController.pressedDeviceButtonIndices(buttons: [.right], option: false), [2])
+        XCTAssertEqual(PointerController.pressedDeviceButtonIndices(buttons: [.left], option: true), [1])
+        XCTAssertEqual(
+            PointerController.pressedDeviceButtonIndices(buttons: [.left, .right], option: false), [0, 2])
+    }
+}

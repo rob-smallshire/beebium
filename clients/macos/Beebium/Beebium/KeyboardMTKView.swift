@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -50,6 +50,22 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
     /// Track previous modifier flags for change detection
     private var lastModifiers: NSEvent.ModifierFlags = []
 
+    /// The host-pointer seam this view feeds in hover mode (the future BBC
+    /// mouse, now built). The view reads mouse events off AppKit and hands the
+    /// seam a normalised point and the buttons; the seam's controller maps that
+    /// to the guest. nil until wired, and only consulted while a pointing
+    /// device is active. Held strongly: the view is the seam's owner (the
+    /// client keeps only a weak reference), so it lives as long as the view.
+    var hostPointer: HostPointer?
+
+    /// The pointer client, consulted for whether a pointing device is attached
+    /// (so the view behaves exactly as before when none is) and told the view's
+    /// size for the view-to-frame mapping.
+    weak var pointerClient: PointerClient?
+
+    /// Tracking area for hover (mouse-moved) and enter/leave over the view.
+    private var pointerTrackingArea: NSTrackingArea?
+
     // MARK: - First Responder
 
     override var acceptsFirstResponder: Bool {
@@ -84,6 +100,7 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
             coordinator.cancel()
             return
         }
+        if forwardPointerIfActive(event) { return }
         super.mouseDown(with: event)
     }
 
@@ -92,6 +109,7 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
             coordinator.update(toNormalizedPoint: normalizedPoint(for: event))
             return
         }
+        if forwardPointerIfActive(event) { return }
         super.mouseDragged(with: event)
     }
 
@@ -99,7 +117,110 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
     /// the interpretation and copy. Escape or a plain click dismisses it.
     override func mouseUp(with event: NSEvent) {
         if let coordinator = selectionCoordinator, coordinator.isSelecting { return }
+        if forwardPointerIfActive(event) { return }
         super.mouseUp(with: event)
+    }
+
+    // MARK: - Pointing device (hover mode)
+
+    // The right and middle (other) buttons never drive text selection, so they
+    // forward straight to the pointing device. The full button state travels on
+    // every event (read from NSEvent.pressedMouseButtons), so whichever button
+    // triggered the event, the guest sees the complete picture.
+    override func rightMouseDown(with event: NSEvent) {
+        if forwardPointerIfActive(event) { return }
+        super.rightMouseDown(with: event)
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        if forwardPointerIfActive(event) { return }
+        super.rightMouseDragged(with: event)
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        if forwardPointerIfActive(event) { return }
+        super.rightMouseUp(with: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        if forwardPointerIfActive(event) { return }
+        super.otherMouseDown(with: event)
+    }
+
+    override func otherMouseDragged(with event: NSEvent) {
+        if forwardPointerIfActive(event) { return }
+        super.otherMouseDragged(with: event)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        if forwardPointerIfActive(event) { return }
+        super.otherMouseUp(with: event)
+    }
+
+    /// Hover: with a pointing device attached the guest pointer follows the host
+    /// pointer over the view even with no button down.
+    override func mouseMoved(with event: NSEvent) {
+        if forwardPointerIfActive(event) { return }
+        super.mouseMoved(with: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        forwardPointerIfActive(event)
+        super.mouseEntered(with: event)
+    }
+
+    /// Leaving the view tells the guest the host pointer went off the display,
+    /// so the guest pointer stays where it was rather than following off-screen.
+    override func mouseExited(with event: NSEvent) {
+        if pointerIsActive { hostPointer?.viewPointerLeft() }
+        super.mouseExited(with: event)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = pointerTrackingArea {
+            removeTrackingArea(existing)
+            pointerTrackingArea = nil
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self, userInfo: nil)
+        addTrackingArea(area)
+        pointerTrackingArea = area
+    }
+
+    /// Whether a pointing device is attached and streaming. When false, the
+    /// view forwards nothing and behaves exactly as it did before.
+    private var pointerIsActive: Bool { pointerClient?.controller != nil }
+
+    /// Forward one host mouse event to the pointing device, if one is active and
+    /// the event is the guest's (not a Command qualifier and not a live
+    /// selection). Returns whether it was forwarded, so the caller can fall
+    /// through to the default handling when it was not.
+    @discardableResult
+    private func forwardPointerIfActive(_ event: NSEvent) -> Bool {
+        guard pointerIsActive, let hostPointer else { return false }
+        let selecting = selectionCoordinator?.isSelecting ?? false
+        let command = event.modifierFlags.contains(.command)
+        guard PointerInputRouting.reachesGuest(
+            commandHeld: command, selectionActive: selecting) else { return false }
+        hostPointer.viewPointer(
+            movedToNormalizedPoint: normalizedPoint(for: event),
+            buttons: Self.hostButtons(fromPressedMask: NSEvent.pressedMouseButtons),
+            optionHeld: event.modifierFlags.contains(.option),
+            commandHeld: command)
+        return true
+    }
+
+    /// The host buttons down, from `NSEvent.pressedMouseButtons`: bit 0 left,
+    /// bit 1 right, bit 2 middle.
+    static func hostButtons(fromPressedMask mask: Int) -> HostButtons {
+        var buttons: HostButtons = []
+        if mask & (1 << 0) != 0 { buttons.insert(.left) }
+        if mask & (1 << 1) != 0 { buttons.insert(.right) }
+        if mask & (1 << 2) != 0 { buttons.insert(.middle) }
+        return buttons
     }
 
     /// The interpretation a held modifier selects: none is rows, Option is a
@@ -187,6 +308,7 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
         // with it -- otherwise a resize mid-selection leaves the highlights
         // fitted to the window as it was.
         selectionCoordinator?.viewSize = newSize
+        pointerClient?.updateViewSize(newSize)
         refreshSelectionOverlay()
     }
 

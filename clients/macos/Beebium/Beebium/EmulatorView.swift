@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -38,6 +38,9 @@ struct EmulatorView: NSViewRepresentable {
     /// Owns text selection and copy over the frozen display.
     var selectionCoordinator: SelectionCoordinator?
 
+    /// Drives the pointing device in hover mode (the AMX mouse and its kin).
+    @ObservedObject var pointerClient: PointerClient
+
     func makeNSView(context: Context) -> KeyboardMTKView {
         let mtkView = KeyboardMTKView()
 
@@ -66,6 +69,12 @@ struct EmulatorView: NSViewRepresentable {
             // The selection maps view points to frame pixels through the
             // renderer's geometry, so it needs the renderer as its source.
             selectionCoordinator?.geometrySource = renderer
+
+            // The pointing device maps the same way, so it takes the renderer's
+            // geometry too. The controller does not exist until ListPointers
+            // returns a device, so the client holds the geometry and wires it in
+            // then.
+            pointerClient.setGeometrySource(renderer)
         }
 
         // Wire up keyboard client for key events
@@ -73,6 +82,16 @@ struct EmulatorView: NSViewRepresentable {
         mtkView.pasteCoordinator = pasteCoordinator
         mtkView.selectionCoordinator = selectionCoordinator
         mtkView.videoClient = videoClient
+
+        // Pointing device (hover mode): install the production host-pointer seam
+        // -- the one place the client touches the real cursor and real events --
+        // and let the view feed it and the client drive it. The seam is kept
+        // even when no device is attached; the view forwards nothing until a
+        // device's stream is active, so it behaves as before meanwhile.
+        let hostPointer = makeSystemHostPointer()
+        mtkView.hostPointer = hostPointer
+        mtkView.pointerClient = pointerClient
+        pointerClient.setHostPointer(hostPointer)
 
         // Wire up indicator client and Touch Bar manager
         mtkView.indicatorClient = indicatorClient
@@ -131,7 +150,8 @@ struct EmulatorView_Previews: PreviewProvider {
             keyboardClient: KeyboardClient(),
             indicatorClient: IndicatorClient(),
             videoSettings: VideoSettings(),
-            bbcKeyCache: nil
+            bbcKeyCache: nil,
+            pointerClient: PointerClient()
         )
             .frame(width: 736, height: 576)
     }

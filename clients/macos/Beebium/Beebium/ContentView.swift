@@ -187,6 +187,7 @@ struct ContentView: View {
     @StateObject private var peripheralsClient = PeripheralsClient()
     @StateObject private var transportsClient = EconetTransportsClient()
     @StateObject private var sidewaysClient = SidewaysClient()
+    @StateObject private var pointerClient = PointerClient()
     /// The app's authoritative mirror of the machine's CAPS/SHIFT LOCK state,
     /// followed from the lock-LED change signal (issue #73).
     @StateObject private var lockReconciler = LockStateReconciler()
@@ -379,7 +380,8 @@ struct ContentView: View {
             videoSettings: videoSettings,
             bbcKeyCache: keyboardMappingManager.bbcKeyCache,
             pasteCoordinator: pasteCoordinator,
-            selectionCoordinator: selectionCoordinator
+            selectionCoordinator: selectionCoordinator,
+            pointerClient: pointerClient
         )
     }
 
@@ -648,6 +650,7 @@ struct ContentView: View {
             clientGroup.register(peripheralsClient)
             clientGroup.register(transportsClient)
             clientGroup.register(sidewaysClient)
+            clientGroup.register(pointerClient)
             clientGroup.registerVideoClient(videoClient)
 
             // Reconnecting the VideoClient re-establishes every stream (it owns
@@ -749,6 +752,7 @@ struct ContentView: View {
                 extensionUiClient.connect(channel: channel)
                 peripheralsClient.connect(channel: channel)
                 transportsClient.connect(channel: channel)
+                pointerClient.connect(channel: channel)
 
                 // Register this connection
                 if let window = currentWindow {
