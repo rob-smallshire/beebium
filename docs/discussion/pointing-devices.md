@@ -1,0 +1,415 @@
+# Pointing devices on the User Port: design outline
+
+Status: proposal, 2026-12-03. Drives #211 (AMX mouse) and the devices that
+follow it (the Marconi RB2 tracker ball, the Acorn Master 512 mouse, other
+mice). Companion material: `docs/pointing/emulator-survey.md` (how B-Em,
+BeebEm, b2, jsbeeb and MAME do it), `docs/pointing/amx-mouse/` (the AMX Mouse
+User Guide as text), and the three design notes on #211 (closing the loop on
+the guest's pointer, finding the guest's pointer variables by perturbation,
+guest-constrained pointers and the shared host cursor), which this outline
+assumes rather than repeats.
+
+## 1. The goal
+
+Using the host's pointing device as the guest's should feel natural: no
+jarring transitions, no second pointer wandering off from the first, no
+velocity mismatch between the hand and the guest's pointer, no cursor that
+appears and disappears at inconvenient moments, and a guest that constrains
+its pointer (a dialog that must be dismissed) is allowed to, without the
+emulator fighting the host's cursor to do it.
+
+The emulators surveyed fail this in characteristic ways: they stream deltas
+open-loop so the pointers drift (all), they bank an unbounded backlog of
+counts so the guest pointer keeps moving after the hand stops (B-Em, BeebEm,
+b2), they ask the user to tune a "map size" and an "adjust percentage" and
+then line the pointers up by dragging to the window edge (BeebEm), or they
+route pointer events to the guest without any capture at all (B-Em today).
+None observes where the guest's pointer actually is. That observation is the
+thing Beebium can do that they cannot, and it is the heart of this design.
+
+## 2. The hardware
+
+### 2.1 Wiring
+
+Two wirings cover every device in scope. The AMX column is confirmed by the
+AMX Mouse User Guide section 3.3 ("only 5 bits of the port, and CB1,CB2 are
+used: This leaves bits 1,3 and 4 available") and by the ROM code itself: both
+the AMX Super ROM 3.41 (Model B) and M3.61 (the Master release on the Super
+Art disc) set DDRB with `AND #&1A`, leaving PB0, PB2, PB5, PB6 and PB7 as
+inputs, enable only the CB1 and CB2 interrupts (`LDA #&98: STA &FE6E`), and
+never write PCR. The Compact column is the Marconi RB2 User Guide section 9,
+which MAME reproduces verbatim, and is also the Master 512 mouse's and
+Acorn's own mouse's.
+
+| Signal | AMX (BBC B, B+, Master 128) | Compact wiring (Master 512 mouse, Marconi RB2 / Acorn Tracker Ball) |
+|---|---|---|
+| X pulse (X1) | CB1 | CB1 |
+| Y pulse | CB2 (Y1) | CB2 (Y2) |
+| X second phase (X2) | PB0 | PB3 |
+| Y second phase | PB2 (Y2) | PB4 (Y1) |
+| Left button | PB5 | PB0 |
+| Middle button | PB6 | PB1 (absent on the two-button 512 mouse) |
+| Right button | PB7 | PB2 |
+| Unused, read 1 | PB1, PB3, PB4 | PB5, PB6, PB7 |
+| Buttons | active low | active low |
+
+### 2.2 "Direction plus clock" is quadrature
+
+#211 describes the AMX interface as turning each axis's quadrature pair into
+a direction level plus a movement clock. The survey corrects this: there is
+no such decoder. The RB2 guide describes the device as two trains of square
+waves whose phase relationship gives the direction; SmallyMouse2's author
+states the AMX mouse and the RB2 are electrically identical apart from the
+pin-out; and all four emulator cores that implement the AMX mouse model the
+"direction" bit as the second quadrature phase (b2 and B-Em toggle it on
+alternate edges, BeebEm inverts it when PCR selects the falling edge, MAME
+runs a four-phase Gray sequence). The ROM reads the second phase after the
+active edge of the first, and that read gives the direction; after the other
+edge the bit is the opposite.
+
+Consequences for the design:
+
+- One quadrature engine serves every device; only the pin map changes.
+- The engine drives the VIA's real CB1 and CB2 inputs and the port B bits.
+  PCR edge selection, latching and the independent-interrupt mode then come
+  out right with no knowledge of what the ROM programmed. BeebEm, the one
+  emulator that sets IFR bits directly, has to inspect PCR and clear both CB
+  flags on every IRB read, and breaks independent-interrupt mode doing so.
+- On the RB2 the Y pair is mirrored (the pulse line is Y2, the level line
+  Y1), so Y's phase order is the reverse of X's. MAME and b2 both reproduce
+  this; the pin map carries it as a per-axis phase order.
+
+### 2.3 Rates and resolution
+
+- The fastest a real mouse was measured to interrupt a Beeb is about 700 Hz
+  (b2's author, a Quest mouse). SmallyMouse2 has to rate-limit its output
+  for 8-bit VIAs, and AMX software on a Master was reported to fail when it
+  did not. So a ceiling near 1 kHz counts per second per axis is faithful,
+  and a ROM that copes with a real mouse copes with Beebium at that ceiling.
+- The RB2 gives 200 pulses per ball revolution on a 57 mm ball. No
+  counts-per-inch figure for the AMX mouse was found in any source; it only
+  matters for the default gain of captured mode (section 5.3), where it is a
+  tunable, and for nothing in hover mode.
+- The AMX ROM adds 2^sx graphics units per count (`*SENSITIVITY`, default
+  sx=2, so 4 units, one MODE 4 pixel) into a 0 to 1279 by 0 to 1023 space
+  that OSWORD 64 reports. `*MCURSOR ON` turns counts into cursor-key presses
+  instead. Harston's driver and the AMX ROM both read IFR, then IRB for the
+  direction, then write IFR to clear; buttons are read on demand through
+  INKEY, not in the handler.
+
+## 3. Architecture
+
+### 3.1 Who does what
+
+The division follows the controllers (`docs/analogue-port.md`, Controllers):
+the client owns the host hardware and the host's pointer; the server owns
+the emulated device and the relation between the two pointers. The server
+is the single source of truth for where the guest's pointer is and for how
+far the host's is from it. Clients report host pointer events and display
+what the server tells them; no client computes a mapping of its own.
+
+```
+host pointer events  --PointerService-->  Pointer target
+                                              |
+                                   Correspondence loop  <-- Observer (ROM workspace / sprite / none)
+                                              |
+                                      Quadrature engine  (per axis: counts, phases, ceiling)
+                                              |
+                                           Pin map   (AMX, Compact)
+                                              |
+                                   UserPortDevice: PB bits, CB1, CB2  -->  User VIA
+```
+
+### 3.2 The quadrature engine (`src/core`, no gRPC)
+
+Per axis: a signed count of edges still owed, the current phase (0 to 3),
+and the emulated-time instant at which the next phase step may occur. Each
+VIA tick (`UserPortDevice::update_control_lines` and `update_port_b` are
+called every tick, with CB1 and CB2 by reference, which is exactly the hook
+a scheduled edge needs) the engine advances at most one phase per axis when
+its interval has elapsed, forwards for a positive count and backwards for a
+negative one, and settles the second phase at the same tick as the first so
+the ROM reads a consistent pair. One count is two phase steps; the interval
+sets the ceiling (default one count per 1,024 2 MHz cycles, about 1 kHz,
+configurable per device because the RB2's hand speed differs from a mouse's).
+
+The engine is defined once and knows nothing about pins. The pin map turns
+(phase X, phase Y, buttons) into the port B byte and the two CB levels for a
+wiring; the AMX and Compact maps are two tables, including Y's phase order.
+
+Rules the engine keeps, each pinned by a unit test:
+
+- Edges happen in emulated time, so the counted deltas are identical at any
+  pacing (the keyboard rule; the test asserts on the server's accounting at
+  1x, 0.3x and 3x).
+- The backlog is bounded. An owed count beyond the bound is dropped, never
+  banked: a flick must not leave the guest pointer travelling after the hand
+  has stopped. In hover mode the loop re-derives the target from the host's
+  position anyway; in captured mode the drop is the lesser evil, as MAME
+  found.
+- No gating on the guest's IFR by default. BeebEm and B-Em refuse the next
+  edge until the ROM has cleared the previous flag, which paces motion by the
+  guest's reads; that is software-aware, not hardware, and both block Y on
+  X. A hardware-faithful ceiling plus the correspondence loop gets the same
+  effect (a missed count is an error the loop closes) without it. If
+  measurement shows a ROM losing counts at the ceiling, a per-axis gate can
+  be added behind a seam that lets the device see the User VIA's CB flags;
+  that is the one addition to `UserPortDevice` this design may need.
+
+### 3.3 The devices (extensions on `user-port`)
+
+Separate extensions, one per device a user would name, sharing the engine
+and the pin maps from a common library (as the serial extensions share
+`rfc2217-common`):
+
+| Extension | Display name | Wiring | Buttons, in the device's words |
+|---|---|---|---|
+| `amx-mouse` | AMX Mouse | AMX | Execute (left), Move (middle), Cancel (right) |
+| `marconi-rb2-trackerball` | Marconi RB2 Tracker Ball | Compact | Left, Middle, Right |
+| `acorn-master-512-mouse` (later) | Acorn Master 512 Mouse | Compact | Left, Right |
+
+Each attaches to `user-port` (occupancy 0..1, so it excludes the user-port
+RTC, as the real connector does), implements `UserPortDevice`, and registers
+itself as a pointer with the machine's pointer registry (section 3.4). No
+stock preset attaches one; a user adds it in New Machine or with
+`--amx-mouse`, as with the joystick, except the AMX software presets of
+section 7, which carry it. The wiring is a property of the device, never
+inferred from the coprocessor as B-Em and BeebEm infer the 512 wiring from
+the 80186: the Compact wiring is also the RB2's and is useful on a plain
+Master.
+
+### 3.4 `PointerService` (new proto, `pointer.proto`)
+
+Why not `ControllerService`: a controller's controls are absolute values set
+statelessly, and the server does no interpretation. A pointer is the reverse
+on both counts: the input is motion, relative or absolute to a view, and the
+server runs a stateful loop and has state to report back (where the guest's
+pointer is, whether it is constrained). Buttons travel in the same event
+stream as motion so a click lands at the position it was made at. A pointing
+device therefore does not appear in `ControllerService`; it appears here.
+Adding a service changes the protocol fingerprint, so this is a minor-version
+item.
+
+```
+service PointerService {
+  rpc ListPointers(ListPointersRequest) returns (ListPointersResponse);
+  rpc StreamPointer(stream PointerEvent) returns (StreamPointerResponse);
+  rpc WatchPointerStatus(WatchPointerStatusRequest) returns (stream PointerStatus);
+}
+```
+
+- `ListPointers`: each attached pointing device's id (the extension instance
+  id), display name, and its buttons by the device's names and order.
+- `StreamPointer`: a client-streaming RPC of events for one pointer. An event
+  carries either a **position** in frame pixel coordinates (the same frame
+  coordinates `ScreenGeometry` and screen-text selection use, so the client's
+  existing view-to-frame mapper serves) or a **motion** of signed deltas in
+  host points together with the view's size in points, so the server can
+  express the delta as a fraction of the screen; plus the state of every
+  button and a client sequence number. Position events are hover mode;
+  motion events are captured mode (section 5). The stream ending releases
+  every button, as focus loss does on the keyboard.
+- `WatchPointerStatus`: a server stream, on change: the mode the server is
+  in (hover, captured), the observer in use (ROM workspace, sprite, none),
+  the guest pointer's estimated position in frame pixels, whether the loop is
+  converged, whether the guest is constraining its pointer (section 4.3), and
+  the owed counts. Clients use it to decide cursor visibility and to show
+  the quiet indicator; tests use it to assert convergence.
+
+Python and TypeScript bindings follow the controller pattern
+(`bbc.pointer.move_to(x, y)`, `bbc.pointer.motion(dx, dy)`,
+`bbc.pointer.buttons(execute=True)`, `bbc.pointer.status()`).
+
+### 3.5 Coordinates
+
+The client speaks frame pixels. The server maps frame pixels to the guest's
+coordinate space using the current mode geometry it already has for
+`GetScreenGeometry`: the displayed area's position and size in the frame and
+the mode's pixel dimensions give graphics units (0 to 1279 by 0 to 1023,
+which is the AMX ROM's space and the one OSWORD 64 reports). For software
+that keeps its own space, the observer (section 4) reports in that
+software's units and the loop's gain estimate carries the conversion.
+
+## 4. The correspondence loop (server)
+
+This is the #211 design notes made concrete. The loop runs on the emulation
+thread from the pointer's tick, so everything it reads and emits is in
+emulated time.
+
+### 4.1 Observers
+
+In decreasing fidelity, tried in this order, with the choice reported in
+`PointerStatus`:
+
+1. **ROM workspace.** The guest's X and Y variables, found by the
+   perturbation search of the second #211 note: emit exactly N counts on one
+   axis under quiesce, diff RAM (main, shadow and sideways RAM through the
+   debugger's address-space views), keep bytes and little-endian pairs that
+   moved by N or a small multiple or fraction of it, repeat with the sign
+   reversed and on the other axis, intersect. The survivors are the ROM's
+   pair and, usually, the application's own pair; the multiple is the gain
+   (2^sx for the AMX ROM). Validated on every later batch, re-run when it
+   stops predicting. Cached by ROM fingerprint and application so a warm
+   start skips the search. For the AMX ROMs in the library the cache can be
+   seeded by running the search once at curation time.
+2. **The drawn pointer.** The pointer sprite located in the framebuffer by
+   differencing frames around an emitted batch; works for software that
+   counts edges itself and observes what the user sees, a frame late. The
+   screen-text library has the framebuffer access.
+3. **None.** Open loop with the default gain, which is what every other
+   emulator always is.
+
+### 4.2 Controller
+
+Error = target minus observed position, in guest units. Counts owed =
+error divided by the gain estimate, bounded. The engine emits them at a
+rate proportional to the error up to the ceiling, so the guest pointer's
+velocity follows the hand's for small errors and closes a large jump (the
+host pointer entering the view) in bounded time: 1,280 units at 4 per count
+is 320 counts, about a third of a second at the ceiling, so an entry jump
+should start the engine at the ceiling and ease off as the error closes.
+
+### 4.3 Saturation, not fighting
+
+When the observer reports the pointer not moving while counts are being
+emitted, the guest is clamping: at a screen edge, or inside a constraint
+the software imposes. The loop stops emitting toward the unreachable target,
+owes nothing, and reports `constrained`. When the target comes back inside
+the reachable region the error closes and `converged` returns. The host
+cursor is never warped, in either mode.
+
+## 5. The host side (clients)
+
+Two modes, as the third #211 note has them. Both exist because they suit
+different software: hover for the desktop-like AMX programs where the user
+also wants the host's menus and other windows, captured for anything where
+the guest pointer should be the only pointer.
+
+### 5.1 Hover mode (default while a pointer is attached)
+
+The host cursor is visible and the loop keeps the guest pointer under it
+whenever it is over the machine view. Transitions:
+
+- **Entering the view**: the client starts sending positions; the loop
+  closes the gap within a fraction of a second. The guest pointer catches
+  up to the host's, never the other way round.
+- **Over the view, converged, an observer in use**: the client hides the host
+  cursor over the view, because the guest pointer is exactly where it would
+  be, and two arrows of different shapes on one spot look wrong. This is
+  the one place the host cursor is hidden in hover mode, and it is hidden
+  only while the server says converged; with no observer there is no
+  evidence the pointers coincide, so the host cursor stays.
+- **Guest constrained**: the server says so; the host cursor reappears where
+  it is, at a distance from the guest pointer, which is informative rather
+  than jarring, and the client shows a quiet indicator (the indicator strip
+  on Linux, the equivalent on macOS) that names the state and offers the
+  capture chord. Clicks still go to the guest, at the guest pointer.
+- **Leaving the view**: positions stop; the guest pointer stays where it was;
+  the cursor is the host's again. No warp.
+
+Cmd-drag selection on macOS and its Linux equivalent keep working: the
+display view already reserves the plain drag for the machine and the
+qualified drag for selection.
+
+### 5.2 Captured mode
+
+Entered by a click on the machine view (configurable, b2's "capture on
+click") or by a command whose shortcut is always honoured, left by a chord
+(Ctrl+Alt as BeebEm, or the client's immersive-exit chord), by focus loss
+or by the window closing, with every button released on leaving. While
+captured the host cursor is hidden and the view owns relative motion (macOS:
+`CGAssociateMouseAndMouseCursorPosition(false)` with `NSEvent` deltas, as
+games do; Linux: X11 pointer grab with XInput2 raw motion, Wayland pointer
+constraints and relative pointer, which Qt 6 does not expose publicly and
+which is a client-round question). The client sends motion events. The
+guest pointer is the only pointer the user sees, so a guest constraint just
+works. The state is shown as the window's immersive and captured states are
+today. On release the host cursor is shown where the guest pointer was, when
+an observer gives that position, so nothing jumps.
+
+### 5.3 Velocity
+
+In hover mode velocity needs no tuning: the guest pointer follows the host
+pointer, whose motion the host already accelerates and scales to the user's
+taste. In captured mode the server converts a host delta into counts as
+`delta_points * (guest_width_units / view_width_points) / gain`, with the
+remainder carried (BeebEm's scaler), so moving the hand by a given distance
+moves the guest pointer the same fraction of the screen that the host
+pointer would have moved across the view. The gain is the observer's
+estimate when there is one and the device's default (4 units per count for
+the AMX ROM at `*SENSITIVITY 2`) when there is not. No per-client scaling
+constants.
+
+## 6. Tests, test-first
+
+Core (`tests/`): the quadrature phase sequence for each direction and each
+pin map, including Y's mirrored order on the Compact map; the User VIA's CB1
+and CB2 flags set under each PCR edge setting with no PCR knowledge in the
+device; counted edges equal requested counts at 1x, 0.3x and 3x pacing on the
+server's accounting; the backlog bound; saturation detection with a fake
+observer; the pin map's unused bits read 1 and the RTC's exclusion on the
+connector.
+
+Integration (Python, from disc, never typed): a BASIC program that reads
+OSWORD 64 after the test asks for a position, under the AMX Super ROM 3.41
+on a Model B and M3.61 on a Master 128; the perturbation search finding the
+ROM's X and Y and their gain, and the result cached; AMX Super Art drawing a
+line between two requested points (the acceptance test of #211); the three
+buttons through INKEY -107, -108, -109.
+
+Client (macOS, Linux): capture enter and leave with buttons released;
+cursor hidden only while the server reports converged with an observer;
+the constrained indicator; selection drags unaffected.
+
+## 7. Software and the library
+
+The AMX Super Art Master disc in hand is the Master release: its boot file
+loads AMX Super ROM M3.61, Super Art M5.01 (two 16 KB images) and a support
+ROM into sideways RAM W to Z with `*SRLOAD`, then asks for Ctrl-Break,
+`*POINTER ON` and Ctrl-Break again before chaining the menu. With the mouse
+emulated, a Master 128 preset that carries those four images as ROMs (as the
+Music 5000 preset carries its library) boots straight into the menu, since
+the boot file's first test is an OSWORD 64 that succeeds. The Model B
+release (Super ROM 3.41, already in `roms/`, with the 3.61 utilities disc)
+should be a separate preset: the catalogue at mybbcmaster.nl notes that
+Super Art 3.61 "doesn't work well on real Master".
+
+Six Model B discs are in hand for the compatibility matrix: AMX Art (the
+original MODE 4 program, with the demos and the Icon Designer), Super Art,
+Paintpot, Desk, Pagemaker and its font disc. Every one that has a readable
+boot file follows the User Guide's recipe: `*POINTER ON`, `*KEY 10 CHAIN
+"!MENU"|M`, `*BREAK`, with the Super ROM in a socket. So one Model B preset
+with the 3.41 ROM, the mouse and `*POINTER ON` already in effect would boot
+each of them to its menu; Pagemaker also needs its own ROM set, which is not
+on the disc. The wider AMX corpus catalogued at mybbcmaster.nl (Desk, MAX,
+PageMaker 1.3 and 1.7, Stop Press 1.9, Art 2.1, Utilities) is the source for
+later rounds. Whether any of it enters the library is a curation decision.
+
+## 8. Milestones
+
+1. **Engine and device**: quadrature engine, pin maps, `amx-mouse` extension,
+   the core tests, a test-only way to request counts; OSWORD 64 from disc on
+   a Model B. No service yet.
+2. **Service and captured mode**: `PointerService`, Python and TypeScript
+   bindings, the macOS client's captured mode. Open loop. This alone is at
+   least as good as any emulator surveyed.
+3. **Observers and hover mode**: the perturbation search and its cache, the
+   loop, `PointerStatus`, the macOS client's hover mode and indicator, the
+   sprite observer if the AMX programs need it.
+4. **Linux client**: both modes, with the Wayland question answered.
+5. **The RB2 tracker ball**, then the 512 mouse: the Compact pin map, their
+   extensions, the RB2's ceiling; the Watford mouse and others as their
+   wiring is confirmed.
+6. **Library**: the AMX presets and whatever curation admits.
+
+## 9. Open points
+
+- The IFR gate (section 3.2): off by default; measure before adding.
+- The AMX mouse's counts per inch: unknown, affects only the captured-mode
+  default gain.
+- Wayland pointer constraints from Qt 6 on the Pi: a client-round question.
+- Whether the pointing device should also publish its buttons through
+  `ControllerService` so a gamepad can drive them: not in this design, easy
+  to add.
+- #211's text should be corrected on the direction-plus-clock point once
+  this outline is agreed.
