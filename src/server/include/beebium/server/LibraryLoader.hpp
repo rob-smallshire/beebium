@@ -229,6 +229,73 @@ inline library::Requires parse_requires(const nlohmann::json& j, library::Kind k
     return needs;
 }
 
+// An address as the manifests write one, "&0D5E".
+inline uint32_t parse_address(const nlohmann::json& value) {
+    const auto text = value.is_string() ? value.get<std::string>() : std::string();
+    if (text.size() < 2 || text.size() > 5 || text[0] != '&' ||
+        text.find_first_not_of("0123456789ABCDEFabcdef", 1) != std::string::npos) {
+        throw std::runtime_error("its pointer has an address that is not text like '&0D5E'");
+    }
+    return static_cast<uint32_t>(std::stoul(text.substr(1), nullptr, 16));
+}
+
+// Whether `text` is an address space: "main", "shadow" or "sideways:<slot>".
+inline bool is_address_space(const std::string& text) {
+    if (text == "main" || text == "shadow") return true;
+    for (int slot = 0; slot < 16; ++slot) {
+        if (text == "sideways:" + std::to_string(slot)) return true;
+    }
+    return false;
+}
+
+inline library::PointerDescriptor parse_pointer(const nlohmann::json& j) {
+    if (!j.is_object()) throw std::runtime_error("its 'pointer' is not an object");
+    static constexpr std::string_view KEYS[] = {"x",      "y",             "gain", "units",
+                                                "ranges", "address_space", "notes"};
+    for (const auto& [key, value] : j.items()) {
+        if (std::find(std::begin(KEYS), std::end(KEYS), key) == std::end(KEYS)) {
+            throw std::runtime_error("its pointer has the key '" + key +
+                                     "', which a pointer does not take");
+        }
+    }
+    const auto coordinate = [&](const char* axis) {
+        const auto at = j.find(axis);
+        if (at == j.end() || !at->is_object() || at->size() != 2 || !at->contains("address") ||
+            !at->contains("width") || (at->at("width") != 1 && at->at("width") != 2)) {
+            throw std::runtime_error(std::string("its pointer's ") + axis +
+                                     " is not an address and a width of 1 or 2");
+        }
+        const auto ranges = j.find("ranges");
+        const bool ranged = ranges != j.end() && ranges->is_object() && ranges->contains(axis);
+        const auto range = ranged ? ranges->at(axis) : nlohmann::json();
+        if (!range.is_array() || range.size() != 2 || !range[0].is_number_integer() ||
+            !range[1].is_number_integer() || range[0].get<int>() >= range[1].get<int>()) {
+            throw std::runtime_error(std::string("its pointer has no range for ") + axis +
+                                     ", a lowest and a highest value");
+        }
+        return library::PointerDescriptor::Coordinate{parse_address(at->at("address")),
+                                                      at->at("width").get<int>(),
+                                                      range[0].get<int>(), range[1].get<int>()};
+    };
+    library::PointerDescriptor pointer{coordinate("x"), coordinate("y"), 0,
+                                       optional_string(j, "units"),
+                                       optional_string(j, "address_space")};
+    const auto gain = j.find("gain");
+    if (gain == j.end() || !gain->is_number_integer() || gain->get<int>() < 1) {
+        throw std::runtime_error("its pointer's gain is not a number of units");
+    }
+    pointer.gain = gain->get<int>();
+    if (pointer.units != "graphics" && pointer.units != "pixels") {
+        throw std::runtime_error("its pointer's units are not one of 'graphics', 'pixels'");
+    }
+    if (pointer.address_space.empty()) pointer.address_space = "main";
+    if (!is_address_space(pointer.address_space)) {
+        throw std::runtime_error("its pointer's address_space is not one of 'main', 'shadow', "
+                                 "'sideways:<slot>'");
+    }
+    return pointer;
+}
+
 }  // namespace library_detail
 
 namespace library_detail {
@@ -273,7 +340,7 @@ inline library::Item library_item_from_sidecar(const nlohmann::json& j, const st
     static constexpr std::string_view KEYS[] = {
         "schema",  "kind",     "filename", "sha1",     "parts",  "title",  "publisher",
         "version", "date",     "description", "keywords", "source", "licence",
-        "requires", "provides", "models",   "notes"};
+        "requires", "provides", "models",   "notes",    "pointer"};
     for (const auto& [key, value] : j.items()) {
         if (std::find(std::begin(KEYS), std::end(KEYS), key) == std::end(KEYS)) {
             throw std::runtime_error("it has the key '" + key + "', which a sidecar does not take");
@@ -376,6 +443,12 @@ inline library::Item library_item_from_sidecar(const nlohmann::json& j, const st
         }
     }
     item.notes = optional_string(j, "notes");
+    if (const auto pointer = j.find("pointer"); pointer != j.end()) {
+        if (kind == library::Kind::Tape) {
+            throw std::runtime_error("it has a 'pointer' block, which a tape does not take");
+        }
+        item.pointer = parse_pointer(*pointer);
+    }
     if (!item.is_set()) item.payload_filepath = dirpath / item.filename;
     if (!check_payloads) return item;
     std::error_code ec;

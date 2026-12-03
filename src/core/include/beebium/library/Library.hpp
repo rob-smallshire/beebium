@@ -19,6 +19,7 @@
 #define BEEBIUM_LIBRARY_LIBRARY_HPP
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -83,6 +84,22 @@ struct Part {
     std::filesystem::path payload_filepath;
 };
 
+// Where a ROM's or a disc's software keeps its mouse pointer (a sidecar's
+// "pointer" block), in the manifest's terms.
+struct PointerDescriptor {
+    struct Coordinate {
+        uint32_t address;
+        int width;  // in bytes
+        int lowest;
+        int highest;
+    };
+    Coordinate x;
+    Coordinate y;
+    int gain;                   // units a count of the mouse adds
+    std::string units;          // "graphics" or "pixels"
+    std::string address_space;  // "main", "shadow" or "sideways:<slot>"
+};
+
 // One library item: its manifest, and where its payload is.
 struct Item {
     std::string id;  // the payload's file stem
@@ -111,6 +128,7 @@ struct Item {
     // never empty).
     std::vector<std::string> models;
     std::string notes;
+    std::optional<PointerDescriptor> pointer;
     std::filesystem::path payload_filepath;  // the read-only master; empty for a set
     // Whether the guest may write it, so that borrowing it gives a working
     // copy, as the loader judges the payload: a floppy disc yes, a ROM no, a
