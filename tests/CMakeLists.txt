@@ -2398,6 +2398,15 @@ if(BEEBIUM_BUILD_SERVICE)
     )
     catch_discover_tests(test_grpc_controller)
 
+    # PointerService: the host pointer's events into a pointing device's motion (#211).
+    add_executable(test_grpc_pointer test_grpc_pointer.cpp)
+    target_link_libraries(test_grpc_pointer PRIVATE
+        beebium_service
+        beebium_ext_amx_mouse
+        Catch2::Catch2WithMain
+    )
+    catch_discover_tests(test_grpc_pointer)
+
     # The one server executable's dispatch, with entry points of its own
     add_executable(test_multi_call test_multi_call.cpp)
     target_link_libraries(test_multi_call PRIVATE

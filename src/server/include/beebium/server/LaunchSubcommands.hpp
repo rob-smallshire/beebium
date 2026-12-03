@@ -170,8 +170,12 @@ public:
             // on every machine, listing none when no controller is attached.
             beebium::service::ControllerServiceImpl controller_service(am.controller_registry);
 
+            // PointerService likewise, over the pointing devices.
+            beebium::service::PointerServiceImpl pointer_service(am.pointing_device_registry);
+
             std::vector<grpc::Service*> extension_services;
             extension_services.push_back(&controller_service);
+            extension_services.push_back(&pointer_service);
             extension_services.push_back(&peripheral_extension_service);
             extension_services.push_back(&econet_transport_service);
             extension_services.push_back(&extension_ui_service);
@@ -205,6 +209,7 @@ public:
             // Start gRPC server
             std::cout << "Starting gRPC server...\n";
             beebium::service::Server<MachineType> server(machine, "0.0.0.0", config.launch.port);
+            pointer_service.set_frame_source([&server] { return server.frame_buffer().metadata(); });
 
             // Push the configured motherboard link state into the server
             // so that the sideways service (constructed during start())
