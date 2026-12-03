@@ -84,8 +84,21 @@ Consequences for the design:
 - The fastest a real mouse was measured to interrupt a Beeb is about 700 Hz
   (b2's author, a Quest mouse). SmallyMouse2 has to rate-limit its output
   for 8-bit VIAs, and AMX software on a Master was reported to fail when it
-  did not. So a ceiling near 1 kHz counts per second per axis is faithful,
-  and a ROM that copes with a real mouse copes with Beebium at that ceiling.
+  did not. Measured on Beebium with the AMX ROM 3.41 under MOS 1.20: the ROM
+  reads the direction level about 450 us after the edge on an idle machine
+  and up to 800 us when OSWORD 64 is being polled, because the MOS offers a
+  paged ROM the interrupt only after its own devices. So the ceiling is one
+  count per 2,048 VIA ticks (488 counts per second per axis, the level held
+  for about a millisecond after each edge); at 1,024 the pointer went the
+  wrong way. A ROM that copes with a real mouse copes with Beebium at that
+  ceiling.
+- Polling OSWORD 64 loses counts, on Beebium and presumably on the hardware:
+  the call reads ORB for the buttons, and a 6522 clears the CB1 and CB2 flags
+  on that read, so an edge the handler has not yet seen is lost. An
+  assembler loop calling it without pause registered 35 to 45 percent of
+  the counts, one call per vsync 96 to 99 percent, a read only when asked
+  all of them. An IFR gate would not recover these (the flag is cleared
+  without the handler counting); the correspondence loop of section 4 does.
 - The RB2 gives 200 pulses per ball revolution on a 57 mm ball. No
   counts-per-inch figure for the AMX mouse was found in any source; it only
   matters for the default gain under capture (section 5.3), where it is a
@@ -128,10 +141,17 @@ VIA tick (`UserPortDevice::update_control_lines` and `update_port_b` are
 called every tick, with CB1 and CB2 by reference, which is exactly the hook
 a scheduled edge needs) the engine advances at most one phase per axis when
 its interval has elapsed, forwards for a positive count and backwards for a
-negative one, and settles the second phase at the same tick as the first so
-the ROM reads a consistent pair. One count is two phase steps; the interval
-sets the ceiling (default one count per 1,024 2 MHz cycles, about 1 kHz,
-configurable per device because the RB2's hand speed differs from a mouse's).
+negative one. One count is a whole cycle of four phase steps, so each wave
+rises once and falls once and a ROM interrupting on either edge of either
+wave sees one interrupt per count; two Gray steps would give a ROM on one
+polarity half the counts. The level wave changes a few ticks before each
+pulse edge rather than midway, so the ROM has nearly half a count to read
+it. A count once begun finishes before a reversal is looked at. The interval
+sets the ceiling (default one count per 2,048 VIA ticks, 488 counts per
+second, section 2.3; configurable per device because the RB2's hand speed
+differs from a mouse's). As built: `QuadratureEngine` and `PointerWiring`
+in `src/core/include/beebium/pointing/`, the seam `PointingDevice` and its
+`PointingDeviceRegistry` beside the controller registry.
 
 The engine is defined once and knows nothing about pins. The pin map turns
 (phase X, phase Y, buttons) into the port B byte and the two CB levels for a
@@ -276,8 +296,11 @@ error divided by the gain estimate, bounded. The engine emits them at a
 rate proportional to the error up to the ceiling, so the guest pointer's
 velocity follows the hand's for small errors and closes a large jump (the
 host pointer entering the view) in bounded time: 1,280 units at 4 per count
-is 320 counts, about a third of a second at the ceiling, so an entry jump
-should start the engine at the ceiling and ease off as the error closes.
+is 320 counts, about two thirds of a second at the 488-count ceiling, so an
+entry jump starts the engine at the ceiling and eases off as the error
+closes, and the bound (512 counts, just over a second's worth) may want to
+come down once hover is measured. The loop is also what recovers the counts
+software loses by polling OSWORD 64 (section 2.3).
 
 ### 4.3 Saturation, not fighting
 
@@ -471,6 +494,12 @@ later rounds. Whether any of it enters the library is a curation decision.
 6. **Library**: the AMX presets and whatever curation admits.
 
 ## 9. Open points
+
+- `Via6522` calls `update_control_lines` on some CPU accesses to the port
+  registers as well as once per tick, so the engine sees a few extra ticks
+  under heavy polling: a count is slightly shorter, the number of counts is
+  unchanged. A tick hook distinct from the register-access path would make
+  the engine's time exact; not worth doing until something depends on it.
 
 - The IFR gate (section 3.2): off by default; measure before adding.
 - The AMX mouse's counts per inch: unknown, affects only the captured-mode
