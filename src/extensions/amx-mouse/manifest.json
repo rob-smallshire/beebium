@@ -1,0 +1,9 @@
+{
+    "name": "amx-mouse",
+    "display_name": "AMX Mouse",
+    "short_name": "AMX Mouse",
+    "description": "The AMX Mouse, a three-button mouse which plugs into the user port. Its software needs the AMX ROM.",
+    "library": "amx-mouse",
+    "attaches_to": ["user-port"],
+    "cli": "amx-mouse"
+}

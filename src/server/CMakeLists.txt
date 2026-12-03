@@ -383,6 +383,7 @@ if(BEEBIUM_BUILD_SERVICE)
         beebium_ext_aes_plugin
         beebium_ext_acorn_rtc_plugin
         beebium_ext_acorn_scsi_plugin
+        beebium_ext_amx_mouse_plugin
         beebium_ext_piconet_plugin
         beebium_ext_scsi_hard_disc_plugin
         beebium_ext_test_scratch_ram_plugin

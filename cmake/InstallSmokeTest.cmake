@@ -92,7 +92,7 @@ endif()
 foreach(plugin scsi-hdd acorn-rtc piconet
                ip232-serial rpc-serial loopback-serial
                rfc2217-client-serial rfc2217-server-serial tcp-printer
-               host-parallel-printer hybrid-music-5000)
+               host-parallel-printer hybrid-music-5000 amx-mouse)
     if(NOT out MATCHES "${plugin}")
         message(FATAL_ERROR "plugin '${plugin}' not discovered from the installed "
                             "tree (bin/extensions):\n${out}")

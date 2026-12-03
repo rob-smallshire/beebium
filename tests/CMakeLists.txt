@@ -1665,6 +1665,19 @@ target_link_libraries(test_loopback_serial_extension PRIVATE
 )
 catch_discover_tests(test_loopback_serial_extension)
 
+# AMX Mouse: the quadrature engine, its wiring, the extension and the AMX ROM (#211).
+add_executable(test_amx_mouse test_amx_mouse.cpp)
+target_link_libraries(test_amx_mouse PRIVATE
+    beebium_ext_amx_mouse
+    Catch2::Catch2WithMain
+)
+target_compile_definitions(test_amx_mouse PRIVATE
+    BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"
+    BEEBIUM_TEST_ASSETS_DIR="${BEEBIUM_TEST_ASSETS_DIR}"
+    BEEBIUM_EXTENSIONS_SOURCE_DIRPATH="${CMAKE_SOURCE_DIR}/src/extensions"
+)
+catch_discover_tests(test_amx_mouse)
+
 # rpc-serial extension test (needs the service layer for the RpcSerial proto).
 # Host fingerprint recipe (beebium_host_identity, shared with clients)
 if(BEEBIUM_BUILD_SERVICE)
@@ -2032,6 +2045,7 @@ if(BEEBIUM_BUILD_SERVICE)
         beebium_ext_test_scratch_ram_plugin
         beebium_ext_acorn_rtc_plugin
         beebium_ext_acorn_scsi_plugin
+        beebium_ext_amx_mouse_plugin
         beebium_ext_scsi_hard_disc_plugin
         beebium_ext_ip232_serial_plugin
         beebium_ext_loopback_serial_plugin
