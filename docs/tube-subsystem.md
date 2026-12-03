@@ -147,9 +147,16 @@ Interrupts clear by removing the cause.
 ### Reset
 
 HRST clears all control flags, purges every register, and asserts PRST.
-Register 3 coprocessor-to-host is left holding one valid but insignificant
-byte so that PNMI does not fire immediately. The T flag performs the same
-purge but preserves P, V, M, J, I and Q. The host's reset line propagates
+Register 3 coprocessor-to-host is left holding one valid byte so that PNMI
+does not fire immediately. That byte is not insignificant: the register's
+two data latches survive the reset, only the count is forced to one, and the
+host's first read returns the byte the coprocessor last wrote to register 3
+(#329, measured twice on a real ARM Evaluation System with a Master 128 host:
+`&88` after the host had drained an `&88`, `&33` with one byte waiting, `&44`
+with `&33` then `&44` waiting, `&0D` in two-byte mode). Only a freshly
+constructed ULA reads `&00` there; the real latch's power-on contents are
+indeterminate. The T flag performs the same purge but preserves P, V, M, J,
+I and Q. The host's reset line propagates
 through the cable: `TubeSocket::reset()` resets the ULA and the installed
 coprocessor, and the coprocessor discards its time base so that the next
 `run_until` establishes a fresh origin (a hard host reset zeroes the host
