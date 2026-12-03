@@ -100,8 +100,8 @@ public:
             if (target_) {
                 request({x_.steer(*x, target_->x, x_emitted, owed.x),
                          y_.steer(*y, target_->y, y_emitted, owed.y)});
-                converged = x_.arrived && y_.arrived;
-                constrained = x_.held || y_.held;
+                converged = x_.near && y_.near;
+                constrained = (x_.held && !x_.near) || (y_.held && !y_.near);
             }
         }
         converged_.update(converged);
@@ -114,7 +114,7 @@ public:
     // Where the guest's pointer is: read, or estimated; nothing before the
     // first position.
     const std::optional<GraphicsPoint>& position() const { return estimate_.position(); }
-    // The guest's pointer is where the host's is.
+    // The guest's pointer is within a character cell of the host's.
     bool converged() const { return converged_.value; }
     // The guest is keeping its pointer from where the host's is.
     bool constrained() const { return constrained_.value; }
@@ -130,6 +130,9 @@ private:
     // How long to leave a blocked pointer before trying it again, in case the
     // counts were only lost.
     static constexpr int FRAMES_TO_RETRY = 25;
+    // A MODE 4 character cell. The guest is a frame behind a moving hand, so
+    // anything much closer would be reached only when the hand stopped.
+    static constexpr double CELL_UNITS = 32.0;
     // A tenth of a second.
     static constexpr int FRAMES_TO_SETTLE = 5;
 
@@ -141,13 +144,14 @@ private:
         std::optional<double> blocked_at{};  // how far off the target was
         int frames_blocked = 0;
         bool held = false;  // blocked, and not moved since
-        bool arrived = false;
+        bool near = false;
 
         // The counts to ask for.
         int32_t steer(const PointerVariableSearch::Found& found, double target, int64_t emitted,
                       int32_t owed) {
             const double error = target - found.value;
-            arrived = std::abs(error) <= found.units_per_count;
+            near = std::abs(error) <= CELL_UNITS;
+            const bool arrived = std::abs(error) <= found.units_per_count;
             if (found.value != last_value || arrived) {
                 last_value = found.value;
                 held = false;

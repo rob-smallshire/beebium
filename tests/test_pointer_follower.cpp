@@ -315,6 +315,34 @@ TEST_CASE("A pointer the guest is holding is reported and not pushed at", "[poin
     CHECK_FALSE(guest.follower.constrained());
 }
 
+TEST_CASE("The guest's pointer stays converged while the hand moves", "[pointer]") {
+    Guest guest;
+    guest.wander();
+    guest.frames(60);
+    REQUIRE(guest.follower.converged());
+    bool always = true;
+    for (int i = 0; i < 300; ++i) {
+        const double angle = i * 2 * 3.14159265 / 75;  // 840 units a second
+        guest.follower.point_at({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
+        guest.frame();
+        // The hand starts from wherever wandering left it.
+        if (i > 60) always = always && guest.follower.converged();
+    }
+    CHECK(always);
+}
+
+TEST_CASE("A pointer held within a character cell of the host's is converged", "[pointer]") {
+    Guest guest;
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.highest_x = 800;
+    guest.follower.point_at({824, 512});
+    guest.frames(100);
+    CHECK(guest.x == 800);
+    CHECK(guest.follower.converged());
+    CHECK_FALSE(guest.follower.constrained());
+}
+
 TEST_CASE("Converged changes only after holding for a tenth of a second", "[pointer]") {
     Guest guest;
     guest.wander();
