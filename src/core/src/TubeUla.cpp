@@ -47,19 +47,24 @@ void TubeUla::soft_reset()
     r2_p2h_.available = false;
     r2_p2h_.full = false;
 
-    // R3: clear FIFOs. P-to-H gets one dummy byte to prevent spurious PNMI
-    // on reset (matches the initial state documented in B2, BeebEm, jsbeeb
-    // and B-Em).
+    // R3 H-to-P: cleared.
     r3_h2p_.data[0] = 0;
     r3_h2p_.data[1] = 0;
     r3_h2p_.head = 0;
     r3_h2p_.tail = 0;
     r3_h2p_.count = 0;
     r3_h2p_.pending = false;
-    r3_p2h_.data[0] = 0;
-    r3_p2h_.data[1] = 0;
-    r3_p2h_.head = 0;
-    r3_p2h_.tail = 1;
+
+    // R3 P-to-H keeps its two data latches through the reset (issue #329): on
+    // the real chip the host's first read after a reset returns the byte the
+    // parasite last wrote. Only the count is forced to one, with the head at
+    // the slot the parasite wrote last (tail ^ 1), so that newest byte is read
+    // first; the one byte also prevents a spurious PNMI on reset, as before.
+    // The bytes are zero only from construction -- real power-on contents are
+    // indeterminate. The slot is this one line: point the head at r3_p2h_.tail
+    // for the oldest byte, or seed it from coprocessor_bus_latch_ for the
+    // parasite's bus latch, if #329's open questions settle either way.
+    r3_p2h_.head = r3_p2h_.tail ^ 1;
     r3_p2h_.count = 1;
     r3_p2h_.pending = true;
 

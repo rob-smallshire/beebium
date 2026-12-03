@@ -1262,3 +1262,77 @@ TEST_CASE("TubeUla R3 NMI-style transfer interleaved", "[tube]") {
         CHECK(received[i] == static_cast<uint8_t>(i & 0xFF));
     }
 }
+
+//////////////////////////////////////////////////////////////////////////////
+// Register 3 P-to-H keeps the parasite's last byte through a reset (#329)
+//////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+// The two resets that run soft_reset(), where the #329 behaviour is defined:
+// a hardware reset, and the host's T-flag soft reset.
+void apply_hard_reset(TubeUla& tube) { tube.reset(); }
+void apply_t_flag_reset(TubeUla& tube) {
+    tube.host_write(0, TubeUla::FLAG_S | TubeUla::FLAG_T);
+}
+
+// After a reset, the host's first read of R3 P-to-H is flagged valid and
+// returns the byte the parasite last wrote, matching the four rows measured on
+// a real ARM Evaluation System (issue #329).
+void check_r3_keeps_last_byte_through(void (*reset)(TubeUla&)) {
+    SECTION("One-byte mode, register emptied, the last written byte is kept") {
+        TubeUla tube;
+        tube.host_read(5);                 // drain the power-on byte
+        tube.coprocessor_write(5, 0x88);   // parasite writes
+        tube.host_read(5);                 // host reads it: register now empty
+        reset(tube);
+        REQUIRE((tube.host_peek(4) & TubeUla::DATA_AVAILABLE) != 0);
+        REQUIRE(tube.host_read(5) == 0x88);
+        // One byte only: the register is empty once that byte is read.
+        REQUIRE((tube.host_peek(4) & TubeUla::DATA_AVAILABLE) == 0);
+    }
+    SECTION("One-byte mode, one byte waiting, that byte is kept") {
+        TubeUla tube;
+        tube.host_read(5);
+        tube.coprocessor_write(5, 0x33);
+        reset(tube);
+        REQUIRE(tube.host_read(5) == 0x33);
+    }
+    SECTION("One-byte mode, two bytes waiting, the newest is kept") {
+        TubeUla tube;
+        tube.host_read(5);
+        tube.coprocessor_write(5, 0x33);
+        tube.coprocessor_write(5, 0x44);
+        reset(tube);
+        REQUIRE(tube.host_read(5) == 0x44);
+    }
+    SECTION("Two-byte mode, the last written byte is kept") {
+        TubeUla tube;
+        tube.host_read(5);
+        tube.host_write(0, TubeUla::FLAG_S | TubeUla::FLAG_V);  // two-byte mode
+        tube.coprocessor_write(5, 0x0D);
+        reset(tube);
+        REQUIRE((tube.host_peek(4) & TubeUla::DATA_AVAILABLE) != 0);
+        REQUIRE(tube.host_read(5) == 0x0D);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("R3 P-to-H keeps the last byte through a hardware reset",
+          "[tube][fifo][r3][reset]") {
+    check_r3_keeps_last_byte_through(apply_hard_reset);
+}
+
+TEST_CASE("R3 P-to-H keeps the last byte through a T-flag soft reset",
+          "[tube][fifo][r3][reset]") {
+    check_r3_keeps_last_byte_through(apply_t_flag_reset);
+}
+
+TEST_CASE("R3 P-to-H byte is zero only from construction",
+          "[tube][fifo][r3][reset]") {
+    // Real hardware holds indeterminate power-on contents; Beebium constructs
+    // them as zero, so a fresh ULA reads 0x00 before anything is written.
+    TubeUla tube;
+    REQUIRE(tube.host_read(5) == 0x00);
+}
