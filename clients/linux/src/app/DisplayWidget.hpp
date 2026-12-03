@@ -15,6 +15,7 @@
 
 #include "app/HostLockState.hpp"
 #include "app/KeyboardInput.hpp"
+#include "app/PointerController.hpp"
 #include "connection/FrameMailbox.hpp"
 #include "display/DisplayRenderer.hpp"
 #include "display/PictureMapping.hpp"
@@ -68,6 +69,12 @@ public:
     // this widget's size and settings.
     std::optional<ScreenContent> live_content() const;
     ScreenPresentation presentation() const;
+    // The machine's pointing devices (15): the mouse goes to this after the
+    // selection has had its pick. The window owns it and detaches it before
+    // it goes.
+    void attach_pointer(PointerController* pointer) { pointer_ = pointer; }
+    // Whether the machine has a pointing device to give the mouse to.
+    bool takes_mouse() const { return pointer_ && pointer_->attached(); }
     // While frozen the stream's frames wait unshown, so the picture holds
     // still; a still may be shown in the meantime, and resuming draws the
     // stream's latest frame.
@@ -102,6 +109,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
@@ -109,6 +117,10 @@ protected:
     bool focusNextPrevChild(bool next) override;
 
 private:
+    // Give the machine a mouse event, or tell it that this one was not its
+    // own; true when the event goes no further.
+    bool report_mouse(const QMouseEvent& event, bool selections);
+
     FrameMailbox& mailbox_;
     DisplayRenderer renderer_;
     KeyboardInput keyboard_;
@@ -121,6 +133,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> previous_new_frame_render_;
     SelectionCoordinator* selection_ = nullptr;
     std::unique_ptr<SelectionInput> selection_input_;
+    PointerController* pointer_ = nullptr;
     bool frozen_ = false;
 };
 

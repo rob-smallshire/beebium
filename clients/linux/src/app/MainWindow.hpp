@@ -37,6 +37,7 @@ class ConnectionOverlay;
 class ConnectionRecovery;
 class DisplayWidget;
 class MachineSession;
+class PointerController;
 class SelectionCoordinator;
 class SelectionOverlayWidget;
 class SystemPowerMonitor;
@@ -158,6 +159,9 @@ private:
     // Screen text selection and copy (6.5).
     void build_selection();
     std::unique_ptr<SelectionCoordinator> selection_;
+    // The machine's pointing devices (15).
+    void build_pointer();
+    std::unique_ptr<PointerController> pointer_;
     // Edit > Mode 7 Copies As: the client setting, or with no settings the
     // menu's own choice.
     Mode7Characters mode7_characters() const;

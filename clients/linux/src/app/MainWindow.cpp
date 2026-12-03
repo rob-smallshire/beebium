@@ -26,6 +26,7 @@
 #include "app/NetworkSidebar.hpp"
 #include "app/PeripheralsSidebar.hpp"
 #include "app/PictureDrop.hpp"
+#include "app/PointerController.hpp"
 #include "app/ProcessorSidebar.hpp"
 #include "app/IndicatorStrip.hpp"
 #include "app/Shortcuts.hpp"
@@ -246,6 +247,7 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
 
     connect(session_, &MachineSession::frame_ready, display_, &DisplayWidget::frame_ready);
     build_selection();
+    build_pointer();
     // A key or Break from the user, for a machine whose Run is held for its
     // sound, runs it now; the client's own lock syncs and releases do not.
     display_->keyboard().on_user_press([this] { session_->release_run_hold(); });
@@ -322,6 +324,9 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
                     display_->keyboard().detach();
                     display_->keyboard_changed();
                 }
+                // An unreachable server may be heard from again on the same
+                // connection.
+                pointer_->set_live(is_live(verdict));
                 show_verdict();
             });
     connect(overlay_, &ConnectionOverlay::retry_requested, recovery_, &ConnectionRecovery::retry);
@@ -734,6 +739,15 @@ void MainWindow::build_menus() {
             &MainWindow::update_immersive_enabled);
     connect(immersive_action_, &QAction::triggered, this,
             [this] { set_presentation(after_immersive_command(presentation_)); });
+    QAction* host_pointer_action = view->addAction(tr("Show &Host Pointer"));
+    host_pointer_action->setCheckable(true);
+    connect(host_pointer_action, &QAction::toggled, this, [this](bool show) {
+        pointer_->set_show_always(show);
+        if (settings_) {
+            settings_->set_show_host_pointer(show);
+        }
+    });
+    host_pointer_action->setChecked(settings_ && settings_->show_host_pointer());
     full_screen_action_ = view->addAction(tr("&Full Screen"));
     full_screen_action_->setCheckable(true);
     full_screen_action_->setShortcut(QKeySequence(Qt::Key_F11));
@@ -779,6 +793,7 @@ MainWindow::~MainWindow() {
     selection_overlay_ = nullptr;
     selection_->cancel();
     display_->attach_selection(nullptr);
+    display_->attach_pointer(nullptr);
     // The keyboard's sender belongs to the session, which as the elder child
     // is destroyed first; detach while both still exist.
     display_->keyboard().detach();
@@ -1001,6 +1016,32 @@ void MainWindow::build_selection() {
     selection_overlay_ = new SelectionOverlayWidget(*selection_, display_);
     selection_overlay_->setGeometry(display_->rect());
     display_->attach_selection(selection_.get());
+}
+
+void MainWindow::build_pointer() {
+    pointer_ = std::make_unique<PointerController>(
+        cursor_, [this]() -> std::optional<PictureMapping> {
+            const auto content = display_->live_content();
+            if (!content) {
+                return std::nullopt;
+            }
+            return PictureMapping(*content, display_->presentation());
+        });
+    display_->attach_pointer(pointer_.get());
+    SessionPointers& pointers = session_->pointers();
+    connect(&pointers, &SessionPointers::attached, this,
+            [this](const std::vector<beebium::PointerDescription>& attached) {
+                pointer_->attach(attached, [this](const beebium::PointerEvent& event) {
+                    session_->pointers().send(event);
+                });
+            });
+    connect(&pointers, &SessionPointers::status_changed, this,
+            [this](const beebium::PointerStatus& status) { pointer_->on_status(status); });
+    connect(&pointers, &SessionPointers::ended, this,
+            [this](const std::string& pointer_id) { pointer_->ended(pointer_id); });
+    connect(&pointers, &SessionPointers::stopping, this, [this] { pointer_->detach(); });
+    connect(immersive_exit_, &ImmersiveExit::pointer_on_bar, this,
+            [this] { pointer_->handle({}); });
 }
 
 void MainWindow::paste() {

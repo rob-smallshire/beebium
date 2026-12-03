@@ -21,6 +21,7 @@
 #include "app/SessionExtensions.hpp"
 #include "app/SessionIndicators.hpp"
 #include "app/SessionPeripherals.hpp"
+#include "app/SessionPointers.hpp"
 #include "app/SessionScreenText.hpp"
 #include "app/SessionSideways.hpp"
 #include "app/SessionSpeed.hpp"
@@ -121,6 +122,8 @@ public:
     SessionScreenText& screen_text() { return *screen_text_; }
     SessionExtensions& extensions() { return *extensions_; }
     SessionPeripherals& peripherals() { return *peripherals_; }
+    // The pointing devices (15).
+    SessionPointers& pointers() { return *pointers_; }
     SessionEconet& econet() { return *econet_; }
     // The floppy drives (9).
     SessionDiscs& discs() { return *discs_; }
@@ -227,6 +230,7 @@ private:
     SessionScreenText* screen_text_;
     SessionExtensions* extensions_;
     SessionPeripherals* peripherals_;
+    SessionPointers* pointers_;
     SessionEconet* econet_;
     SessionDiscs* discs_;
     SessionCassette* cassette_;

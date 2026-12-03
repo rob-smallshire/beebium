@@ -12,6 +12,7 @@
 
 #include "app/ImmersiveExit.hpp"
 
+#include <QEnterEvent>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -105,6 +106,11 @@ bool ImmersiveExit::pointer_over_bar() const {
 
 void ImmersiveExit::place() {
     setGeometry(0, 0, display_->width(), sizeHint().height());
+}
+
+void ImmersiveExit::enterEvent(QEnterEvent* event) {
+    QWidget::enterEvent(event);
+    Q_EMIT pointer_on_bar();
 }
 
 bool ImmersiveExit::eventFilter(QObject* watched, QEvent* event) {

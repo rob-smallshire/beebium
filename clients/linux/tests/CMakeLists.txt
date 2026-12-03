@@ -249,6 +249,14 @@ beebium_linux_add_test(test_pointer_client
     SOURCES test_pointer_client.cpp
     LIBRARIES beebium_linux_connection)
 
+beebium_linux_add_test(test_pointer_controller
+    SOURCES test_pointer_controller.cpp
+    LIBRARIES beebium_linux_app)
+
+beebium_linux_add_test(test_pointer_window QT
+    SOURCES test_pointer_window.cpp
+    LIBRARIES beebium_linux_app)
+
 beebium_linux_add_test(test_immersive_window QT
     SOURCES test_immersive_window.cpp
     LIBRARIES beebium_linux_app)

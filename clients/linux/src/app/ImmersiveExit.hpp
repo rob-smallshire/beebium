@@ -50,8 +50,11 @@ Q_SIGNALS:
     // The pointer is wanted hidden, or shown again; the window's
     // DisplayCursor acts on it.
     void pointer_hidden_changed(bool hidden);
+    // The pointer is on the bar, which the display is not told it has left.
+    void pointer_on_bar();
 
 protected:
+    void enterEvent(QEnterEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:

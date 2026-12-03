@@ -213,3 +213,15 @@ TEST_CASE("Mode 7 copies as character codes until displayed characters are chose
     again.store().setValue(QStringLiteral("screenText/mode7Characters"), QStringLiteral("semaphore"));
     CHECK(again.mode7_characters() == Mode7Characters::codes);
 }
+
+TEST_CASE("The host pointer is shown over the guest's only when asked, across runs",
+          "[settings][pointer]") {
+    QTemporaryDir directory;
+    const QString filepath = directory.filePath(QStringLiteral("Beebium.conf"));
+    {
+        ClientSettings settings(filepath);
+        CHECK_FALSE(settings.show_host_pointer());
+        settings.set_show_host_pointer(true);
+    }
+    CHECK(ClientSettings(filepath).show_host_pointer());
+}

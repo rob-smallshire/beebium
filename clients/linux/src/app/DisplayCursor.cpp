@@ -27,6 +27,11 @@ void DisplayCursor::hide_for_rest(bool hide) {
     apply();
 }
 
+void DisplayCursor::hide_for_guest(bool hide) {
+    guests_ = hide;
+    apply();
+}
+
 void DisplayCursor::apply() {
     if (host_pointer_ && hidden() != applied_) {
         applied_ = hidden();

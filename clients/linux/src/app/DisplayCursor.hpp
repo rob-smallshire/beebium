@@ -30,13 +30,17 @@ public:
     // Immersive mode, with the mouse at rest (client specification 6.4).
     void hide_for_rest(bool hide);
 
-    bool hidden() const { return resting_; }
+    // The guest's own pointer is under the host's (15).
+    void hide_for_guest(bool hide);
+
+    bool hidden() const { return resting_ || guests_; }
 
 private:
     void apply();
 
     std::unique_ptr<HostPointer> host_pointer_;
     bool resting_ = false;
+    bool guests_ = false;
     bool applied_ = false;
 };
 

@@ -42,7 +42,8 @@ DisplayWidget::DisplayWidget(FrameMailbox& mailbox, QWidget* parent)
     : QRhiWidget(parent), mailbox_(mailbox) {
     setMinimumSize(320, 256);
     setFocusPolicy(Qt::StrongFocus);
-    // Moves with no button down too, for immersive mode's exit bar.
+    // Moves with no button down too, for a pointing device and for immersive
+    // mode's exit bar.
     setMouseTracking(true);
     // No input method: a compose sequence or dead key must not swallow
     // presses meant for the machine.
@@ -151,8 +152,35 @@ bool DisplayWidget::focusNextPrevChild(bool) {
     return false;
 }
 
+bool DisplayWidget::report_mouse(const QMouseEvent& event, bool selections) {
+    if (!takes_mouse()) {
+        return selections;
+    }
+    HostPointerSample sample;
+    sample.point = ViewPoint{event.position().x(), event.position().y()};
+    const Qt::MouseButtons down = event.buttons();
+    sample.buttons = (down.testFlag(Qt::LeftButton) ? HOST_BUTTON_LEFT : 0U) |
+                     (down.testFlag(Qt::MiddleButton) ? HOST_BUTTON_MIDDLE : 0U) |
+                     (down.testFlag(Qt::RightButton) ? HOST_BUTTON_RIGHT : 0U);
+    // Alt is the selection's modifier even where no selection starts; and
+    // while there is one the picture is held still.
+    sample.clients = selections || (selection_ && selection_->selecting()) ||
+                     (event.type() != QEvent::MouseMove &&
+                      event.type() != QEvent::MouseButtonRelease &&
+                      starts_selection(host_modifiers(event.modifiers())));
+    pointer_->handle(sample);
+    return true;
+}
+
+void DisplayWidget::leaveEvent(QEvent* event) {
+    if (takes_mouse()) {
+        pointer_->handle({});
+    }
+    QRhiWidget::leaveEvent(event);
+}
+
 void DisplayWidget::mousePressEvent(QMouseEvent* event) {
-    if (selection_input_ && selection_input_->mouse_press(*event)) {
+    if (report_mouse(*event, selection_input_ && selection_input_->mouse_press(*event))) {
         event->accept();
         return;
     }
@@ -160,7 +188,7 @@ void DisplayWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 void DisplayWidget::mouseMoveEvent(QMouseEvent* event) {
-    if (selection_input_ && selection_input_->mouse_move(*event)) {
+    if (report_mouse(*event, selection_input_ && selection_input_->mouse_move(*event))) {
         event->accept();
         return;
     }
@@ -168,7 +196,7 @@ void DisplayWidget::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void DisplayWidget::mouseReleaseEvent(QMouseEvent* event) {
-    if (selection_input_ && selection_input_->mouse_release(*event)) {
+    if (report_mouse(*event, selection_input_ && selection_input_->mouse_release(*event))) {
         event->accept();
         return;
     }

@@ -328,6 +328,7 @@ add_library(beebium_linux_app STATIC
     src/app/ParameterForm.cpp
     src/app/PeripheralsSidebar.cpp
     src/app/PictureDrop.cpp
+    src/app/PointerController.cpp
     src/app/Presentation.cpp
     src/app/PresetResolver.cpp
     src/app/PresetsPage.cpp
@@ -344,6 +345,7 @@ add_library(beebium_linux_app STATIC
     src/app/SessionEconet.cpp
     src/app/SessionExtensions.cpp
     src/app/SessionPeripherals.cpp
+    src/app/SessionPointers.cpp
     src/app/SelectionCoordinator.cpp
     src/app/SelectionInput.cpp
     src/app/SelectionOverlayWidget.cpp

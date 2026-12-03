@@ -96,6 +96,11 @@ public:
     Mode7Characters mode7_characters() const;
     void set_mode7_characters(Mode7Characters characters);
 
+    // Show Host Pointer (client specification 15): the host cursor over the
+    // display always, even with the guest's pointer under it.
+    bool show_host_pointer() const;
+    void set_show_host_pointer(bool show);
+
     QSettings& store() { return *settings_; }
 
 private:

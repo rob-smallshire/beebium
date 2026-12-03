@@ -36,6 +36,7 @@
 #include "video.grpc.pb.h"
 #include "debugger.grpc.pb.h"
 
+#include "ScriptedPointerService.hpp"
 #include "WaitUntil.hpp"
 
 #include <grpcpp/grpcpp.h>
@@ -2077,6 +2078,7 @@ struct FakeServer {
     ScriptedLibraryService library;
     ScriptedCassetteService cassette;
     ScriptedIndicatorService indicators;
+    ScriptedPointerService pointers;
     int port = 0;
     std::unique_ptr<grpc::Server> server;
 
@@ -2092,6 +2094,7 @@ struct FakeServer {
         builder.RegisterService(&library);
         builder.RegisterService(&cassette);
         builder.RegisterService(&indicators);
+        builder.RegisterService(&pointers);
         builder.RegisterService(&sideways);
         builder.RegisterService(&extension_ui);
         builder.RegisterService(&peripherals);

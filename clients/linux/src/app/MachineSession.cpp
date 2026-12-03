@@ -87,6 +87,7 @@ MachineSession::MachineSession(QObject* parent)
       screen_text_(new SessionScreenText(this)),
       extensions_(new SessionExtensions(this)),
       peripherals_(new SessionPeripherals(this)),
+      pointers_(new SessionPointers(this)),
       econet_(new SessionEconet(this)),
       discs_(new SessionDiscs(this)),
       cassette_(new SessionCassette(this)),
@@ -211,6 +212,7 @@ void MachineSession::on_handshake(unsigned generation, const HandshakeResult& re
     screen_text_->start(channel_);
     extensions_->start(channel_);
     peripherals_->start(channel_);
+    pointers_->start(channel_);
     econet_->start(channel_);
     discs_->start(channel_);
     cassette_->start(channel_);
@@ -550,6 +552,7 @@ void MachineSession::stop_streams() {
     screen_text_->stop();
     extensions_->stop();
     peripherals_->stop();
+    pointers_->stop();
     econet_->stop();
     discs_->stop();
     cassette_->stop();
