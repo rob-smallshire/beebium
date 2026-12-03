@@ -74,6 +74,7 @@ python -m grpc_tools.protoc \
     "$PROTO_DIR/video.proto" \
     "$PROTO_DIR/keyboard.proto" \
     "$PROTO_DIR/controller.proto" \
+    "$PROTO_DIR/pointer.proto" \
     "$PROTO_DIR/debugger.proto" \
     "$PROTO_DIR/audio.proto" \
     "$PROTO_DIR/system.proto" \

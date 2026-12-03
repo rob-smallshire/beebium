@@ -48,6 +48,7 @@ PROTOS=(
     "$SERVICE_PROTO_DIR:audio.proto"
     "$SERVICE_PROTO_DIR:keyboard.proto"
     "$SERVICE_PROTO_DIR:controller.proto"
+    "$SERVICE_PROTO_DIR:pointer.proto"
     "$SERVICE_PROTO_DIR:disc.proto"
     "$SERVICE_PROTO_DIR:cassette.proto"
     "$SERVICE_PROTO_DIR:library.proto"

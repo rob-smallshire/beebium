@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package beebium;
+
+// A pointing device is a mouse or a tracker ball: it reports motion, not
+// position, and has buttons. A client reports the host pointer's events; the
+// server owns the relation between the host's pointer and the guest's, and
+// turns them into the device's motion.
+service PointerService {
+  // The pointing devices attached to this machine, with their buttons. Empty
+  // when none is attached.
+  rpc ListPointers(ListPointersRequest) returns (ListPointersResponse);
+
+  // The host pointer's events, for as long as the client has them to give.
+  // NOT_FOUND for an unknown pointer; INVALID_ARGUMENT for an unknown button.
+  // An error ends the stream and nothing of that event, or after it, is
+  // applied. However the stream ends, every button is released.
+  rpc StreamPointer(stream PointerEvent) returns (StreamPointerResponse);
+
+  // A pointer's status: once on subscribing and then whenever it changes.
+  // NOT_FOUND for an unknown pointer.
+  rpc WatchPointerStatus(WatchPointerStatusRequest) returns (stream PointerStatus);
+}
+
+message PointerButton {
+  string id = 1;            // stable 7-bit ASCII fixed by the device: "execute"
+  string display_name = 2;  // "Execute"
+}
+
+message PointerDescription {
+  string pointer_id = 1;    // the extension instance id, as PeripheralExtensionService names it
+  string display_name = 2;  // "AMX Mouse"
+  repeated PointerButton buttons = 3;  // left to right
+}
+
+message ListPointersRequest {}
+message ListPointersResponse {
+  repeated PointerDescription pointers = 1;
+}
+
+// A position in frame pixels, the coordinates ScreenGeometry and the
+// screen-text selection use.
+message FramePosition {
+  float x = 1;
+  float y = 2;
+}
+
+// Motion in host points, positive to the right and downwards, with the size of
+// the view it was made over, so that it is a fraction of the screen.
+message Motion {
+  float dx_points = 1;
+  float dy_points = 2;
+  float view_width_points = 3;
+  float view_height_points = 4;
+}
+
+message ButtonState {
+  string id = 1;
+  bool pressed = 2;
+}
+
+message PointerEvent {
+  string pointer_id = 1;  // on every event
+  uint64 sequence = 2;    // the client's, rising within a stream; PointerStatus echoes it
+  oneof input {
+    FramePosition position = 3;  // the host pointer is here, over the display
+    Motion motion = 4;           // the host pointer moved by this, under capture
+    bool left_display = 5;       // the host pointer went off the display
+  }
+  repeated ButtonState buttons = 6;  // the state of every button, on every event
+}
+
+message StreamPointerResponse {
+  uint64 events = 1;  // how many were applied
+}
+
+message WatchPointerStatusRequest {
+  string pointer_id = 1;
+}
+
+// How the server knows where the guest's pointer is.
+enum PointerObserver {
+  POINTER_OBSERVER_NONE = 0;    // it does not: the position is an estimate
+  POINTER_OBSERVER_MEMORY = 1;  // from the guest's own variables
+  POINTER_OBSERVER_SPRITE = 2;  // from the pointer drawn on the screen
+}
+
+message PointerStatus {
+  string pointer_id = 1;
+  PointerObserver observer = 2;
+  optional FramePosition guest_position = 3;  // the server's estimate; absent until there is one
+  bool converged = 4;    // the guest's pointer is where the host's is
+  bool constrained = 5;  // the guest is not letting its pointer follow
+  int32 owed_x = 6;      // counts the device has yet to pass to the guest
+  int32 owed_y = 7;
+  uint64 last_sequence = 8;  // of the last event applied
+}
