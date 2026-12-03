@@ -364,23 +364,23 @@ whenever it is over the machine view. Transitions:
   OFF`, a BASIC prompt with the ROM idle. The counter does not move while
   counts are owed, the server reports the guest constrained, and the host
   cursor reappears where it is, at a distance from the guest pointer, which
-  is informative rather than jarring, and the client shows a quiet indicator (the indicator strip
-  on Linux, the equivalent on macOS) that names the state and offers the
-  capture chord. Clicks still go to the guest, at the guest pointer. A short
+  is informative rather than jarring and needs no indicator: a status-bar
+  message was built and dropped as superfluous, since a pointer held at a
+  dialog's boundary explains itself and the reappearing cursor makes it
+  plainer. Clicks still go to the guest, at the guest pointer. A short
   hysteresis on both the constrained and the converged transitions stops
   the cursor chattering at a dialog's edge.
 - **Leaving the view**: positions stop; the guest pointer stays where it was;
   the cursor is the host's again. No warp.
-- **Showing the host cursor on demand**: two controls, neither needing any
-  heuristic. Holding a host-only modifier shows the host cursor over the
-  display while it is held, with the loop running underneath; on macOS
-  Command is the natural key, since Cmd-drag already means "the host's
-  pointer" over the display, and on Linux Meta by the same logic (the client
-  rounds confirm the keys). A "Show Host Pointer" toggle on the existing View
-  menu (a state control, with the Linux equivalent on its View menu) keeps
-  the host cursor visible over the display at all times, the guest pointer
-  sitting under it; the loop is unchanged. The toggle is also the debugging
-  view of the loop.
+- **Showing the host cursor on demand**: one control, needing no heuristic:
+  a "Show Host Pointer" toggle on the existing View menu (a state control,
+  with the Linux equivalent on its View menu) keeps the host cursor visible
+  over the display at all times, the guest pointer sitting under it; the
+  loop is unchanged. It is also the debugging view of the loop. A held
+  modifier that reveals the cursor was built and dropped: Command, the
+  natural key on macOS, already freezes the display for screen-text
+  selection, and rather than find another key for a feature of unproven use
+  Rob chose to add one only when a need appears.
 
 Cmd-drag selection on macOS and its Linux equivalent keep working: the
 display view already reserves the plain drag for the machine and the
@@ -435,9 +435,8 @@ buttons through INKEY -107, -108, -109.
 
 Client (macOS, Linux): hover enter and leave, view-to-frame mapping, which
 events become `StreamPointer` messages and in what order, the ownership rule
-turning `PointerStatus` into hide and show, the reveal key and the View menu
-toggle, buttons released when the stream ends, the constrained indicator,
-selection drags unaffected.
+turning `PointerStatus` into hide and show, the View menu toggle, buttons
+released when the stream ends, selection drags unaffected.
 
 **No client test may touch the host's real cursor.** `NSCursor.hide()` is
 application-wide, `CGAssociateMouseAndMouseCursorPosition(false)` is
