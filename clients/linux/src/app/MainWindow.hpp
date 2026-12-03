@@ -132,6 +132,9 @@ protected:
 
 private:
     void show_verdict();
+    void attach_keyboard();
+    // Attach the keyboard again if the connection it had is live again.
+    void resume_keyboard();
     void build_menus();
 
     // Closing, as client specification 4.5 decides it; closeEvent starts it

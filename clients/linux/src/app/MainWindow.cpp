@@ -252,11 +252,7 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
     // sound, runs it now; the client's own lock syncs and releases do not.
     display_->keyboard().on_user_press([this] { session_->release_run_hold(); });
     connect(session_, &MachineSession::keyboard_ready, this, [this] {
-        KeySender* sender = session_->key_sender();
-        display_->keyboard().attach(session_->key_table(),
-                                    [sender](const std::vector<WireEvent>& events) {
-                                        sender->send(events);
-                                    });
+        attach_keyboard();
         // The keyboard view shows only the keys this machine has (3.6).
         keyboard_mode_->set_key_table(session_->key_table());
         keyboard_mode_->set_key_switches(display_->keyboard().switchable_keys());
@@ -326,6 +322,7 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
                 }
                 // An unreachable server may be heard from again on the same
                 // connection.
+                resume_keyboard();
                 pointer_->set_live(is_live(verdict));
                 show_verdict();
             });
@@ -804,6 +801,22 @@ void MainWindow::connect_to(const QString& endpoint) {
     selection_->cancel();
     display_->keyboard().detach();
     session_->connect_to(endpoint);
+}
+
+void MainWindow::attach_keyboard() {
+    KeySender* sender = session_->key_sender();
+    display_->keyboard().attach(
+        session_->key_table(),
+        [sender](const std::vector<WireEvent>& events) { sender->send(events); });
+}
+
+void MainWindow::resume_keyboard() {
+    // Not while closing, which ends the connection under the sender.
+    if (close_phase_ == ClosePhase::open && is_live(recovery_->verdict()) &&
+        session_->key_sender() && !display_->keyboard().attached()) {
+        attach_keyboard();
+        display_->keyboard_changed();
+    }
 }
 
 void MainWindow::show_verdict() {
@@ -1395,6 +1408,8 @@ void MainWindow::stop_process_then_close(qint64 pid, bool already_asked) {
 void MainWindow::cancel_close() {
     close_phase_ = ClosePhase::open;
     quitting_ = false;
+    // The server may have been lost and heard from again meanwhile.
+    resume_keyboard();
 }
 
 ClosePrompts ClosePrompts::message_boxes() {

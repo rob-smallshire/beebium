@@ -26,6 +26,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <optional>
 
 using namespace beebium::linux_client;
@@ -152,6 +153,37 @@ TEST_CASE("Paste is offered only while the machine is there to type into",
     server.system.push(event(beebium::SERVER_STATUS_SHUTTING_DOWN));
     server.system.push(std::nullopt);
     REQUIRE(wait_until([&] { return !paste->isEnabled(); }));
+    window.set_quitting(true);
+    window.close();
+}
+
+// --- the keyboard of a machine window -----------------------------------------------
+
+TEST_CASE("A server heard from again has the keyboard again, on the same connection",
+          "[typing][keyboard][window]") {
+    FakeServer server;
+    MainWindow window(QRhiWidget::Api::OpenGL);
+    window.show();
+    window.connect_to(server.endpoint());
+    KeyboardInput& keyboard = window.display().keyboard();
+    REQUIRE(wait_until([&] { return keyboard.attached(); }));
+
+    server.system.push(event(beebium::SERVER_STATUS_READY));
+    wait_until([] { return false; }, 100ms);  // the watchdog runs from the first
+    window.session().tick_liveness(LivenessTracker::Clock::now() + 3s);
+    REQUIRE(window.session().liveness() == Liveness::unreachable);
+    CHECK_FALSE(keyboard.attached());
+
+    server.system.push(event(beebium::SERVER_STATUS_READY));
+    REQUIRE(wait_until([&] { return window.session().liveness() == Liveness::active; }));
+    CHECK(keyboard.attached());
+    CHECK(keyboard.press_named_key("test", "h"));
+    keyboard.release_named_key("test", "h");
+    CHECK(wait_until([&] {
+        std::lock_guard lock(server.keyboard.keys_mutex);
+        return std::find(server.keyboard.keys_down.begin(), server.keyboard.keys_down.end(),
+                         0x54U) != server.keyboard.keys_down.end();
+    }, 1000ms));
     window.set_quitting(true);
     window.close();
 }
