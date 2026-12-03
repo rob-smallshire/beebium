@@ -293,23 +293,30 @@ whenever it is over the machine view. Transitions:
 - **Entering the view**: the client starts sending positions; the loop
   closes the gap within a fraction of a second. The guest pointer catches
   up to the host's, never the other way round.
-- **Over the view, converged, a drawn pointer observed**: the client hides
-  the host cursor over the view, because the guest pointer is exactly where
-  it would be, and two arrows of different shapes on one spot look wrong.
-  This is the one place the host cursor is hidden in hover mode. The ROM
-  observer drives the loop, but only the sprite observer decides visibility:
-  a ROM counter at the right position proves nothing is drawn there, and
-  text software under `*MCURSOR ON`, or a program reading OSWORD 64 without
-  drawing an arrow, would otherwise leave the user with no pointer at all.
-  With no observer there is no evidence the pointers coincide, so the host
-  cursor stays and the loop runs open, as every other emulator always does.
+- **Over the view, the guest taking the pointer**: the host cursor is hidden
+  over the view and the guest owns the pointer. The guest shows whatever its
+  software shows, as the real machine would: an arrow, a text cursor moving
+  under `*MCURSOR ON`, or nothing. "Taking the pointer" is what the loop
+  measures anyway: the counts it emits move the guest's counter. Nothing
+  about recognising a drawn pointer enters this decision; a rule keyed on
+  recognition would hide the cursor sometimes and not others with nothing on
+  screen to say why, which is itself a jarring transition. The sprite
+  observer is only one more way to close the loop.
+- **Over the view, no observer**: open loop. The server cannot measure
+  whether the guest is taking the pointer, so it claims nothing: the host
+  cursor stays visible, the guest's pointer follows at the default gain, and
+  the indicator offers capture. This is the fallback for unknown software;
+  the perturbation search works on any RAM counter that moves with the
+  edges, a game's own X and Y included, so it is rarer than it sounds.
 - **The screen edge** is not a divergence case in practice: the guest clamps
   at its edge only when the host pointer has passed the display's edge, and
   there the host cursor is outside the view and visible anyway. The
   letterbox margins count as outside the display.
-- **Guest constrained**: the server says so; the host cursor reappears where
-  it is, at a distance from the guest pointer, which is informative rather
-  than jarring, and the client shows a quiet indicator (the indicator strip
+- **Guest not taking the pointer**: a dialog pinning its arrow, `*MOUSE
+  OFF`, a BASIC prompt with the ROM idle. The counter does not move while
+  counts are owed, the server reports the guest constrained, and the host
+  cursor reappears where it is, at a distance from the guest pointer, which
+  is informative rather than jarring, and the client shows a quiet indicator (the indicator strip
   on Linux, the equivalent on macOS) that names the state and offers the
   capture chord. Clicks still go to the guest, at the guest pointer. A short
   hysteresis on both the constrained and the converged transitions stops
