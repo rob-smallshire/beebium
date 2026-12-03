@@ -12,7 +12,6 @@
 
 #include "app/ImmersiveExit.hpp"
 
-#include <QCursor>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -61,15 +60,13 @@ bool ImmersiveExit::bar_shown() const {
 
 void ImmersiveExit::set_active(bool active) {
     active_ = active;
-    display_->setMouseTracking(active);
     if (active) {
         // Shown at first, so the way out is seen before it is needed.
         reveal();
     } else {
         rest_timer_.stop();
         hide();
-        display_->unsetCursor();
-        pointer_hidden_ = false;
+        set_pointer_hidden(false);
     }
 }
 
@@ -77,8 +74,7 @@ void ImmersiveExit::reveal() {
     place();
     show();
     raise();
-    display_->unsetCursor();
-    pointer_hidden_ = false;
+    set_pointer_hidden(false);
     rest_timer_.start();
 }
 
@@ -90,8 +86,14 @@ void ImmersiveExit::rest() {
         return;
     }
     hide();
-    display_->setCursor(Qt::BlankCursor);
-    pointer_hidden_ = true;
+    set_pointer_hidden(true);
+}
+
+void ImmersiveExit::set_pointer_hidden(bool hidden) {
+    if (hidden != pointer_hidden_) {
+        pointer_hidden_ = hidden;
+        Q_EMIT pointer_hidden_changed(hidden);
+    }
 }
 
 bool ImmersiveExit::pointer_over_bar() const {

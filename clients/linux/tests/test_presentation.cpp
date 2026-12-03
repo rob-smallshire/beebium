@@ -14,12 +14,13 @@
 #include "app/Presentation.hpp"
 
 #include <QApplication>
-#include <QCursor>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QWidget>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <vector>
 
 #include "WaitUntil.hpp"
 
@@ -85,6 +86,12 @@ void settle() {
     }
 }
 
+// The pointer is not on the bar, as a leave would say.
+void pointer_away(ImmersiveExit& exit) {
+    settle();
+    exit.setAttribute(Qt::WA_UnderMouse, false);
+}
+
 void move_mouse(QWidget& widget) {
     QMouseEvent event(QEvent::MouseMove, QPointF(10, 10), widget.mapToGlobal(QPointF(10, 10)),
                       Qt::NoButton, Qt::NoButton, Qt::NoModifier);
@@ -97,33 +104,34 @@ TEST_CASE("The exit bar is seen on entering immersive, then rests", "[presentati
     QWidget display;
     display.resize(640, 512);
     display.show();
-    QCursor::setPos(display.mapToGlobal(QPoint(320, 400)));
     ImmersiveExit exit(&display);
     CHECK_FALSE(exit.bar_shown());
 
+    std::vector<bool> wanted_hidden;
+    QObject::connect(&exit, &ImmersiveExit::pointer_hidden_changed,
+                     [&](bool hidden) { wanted_hidden.push_back(hidden); });
     exit.set_active(true);
+    pointer_away(exit);
     CHECK(exit.bar_shown());
     CHECK_FALSE(exit.pointer_hidden());
     CHECK(exit.width() == display.width());
 
     REQUIRE(wait_until([&] { return !exit.bar_shown(); }, rest_wait()));
     CHECK(exit.pointer_hidden());
-    CHECK(display.cursor().shape() == Qt::BlankCursor);
+    CHECK(wanted_hidden == std::vector<bool>{true});
 }
 
 TEST_CASE("A pointer position never seen to enter the bar does not hold it", "[presentation][immersive]") {
-    // On Wayland, QCursor::pos() is not the pointer's place on the screen:
-    // on labwc it read 0,0, inside the bar's strip, with the pointer away,
-    // and the bar never rested.
+    // On Wayland the cursor's position is not the pointer's place on the
+    // screen: on labwc it read 0,0, inside the bar's strip, with the pointer
+    // away, and the bar never rested. The offscreen platform's cursor starts
+    // inside the strip in the same way.
     QWidget display;
     display.resize(640, 512);
     display.show();
     ImmersiveExit exit(&display);
     exit.set_active(true);
-    QCursor::setPos(exit.mapToGlobal(QPoint(5, 5)));
-    settle();
-    // The position reads as on the bar, but no enter says the pointer is.
-    exit.setAttribute(Qt::WA_UnderMouse, false);
+    pointer_away(exit);
     REQUIRE(wait_until([&] { return !exit.bar_shown(); }, rest_wait()));
 }
 
@@ -131,7 +139,6 @@ TEST_CASE("A pointer resting on the bar keeps it", "[presentation][immersive]") 
     QWidget display;
     display.resize(640, 512);
     display.show();
-    QCursor::setPos(display.mapToGlobal(QPoint(320, 400)));
     ImmersiveExit exit(&display);
     exit.set_active(true);
     settle();
@@ -145,24 +152,24 @@ TEST_CASE("Moving the mouse brings the exit bar and the pointer back",
           "[presentation][immersive]") {
     QWidget display;
     display.resize(640, 512);
+    display.setMouseTracking(true);  // as the display widget does
     display.show();
-    QCursor::setPos(display.mapToGlobal(QPoint(320, 400)));
     ImmersiveExit exit(&display);
     exit.set_active(true);
+    pointer_away(exit);
     REQUIRE(wait_until([&] { return exit.pointer_hidden(); }, rest_wait()));
 
     move_mouse(display);
     CHECK(exit.bar_shown());
     CHECK_FALSE(exit.pointer_hidden());
-    CHECK(display.cursor().shape() != Qt::BlankCursor);
 }
 
 TEST_CASE("The exit bar asks to leave and never takes the keyboard",
           "[presentation][immersive]") {
     QWidget display;
     display.resize(640, 512);
+    display.setMouseTracking(true);  // as the display widget does
     display.show();
-    QCursor::setPos(display.mapToGlobal(QPoint(320, 400)));
     ImmersiveExit exit(&display);
     exit.set_active(true);
     auto* button = exit.findChild<QPushButton*>(QStringLiteral("exitImmersive"));
@@ -179,16 +186,16 @@ TEST_CASE("Ending immersive hides the bar and restores the pointer",
           "[presentation][immersive]") {
     QWidget display;
     display.resize(640, 512);
+    display.setMouseTracking(true);  // as the display widget does
     display.show();
-    QCursor::setPos(display.mapToGlobal(QPoint(320, 400)));
     ImmersiveExit exit(&display);
     exit.set_active(true);
+    pointer_away(exit);
     REQUIRE(wait_until([&] { return exit.pointer_hidden(); }, rest_wait()));
 
     exit.set_active(false);
     CHECK_FALSE(exit.bar_shown());
     CHECK_FALSE(exit.pointer_hidden());
-    CHECK(display.cursor().shape() != Qt::BlankCursor);
 
     // Mouse movement outside immersive shows nothing.
     move_mouse(display);

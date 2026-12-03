@@ -24,7 +24,8 @@ namespace beebium::linux_client {
 // specification 6.4), where the macOS client has its menu bar sliding down:
 // moving the mouse shows an "Exit Immersive Mode" bar at the top of the
 // picture, and the pointer; both hide again after three seconds' rest, as
-// the macOS pointer does. Lives over the display, watching its mouse.
+// the macOS pointer does. Lives over the display, watching its mouse, which
+// the display must track.
 class ImmersiveExit : public QWidget {
     Q_OBJECT
 
@@ -46,6 +47,9 @@ Q_SIGNALS:
     void exit_requested();
     void sidebar_toggled();
     void status_bar_toggled();
+    // The pointer is wanted hidden, or shown again; the window's
+    // DisplayCursor acts on it.
+    void pointer_hidden_changed(bool hidden);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -54,6 +58,7 @@ private:
     void reveal();
     void rest();
     void place();
+    void set_pointer_hidden(bool hidden);
     bool pointer_over_bar() const;
 
     QWidget* display_;

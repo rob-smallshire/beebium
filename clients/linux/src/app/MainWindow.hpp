@@ -13,6 +13,7 @@
 #ifndef BEEBIUM_LINUX_APP_MAIN_WINDOW_HPP
 #define BEEBIUM_LINUX_APP_MAIN_WINDOW_HPP
 
+#include "app/DisplayCursor.hpp"
 #include "app/MappingCatalogue.hpp"
 #include "app/Presentation.hpp"
 #include "connection/ScreenReading.hpp"
@@ -23,6 +24,7 @@
 
 #include <functional>
 #include <memory>
+#include <utility>
 
 class QAction;
 class QLabel;
@@ -84,6 +86,12 @@ public:
     // immersive, over the picture.
     bool status_shown() const;
 
+    // The host cursor over the display: the program gives the real one, and
+    // a test its own. With none the cursor is left alone.
+    void set_host_pointer(std::unique_ptr<HostPointer> host_pointer) {
+        cursor_.set_host_pointer(std::move(host_pointer));
+    }
+
     // Connect this window to the server at host:port.
     void connect_to(const QString& endpoint);
 
@@ -142,6 +150,7 @@ private:
     // ordinary close, not part of a quit.
     void cancel_close();
 
+    DisplayCursor cursor_;
     MachineSession* session_;
     ConnectionRecovery* recovery_;
     DisplayWidget* display_;

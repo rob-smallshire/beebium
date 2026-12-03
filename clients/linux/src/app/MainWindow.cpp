@@ -220,6 +220,8 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
     immersive_exit_ = new ImmersiveExit(display_);
     connect(immersive_exit_, &ImmersiveExit::exit_requested, this,
             [this] { set_presentation(Presentation::windowed); });
+    connect(immersive_exit_, &ImmersiveExit::pointer_hidden_changed, this,
+            [this](bool hidden) { cursor_.hide_for_rest(hidden); });
     connect(immersive_exit_, &ImmersiveExit::sidebar_toggled, this, [this] {
         immersive_sidebar_ = !immersive_sidebar_;
         apply_presentation();

@@ -12,11 +12,13 @@
 
 #include "app/Application.hpp"
 #include "app/ApplicationInfo.hpp"
+#include "app/DisplayWidget.hpp"
 #include "app/GraphicsApi.hpp"
 #include "app/HostKeyboards.hpp"
 #include "app/MainWindow.hpp"
 #include "app/SingleInstance.hpp"
 #include "app/SpikeMetrics.hpp"
+#include "app/SystemHostPointer.hpp"
 
 #include <QApplication>
 #include <QIcon>
@@ -134,6 +136,7 @@ int main(int argc, char* argv[]) {
 
     std::vector<std::unique_ptr<SpikeMetrics>> metrics;
     client.on_window_opened([&](MainWindow& window) {
+        window.set_host_pointer(make_system_host_pointer(window.display()));
         if (parser.isSet(immersive_option)) {
             window.set_immersive_when_live();
         }

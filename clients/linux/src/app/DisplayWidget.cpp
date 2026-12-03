@@ -42,6 +42,8 @@ DisplayWidget::DisplayWidget(FrameMailbox& mailbox, QWidget* parent)
     : QRhiWidget(parent), mailbox_(mailbox) {
     setMinimumSize(320, 256);
     setFocusPolicy(Qt::StrongFocus);
+    // Moves with no button down too, for immersive mode's exit bar.
+    setMouseTracking(true);
     // No input method: a compose sequence or dead key must not swallow
     // presses meant for the machine.
     setAttribute(Qt::WA_InputMethodEnabled, false);

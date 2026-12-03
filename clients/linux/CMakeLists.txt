@@ -286,6 +286,7 @@ add_library(beebium_linux_app STATIC
     src/app/ConnectionRecovery.cpp
     src/app/DeepLink.cpp
     src/app/DiscoveredMachines.cpp
+    src/app/DisplayCursor.cpp
     src/app/DisplayFrame.cpp
     src/app/DisplayWidget.cpp
     src/app/ErrorPresentation.cpp
@@ -442,7 +443,8 @@ qt_add_resources(beebium_linux_app "mode_icons"
     FILES ${BEEBIUM_MODE_ICON_FILEPATHS}
 )
 
-qt_add_executable(beebium src/app/main.cpp)
+# The real host cursor is in the program alone, where no test can reach it.
+qt_add_executable(beebium src/app/main.cpp src/app/SystemHostPointer.cpp)
 target_link_libraries(beebium PRIVATE beebium_linux_app)
 
 # The renderer against a live server, offscreen: frame cost and CPU use on a
