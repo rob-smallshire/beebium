@@ -225,12 +225,13 @@ over the letterbox, outside the view, while constrained, while the guest is
 still catching up, and whenever no observer exists. Hiding is a transparent
 per-view cursor installed through the view's cursor rects, never
 `NSCursor.hide()`, so AppKit confines it to the view and restores the real
-cursor on leaving, deactivation, close and disconnect. Command held shows
-the host cursor over the display; "Show Host Pointer", a checkmark on the
-View menu persisted in the user defaults and off by default, shows it always,
-the loop unchanged. While constrained the status bar shows "The machine
-holds the pointer" beside the LEDs, gone when it clears. No decision is
-debounced in the client: the server's flags carry the hysteresis.
+cursor on leaving, deactivation, close and disconnect. "Show Host Pointer",
+a checkmark on the View menu persisted in the user defaults and off by
+default, shows it always, the loop unchanged; it is the one reveal control.
+Nothing announces the constrained state: the host cursor reappearing at a
+distance from a pointer held at a dialog's boundary explains itself. No
+decision is debounced in the client: the server's flags carry the
+hysteresis.
 
 `PointerClient` lists the pointers once on connect (peripherals are fixed at
 machine start), opens one stream per device, watches the status, and ends
@@ -287,4 +288,6 @@ through OSWORD 64, the stream's end releasing them, the error sentences, an
 empty list without the extension. The macOS `PointerControllerTests`: the
 mapping at two window sizes, sequence numbers, each button and Option as
 middle, Command and a live selection reaching nothing, leaving the view and
-the letterbox, the status model, and that no test hides the cursor.
+the letterbox, every observer, converged and constrained combination to
+hidden or shown, the View toggle, and the guard that no test names a
+real-cursor API.

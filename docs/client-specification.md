@@ -3048,9 +3048,10 @@ computes a mapping of its own. In hover mode the host cursor is visible
 (milestone 2); when the server reports the guest taking the pointer
 (milestone 3) the client hides the host cursor over the display and shows it
 again when the guest is not, never on the strength of recognising a drawn
-pointer, and a held host-only modifier and a "Show Host Pointer" toggle on
-the View menu show it on demand. The host cursor is never warped. Ending the
-stream releases every button.
+pointer, and a "Show Host Pointer" toggle on the View menu shows it on
+demand. Nothing announces the constrained state; the reappearing host cursor
+does. The host cursor is never warped. Ending the stream releases every
+button.
 
 Conformance:
 
@@ -3063,8 +3064,7 @@ Conformance:
   and window close; no client test touches the real cursor (a seam with a
   fake, the production implementation unreachable from tests).
 - LATITUDE: the event rate; the one-button convention; where the "Show Host
-  Pointer" toggle sits and which modifier reveals the cursor; how the
-  constrained state is indicated.
+  Pointer" toggle sits.
 - Deferred to the client rounds: capture, if it is ever built.
 
 Scenarios: a Model B with no pointing device -> `ListPointers` is empty and
