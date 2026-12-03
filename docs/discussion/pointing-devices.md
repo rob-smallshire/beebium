@@ -1,6 +1,9 @@
 # Pointing devices on the User Port: design outline
 
-Status: proposal, 2026-12-03. Drives #211 (AMX mouse) and the devices that
+Status: built through milestone 3 on macOS, 2026-12-04, and confirmed by
+hand: with the loop closed the host pointing device drives the guest pointer
+with no capture and no abrupt change of relationship from host to guest, which
+was the aim. Drives #211 (AMX mouse) and the devices that
 follow it (the Marconi RB2 tracker ball, the Acorn Master 512 mouse, other
 mice). Companion material: `docs/pointing/emulator-survey.md` (how B-Em,
 BeebEm, b2, jsbeeb and MAME do it), `docs/pointing/amx-mouse/` (the AMX Mouse
