@@ -570,8 +570,11 @@ void Server<MachineType>::stop() {
         impl_->render_thread.join();
     }
 
+    // A stream lasts as long as its client wants it, so calls still open after
+    // a moment to finish are cancelled; their handlers see that and return.
     if (impl_->grpc_server) {
-        impl_->grpc_server->Shutdown();
+        impl_->grpc_server->Shutdown(std::chrono::system_clock::now() +
+                                     std::chrono::milliseconds(500));
         impl_->grpc_server.reset();
     }
 

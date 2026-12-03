@@ -31,6 +31,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -64,7 +65,9 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _spawn(server_filepath: Path, mos_filepath: Path, port: int, wait_mode: str):
+def _spawn(
+    server_filepath: Path, mos_filepath: Path, port: int, wait_mode: str, *extra_args: str
+):
     """Start a server in its own process group, with stdin not a terminal."""
     command = [
         str(server_filepath),
@@ -74,6 +77,7 @@ def _spawn(server_filepath: Path, mos_filepath: Path, port: int, wait_mode: str)
         "--port",
         str(port),
         f"--wait={wait_mode}",
+        *extra_args,
     ]
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
     return subprocess.Popen(
@@ -188,6 +192,48 @@ def test_stops_while_running(server_filepath: Path, mos_filepath: Path) -> None:
             assert bbc.debugger.is_running
         _request_shutdown(process)
         _assert_stops(process, "running")
+    finally:
+        if process.poll() is None:
+            process.kill()
+
+
+def _hold_pointer_events(bbc: Beebium) -> object:
+    """A stream from the client, which the server sits reading."""
+    sequence = bbc.pointer.move_to(10, 10)
+    while bbc.pointer.status().last_sequence != sequence:
+        time.sleep(0.02)
+    return bbc.pointer
+
+
+def _hold(stream) -> object:
+    """A stream from the server, open once its first message has come."""
+    next(stream)
+    return stream
+
+
+@pytest.mark.parametrize(
+    "open_stream",
+    [
+        pytest.param(lambda bbc: _hold(bbc.pointer.watch_status()), id="pointer-status"),
+        pytest.param(_hold_pointer_events, id="pointer-events"),
+        pytest.param(lambda bbc: _hold(bbc.econet.watch_status()), id="econet-status"),
+        pytest.param(lambda bbc: _hold(bbc.keyboard.watch_typing_status()), id="typing-status"),
+    ],
+)
+def test_stops_while_a_client_holds_a_stream_open(
+    server_filepath: Path, mos_filepath: Path, open_stream: Callable[[Beebium], object]
+) -> None:
+    """A client that stays connected must not keep the server alive."""
+    port = _free_port()
+    process = _spawn(server_filepath, mos_filepath, port, "api", "--amx-mouse")
+    try:
+        _wait_until_listening(process, port)
+        with Beebium.connect(target=f"localhost:{port}") as bbc:
+            bbc.debugger.ensure_running()
+            stream = open_stream(bbc)
+            _request_shutdown(process)
+            _assert_stops(process, "a client holding a stream open")
+            del stream
     finally:
         if process.poll() is None:
             process.kill()
