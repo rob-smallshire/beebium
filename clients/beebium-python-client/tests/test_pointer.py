@@ -19,6 +19,7 @@ waiting for the ROM's interrupt handler.
 
 from __future__ import annotations
 
+import math
 import shutil
 import subprocess
 import time
@@ -157,25 +158,35 @@ def test_the_mouse_is_listed_with_its_buttons(bbc_mouse: Beebium) -> None:
     assert [b.id for b in mouse.buttons] == ["execute", "move", "cancel"]
 
 
-def test_the_guests_pointer_follows_the_hosts(bbc_mouse: Beebium) -> None:
+def test_the_guests_pointer_is_kept_under_the_hosts(bbc_mouse: Beebium) -> None:
     pointer = bbc_mouse.pointer
-    _wait_applied(bbc_mouse, pointer.move_to(100, 100))
-    before = _read_mouse(bbc_mouse)
 
-    _wait_applied(bbc_mouse, pointer.move_to(150, 80))
-    after = _read_mouse(bbc_mouse)
-    assert after.x - before.x == 50 * UNITS_PER_PIXEL
-    assert after.y - before.y == 20 * UNITS_PER_PIXEL  # up, as the frame's y falls
+    # The hand goes round in circles until the server sees the guest's pointer.
+    def observed() -> bool:
+        for step in range(40):
+            angle = step * 2 * math.pi / 40
+            pointer.move_to(160 + 50 * math.sin(angle), 128 - 50 * (1 - math.cos(angle)))
+            time.sleep(0.02)
+        return pointer.status().observer is PointerObserver.MEMORY
 
-    status = pointer.status()
-    assert status.observer is PointerObserver.NONE
-    assert status.guest_position == pytest.approx((150, 80))
+    _wait_until(observed, "the server to find the guest's pointer")
 
-    # An eighth of the view left and a sixteenth down.
+    sequence = pointer.move_to(250, 60)
+    _wait_until(
+        lambda: (status := pointer.status()).last_sequence == sequence
+        and status.converged
+        and status.guest_position == pytest.approx((250, 60), abs=1.5),
+        "the guest's pointer to arrive",
+    )
+    arrived = _read_mouse(bbc_mouse)
+    assert arrived.x == pytest.approx(250 * UNITS_PER_PIXEL, abs=UNITS_PER_PIXEL)
+    assert arrived.y == pytest.approx(1023 - 60 * UNITS_PER_PIXEL, abs=UNITS_PER_PIXEL)
+
+    # A motion is relative: an eighth of the view left and a sixteenth down.
     _wait_applied(bbc_mouse, pointer.motion(-80, 32, 640, 512))
     moved = _read_mouse(bbc_mouse)
-    assert moved.x - after.x == -160
-    assert moved.y - after.y == -64
+    assert moved.x - arrived.x == -160
+    assert moved.y - arrived.y == -64
     pointer.release()
 
 

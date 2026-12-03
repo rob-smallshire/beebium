@@ -31,7 +31,9 @@
 #include <beebium/extension/PluginLoader.hpp>
 #include <beebium/extension/PointingDeviceRegistry.hpp>
 #include <beebium/extension/UserPort.hpp>
+#include <beebium/pointing/PointerFollower.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -489,4 +491,127 @@ TEMPLATE_TEST_CASE("The AMX ROM follows the mouse and reads its buttons", "[amx_
         rig.settle();
         CHECK((rig.buttons() & 0xE0) == 0xE0);
     }
+}
+
+namespace {
+
+// Where the AMX ROM 3.41 keeps what OSWORD 64 returns.
+constexpr uint16_t AMX_X = 0x0DA6;
+constexpr uint16_t AMX_Y = 0x0DA8;
+
+// The ROM with its pointer being followed, as the server does it.
+template<typename MachineType>
+struct FollowedRig : RomRig<MachineType> {
+    MachineRam<typename MachineType::Memory> ram{this->machine.memory()};
+    PointerFollower follower{this->mouse};
+    bool polling = false;  // the program reads the mouse without pause
+
+    void frame() {
+        for (int i = 0; i < 80; ++i) {
+            if (polling) this->machine.write(0x70, 0x00);
+            this->machine.run(500);
+        }
+        follower.frame(ram);
+    }
+
+    // The hand goes round in circles. How many frames it took to be observed.
+    int wander() {
+        for (int i = 0; i < 400; ++i) {
+            const double angle = i * 2 * 3.14159265 / 75;
+            follower.point_at({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
+            frame();
+            if (follower.observed()) return i;
+        }
+        return 400;
+    }
+
+    int rom_x() { return this->word(AMX_X); }
+    int rom_y() { return this->word(AMX_Y); }
+};
+
+}  // namespace
+
+TEMPLATE_TEST_CASE("The AMX ROM's pointer is found and followed", "[amx_mouse][rom]", ModelB,
+                   Master128) {
+    if (!beebasm_available()) SKIP("beebasm is needed to build the test disc");
+    FollowedRig<TestType> rig;
+    const int frames = rig.wander();
+    INFO("observed after " << frames << " frames");
+    REQUIRE(frames < 100);
+    const auto found = rig.follower.variables(rig.ram);
+    REQUIRE(found.x.size() == 1);
+    REQUIRE(found.y.size() == 1);
+    CHECK(found.x[0].region == "main_ram");
+    CHECK(found.x[0].address == AMX_X);
+    CHECK(found.x[0].units_per_count == 4);
+    CHECK(found.y[0].address == AMX_Y);
+    CHECK(found.y[0].units_per_count == 4);
+
+    for (const GraphicsPoint target : {GraphicsPoint{100, 900}, GraphicsPoint{1279, 1023},
+                                       GraphicsPoint{0, 0}, GraphicsPoint{640, 512}}) {
+        rig.follower.point_at(target);
+        for (int i = 0; i < 60; ++i) rig.frame();
+        rig.settle();
+        CHECK(std::abs(rig.x() - target.x) <= 4);
+        CHECK(std::abs(rig.y() - target.y) <= 4);
+        CHECK(rig.follower.converged());
+        CHECK_FALSE(rig.follower.constrained());
+    }
+
+    // The next machine with these ROMs needs no search.
+    FollowedRig<TestType> warm;
+    warm.follower.remember(found);
+    CHECK(warm.wander() < 40);
+}
+
+TEST_CASE("A program that polls the mouse does not lose the AMX ROM's pointer",
+          "[amx_mouse][rom]") {
+    if (!beebasm_available()) SKIP("beebasm is needed to build the test disc");
+    FollowedRig<ModelB> rig;
+    rig.wander();
+    REQUIRE(rig.follower.observed());
+    rig.polling = true;
+    for (const GraphicsPoint target : {GraphicsPoint{300, 800}, GraphicsPoint{900, 300}}) {
+        rig.follower.point_at(target);
+        bool always = true;
+        for (int i = 0; i < 300; ++i) {
+            rig.frame();
+            always = always && rig.follower.observed();
+        }
+        CHECK(always);
+        CHECK(std::abs(rig.rom_x() - target.x) <= 4);
+        CHECK(std::abs(rig.rom_y() - target.y) <= 4);
+    }
+}
+
+TEST_CASE("The AMX ROM's pointer is followed at any speed", "[amx_mouse][rom]") {
+    if (!beebasm_available()) SKIP("beebasm is needed to build the test disc");
+    const double speed = GENERATE(1.0, 0.3, 3.0);
+    INFO("speed " << speed);
+    FollowedRig<ModelB> rig;
+    rig.wander();
+    REQUIRE(rig.follower.observed());
+
+    PlatformSleep sleeper;
+    const auto quantum = measure_sleep_quantum(sleeper);
+    auto config = ModelBHardware::default_pacing_config();
+    config.speed_multiplier = speed;
+    PacingClock clock(config, quantum, std::move(sleeper));
+    clock.rebase(rig.machine.cycle_count());
+    clock.start();
+    rig.follower.point_at({900, 300});
+    const uint64_t start = rig.machine.cycle_count();
+    uint64_t last_frame = start;
+    while (rig.machine.cycle_count() - start < 40 * 40'000) {
+        clock.wait_for_tick();
+        rig.machine.run(clock.cycles_for_next_tick());
+        clock.report_cycles(rig.machine.cycle_count());
+        if (rig.machine.cycle_count() - last_frame < 40'000) continue;
+        last_frame = rig.machine.cycle_count();
+        rig.follower.frame(rig.ram);
+    }
+    clock.stop();
+    CHECK(std::abs(rig.rom_x() - 900) <= 4);
+    CHECK(std::abs(rig.rom_y() - 300) <= 4);
+    CHECK(rig.follower.converged());
 }

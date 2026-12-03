@@ -18,7 +18,8 @@
 #include "beebium/FrameBuffer.hpp"
 #include "beebium/extension/PointingDevice.hpp"
 #include "beebium/extension/PointingDeviceRegistry.hpp"
-#include "beebium/pointing/PointerEstimate.hpp"
+#include "beebium/pointing/GuestRam.hpp"
+#include "beebium/pointing/PointerFollower.hpp"
 #include "beebium/pointing/PointerSpace.hpp"
 
 #include <grpcpp/grpcpp.h>
@@ -41,7 +42,7 @@ namespace beebium::service {
 // pointer is thought to be.
 //
 // A pointing device keeps what it is told in atomics, so an event needs no
-// pause of the emulation.
+// pause of the emulation. The emulation thread calls frame().
 class PointerServiceImpl final : public beebium::PointerService::Service {
 public:
     // The displayed frame's metadata, which places frame pixels on the screen.
@@ -55,6 +56,31 @@ public:
 
     // Call before the server starts.
     void set_frame_source(FrameSource frame) { frame_ = std::move(frame); }
+
+    // Where the guest's software is documented to keep its pointer, whenever
+    // that software changes.
+    void know(PointerVariables variables) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        known_ = std::move(variables);
+        for (auto& [device, state] : states_) state.follower.know(known_);
+    }
+
+    // Where this guest's software has been found to keep its pointer before.
+    // Call before the server starts.
+    void remember(PointerVariables variables) { remembered_ = std::move(variables); }
+
+    // Where it has been found to now, or nothing if no pointer was used.
+    PointerVariables variables(const GuestRam& ram) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return states_.empty() ? PointerVariables{}
+                               : states_.begin()->second.follower.variables(ram);
+    }
+
+    // Once a frame of emulated time, on the emulation thread.
+    void frame(const GuestRam& ram) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto& [device, state] : states_) state.follower.frame(ram);
+    }
 
     grpc::Status ListPointers(grpc::ServerContext*, const ListPointersRequest*,
                               ListPointersResponse* response) override {
@@ -97,21 +123,23 @@ public:
 
         std::string last;
         while (!context->IsCancelled()) {
+            const FrameMetadata frame = current_frame();
             PointerStatus status;
             uint64_t seen;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 seen = changes_;
-                fill_status(*device, status);
+                fill_status(*device, frame, status);
             }
             std::string now = status.SerializeAsString();
             if (last.empty() || now != last) {
                 if (!writer->Write(status)) break;
                 last = std::move(now);
             }
-            // An event wakes this; the counts owed and the frame's shape change
-            // without one.
-            const bool moving = status.owed_x() != 0 || status.owed_y() != 0;
+            // An event wakes this; the guest's pointer, the counts owed and the
+            // frame's shape change without one.
+            const bool moving = status.owed_x() != 0 || status.owed_y() != 0 ||
+                                status.observer() != beebium::POINTER_OBSERVER_NONE;
             std::unique_lock<std::mutex> lock(mutex_);
             changed_.wait_for(lock, std::chrono::milliseconds(moving ? 20 : 200),
                               [&] { return changes_ != seen; });
@@ -121,7 +149,8 @@ public:
 
 private:
     struct State {
-        PointerEstimate estimate;
+        explicit State(PointingDevice& device) : follower(device) {}
+        PointerFollower follower;
         uint64_t last_sequence = 0;
     };
 
@@ -163,33 +192,36 @@ private:
         const FrameMetadata frame = current_frame();
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            auto& state = states_[&device];
-            if (first_of_stream) state.estimate.lose_contact();
+            const auto [entry, created] = states_.try_emplace(&device, device);
+            auto& state = entry->second;
+            if (created) {
+                state.follower.know(known_);
+                state.follower.remember(remembered_);
+            }
+            if (first_of_stream) state.follower.leave();
 
             for (const auto& button : event.buttons()) {
                 device.set_button(button.id(), button.pressed());
             }
 
-            PointerCounts counts{0, 0};
             switch (event.input_case()) {
                 case PointerEvent::kPosition:
-                    counts = state.estimate.move_to(
+                    state.follower.point_at(
                         to_graphics(frame, {event.position().x(), event.position().y()}));
                     break;
                 case PointerEvent::kMotion: {
                     const auto& motion = event.motion();
-                    counts = state.estimate.move_by(
+                    state.follower.move_by(
                         motion.dx_points() * GRAPHICS_WIDTH / motion.view_width_points(),
                         -motion.dy_points() * GRAPHICS_HEIGHT / motion.view_height_points());
                     break;
                 }
                 case PointerEvent::kLeftDisplay:
-                    state.estimate.lose_contact();
+                    state.follower.leave();
                     break;
                 case PointerEvent::INPUT_NOT_SET:
                     break;
             }
-            if (counts.x != 0 || counts.y != 0) device.move(counts.x, counts.y);
             state.last_sequence = event.sequence();
             ++changes_;
         }
@@ -200,7 +232,8 @@ private:
         for (const auto& button : device.buttons()) device.set_button(button.id, false);
     }
 
-    void fill_status(const PointingDevice& device, PointerStatus& status) {
+    void fill_status(const PointingDevice& device, const FrameMetadata& frame,
+                     PointerStatus& status) {
         status.set_pointer_id(std::string(device.device_id()));
         status.set_observer(beebium::POINTER_OBSERVER_NONE);
         const auto owed = device.owed();
@@ -209,8 +242,12 @@ private:
         const auto found = states_.find(&device);
         if (found == states_.end()) return;
         status.set_last_sequence(found->second.last_sequence);
-        if (const auto& position = found->second.estimate.position()) {
-            const FramePoint point = to_frame(current_frame(), *position);
+        const auto& follower = found->second.follower;
+        if (follower.observed()) status.set_observer(beebium::POINTER_OBSERVER_MEMORY);
+        status.set_converged(follower.converged());
+        status.set_constrained(follower.constrained());
+        if (const auto& position = follower.position()) {
+            const FramePoint point = to_frame(frame, *position);
             status.mutable_guest_position()->set_x(static_cast<float>(point.x));
             status.mutable_guest_position()->set_y(static_cast<float>(point.y));
         }
@@ -220,8 +257,10 @@ private:
 
     const PointingDeviceRegistry& registry_;
     FrameSource frame_;
+    PointerVariables remembered_;
 
     std::mutex mutex_;  // guards the members below
+    PointerVariables known_;
     std::condition_variable changed_;
     uint64_t changes_ = 0;
     std::map<const PointingDevice*, State> states_;

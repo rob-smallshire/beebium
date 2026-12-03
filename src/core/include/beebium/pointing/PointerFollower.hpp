@@ -1,0 +1,212 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+#ifndef BEEBIUM_POINTING_POINTER_FOLLOWER_HPP
+#define BEEBIUM_POINTING_POINTER_FOLLOWER_HPP
+
+#include "../extension/PointingDevice.hpp"
+#include "GuestRam.hpp"
+#include "PointerEstimate.hpp"
+#include "PointerSpace.hpp"
+#include "PointerVariableSearch.hpp"
+#include "QuadratureEngine.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <optional>
+#include <vector>
+
+namespace beebium {
+
+// The variables holding a guest's pointer, the ones followed first.
+struct PointerVariables {
+    std::vector<PointerVariable> x;
+    std::vector<PointerVariable> y;
+};
+
+// Keeps the guest's pointer under the host's, by moving a pointing device.
+//
+// Once the guest's own coordinates have been found in its RAM, each frame asks
+// for the counts still missing, so one the guest lost is asked for again. Until
+// then it goes by an estimate.
+//
+// Not thread safe.
+class PointerFollower {
+public:
+    explicit PointerFollower(PointingDevice& device) : device_(device) {}
+
+    // Where the guest's software is documented to keep its pointer.
+    void know(const PointerVariables& variables) {
+        x_.search.know(variables.x);
+        y_.search.know(variables.y);
+    }
+
+    // Where an earlier search found it.
+    void remember(const PointerVariables& variables) {
+        for (const auto& v : variables.x) x_.search.remember(v);
+        for (const auto& v : variables.y) y_.search.remember(v);
+    }
+
+    // The host's pointer is here.
+    void point_at(GraphicsPoint target) {
+        target_ = target;
+        if (!observed_) request(estimate_.move_to(target));
+    }
+
+    // The host's pointer moved by this many graphics units.
+    void move_by(double dx, double dy) {
+        target_.reset();
+        request(estimate_.move_by(dx, dy));
+    }
+
+    // The host's pointer is not over the display.
+    void leave() {
+        target_.reset();
+        estimate_.lose_contact();
+        for (Axis* axis : {&x_, &y_}) {
+            axis->blocked_at.reset();
+            axis->held = false;
+            axis->last_value = -1;
+        }
+    }
+
+    // Once a frame of emulated time, on the emulation thread.
+    void frame(const GuestRam& ram) {
+        const auto owed = device_.owed();
+        const int64_t x_emitted = x_.requested - owed.x;
+        const int64_t y_emitted = y_.requested - owed.y;
+        x_.search.frame(ram, x_.requested, x_emitted, y_emitted);
+        y_.search.frame(ram, y_.requested, y_emitted, x_emitted);
+
+        const auto x = x_.search.found();
+        const auto y = y_.search.found();
+        observed_ = x && y;
+        bool converged = false;
+        bool constrained = false;
+        if (observed_) {
+            estimate_.place({static_cast<double>(x->value), static_cast<double>(y->value)},
+                            x->units_per_count, y->units_per_count, target_.has_value());
+            if (target_) {
+                request({x_.steer(*x, target_->x, x_emitted, owed.x),
+                         y_.steer(*y, target_->y, y_emitted, owed.y)});
+                converged = x_.arrived && y_.arrived;
+                constrained = x_.held || y_.held;
+            }
+        }
+        converged_.update(converged);
+        constrained_.update(constrained);
+        if (!observed_) converged_ = constrained_ = {};
+    }
+
+    // Whether the guest's own coordinates are being read.
+    bool observed() const { return observed_; }
+    // Where the guest's pointer is: read, or estimated; nothing before the
+    // first position.
+    const std::optional<GraphicsPoint>& position() const { return estimate_.position(); }
+    // The guest's pointer is where the host's is.
+    bool converged() const { return converged_.value; }
+    // The guest is keeping its pointer from where the host's is.
+    bool constrained() const { return constrained_.value; }
+
+    PointerVariables variables(const GuestRam& ram) const {
+        return {x_.search.variables(ram), y_.search.variables(ram)};
+    }
+
+private:
+    // Counts the guest may ignore before it is taken to be holding its pointer.
+    // A program polling OSWORD 64 without pause loses runs of them.
+    static constexpr int64_t COUNTS_TO_BLOCK = 48;
+    // How long to leave a blocked pointer before trying it again, in case the
+    // counts were only lost.
+    static constexpr int FRAMES_TO_RETRY = 25;
+    // A tenth of a second.
+    static constexpr int FRAMES_TO_SETTLE = 5;
+
+    struct Axis {
+        PointerVariableSearch search;
+        int64_t requested = 0;
+        int last_value = -1;
+        int64_t emitted_at_last_move = 0;
+        std::optional<double> blocked_at{};  // how far off the target was
+        int frames_blocked = 0;
+        bool held = false;  // blocked, and not moved since
+        bool arrived = false;
+
+        // The counts to ask for.
+        int32_t steer(const PointerVariableSearch::Found& found, double target, int64_t emitted,
+                      int32_t owed) {
+            const double error = target - found.value;
+            arrived = std::abs(error) <= found.units_per_count;
+            if (found.value != last_value || arrived) {
+                last_value = found.value;
+                held = false;
+                try_again(emitted);
+            } else if (blocked_at && (std::abs(error) < *blocked_at ||
+                                      ++frames_blocked >= FRAMES_TO_RETRY)) {
+                try_again(emitted);
+            }
+            if (!blocked_at && std::llabs(emitted - emitted_at_last_move) >= COUNTS_TO_BLOCK) {
+                blocked_at = std::abs(error);
+                frames_blocked = 0;
+                held = true;
+            }
+            if (blocked_at) return -owed;
+            return static_cast<int32_t>(error / found.units_per_count) - owed;
+        }
+
+        void try_again(int64_t emitted) {
+            blocked_at.reset();
+            emitted_at_last_move = emitted;
+        }
+    };
+
+    // A condition that changes only after holding for a while.
+    struct Settled {
+        bool value = false;
+        int frames = 0;
+        void update(bool now) {
+            frames = now == value ? 0 : frames + 1;
+            if (frames >= FRAMES_TO_SETTLE) {
+                value = now;
+                frames = 0;
+            }
+        }
+    };
+
+    // Only what the device will take, so that what it owes tells what it has
+    // emitted.
+    void request(PointerCounts counts) {
+        const auto owed = device_.owed();
+        const int32_t most = QuadratureConfig{}.max_owed;
+        counts.x = std::clamp(counts.x, -most - owed.x, most - owed.x);
+        counts.y = std::clamp(counts.y, -most - owed.y, most - owed.y);
+        if (counts.x == 0 && counts.y == 0) return;
+        x_.requested += counts.x;
+        y_.requested += counts.y;
+        device_.move(counts.x, counts.y);
+    }
+
+    PointingDevice& device_;
+    PointerEstimate estimate_;
+    std::optional<GraphicsPoint> target_;
+    Axis x_{PointerVariableSearch(static_cast<int>(GRAPHICS_WIDTH))};
+    Axis y_{PointerVariableSearch(static_cast<int>(GRAPHICS_HEIGHT))};
+    bool observed_ = false;
+    Settled converged_;
+    Settled constrained_;
+};
+
+}  // namespace beebium
+
+#endif  // BEEBIUM_POINTING_POINTER_FOLLOWER_HPP

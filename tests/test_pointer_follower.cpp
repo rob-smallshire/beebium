@@ -1,0 +1,335 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+// PointerFollower and PointerVariableSearch (#211) against a guest made of a
+// block of RAM: what is taken for the guest's pointer, what is read to find and
+// follow it, and what is asked of the mouse. The AMX ROM is in test_amx_mouse.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <beebium/extension/PointingDevice.hpp>
+#include <beebium/pointing/PointerFollower.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <set>
+#include <span>
+#include <string>
+#include <vector>
+
+using namespace beebium;
+
+namespace {
+
+class FakeRam final : public GuestRam {
+public:
+    std::vector<uint8_t> bytes = std::vector<uint8_t>(0x8000);
+    mutable std::set<size_t> read;  // the single bytes
+    mutable int scans = 0;          // the copies of everything
+
+    void set_word(size_t offset, int value) {
+        bytes[offset] = static_cast<uint8_t>(value);
+        bytes[offset + 1] = static_cast<uint8_t>(value >> 8);
+    }
+
+    size_t size() const override { return bytes.size(); }
+    uint8_t byte(size_t offset) const override {
+        read.insert(offset);
+        return bytes[offset];
+    }
+    void copy_to(std::vector<uint8_t>& copy) const override {
+        ++scans;
+        copy = bytes;
+    }
+    Address address_of(size_t offset) const override {
+        return {"ram", static_cast<uint32_t>(offset)};
+    }
+    std::optional<size_t> offset_of(std::string_view region, uint32_t address) const override {
+        if (region != "ram" || address >= bytes.size()) return std::nullopt;
+        return address;
+    }
+};
+
+class FakeMouse final : public PointingDevice {
+public:
+    PointerCounts owing{0, 0};
+
+    std::string_view device_id() const override { return "mouse"; }
+    std::string_view display_name() const override { return "Mouse"; }
+    std::span<const PointingDeviceButton> buttons() const override { return {}; }
+    void move(int32_t dx, int32_t dy) override {
+        owing.x += dx;
+        owing.y += dy;
+    }
+    void set_button(std::string_view, bool) override {}
+    PointerCounts owed() const override { return owing; }
+};
+
+// Software that adds four units a count to a coordinate kept on the screen.
+struct Guest {
+    FakeRam ram;
+    FakeMouse mouse;
+    PointerFollower follower{mouse};
+    size_t x_offset = 0xDA6;
+    size_t y_offset = 0xDA8;
+    int x = 640;
+    int y = 512;
+    int lowest_x = 0;
+    int highest_x = 1276;
+    std::function<void(int dx, int dy)> also;  // given the counts of each frame
+
+    Guest() { store(); }
+
+    void store() {
+        ram.set_word(x_offset, x);
+        ram.set_word(y_offset, y);
+    }
+
+    void frame() {
+        const int dx = std::clamp(mouse.owing.x, -10, 10);
+        const int dy = std::clamp(mouse.owing.y, -10, 10);
+        mouse.owing.x -= dx;
+        mouse.owing.y -= dy;
+        x = std::clamp(x + 4 * dx, lowest_x, highest_x);
+        y = std::clamp(y + 4 * dy, 0, 1020);
+        store();
+        if (also) also(dx, dy);
+        follower.frame(ram);
+    }
+    void frames(int count) {
+        for (int i = 0; i < count; ++i) frame();
+    }
+
+    // The hand goes round in circles. How many frames it took to be observed.
+    int wander(int most = 400) {
+        for (int i = 0; i < most; ++i) {
+            const double angle = i * 2 * 3.14159265 / 75;
+            follower.point_at({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
+            frame();
+            if (follower.observed()) return i;
+        }
+        return most;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("The guest's coordinates are found by what moves with the mouse", "[pointer]") {
+    Guest guest;
+    int tick = 0;
+    int both = 600;
+    int backwards = 600;
+    guest.also = [&](int dx, int dy) {
+        guest.ram.set_word(0x100, (tick += 4) % 1000);          // always counting
+        guest.ram.set_word(0x200, both += 4 * (dx + dy));       // follows both axes
+        guest.ram.set_word(0x300, backwards -= 4 * dx);         // the wrong way
+        guest.ram.set_word(0x400, guest.x / 32);                // a text column
+    };
+    CHECK(guest.wander() < 100);
+
+    const auto found = guest.follower.variables(guest.ram);
+    REQUIRE(found.x.size() == 1);
+    REQUIRE(found.y.size() == 1);
+    CHECK(found.x[0].address == 0xDA6);
+    CHECK(found.x[0].units_per_count == 4);
+    CHECK(found.y[0].address == 0xDA8);
+    CHECK(found.y[0].units_per_count == 4);
+}
+
+TEST_CASE("A pointer that meets the edge of the screen is still found", "[pointer]") {
+    Guest guest;
+    guest.x = 1200;  // the hand takes it 200 to the right and back
+    CHECK(guest.wander() < 200);
+    CHECK(guest.follower.variables(guest.ram).x.at(0).address == 0xDA6);
+}
+
+TEST_CASE("Nothing is read until the mouse is used", "[pointer]") {
+    Guest guest;
+    guest.frames(50);
+    guest.follower.point_at({300, 300});  // an arrival moves nothing
+    guest.frames(50);
+    CHECK(guest.ram.scans == 0);
+    CHECK(guest.ram.read.empty());
+}
+
+TEST_CASE("Only the coordinates found are read while they are followed", "[pointer]") {
+    Guest guest;
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.ram.read.clear();
+    guest.ram.scans = 0;
+    for (int i = 0; i < 20; ++i) {
+        guest.follower.point_at({100.0 + 50 * i, 900.0 - 40 * i});
+        guest.frames(10);
+    }
+    CHECK(guest.follower.observed());
+    CHECK(guest.ram.scans == 0);
+    CHECK(guest.ram.read == std::set<size_t>{0xDA6, 0xDA7, 0xDA8, 0xDA9});
+}
+
+TEST_CASE("Coordinates remembered are tried before RAM is searched", "[pointer]") {
+    Guest guest;
+    guest.follower.remember({{{"ram", 0xDA6, 4, 0, 1276}}, {{"ram", 0xDA8, 4, 0, 1020}}});
+    CHECK(guest.wander() < 40);
+    CHECK(guest.ram.scans == 0);
+}
+
+TEST_CASE("Coordinates the library knows are tried before RAM is searched", "[pointer]") {
+    Guest guest;
+    guest.follower.know({{{"ram", 0xDA6, 4, 0, 1276}}, {{"ram", 0xDA8, 4, 0, 1020}}});
+    CHECK(guest.wander() < 40);
+    CHECK(guest.ram.scans == 0);
+    // They are the library's to keep, not a search's to remember.
+    CHECK(guest.follower.variables(guest.ram).x.empty());
+}
+
+TEST_CASE("Coordinates the library has wrong are given up for a search", "[pointer]") {
+    Guest guest;
+    guest.follower.know({{{"ram", 0xDA7, 4, 0, 1276}}, {{"ram", 0xDA9, 4, 0, 1020}}});
+    CHECK(guest.wander() < 200);
+    CHECK(guest.ram.scans > 0);
+    CHECK(guest.follower.variables(guest.ram).x.at(0).address == 0xDA6);
+    CHECK(guest.follower.variables(guest.ram).y.at(0).address == 0xDA8);
+}
+
+TEST_CASE("The library's coordinates are followed ahead of those a search found", "[pointer]") {
+    Guest guest;
+    // Two that move alike until the mouse stops, then are told apart.
+    int copy_x = 0;
+    guest.also = [&](int, int) {
+        guest.ram.set_word(0x500, copy_x ? copy_x : guest.x);
+        guest.ram.set_word(0x502, guest.y);
+    };
+    guest.frame();
+    guest.follower.remember({{{"ram", 0x500, 4, 0, 1276}}, {{"ram", 0x502, 4, 0, 1020}}});
+    guest.follower.know({{{"ram", 0xDA6, 4, 100, 1000}}, {{"ram", 0xDA8, 4, 100, 1000}}});
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.follower.point_at({640, 512});
+    guest.frames(60);
+    copy_x = 600;
+    guest.frames(3);
+    CHECK(guest.follower.position()->x == 640);
+}
+
+TEST_CASE("Coordinates that stop following the mouse are dropped and looked for again",
+          "[pointer]") {
+    Guest guest;
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.ram.scans = 0;
+
+    // The same software moves its pointer itself for a while.
+    guest.also = [&](int, int) { guest.ram.set_word(0xDA6, guest.x = 1300); };
+    for (int i = 0; i < 100 && guest.follower.observed(); ++i) {
+        guest.follower.point_at({i % 20 < 10 ? 300.0 : 900.0, 512});
+        guest.frame();
+    }
+    REQUIRE_FALSE(guest.follower.observed());
+    guest.also = nullptr;
+    guest.x = 640;
+    CHECK(guest.wander() < 100);
+    CHECK(guest.ram.scans == 0);
+
+    // Other software keeps its pointer elsewhere.
+    guest.ram.set_word(0xDA6, 0);
+    guest.ram.set_word(0xDA8, 0);
+    guest.x_offset = 0x1234;
+    guest.y_offset = 0x1236;
+    guest.also = [&](int, int) { guest.ram.set_word(0xDA6, 2000); guest.ram.set_word(0xDA8, 2000); };
+    guest.frames(5);
+    for (int i = 0; i < 10 && !(guest.ram.scans > 0 && guest.follower.observed()); ++i) {
+        guest.wander(60);
+    }
+    CHECK(guest.ram.scans > 0);
+    REQUIRE(guest.follower.observed());
+    CHECK(guest.follower.variables(guest.ram).x.at(0).address == 0x1234);
+}
+
+TEST_CASE("Counts the guest lost are asked for again", "[pointer]") {
+    Guest guest;
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.follower.point_at({1000, 200});
+    guest.frames(10);
+    guest.x -= 100;  // 25 counts' worth
+    guest.frames(60);
+    CHECK(guest.x == 1000);
+    CHECK(guest.y == 200);
+    CHECK(guest.follower.converged());
+    CHECK(guest.mouse.owing.x == 0);
+}
+
+TEST_CASE("A word read half written is not believed", "[pointer]") {
+    Guest guest;
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.follower.point_at({640, 512});
+    guest.frames(60);
+    guest.also = [&](int, int) { guest.ram.set_word(0xDA6, guest.x + 256); };
+    guest.frame();
+    guest.also = nullptr;
+    CHECK(guest.mouse.owing.x == 0);
+    guest.frames(10);
+    CHECK(guest.x == 640);
+    CHECK(guest.follower.converged());
+}
+
+TEST_CASE("A pointer the guest is holding is reported and not pushed at", "[pointer]") {
+    Guest guest;
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.lowest_x = 400;
+    guest.highest_x = 800;
+
+    guest.follower.point_at({1200, 512});
+    guest.frames(60);
+    CHECK(guest.x == 800);
+    CHECK(guest.follower.constrained());
+    CHECK_FALSE(guest.follower.converged());
+
+    // It stays so, through the tries to see whether it still is.
+    bool always = true;
+    for (int i = 0; i < 200; ++i) {
+        guest.frame();
+        always = always && guest.follower.constrained() && guest.follower.observed();
+    }
+    CHECK(always);
+
+    // Back inside, nothing has been saved up.
+    guest.follower.point_at({600, 512});
+    guest.frames(30);
+    CHECK(guest.x == 600);
+    CHECK(guest.follower.converged());
+    CHECK_FALSE(guest.follower.constrained());
+}
+
+TEST_CASE("Converged changes only after holding for a tenth of a second", "[pointer]") {
+    Guest guest;
+    guest.wander();
+    guest.follower.point_at({640, 512});
+    guest.frames(60);
+    REQUIRE(guest.follower.converged());
+
+    guest.follower.point_at({700, 512});  // there within three frames
+    for (int i = 0; i < 10; ++i) {
+        guest.frame();
+        CHECK(guest.follower.converged());
+    }
+    guest.follower.point_at({100, 512});
+    guest.frames(4);
+    CHECK(guest.follower.converged());
+    guest.frames(2);
+    CHECK_FALSE(guest.follower.converged());
+}

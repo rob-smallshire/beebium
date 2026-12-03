@@ -675,6 +675,20 @@ void tick_disc_drives(MachineType& machine) {
     }
 }
 
+// What the discs in the drives were mounted from: for one borrowed from the
+// library, its id.
+template<typename MachineType>
+std::set<std::string> mounted_disc_references(MachineType& machine) {
+    std::set<std::string> references;
+    if constexpr (HasDiscDrives<typename MachineType::Memory>) {
+        for (int n : {0, 1}) {
+            const auto* drive = machine.state().memory.disc_drive(n);
+            if (drive && drive->has_disc()) references.insert(std::string(drive->source_url()));
+        }
+    }
+    return references;
+}
+
 // Load disc images into floppy drives.
 // Returns an exit code on error, or std::nullopt on success.
 template<typename MachineType>
@@ -802,9 +816,12 @@ struct StepResult {
 //               budget waits for the next pacing tick inside it -- a sleep that
 //               must stay outside the busy scope and out of the run() timing --
 //               and the screenshot loop's simply returns a fixed chunk.
+//   after_run : invoked after the chunk has run, still under the busy scope, so
+//               it may read what the emulation thread owns.
 template<typename MachineType, typename OnParked, typename Budget>
 StepResult step_emulation(MachineType& machine, double speed_multiplier,
-                          OnParked&& on_parked, Budget&& budget) {
+                          OnParked&& on_parked, Budget&& budget,
+                          const std::function<void()>& after_run = {}) {
     using Memory = typename MachineType::Memory;
     StepResult result;
 
@@ -844,6 +861,7 @@ StepResult step_emulation(MachineType& machine, double speed_multiplier,
     machine.run(cycles);
     result.run_duration = std::chrono::steady_clock::now() - run_start;
     result.ran = true;
+    if (after_run) after_run();
     return result;
 }
 
@@ -863,11 +881,13 @@ void register_extension_name_placeholders(beebium::service::Server<MachineType>&
 
 // Run the main emulation loop with pacing.
 // This function blocks until g_running becomes false (signal handler sets it).
-// Sets up shutdown callbacks for clean signal handling.
+// Sets up shutdown callbacks for clean signal handling. `after_run` is
+// step_emulation's.
 template<typename MachineType>
 void run_emulation_loop(MachineType& machine,
                         beebium::service::Server<MachineType>& server,
-                        const ServerConfig<MachineType>& config) {
+                        const ServerConfig<MachineType>& config,
+                        const std::function<void()>& after_run = {}) {
     using Memory = typename MachineType::Memory;
 
     // Check for BEEBIUM_NO_PACING environment variable for debugging
@@ -976,7 +996,8 @@ void run_emulation_loop(MachineType& machine,
                 if (!use_pacing) return cycles_per_frame;
                 pacing_clock.wait_for_tick();
                 return pacing_clock.cycles_for_next_tick();
-            });
+            },
+            after_run);
 
         // Check if shutdown was requested during the wait/park.
         if (machine.shutdown_requested()) {

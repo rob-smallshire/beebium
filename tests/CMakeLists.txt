@@ -1665,6 +1665,15 @@ target_link_libraries(test_loopback_serial_extension PRIVATE
 )
 catch_discover_tests(test_loopback_serial_extension)
 
+# Following the guest's pointer, against a guest made of a block of RAM (#211).
+add_executable(test_pointer_follower test_pointer_follower.cpp)
+target_link_libraries(test_pointer_follower PRIVATE
+    beebium_core
+    beebium_extension_api
+    Catch2::Catch2WithMain
+)
+catch_discover_tests(test_pointer_follower)
+
 # AMX Mouse: the quadrature engine, its wiring, the extension and the AMX ROM (#211).
 add_executable(test_amx_mouse test_amx_mouse.cpp)
 target_link_libraries(test_amx_mouse PRIVATE

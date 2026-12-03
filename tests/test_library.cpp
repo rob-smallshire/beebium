@@ -22,6 +22,8 @@
 #include "beebium/Sha1.hpp"
 #include "beebium/library/Library.hpp"
 #include "beebium/server/LibraryLoader.hpp"
+#include "beebium/server/PointerDescriptors.hpp"
+#include "beebium/server/PointerVariableCache.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -930,4 +932,87 @@ TEST_CASE("A fitted ROM's filing system is its sidecar's, else the SHA-1 list's"
     // DFS 2.26 has no sidecar here, so the SHA-1 list says what it is.
     CHECK(fitted_filing_systems({"cf2ebc422a8d24ec6f1a0320520c38a0e704109a"}, roms) ==
           std::set<std::string>{"dfs"});
+}
+
+namespace {
+
+constexpr const char* POINTER_JSON =
+    "\"x\": {\"address\": \"&1A2B\", \"width\": 2}, "
+    "\"y\": {\"address\": \"&1A2D\", \"width\": 2}, \"gain\": 4, \"units\": \"graphics\", "
+    "\"ranges\": {\"x\": [0, 1279], \"y\": [0, 1023]}, \"notes\": \"Found by searching.\"";
+
+std::string pointer_field(const std::string& contents) {
+    return "  \"pointer\": {" + contents + "},\n";
+}
+
+}  // namespace
+
+TEST_CASE("A library sidecar may say where its software keeps the mouse pointer",
+          "[library][pointer]") {
+    const auto item = floppy_item("{}", pointer_field(POINTER_JSON));
+    REQUIRE(item.pointer);
+    CHECK(item.pointer->x.address == 0x1A2B);
+    CHECK(item.pointer->y.address == 0x1A2D);
+    CHECK(item.pointer->y.highest == 1023);
+    CHECK(item.pointer->gain == 4);
+    CHECK(item.pointer->address_space == "main");
+
+    // It is used while the disc is in a drive, and on the machine's own names.
+    const beebium::library::Library discs({item}, {});
+    const beebium::library::Library roms;
+    using beebium::server::known_pointer_variables;
+    CHECK(known_pointer_variables(roms, {}, discs, {}).x.empty());
+    const auto known = known_pointer_variables(roms, {}, discs, {"disc"});
+    REQUIRE(known.x.size() == 1);
+    CHECK(known.x[0].region == "main_ram");
+    CHECK(known.x[0].address == 0x1A2B);
+    CHECK(known.y[0].highest == 1023);
+
+    auto rom = item;
+    rom.kind = Kind::Rom;
+    rom.pointer->address_space = "sideways:4";
+    const beebium::library::Library fitted({rom}, {});
+    CHECK(known_pointer_variables(fitted, {}, {}, {}).x.empty());
+    CHECK(known_pointer_variables(fitted, {rom.sha1}, {}, {}).x.at(0).region == "bank_4");
+}
+
+TEST_CASE("A library sidecar whose pointer is malformed is not listed, saying why",
+          "[library][pointer]") {
+    struct Fault {
+        std::string from, to, complaint;
+    };
+    const auto fault = GENERATE(
+        Fault{"&1A2B", "6699", "an address that is not text like '&0D5E'"},
+        Fault{"\"width\": 2", "\"width\": 4", "not an address and a width of 1 or 2"},
+        Fault{"graphics", "furlongs", "units are not one of"},
+        Fault{"\"gain\": 4", "\"gain\": 0", "gain is not a number of units"},
+        Fault{"\"x\": [0, 1279]", "\"x\": [0]", "no range for x"},
+        Fault{"\"notes\"", "\"speed\"", "the key 'speed'"});
+    std::string json = POINTER_JSON;
+    json.replace(json.find(fault.from), fault.from.size(), fault.to);
+    beebium::test::ScopedTempDir dir("beebium_library_pointer_");
+    add_floppy(dir.path(), "disc", 'a', "{}", pointer_field(json));
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::FloppyDisc, complaints).empty());
+    INFO(complaints.str());
+    CHECK(complaints.str().find(fault.complaint) != std::string::npos);
+}
+
+TEST_CASE("Where a pointer was found is kept for the next machine with the same ROMs",
+          "[library][pointer]") {
+    beebium::test::ScopedTempDir dir("beebium_pointer_cache_");
+    const auto filepath = dir.path() / "user" / "pointer-variables.json";
+    using beebium::server::PointerVariableCache;
+    const PointerVariableCache cache({"aa", "bb"}, filepath);
+    CHECK(cache.load().x.empty());
+    cache.save({{{"main_ram", 0x1234, 4, 0, 1276}}, {{"main_ram", 0x1236, 4, 8, 1020}}});
+
+    const auto found = PointerVariableCache({"aa", "bb"}, filepath).load();
+    REQUIRE(found.x.size() == 1);
+    CHECK(found.x[0].address == 0x1234);
+    CHECK(found.y.at(0).lowest == 8);
+    CHECK(PointerVariableCache({"aa"}, filepath).load().x.empty());
+
+    write_text(filepath, "not JSON");
+    CHECK(cache.load().x.empty());
 }

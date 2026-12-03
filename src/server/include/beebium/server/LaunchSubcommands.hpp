@@ -17,6 +17,8 @@
 
 #include "beebium/server/FramePng.hpp"
 #include "beebium/server/MachineAssembly.hpp"
+#include "beebium/server/PointerDescriptors.hpp"
+#include "beebium/server/PointerVariableCache.hpp"
 #include "beebium/server/MachineStoreImpl.hpp"
 #include "beebium/server/SystemDirectories.hpp"
 
@@ -172,6 +174,8 @@ public:
 
             // PointerService likewise, over the pointing devices.
             beebium::service::PointerServiceImpl pointer_service(am.pointing_device_registry);
+            const PointerVariableCache pointer_cache(am.fitted_rom_sha1s);
+            pointer_service.remember(pointer_cache.load());
 
             std::vector<grpc::Service*> extension_services;
             extension_services.push_back(&controller_service);
@@ -379,7 +383,23 @@ public:
             // before the server announced itself.
             if (handle_wait_mode(config.launch.wait_mode)) {
                 // Run main emulation loop (blocks until shutdown)
-                run_emulation_loop(machine, server, config);
+                // The guest's pointer is followed once a frame.
+                constexpr uint64_t CYCLES_PER_FRAME = 40000;
+                const beebium::MachineRam ram(machine.memory());
+                uint64_t last_frame_cycle = machine.cycle_count();
+                std::optional<std::set<std::string>> known_disc_ids;
+                run_emulation_loop(machine, server, config, [&] {
+                    if (machine.cycle_count() - last_frame_cycle < CYCLES_PER_FRAME) return;
+                    last_frame_cycle = machine.cycle_count();
+                    if (auto disc_ids = mounted_disc_references(machine);
+                        disc_ids != known_disc_ids) {
+                        pointer_service.know(known_pointer_variables(
+                            am.rom_library, am.fitted_rom_sha1s, am.floppy_library, disc_ids));
+                        known_disc_ids = std::move(disc_ids);
+                    }
+                    pointer_service.frame(ram);
+                });
+                pointer_cache.save(pointer_service.variables(ram));
             }
 
             std::cout << "\nShutting down...\n";
