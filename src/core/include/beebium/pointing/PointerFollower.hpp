@@ -100,8 +100,8 @@ public:
             if (target_) {
                 request({x_.steer(*x, target_->x, x_emitted, owed.x),
                          y_.steer(*y, target_->y, y_emitted, owed.y)});
-                converged = x_.near && y_.near;
-                constrained = (x_.held && !x_.near) || (y_.held && !y_.near);
+                converged = x_.within_cell && y_.within_cell;
+                constrained = (x_.held && !x_.within_cell) || (y_.held && !y_.within_cell);
             }
         }
         converged_.update(converged);
@@ -144,13 +144,13 @@ private:
         std::optional<double> blocked_at{};  // how far off the target was
         int frames_blocked = 0;
         bool held = false;  // blocked, and not moved since
-        bool near = false;
+        bool within_cell = false;
 
         // The counts to ask for.
         int32_t steer(const PointerVariableSearch::Found& found, double target, int64_t emitted,
                       int32_t owed) {
             const double error = target - found.value;
-            near = std::abs(error) <= CELL_UNITS;
+            within_cell = std::abs(error) <= CELL_UNITS;
             const bool arrived = std::abs(error) <= found.units_per_count;
             if (found.value != last_value || arrived) {
                 last_value = found.value;
