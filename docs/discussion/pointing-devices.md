@@ -275,9 +275,17 @@ In decreasing fidelity, tried in this order, with the choice reported in
    the sign reversals, and intersects across batches. The survivors are
    normally the ROM's pair (2^sx per count for the AMX ROM) and the
    application's own copy. Validated on every later batch, re-run when it
-   stops predicting. Cached by ROM fingerprint and application; for the
-   library's AMX ROMs the cache is seeded at curation by running the search
-   once, so a stock preset starts warm. Which survivor to follow when the two
+   stops predicting. Once a pair is found the observer reads only those few
+   bytes each batch (tracking); the full scan runs only while searching, and
+   a decorrelation returns to searching through the known descriptors first,
+   since the likeliest cause is the guest software changing hands. The
+   descriptor (addresses, width, gain, units, ranges) is library metadata,
+   not code: a driver ROM's sidecar in `roms/` carries the ROM's pair and an
+   application disc's sidecar its own copy, so a stock preset starts warm
+   and nothing is baked into Beebium; a per-user cache holds only what the
+   search found for software without a sidecar; precedence is sidecar, then
+   cache, then search, and every descriptor is validated before the loop
+   trusts it. Which survivor to follow when the two
    disagree, the ROM's or the application's with its own clamping, is a
    measurement for milestone 3: the one whose clamping matches what the
    screen shows, which the sprite observer arbitrates when it exists, and
