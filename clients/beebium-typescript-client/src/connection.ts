@@ -20,6 +20,7 @@ import { EconetTransportServiceClient } from "./generated/econet_transport.js";
 import { ExtensionUiServiceClient } from "./generated/extension_ui.js";
 import { IndicatorServiceClient } from "./generated/indicator.js";
 import { ControllerServiceClient } from "./generated/controller.js";
+import { PointerServiceClient } from "./generated/pointer.js";
 
 import type { DebuggerControlClient as DebuggerControlClientType } from "./generated/debugger.js";
 import type { CoprocessorDebuggerControlClient as CoprocessorDebuggerControlClientType } from "./generated/debugger.js";
@@ -37,6 +38,7 @@ import type { EconetTransportServiceClient as EconetTransportServiceClientType }
 import type { ExtensionUiServiceClient as ExtensionUiServiceClientType } from "./generated/extension_ui.js";
 import type { IndicatorServiceClient as IndicatorServiceClientType } from "./generated/indicator.js";
 import type { ControllerServiceClient as ControllerServiceClientType } from "./generated/controller.js";
+import type { PointerServiceClient as PointerServiceClientType } from "./generated/pointer.js";
 
 /**
  * Manages a gRPC connection to a Beebium emulator server.
@@ -65,6 +67,7 @@ export class Connection {
     private _extensionUiStub: ExtensionUiServiceClientType | null = null;
     private _indicatorStub: IndicatorServiceClientType | null = null;
     private _controllerStub: ControllerServiceClientType | null = null;
+    private _pointerStub: PointerServiceClientType | null = null;
 
     constructor(target: string) {
         this._target = target;
@@ -270,6 +273,17 @@ export class Connection {
         return this._controllerStub;
     }
 
+    get pointerStub(): PointerServiceClientType {
+        this.ensureOpen();
+        if (!this._pointerStub) {
+            this._pointerStub = new PointerServiceClient(
+                this._target,
+                this.credentials,
+            );
+        }
+        return this._pointerStub;
+    }
+
     /**
      * Wait until the underlying channel is ready, or until the timeout expires.
      *
@@ -327,6 +341,7 @@ export class Connection {
             this._extensionRpcStub,
             this._indicatorStub,
             this._controllerStub,
+            this._pointerStub,
         ];
 
         for (const stub of stubs) {
@@ -350,5 +365,6 @@ export class Connection {
         this._extensionRpcStub = null;
         this._indicatorStub = null;
         this._controllerStub = null;
+        this._pointerStub = null;
     }
 }

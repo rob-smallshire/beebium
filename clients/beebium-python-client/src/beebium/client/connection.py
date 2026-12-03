@@ -30,6 +30,7 @@ from beebium.client._proto import (
     keyboard_pb2_grpc,
     library_pb2_grpc,
     peripheral_extension_pb2_grpc,
+    pointer_pb2_grpc,
     serial_pb2_grpc,
     sideways_pb2_grpc,
     system_pb2_grpc,
@@ -84,6 +85,7 @@ class Connection:
         self._indicator_stub: indicator_pb2_grpc.IndicatorServiceStub | None = None
         self._keyboard_stub: keyboard_pb2_grpc.KeyboardServiceStub | None = None
         self._controller_stub: controller_pb2_grpc.ControllerServiceStub | None = None
+        self._pointer_stub: pointer_pb2_grpc.PointerServiceStub | None = None
         self._sideways_stub: sideways_pb2_grpc.SidewaysServiceStub | None = None
         self._system_stub: system_pb2_grpc.SystemServiceStub | None = None
         self._tube_stub: tube_pb2_grpc.TubeServiceStub | None = None
@@ -125,6 +127,7 @@ class Connection:
         self._indicator_stub = indicator_pb2_grpc.IndicatorServiceStub(self._channel)
         self._keyboard_stub = keyboard_pb2_grpc.KeyboardServiceStub(self._channel)
         self._controller_stub = controller_pb2_grpc.ControllerServiceStub(self._channel)
+        self._pointer_stub = pointer_pb2_grpc.PointerServiceStub(self._channel)
         self._sideways_stub = sideways_pb2_grpc.SidewaysServiceStub(self._channel)
         self._system_stub = system_pb2_grpc.SystemServiceStub(self._channel)
         self._tube_stub = tube_pb2_grpc.TubeServiceStub(self._channel)
@@ -169,6 +172,13 @@ class Connection:
         if self._controller_stub is None:
             raise ConnectionError("Not connected")
         return self._controller_stub
+
+    @property
+    def pointer_stub(self) -> pointer_pb2_grpc.PointerServiceStub:
+        """The PointerService stub."""
+        if self._pointer_stub is None:
+            raise ConnectionError("Not connected")
+        return self._pointer_stub
 
     @property
     def video_stub(self) -> video_pb2_grpc.VideoServiceStub:
@@ -301,6 +311,7 @@ class Connection:
             self._indicator_stub = None
             self._keyboard_stub = None
             self._controller_stub = None
+            self._pointer_stub = None
             self._sideways_stub = None
             self._system_stub = None
             self._tube_stub = None

@@ -35,6 +35,7 @@ import { EconetTransport } from "./econet_transport.js";
 import { ExtensionUi } from "./extension_ui.js";
 import { Indicators } from "./indicators.js";
 import { Controllers } from "./controller.js";
+import { Pointer } from "./pointer.js";
 import { Via, ViaId } from "./via.js";
 import { Crtc } from "./crtc.js";
 import { RealTimeClock } from "./real-time-clock.js";
@@ -105,6 +106,7 @@ export class Beebium {
     private _extensionUi?: ExtensionUi;
     private _indicators?: Indicators;
     private _controllers?: Controllers;
+    private _pointer?: Pointer;
     private _systemVia?: Via;
     private _userVia?: Via;
     private _crtc?: Crtc;
@@ -500,6 +502,14 @@ export class Beebium {
             this._controllers = new Controllers(this.connection.controllerStub);
         }
         return this._controllers;
+    }
+
+    /** Access the pointing device attached to the machine (mouse, tracker ball). */
+    get pointer(): Pointer {
+        if (this._pointer === undefined) {
+            this._pointer = new Pointer(this.connection.pointerStub);
+        }
+        return this._pointer;
     }
 
     /** Access hardware indicators (LEDs, motor activity). */

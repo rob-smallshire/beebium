@@ -54,6 +54,7 @@ from beebium.client.keyboard import Keyboard
 from beebium.client.latch import AddressableLatch
 from beebium.client.library import Library
 from beebium.client.memory import Memory
+from beebium.client.pointer import Pointer
 from beebium.client.real_time_clock import RealTimeClock
 from beebium.client.serial import Serial
 from beebium.client.server import ServerProcess
@@ -114,6 +115,7 @@ class Beebium:
         self._cpu: CPU | None = None
         self._keyboard: Keyboard | None = None
         self._controllers: Controllers | None = None
+        self._pointer: Pointer | None = None
         self._video: Video | None = None
         self._memory: Memory | None = None
         self._basic: Basic | None = None
@@ -374,6 +376,13 @@ class Beebium:
         if self._controllers is None:
             self._controllers = Controllers(self._connection.controller_stub)
         return self._controllers
+
+    @property
+    def pointer(self) -> Pointer:
+        """Access the pointing device attached to the machine (mouse, tracker ball)."""
+        if self._pointer is None:
+            self._pointer = Pointer(self._connection.pointer_stub)
+        return self._pointer
 
     @property
     def video(self) -> Video:

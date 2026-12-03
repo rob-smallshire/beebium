@@ -20,6 +20,12 @@ export {
     type ControllerControlKind,
 } from "./controller.js";
 export {
+    Pointer,
+    type PointerDevice,
+    type PointerObserver,
+    type PointerStatus,
+} from "./pointer.js";
+export {
     Video,
     type VideoConfig,
     type Frame,
