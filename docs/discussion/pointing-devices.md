@@ -402,9 +402,29 @@ ROM's X and Y and their gain, and the result cached; AMX Super Art drawing a
 line between two requested points (the acceptance test of #211); the three
 buttons through INKEY -107, -108, -109.
 
-Client (macOS, Linux): capture enter and leave with buttons released;
-cursor hidden only while the server reports converged with an observer;
-the constrained indicator; selection drags unaffected.
+Client (macOS, Linux): hover enter and leave, view-to-frame mapping, which
+events become `StreamPointer` messages and in what order, the ownership rule
+turning `PointerStatus` into hide and show, the reveal key and the View menu
+toggle, buttons released when the stream ends, the constrained indicator,
+selection drags unaffected.
+
+**No client test may touch the host's real cursor.** `NSCursor.hide()` is
+application-wide, `CGAssociateMouseAndMouseCursorPosition(false)` is
+system-wide, posting `CGEvent`s moves the user's cursor, and
+`QTest::mouseMove` on a `QWidget` moves the real pointer with
+`QCursor::setPos` except under the offscreen platform. So each client puts
+everything that touches the real cursor behind one `HostPointer` seam (hide
+and show, dissociate and associate if capture is ever built, and the event
+source), with a production implementation over `NSCursor`, `CGAssociate...`
+and `NSEvent`, or `QWidget::setCursor` and `QMouseEvent`, and a test
+implementation that records calls and lets a test feed events in. Tests
+construct events in process and deliver them to the view or controller
+directly (`NSEvent.mouseEvent(with:...)` to the handler; `QMouseEvent`
+through `QCoreApplication::sendEvent`), never `CGEventPost`, `XTest`,
+`xdotool` or `QTest::mouseMove` on a widget. The production `HostPointer` is
+not linked into the test targets, so a test that reaches for it fails to
+build. The real cursor behaviour is verified by hand on an acceptance build,
+as every other front-end behaviour that touches the host is.
 
 ## 7. Software and the library
 
