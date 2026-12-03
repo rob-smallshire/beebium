@@ -210,7 +210,7 @@ service PointerService {
   motion events are captured mode (section 5). The stream ending releases
   every button, as focus loss does on the keyboard.
 - `WatchPointerStatus`: a server stream, on change: the mode the server is
-  in (hover, captured), the observer in use (ROM workspace, sprite, none),
+  in (hover, captured), the observer in use (guest memory, sprite, none),
   the guest pointer's estimated position in frame pixels, whether the loop is
   converged, whether the guest is constraining its pointer (section 4.3), and
   the owed counts. Clients use it to decide cursor visibility and to show
@@ -241,17 +241,27 @@ emulated time.
 In decreasing fidelity, tried in this order, with the choice reported in
 `PointerStatus`:
 
-1. **ROM workspace.** The guest's X and Y variables, found by the
-   perturbation search of the second #211 note: emit exactly N counts on one
-   axis under quiesce, diff RAM (main, shadow and sideways RAM through the
-   debugger's address-space views), keep bytes and little-endian pairs that
-   moved by N or a small multiple or fraction of it, repeat with the sign
-   reversed and on the other axis, intersect. The survivors are the ROM's
-   pair and, usually, the application's own pair; the multiple is the gain
-   (2^sx for the AMX ROM). Validated on every later batch, re-run when it
-   stops predicting. Cached by ROM fingerprint and application so a warm
-   start skips the search. For the AMX ROMs in the library the cache can be
-   seeded by running the search once at curation time.
+1. **Guest memory.** The guest's X and Y variables, found by the search of
+   the second #211 note, with one change: the stimulus is the counts the loop
+   is emitting for the user anyway, not an injected batch. Every emitted
+   batch is a labelled perturbation, and the hand's natural wandering
+   supplies the sign reversals and the other axis within a second or two, so
+   nothing twitches on first contact; until the search converges the loop
+   runs open at the default gain. The search reads RAM on the emulation
+   thread (main, shadow and sideways RAM through the address-space views)
+   and never writes it. It keeps bytes and little-endian pairs that moved by
+   the batch or a small multiple or fraction of it, keeps clamped candidates
+   so the screen edge does not defeat it, rejects coincidental counters by
+   the sign reversals, and intersects across batches. The survivors are
+   normally the ROM's pair (2^sx per count for the AMX ROM) and the
+   application's own copy. Validated on every later batch, re-run when it
+   stops predicting. Cached by ROM fingerprint and application; for the
+   library's AMX ROMs the cache is seeded at curation by running the search
+   once, so a stock preset starts warm. Which survivor to follow when the two
+   disagree, the ROM's or the application's with its own clamping, is a
+   measurement for milestone 3: the one whose clamping matches what the
+   screen shows, which the sprite observer arbitrates when it exists, and
+   the ROM's pair otherwise.
 2. **The drawn pointer.** The pointer sprite located in the framebuffer by
    differencing frames around an emitted batch; works for software that
    counts edges itself and observes what the user sees, a frame late. The
