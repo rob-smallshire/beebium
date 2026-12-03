@@ -323,6 +323,16 @@ whenever it is over the machine view. Transitions:
   the cursor chattering at a dialog's edge.
 - **Leaving the view**: positions stop; the guest pointer stays where it was;
   the cursor is the host's again. No warp.
+- **Showing the host cursor on demand**: two controls, neither needing any
+  heuristic. Holding a host-only modifier shows the host cursor over the
+  display while it is held, with the loop running underneath; on macOS
+  Command is the natural key, since Cmd-drag already means "the host's
+  pointer" over the display, and on Linux Meta by the same logic (the client
+  rounds confirm the keys). A "Show Host Pointer" toggle on the existing View
+  menu (a state control, with the Linux equivalent on its View menu) keeps
+  the host cursor visible over the display at all times, the guest pointer
+  sitting under it; the loop is unchanged. The toggle is also the debugging
+  view of the loop.
 
 Cmd-drag selection on macOS and its Linux equivalent keep working: the
 display view already reserves the plain drag for the machine and the
