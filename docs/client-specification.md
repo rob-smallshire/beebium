@@ -3032,8 +3032,8 @@ AND 1` in BBC BASIC reads 1. Attach the Delta 14B/1 adapter -> one controller,
 
 Profile: Peripheral management. Binding documents: `pointing-devices.md`
 (as built) and `discussion/pointing-devices.md` (the design). Service:
-`pointer.proto PointerService`. As of milestone 2 the macOS client
-implements hover mode; the Linux client is a later round.
+`pointer.proto PointerService`. The macOS and Linux clients implement hover
+mode.
 
 Behaviour. A pointing device (the AMX Mouse; the tracker ball and other mice
 to follow) reports motion, not position, so it is not a controller. The
@@ -3060,7 +3060,8 @@ Conformance:
   every event; the device's first, second and third buttons are the host's
   left, middle and right, with the platform's one-button convention mapping
   to the middle (Option-click on macOS); the client's selection qualifier
-  (Command on macOS) never reaches the guest; the stream ends on disconnect
+  (Command on macOS, Alt on Linux) never reaches the guest; the stream ends
+  on disconnect
   and window close; no client test touches the real cursor (a seam with a
   fake, the production implementation unreachable from tests).
 - LATITUDE: the event rate; the one-button convention; where the "Show Host

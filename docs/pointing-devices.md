@@ -10,9 +10,9 @@ State: milestone 3. The engine, the AMX wiring and the `amx-mouse`
 extension are tested against the AMX Super ROM on a Model B and a Master
 128; `PointerService` carries a client's pointer to the device; the server
 finds the guest's own pointer variables in memory and keeps the guest's
-pointer under the host's; the macOS client hides the host cursor over the
-display while the guest is taking the pointer. The Linux client is the next
-milestone; the tracker ball and the other mice follow.
+pointer under the host's; the macOS and Linux clients hide the host cursor
+over the display while the guest is taking the pointer. The tracker ball and
+the other mice follow.
 
 ## The hardware
 
@@ -238,6 +238,29 @@ machine start), opens one stream per device, watches the status, and ends
 the stream on disconnect and window close, which releases the buttons and
 lets the server stop. With no pointing device attached nothing is sent and
 the view behaves as before.
+
+## The Linux client
+
+The same shape in Qt. One owner of the host cursor over the display widget
+(`HostPointer`, with its production conformance `SystemHostPointer.cpp`
+compiled into the `beebium` program only, so no test can link it, and a guard
+test that fails on any mention of the real-cursor APIs in the tests; six
+immersive-mode tests that had moved the real cursor were rewritten without
+it). `PointerClient` lists the devices on connect and holds one event stream
+and one status watch per device, resuming them when the server recovers on
+the same connection after the watchdog; `PointerController` turns the
+display widget's plain mouse events into events through the picture mapping
+screen-text selection uses, with the full button state and a sequence
+number. Alt is the selection qualifier on Linux: an Alt press and the drag
+that follows reach the selection and never the guest, Alt held alone still
+moves the guest's pointer, and the host cursor shows while a selection is
+live. Hiding is a blank cursor on the display widget alone, composed with
+immersive mode's idle hide so that either may hide and the cursor shows only
+when neither wants it hidden; "Show Host Pointer" is a checkable action on
+the View menu persisted in the client settings, off by default, and does not
+stop the idle hide. Known: in immersive mode moving the mouse still raises
+the exit bar over the top of the display, which covers an AMX desktop's menu
+bar; whether mouse software should suppress it is open.
 
 ## Stopping with a stream open
 
