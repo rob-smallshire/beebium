@@ -122,7 +122,7 @@ TEST_CASE("A full point offers nothing to add; its instance can change", "[prese
     extensions.remove(extensions.attached(point(extensions, "user-port")).at(0));
     CHECK(*draft.get("/extensions") == ordered_json::parse(R"([{"name": "tcp-printer"}])"));
     CHECK(names(extensions.addable(point(extensions, "user-port"))) ==
-          std::vector<std::string>{"acorn-rtc", "voltmace-delta-14b"});
+          std::vector<std::string>{"acorn-rtc", "amx-mouse", "voltmace-delta-14b"});
 }
 
 TEST_CASE("What can be added is in display-name order", "[preset][extensions]") {
@@ -189,17 +189,19 @@ TEST_CASE("With no adapter at all, a disc is unattached", "[preset][extensions]"
     REQUIRE(extensions.unattached().size() == 1);
 }
 
-TEST_CASE("A coprocessor is offered on either Tube of a Master 128", "[preset][extensions][at]") {
+TEST_CASE("A coprocessor is offered on each Tube of a Master 128 it attaches to", "[preset][extensions][at]") {
     MachineDraft draft = with_extensions("[]");
     const ExtensionsDraft extensions(draft, master_128_schema());
-    const std::vector<std::string> coprocessors{"acorn-65c02-coprocessor",
-                                                "acorn-65c102-coprocessor"};
     auto offered = names(extensions.addable(point(extensions, "tube")));
     std::sort(offered.begin(), offered.end());
-    CHECK(offered == coprocessors);
+    // The ARM Evaluation System attaches to the external Tube alone.
+    CHECK(offered == std::vector<std::string>{"acorn-65c02-coprocessor",
+                                              "acorn-65c102-coprocessor",
+                                              "acorn-aes-coprocessor"});
     offered = names(extensions.addable(point(extensions, "internal-tube")));
     std::sort(offered.begin(), offered.end());
-    CHECK(offered == coprocessors);
+    CHECK(offered == std::vector<std::string>{"acorn-65c02-coprocessor",
+                                              "acorn-65c102-coprocessor"});
 }
 
 TEST_CASE("A coprocessor fitted from the internal Tube is placed there with at", "[preset][extensions][at]") {

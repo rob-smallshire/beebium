@@ -411,7 +411,8 @@
           "provided_by": null,
           "extensions": [
             "voltmace-delta-14b",
-            "acorn-rtc"
+            "acorn-rtc",
+            "amx-mouse"
           ]
         },
         {
@@ -449,7 +450,8 @@
           "provided_by": null,
           "extensions": [
             "acorn-65c102-coprocessor",
-            "acorn-65c02-coprocessor"
+            "acorn-65c02-coprocessor",
+            "acorn-aes-coprocessor"
           ]
         },
         {
@@ -2533,6 +2535,151 @@
               "display_name": "Acorn 6502 Tube ROM 1.10"
             }
           ]
+        },
+        {
+          "name": "amx-mouse",
+          "display_name": "AMX Mouse",
+          "short_name": "AMX Mouse",
+          "keywords": [],
+          "description": "The AMX Mouse, a three-button mouse which plugs into the user port. Its software needs the AMX ROM.",
+          "cli_name": "amx-mouse",
+          "kind": "peripheral",
+          "source": "/home/user/linux-client/server/bin/extensions",
+          "attaches_to": [
+            "user-port"
+          ],
+          "attaches_to_one_of": [],
+          "provides": [],
+          "parameters": [],
+          "groups": [],
+          "roms": []
+        },
+        {
+          "name": "acorn-aes-coprocessor",
+          "display_name": "Acorn ARM Evaluation System",
+          "short_name": "AES",
+          "keywords": [
+            "ARM",
+            "ARM1",
+            "Evaluation System"
+          ],
+          "description": "An Acorn ARM Evaluation System: a 6.67 MHz ARM1 processor with up to 4 MB of its own memory, connected through the Tube.",
+          "cli_name": "tube-aes",
+          "kind": "peripheral",
+          "source": "/home/user/linux-client/server/bin/extensions",
+          "attaches_to": [
+            "tube"
+          ],
+          "attaches_to_one_of": [],
+          "provides": [],
+          "parameters": [
+            {
+              "key": "rom",
+              "label": "Executive ROM",
+              "description": "The AES Executive ROM: a 16 KB image, as a path, or the name of a ROM this coprocessor ships",
+              "type": "filepath",
+              "required": false,
+              "is_list": false,
+              "position": null,
+              "default": "acorn-aes-executive_1_00.rom",
+              "default_from": "",
+              "effective_default": "acorn-aes-executive_1_00.rom",
+              "min": null,
+              "max": null,
+              "choices": [],
+              "choices_from": "",
+              "excludes": [],
+              "bundled": "rom",
+              "media": "",
+              "resource": "",
+              "access": "read",
+              "unique": false,
+              "provider_of": "",
+              "item_format": "",
+              "fields": []
+            },
+            {
+              "key": "ram",
+              "label": "Memory",
+              "description": "How much memory the AES has.",
+              "type": "string",
+              "required": false,
+              "is_list": false,
+              "position": null,
+              "default": "4",
+              "default_from": "",
+              "effective_default": "4",
+              "min": null,
+              "max": null,
+              "choices": [
+                {
+                  "value": "2",
+                  "label": "2 MB",
+                  "description": "The AES with its memory card removed."
+                },
+                {
+                  "value": "4",
+                  "label": "4 MB",
+                  "description": "The standard AES."
+                }
+              ],
+              "choices_from": "",
+              "excludes": [],
+              "bundled": "",
+              "media": "",
+              "resource": "",
+              "access": null,
+              "unique": false,
+              "provider_of": "",
+              "item_format": "",
+              "fields": []
+            },
+            {
+              "key": "abort",
+              "label": "Memory aborts",
+              "description": "An emulator aid: whether the ARM1 is told when it accesses memory that isn't emulated.",
+              "type": "string",
+              "required": false,
+              "is_list": false,
+              "position": null,
+              "default": "off",
+              "default_from": "",
+              "effective_default": "off",
+              "min": null,
+              "max": null,
+              "choices": [
+                {
+                  "value": "off",
+                  "label": "Off (as hardware)",
+                  "description": "No aborts are raised."
+                },
+                {
+                  "value": "strict",
+                  "label": "Strict",
+                  "description": "An abort is raised for any access outside the emulated memory."
+                }
+              ],
+              "choices_from": "",
+              "excludes": [],
+              "bundled": "",
+              "media": "",
+              "resource": "",
+              "access": null,
+              "unique": false,
+              "provider_of": "",
+              "item_format": "",
+              "fields": []
+            }
+          ],
+          "groups": [],
+          "roms": [
+            {
+              "key": "executive",
+              "filename": "acorn-aes-executive_1_00.rom",
+              "size": 16384,
+              "display_name": "Acorn ARM Evaluation System Executive 1.00, 14 August 1986 (the image also known as 1.01)"
+            }
+          ]
         }
       ],
       "bundled_images": {
@@ -2548,6 +2695,12 @@
             "display_name": "Acorn 6502 Tube ROM 1.10",
             "size_bytes": 4096,
             "extension": "acorn-65c02-coprocessor"
+          },
+          {
+            "image": "acorn-aes-executive_1_00.rom",
+            "display_name": "Acorn ARM Evaluation System Executive 1.00, 14 August 1986 (the image also known as 1.01)",
+            "size_bytes": 16384,
+            "extension": "acorn-aes-coprocessor"
           }
         ]
       },
@@ -2557,6 +2710,19 @@
           "display_name": "ROM"
         }
       ]
+    },
+    {
+      "type": "library",
+      "label": "Library",
+      "hide_builtin": {
+        "kinds": [
+          "floppy-disc",
+          "tape",
+          "rom"
+        ],
+        "default": []
+      },
+      "description": "The preset's own library, its library/ directory of items in the built-in library's form, is listed first; hide_builtin names the built-in library's kinds a machine made from the preset does not offer"
     }
   ]
 }
