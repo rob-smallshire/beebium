@@ -202,6 +202,7 @@ add_library(beebium_linux_connection STATIC
     src/connection/Liveness.cpp
     src/connection/PeripheralTree.cpp
     src/connection/PictureGeometry.cpp
+    src/connection/PointerClient.cpp
     src/connection/ReconnectPolicy.cpp
     src/connection/RpcWorker.cpp
     src/connection/ScreenReading.cpp

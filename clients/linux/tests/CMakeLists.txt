@@ -245,6 +245,10 @@ beebium_linux_add_test(test_host_pointer
 target_compile_definitions(test_host_pointer PRIVATE
     BEEBIUM_LINUX_TESTS_DIRPATH="${CMAKE_CURRENT_SOURCE_DIR}")
 
+beebium_linux_add_test(test_pointer_client
+    SOURCES test_pointer_client.cpp
+    LIBRARIES beebium_linux_connection)
+
 beebium_linux_add_test(test_immersive_window QT
     SOURCES test_immersive_window.cpp
     LIBRARIES beebium_linux_app)
