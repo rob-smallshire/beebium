@@ -6,13 +6,13 @@ are in `docs/discussion/pointing-devices.md`; the survey of other emulators
 in `docs/pointing/emulator-survey.md`; the AMX Mouse User Guide's text in
 `docs/pointing/amx-mouse/`. The driving issue is #211.
 
-State: milestone 2. The engine, the AMX wiring and the `amx-mouse`
-extension exist and are tested against the AMX Super ROM on a Model B and a
-Master 128; `PointerService` carries a client's pointer to the device, open
-loop, with Python and TypeScript bindings; the macOS client sends hover-mode
-positions with the host cursor always visible. The correspondence loop and
-its observers, which let the client hide the host cursor, are milestone 3;
-the Linux client milestone 4.
+State: milestone 3. The engine, the AMX wiring and the `amx-mouse`
+extension are tested against the AMX Super ROM on a Model B and a Master
+128; `PointerService` carries a client's pointer to the device; the server
+finds the guest's own pointer variables in memory and keeps the guest's
+pointer under the host's; the macOS client hides the host cursor over the
+display while the guest is taking the pointer. The Linux client is the next
+milestone; the tracker ball and the other mice follow.
 
 ## The hardware
 
@@ -144,24 +144,99 @@ before the motion is requested.
 The Python client has `bbc.pointer` (`list`, `move_to`, `motion`, `buttons`,
 `release`, `status`, `watch_status`); the TypeScript client the same shape.
 
+## Finding and following the guest's pointer
+
+The server does not trust the counts to arrive: the ROM loses them under
+polling, the software clamps, and the first contact's assumption of
+coincidence is only an assumption. So it observes where the guest's pointer
+is and drives the error to zero.
+
+**The observer** (`PointerVariableSearch`, `GuestRam`) finds the words the
+guest keeps its pointer in, passively: the stimulus is the counts the engine
+clocks out for the user. It has two regimes. Searching, it scans RAM (main,
+shadow and sideways through the address-space views) once per batch of
+counts and keeps the 16-bit words that moved with each axis by a consistent
+step, dropping those that moved when the axis did not or moved the wrong
+way, and keeping one that stopped at an extreme it had reached before; a
+word that has survived a batch in each direction is a hit, and its step is
+the gain. From a cold start the AMX ROM's X and Y are found in about a
+second of circling the mouse, on a Model B and a Master 128 alike; a
+scanning frame costs up to a millisecond on a Master. Tracking, it reads
+only the found words each batch (under a microsecond a frame); a word that
+ignores counts in both directions is dropped and the search resumes, trying
+the known descriptors first, since the likeliest cause is the guest software
+changing hands. Only 16-bit words in graphics units are followed; software
+that keeps its pointer in other units stays open loop.
+
+**Descriptors come from the library first.** A ROM's or a disc's sidecar may
+carry a `pointer` block (`docs/library-manifest.md`) saying where its
+software keeps the position; the server reads every fitted library ROM's and
+mounted library disc's descriptor on attach and tries it before anything
+else, validated against the counts it emits before the loop trusts it. An
+off-by-one descriptor is rejected and the search takes over. Next comes the
+per-user cache, `pointer-variables.json` in the per-user directory, keyed by
+a hash of the fitted ROMs' SHA-1s with the MOS included, written when the
+server stops normally and holding only what the search found for software
+without a sidecar. With a sidecar or a cache entry the pointer is followed
+within 0.2 s of emulated time. No address is in Beebium's code.
+
+**The follower** (`PointerFollower`): a position sets the target; every
+frame while a target is set the error between target and observed position
+is turned into counts through the gain, with the remainder carried, so a
+count the ROM lost is requested again. Converged means the observed
+position is within 32 graphics units, one MODE 4 character cell, of the
+target; a moving hand leaves the guest a frame behind, measured at 7 to 22
+units, so a tighter definition was never true while moving. Constrained
+means the guest has held its pointer more than a cell short of the target
+through 48 clocked counts (about 100 ms; a program polling OSWORD 64 hard
+lost 13 counts in a row, and 24 still gave false positives); while
+constrained the server requests nothing, then tries again every half second
+with at most 48 counts, so lost counts cannot leave the pointer stuck and
+nothing is banked. A target off the screen clamps to the edge, which the
+guest can reach, so it is converged, not constrained. Both flags change only
+after holding for 100 ms, in the server, so no client debounces. A program
+polling OSWORD 64 without pause still converges, in one to three and a half
+seconds for a large move on a Model B, and may report constrained on the
+way. The learned gain also scales motion events.
+
+**`PointerStatus`** reports the observer in use (`MEMORY` once a hit is
+validated, `NONE` otherwise), the observed position in frame pixels (the
+estimate, when `NONE`), `converged` and `constrained` as defined, the counts
+owed and the last sequence applied, on change only.
+
 ## The macOS client
 
-Hover mode, open loop, host cursor always visible (milestone 2). A
-`HostPointer` protocol owns everything that touches the real cursor and the
-real events; its production conformance is file-private to its own file, so
-no test can name it, and the controller runs entirely through the protocol.
-`PointerController` turns the display view's plain mouse events into
-`PointerEvent`s: the position through the existing frame coordinate mapper,
-`left_display` on leaving the display or the view (letterbox included), the
-full button state every event, a monotonic sequence per stream. Left is the
-device's first button, right its third, middle its second, and Option with
-the left button is middle for one-button devices. Command never reaches the
-guest: Cmd-drag stays screen-text selection and a Cmd-click is dropped.
+Hover mode. A `HostPointer` protocol owns everything that touches the real
+cursor and the real events; its production conformance is file-private to
+its own file, so no test can name it, a test scans the test sources for the
+real-cursor APIs and fails on any mention, and the controller runs entirely
+through the protocol. `PointerController` turns the display view's plain
+mouse events into `PointerEvent`s: the position through the existing frame
+coordinate mapper, `left_display` on leaving the display or the view
+(letterbox included), the full button state every event, a monotonic
+sequence per stream. Left is the device's first button, right its third,
+middle its second, and Option with the left button is middle for one-button
+devices. Command never reaches the guest: Cmd-drag stays screen-text
+selection and a Cmd-click is dropped.
+
+The host cursor follows ownership. It is hidden over the display while the
+observer is in use, converged and not constrained, and shown otherwise:
+over the letterbox, outside the view, while constrained, while the guest is
+still catching up, and whenever no observer exists. Hiding is a transparent
+per-view cursor installed through the view's cursor rects, never
+`NSCursor.hide()`, so AppKit confines it to the view and restores the real
+cursor on leaving, deactivation, close and disconnect. Command held shows
+the host cursor over the display; "Show Host Pointer", a checkmark on the
+View menu persisted in the user defaults and off by default, shows it always,
+the loop unchanged. While constrained the status bar shows "The machine
+holds the pointer" beside the LEDs, gone when it clears. No decision is
+debounced in the client: the server's flags carry the hysteresis.
+
 `PointerClient` lists the pointers once on connect (peripherals are fixed at
-machine start), opens one stream per device, watches the status into a small
-model with no UI yet, and ends the stream on disconnect and window close,
-which releases the buttons and lets the server stop. With no pointing device
-attached nothing is sent and the view behaves as before.
+machine start), opens one stream per device, watches the status, and ends
+the stream on disconnect and window close, which releases the buttons and
+lets the server stop. With no pointing device attached nothing is sent and
+the view behaves as before.
 
 ## Stopping with a stream open
 
@@ -199,6 +274,12 @@ directions on both axes, and the three buttons. The ROM test runs
 `tests/assets/pointing/read_mouse.asm` from a beebasm disc; it reads the
 mouse only when the test asks, for the reason above.
 
+`tests/test_pointer_follower.cpp`: the candidate filter on synthetic RAM,
+convergence on the AMX ROM rig against the ROM's words as oracle, a move
+landing within a cell at 1x, 0.3x and 3x pacing on the server's accounting,
+a held pointer reporting constrained with nothing banked, a validation miss
+under polling not dropping the observer, the two regimes, a warm start from
+a sidecar and from the cache, and a wrong sidecar rejected.
 `tests/test_grpc_pointer.cpp`: the service's validation and the status
 stream's first message. `clients/beebium-python-client/tests/test_pointer.py`:
 two positions moving the ROM's coordinate by the expected units, buttons
