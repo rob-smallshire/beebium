@@ -95,6 +95,7 @@ One JSON object per file. Field order is as below by convention.
 | `provides` | `rom` | no | What the ROM offers to the machine, the mirror of `requires`; see below. Today one key, `filing_system`, which lets a floppy's `requires.filing_system` be matched against the fitted ROMs. |
 | `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is for: the machines a curator would offer it on, drawn from where it works and where it is useful. Not a compatibility claim in either direction; ADFS 1.30 would run on a Master and is listed for the B and B+ only, because the Master has its own. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says, and only when the machine does not already have it. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." |
 | `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
+| `pointer` | `rom`, `floppy-disc` | no | Where the software keeps its pointer position, for the pointing-device loop (`docs/pointing-devices.md`): a driver ROM's own pair (the AMX Super ROM's OSWORD 64 coordinates) or an application's copy. See "The pointer descriptor" below. Metadata, so that no address is baked into Beebium. |
 
 Model ids are the server's own: `model-b`, `model-b-plus`,
 `model-b-plus-128k`, `model-b-romram`, `model-b-atpl-sidewise`,
@@ -169,6 +170,31 @@ no drives. The block is present and empty so that every manifest has the
 same shape, and so that a key can be added when tapes start to differ in
 what they need.
 
+
+### The pointer descriptor
+
+A `pointer` object says where the software keeps the position of its
+pointer, so the server can observe the guest's pointer and drive the
+emulated mouse to where the host's is (the correspondence loop of
+`docs/pointing-devices.md`). A ROM carries its own pair; an application
+disc carries its copy when it keeps one with its own clamping. The server
+tries a fitted ROM's or a mounted disc's descriptor before its per-user
+discovery cache and before searching memory, and validates it against the
+counts it emits before the loop trusts it, so a stale descriptor costs a
+moment and nothing more.
+
+| Key | Values | Meaning |
+|---|---|---|
+| `x`, `y` | `{ "address": "&0D5E", "width": 2 }` | The variable's address, as `&` hex, and its width in bytes (1 or 2, little-endian). |
+| `address_space` | `main`, `shadow`, `sideways:<slot>` | Where the addresses are read; `main` when absent. |
+| `gain` | a number | Units the variable moves per mouse count: 4 for the AMX ROM at its default `*SENSITIVITY 2`. |
+| `units` | `graphics`, `pixels` | `graphics` is the BBC graphics space, 0 to 1279 by 0 to 1023, origin bottom left; `pixels` is the mode's own pixel grid, origin top left. |
+| `ranges` | `{ "x": [0, 1279], "y": [0, 1023] }` | What the software clamps the variable to. |
+| `notes` | text | How the descriptor was established: the search, the ROM version, what was confirmed in the code. |
+
+A curator establishes the values by running the server's search once with
+the ROM or disc in use and confirming them against the code; the values are
+curated data and are reviewed as such.
 
 ### What the machine already has
 
