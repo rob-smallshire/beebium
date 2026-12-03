@@ -6,11 +6,13 @@ are in `docs/discussion/pointing-devices.md`; the survey of other emulators
 in `docs/pointing/emulator-survey.md`; the AMX Mouse User Guide's text in
 `docs/pointing/amx-mouse/`. The driving issue is #211.
 
-State: milestone 1. The engine, the AMX wiring and the `amx-mouse` extension
-exist and are tested against the AMX Super ROM on a Model B and a Master
-128. There is no gRPC service yet, so nothing moves the mouse but a test.
-`PointerService`, the clients and the correspondence loop are the milestones
-that follow.
+State: milestone 2. The engine, the AMX wiring and the `amx-mouse`
+extension exist and are tested against the AMX Super ROM on a Model B and a
+Master 128; `PointerService` carries a client's pointer to the device, open
+loop, with Python and TypeScript bindings; the macOS client sends hover-mode
+positions with the host cursor always visible. The correspondence loop and
+its observers, which let the client hide the host cursor, are milestone 3;
+the Linux client milestone 4.
 
 ## The hardware
 
@@ -100,6 +102,77 @@ reads with the level bits and buttons, unused pins 1, DDR honoured) and
 `PointingDevice`, with buttons `execute`, `move` and `cancel`. No stock
 preset attaches it; a user adds it in New Machine or with `--amx-mouse`.
 
+## PointerService
+
+`pointer.proto`. Adding it changed the protocol fingerprint.
+
+- `ListPointers`: every attached pointing device, by id (the extension
+  instance id), display name and buttons; empty when none.
+- `StreamPointer`: a client-streaming RPC of `PointerEvent`s for one device,
+  each carrying the device id, a client sequence number, one input and the
+  full state of every button. The input is a `position` in frame pixel
+  coordinates (the ones `ScreenGeometry` and screen-text selection use), a
+  `motion` in host points with the view's size (for capture, should it ever
+  be built), or `left_display`, which says the host pointer has left the
+  display. NOT_FOUND, with a sentence, for an unknown device; INVALID_ARGUMENT
+  for an unknown button, a non-finite position or motion, or a motion with a
+  view of no size; an error ends the stream and nothing further is applied.
+  When the stream ends for any reason every button is released, as the
+  keyboard's keys are on focus loss.
+- `WatchPointerStatus`: a server stream, once on subscribe and then on
+  change: the observer in use (none, until milestone 3), the server's
+  estimate of the guest pointer in frame pixels (absent until the first
+  position), `converged`, `constrained`, the counts owed per axis and the
+  last sequence applied.
+
+The server keeps, per device, an estimate of the guest pointer in graphics
+units (0 to 1279 by 0 to 1023, origin bottom left, the AMX ROM's space),
+clamped to the screen as the guest's software clamps its pointer, and a gain
+of 4 units per count (`*SENSITIVITY 2`) that milestone 3 will learn. Frame
+pixels map to graphics units through the current mode geometry: the
+displayed area's position and size, y inverted, and on a split screen the
+width of the band the pointer is on; a position outside the displayed area
+clamps to its edge. The first position after a stream opens or after
+`left_display` sets the estimate, which is to say the server assumes the
+host and guest pointers coincide at first contact, the open-loop fallback.
+Each later position requests (position minus estimate) over the gain in
+counts, with the fractional remainder carried, and the estimate advances by
+what was requested, not by where the hand is. A motion requests
+dx_points times 1280 over the view's width, over the gain. Buttons are set
+before the motion is requested.
+
+The Python client has `bbc.pointer` (`list`, `move_to`, `motion`, `buttons`,
+`release`, `status`, `watch_status`); the TypeScript client the same shape.
+
+## The macOS client
+
+Hover mode, open loop, host cursor always visible (milestone 2). A
+`HostPointer` protocol owns everything that touches the real cursor and the
+real events; its production conformance is file-private to its own file, so
+no test can name it, and the controller runs entirely through the protocol.
+`PointerController` turns the display view's plain mouse events into
+`PointerEvent`s: the position through the existing frame coordinate mapper,
+`left_display` on leaving the display or the view (letterbox included), the
+full button state every event, a monotonic sequence per stream. Left is the
+device's first button, right its third, middle its second, and Option with
+the left button is middle for one-button devices. Command never reaches the
+guest: Cmd-drag stays screen-text selection and a Cmd-click is dropped.
+`PointerClient` lists the pointers once on connect (peripherals are fixed at
+machine start), opens one stream per device, watches the status into a small
+model with no UI yet, and ends the stream on disconnect and window close,
+which releases the buttons and lets the server stop. With no pointing device
+attached nothing is sent and the view behaves as before.
+
+## Stopping with a stream open
+
+A server sent SIGTERM while a client held a server-streaming watch open did
+not exit: `Server::stop()` called gRPC's `Shutdown()` with no deadline,
+which waits for open streams. It now has a 500 ms deadline, after which the
+calls still open are cancelled and their handlers return; four tests in
+`test_signal_shutdown.py` hold each kind of stream open under SIGTERM. A
+watch that sleeps for a client-chosen interval before checking can still
+delay the exit by up to that interval.
+
 ## Polling OSWORD 64 loses counts
 
 OSWORD 64 reads ORB for the buttons, and a 6522 clears the CB1 and CB2 flags
@@ -125,3 +198,12 @@ coordinates following requested counts at four units each in both
 directions on both axes, and the three buttons. The ROM test runs
 `tests/assets/pointing/read_mouse.asm` from a beebasm disc; it reads the
 mouse only when the test asks, for the reason above.
+
+`tests/test_grpc_pointer.cpp`: the service's validation and the status
+stream's first message. `clients/beebium-python-client/tests/test_pointer.py`:
+two positions moving the ROM's coordinate by the expected units, buttons
+through OSWORD 64, the stream's end releasing them, the error sentences, an
+empty list without the extension. The macOS `PointerControllerTests`: the
+mapping at two window sizes, sequence numbers, each button and Option as
+middle, Command and a live selection reaching nothing, leaving the view and
+the letterbox, the status model, and that no test hides the cursor.

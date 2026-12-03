@@ -3028,6 +3028,53 @@ AND 1` in BBC BASIC reads 1. Attach the Delta 14B/1 adapter -> one controller,
 "Voltmace Delta 14B/1 adapter", with two groups of fourteen controls.
 
 
+## 15. Pointing devices
+
+Profile: Peripheral management. Binding documents: `pointing-devices.md`
+(as built) and `discussion/pointing-devices.md` (the design). Service:
+`pointer.proto PointerService`. As of milestone 2 the macOS client
+implements hover mode; the Linux client is a later round.
+
+Behaviour. A pointing device (the AMX Mouse; the tracker ball and other mice
+to follow) reports motion, not position, so it is not a controller. The
+client discovers the attached devices with `ListPointers` and, while one is
+attached, opens one `StreamPointer` for it and sends the host pointer's
+position over the display in frame pixel coordinates, the same ones
+screen-text selection uses, with the full state of every button on every
+event and a monotonic sequence number; `left_display` when the host pointer
+leaves the display or the view. The server owns the relation between the two
+pointers and reports it through `WatchPointerStatus`; the client never
+computes a mapping of its own. In hover mode the host cursor is visible
+(milestone 2); when the server reports the guest taking the pointer
+(milestone 3) the client hides the host cursor over the display and shows it
+again when the guest is not, never on the strength of recognising a drawn
+pointer, and a held host-only modifier and a "Show Host Pointer" toggle on
+the View menu show it on demand. The host cursor is never warped. Ending the
+stream releases every button.
+
+Conformance:
+
+- MANDATORY: devices are discovered, not hard-coded; positions are frame
+  pixels through the client's frame mapper; the full button state travels on
+  every event; the device's first, second and third buttons are the host's
+  left, middle and right, with the platform's one-button convention mapping
+  to the middle (Option-click on macOS); the client's selection qualifier
+  (Command on macOS) never reaches the guest; the stream ends on disconnect
+  and window close; no client test touches the real cursor (a seam with a
+  fake, the production implementation unreachable from tests).
+- LATITUDE: the event rate; the one-button convention; where the "Show Host
+  Pointer" toggle sits and which modifier reveals the cursor; how the
+  constrained state is indicated.
+- Deferred to the client rounds: capture, if it is ever built.
+
+Scenarios: a Model B with no pointing device -> `ListPointers` is empty and
+the display behaves as before. Add `amx-mouse` -> one device, "AMX Mouse",
+with buttons Execute, Move and Cancel. Move the host pointer across the
+display -> position events in order, and under the AMX ROM OSWORD 64's
+coordinates follow. Cmd-drag -> a screen-text selection and no pointer
+event. Close the window -> the stream ends and the server reports the
+buttons released.
+
 ## Appendix A. Server services used, by capability
 
 | Proto | Service and representative RPCs | Capability sections |
@@ -3036,6 +3083,7 @@ AND 1` in BBC BASIC reads 1. Attach the Delta 14B/1 adapter -> one controller,
 | video.proto | VideoService: GetConfig, SubscribeFrames, HoldScreen, ReleaseScreen, GetScreenGeometry, GetScreenText | 6.1, 6.2, 6.5 |
 | keyboard.proto | KeyboardService: KeyDown, KeyUp, BreakDown, BreakUp, GetLockState, TypeQuickly, WatchTypingStatus, ClearTyping, GetAllKeyMappings | 5.5, 7.1-7.5 |
 | controller.proto | ControllerService: ListControllers, GetControls, SetControls | 14 |
+| pointer.proto | PointerService: ListPointers, StreamPointer, WatchPointerStatus | 15 |
 | audio.proto | AudioService: GetAudioFormat, SubscribeAudio | 8.1-8.3 |
 | cassette.proto | CassetteService: InsertTape, EjectTape, Play, Record, Stop, Rewind, FastForward, Seek, GetDeckStatus, SubscribeDeckStatus, GetTapeSignalMap, SeekToAppendPoint, ListBlankTapes, CreateTape | 5.3, 9.0, 9.0.1 |
 | disc.proto | DiscService: InsertDisc, EjectDisc, CancelEject, GetDriveStatus, SubscribeDiscEvents, ListBlankDiscs, CreateDisc | 9.1-9.8 |
