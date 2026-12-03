@@ -40,11 +40,11 @@ used: This leaves bits 1,3 and 4 available") and by the ROM code itself: both
 the AMX Super ROM 3.41 (Model B) and M3.61 (the Master release on the Super
 Art disc) set DDRB with `AND #&1A`, leaving PB0, PB2, PB5, PB6 and PB7 as
 inputs, enable only the CB1 and CB2 interrupts (`LDA #&98: STA &FE6E`), and
-never write PCR. The Compact column is the Marconi RB2 User Guide section 9,
+never write PCR. The RB2 column is the Marconi RB2 User Guide section 9,
 which MAME reproduces verbatim, and is also the Master 512 mouse's and
 Acorn's own mouse's.
 
-| Signal | AMX (BBC B, B+, Master 128) | Compact wiring (Master 512 mouse, Marconi RB2 / Acorn Tracker Ball) |
+| Signal | AMX (BBC B, B+, Master 128) | RB2 wiring (Marconi RB2 / Acorn Tracker Ball, Acorn Master 512 mouse; both on the user port) |
 |---|---|---|
 | X pulse (X1) | CB1 | CB1 |
 | Y pulse | CB2 (Y1) | CB2 (Y2) |
@@ -131,7 +131,7 @@ host pointer events  --PointerService-->  Pointer target
                                               |
                                       Quadrature engine  (per axis: counts, phases, ceiling)
                                               |
-                                           Pin map   (AMX, Compact)
+                                           Pin map   (AMX, RB2)
                                               |
                                    UserPortDevice: PB bits, CB1, CB2  -->  User VIA
 ```
@@ -158,7 +158,7 @@ in `src/core/include/beebium/pointing/`, the seam `PointingDevice` and its
 
 The engine is defined once and knows nothing about pins. The pin map turns
 (phase X, phase Y, buttons) into the port B byte and the two CB levels for a
-wiring; the AMX and Compact maps are two tables, including Y's phase order.
+wiring; the AMX and RB2 maps are two tables, including Y's phase order.
 
 Rules the engine keeps, each pinned by a unit test:
 
@@ -188,8 +188,8 @@ and the pin maps from a common library (as the serial extensions share
 | Extension | Display name | Wiring | Buttons, in the device's words |
 |---|---|---|---|
 | `amx-mouse` | AMX Mouse | AMX | Execute (left), Move (middle), Cancel (right) |
-| `marconi-rb2-trackerball` | Marconi RB2 Tracker Ball | Compact | Left, Middle, Right |
-| `acorn-master-512-mouse` (later) | Acorn Master 512 Mouse | Compact | Left, Right |
+| `marconi-rb2-trackerball` | Marconi RB2 Tracker Ball | RB2 | Left, Middle, Right |
+| `acorn-master-512-mouse` (later) | Acorn Master 512 Mouse | RB2 | Left, Right |
 
 Each attaches to `user-port` (occupancy 0..1, so it excludes the user-port
 RTC, as the real connector does), implements `UserPortDevice`, and registers
@@ -198,7 +198,7 @@ stock preset attaches one; a user adds it in New Machine or with
 `--amx-mouse`, as with the joystick, except the AMX software presets of
 section 7, which carry it. The wiring is a property of the device, never
 inferred from the coprocessor as B-Em and BeebEm infer the 512 wiring from
-the 80186: the Compact wiring is also the RB2's and is useful on a plain
+the 80186: the RB2 wiring is also the 512 mouse's and is useful on a plain
 Master.
 
 ### 3.4 `PointerService` (new proto, `pointer.proto`)
@@ -422,7 +422,7 @@ constants.
 ## 6. Tests, test-first
 
 Core (`tests/`): the quadrature phase sequence for each direction and each
-pin map, including Y's mirrored order on the Compact map; the User VIA's CB1
+pin map, including Y's mirrored order on the RB2 map; the User VIA's CB1
 and CB2 flags set under each PCR edge setting with no PCR knowledge in the
 device; counted edges equal requested counts at 1x, 0.3x and 3x pacing on the
 server's accounting; the backlog bound; saturation detection with a fake
@@ -498,7 +498,7 @@ later rounds. Whether any of it enters the library is a curation decision.
    and the measurements of 4.1 and 5.2.
 4. **Linux client**: hover, with the Wayland question answered if capture
    is ever built.
-5. **The RB2 tracker ball**, then the 512 mouse: the Compact pin map, their
+5. **The RB2 tracker ball**, then the 512 mouse: the RB2 pin map, their
    extensions, the RB2's ceiling; the Watford mouse and others as their
    wiring is confirmed. Capture, if milestone 3 showed a need.
 6. **Library**: the AMX presets and whatever curation admits.

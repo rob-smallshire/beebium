@@ -69,7 +69,7 @@ fast the machine is run.
 `PointerWiring` (`PointerWiring.hpp`) presents an engine at the port: for
 each axis a Gray sequence of (pulse, level) per phase and the port B mask of
 the level wave, and the three button masks. `AMX_POINTER_WIRING` is the
-table above; the Compact wiring (CB1 X1, CB2 Y2, PB3 X2, PB4 Y1, PB0 to PB2
+table above; the RB2 wiring (CB1 X1, CB2 Y2, PB3 X2, PB4 Y1, PB0 to PB2
 buttons, Y's phase order mirrored), which the Marconi RB2 tracker ball and
 the Master 512 mouse share, is a second table to come.
 

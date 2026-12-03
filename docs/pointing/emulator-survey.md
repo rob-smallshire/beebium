@@ -16,7 +16,7 @@ Checkouts read:
 
 Three wirings appear, two of them documented by the original manufacturers.
 
-| Signal | AMX (BBC B / Master) | Acorn Master 512 mouse and Marconi RB2 / Acorn Tracker Ball (Compact wiring) |
+| Signal | AMX (BBC B / Master) | Marconi RB2 / Acorn Tracker Ball and Acorn Master 512 mouse, on the user port (b2 calls this layout "Compact", after the Master Compact's own mouse connector, which routes to the same VIA lines; the 512 mouse is a user-port device with a different physical connector from the Compact's) |
 |---|---|---|
 | X pulse / X1 | CB1 | CB1 |
 | Y pulse / Y1 or Y2 | CB2 | CB2 |
