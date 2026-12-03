@@ -185,7 +185,7 @@ moment and nothing more.
 
 | Key | Values | Meaning |
 |---|---|---|
-| `x`, `y` | `{ "address": "&0Dxx", "width": 2 }` | The variable's address, as `&` hex, and its width in bytes (1 or 2, little-endian). |
+| `x`, `y` | `{ "address": "&0DA6", "width": 2 }` | The variable's address, as `&` hex, and its width in bytes (1 or 2, little-endian). |
 | `address_space` | `main`, `shadow`, `sideways:<slot>` | Where the addresses are read; `main` when absent. |
 | `gain` | a number | Units the variable moves per mouse count: 4 for the AMX ROM at its default `*SENSITIVITY 2`. |
 | `units` | `graphics`, `pixels` | `graphics` is the BBC graphics space, 0 to 1279 by 0 to 1023, origin bottom left; `pixels` is the mode's own pixel grid, origin top left. |
