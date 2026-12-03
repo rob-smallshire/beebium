@@ -1084,6 +1084,8 @@ struct AssembledMachine {
     // The controllers the extensions attach, for ControllerService. Declared
     // before the extension registry so it outlives the controllers it lists.
     beebium::ControllerRegistry controller_registry;
+    // The pointing devices likewise.
+    beebium::PointingDeviceRegistry pointing_device_registry;
     beebium::ExtensionRegistry extension_registry;
     // Holds raw pointers into machine memory; only meaningful for the life of
     // the machine, hence declared after it. Emplaced during assembly.
@@ -1642,6 +1644,7 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
         beebium::HasAnaloguePort<Memory> ? &machine.state().memory.analogue_port() : nullptr,
         &am->controller_registry,
         internal_tube_socket_of(machine));
+    am->extension_context->set_pointing_device_registry(&am->pointing_device_registry);
     if constexpr (requires { machine.state().memory.cartridge_rear; }) {
         am->extension_context->set_cartridge_slots(&machine.state().memory.cartridge_rear,
                                                    &machine.state().memory.cartridge_front);

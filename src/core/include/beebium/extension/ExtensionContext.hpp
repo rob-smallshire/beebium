@@ -19,6 +19,7 @@
 #include "PeripheralExtension.hpp"
 #include "AnaloguePort.hpp"
 #include "ControllerRegistry.hpp"
+#include "PointingDeviceRegistry.hpp"
 #include "PrinterPort.hpp"
 #include "SerialPort.hpp"
 #include "UserPort.hpp"
@@ -80,6 +81,12 @@ public:
         cartridge_front_ = front;
     }
     const std::string& placement() const { return placement_; }
+
+    // The machine's registry of pointing devices, which a PointingDevice adds
+    // itself to.
+    void set_pointing_device_registry(PointingDeviceRegistry* registry) {
+        pointing_device_registry_ = registry;
+    }
 
     // Type-safe port handle access. get<ControllerRegistry>() is the
     // machine's registry of controllers, which a Controller adds itself to.
@@ -147,6 +154,12 @@ public:
                     "ExtensionContext: controller registry not available on this machine");
             }
             return *controller_registry_;
+        } else if constexpr (std::is_same_v<T, PointingDeviceRegistry>) {
+            if (!pointing_device_registry_) {
+                throw std::runtime_error(
+                    "ExtensionContext: pointing device registry not available on this machine");
+            }
+            return *pointing_device_registry_;
         } else {
             static_assert(!std::is_same_v<T, T>, "Unknown port type");
         }
@@ -173,6 +186,8 @@ public:
             return cartridge_slot_for_placement() != nullptr;
         } else if constexpr (std::is_same_v<T, ControllerRegistry>) {
             return controller_registry_ != nullptr;
+        } else if constexpr (std::is_same_v<T, PointingDeviceRegistry>) {
+            return pointing_device_registry_ != nullptr;
         } else {
             return false;
         }
@@ -225,6 +240,7 @@ private:
     TubeSocket* internal_tube_socket_ = nullptr;
     CartridgeSlot* cartridge_rear_ = nullptr;
     CartridgeSlot* cartridge_front_ = nullptr;
+    PointingDeviceRegistry* pointing_device_registry_ = nullptr;
     std::string placement_;
 
     CartridgeSlot* cartridge_slot_for_placement() const {
