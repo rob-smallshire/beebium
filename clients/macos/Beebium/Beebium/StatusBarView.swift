@@ -20,7 +20,6 @@ struct StatusBarView: View {
     @ObservedObject var keyboardClient: KeyboardClient
     @ObservedObject var keyboardMappingManager: KeyboardMappingManager
     @ObservedObject var machineManager: MachineManager
-    @ObservedObject var pointerStatus: PointerStatusModel
     var connectionTarget: ConnectionTarget
     var onToggleUnlink: (() -> Void)?
 
@@ -39,20 +38,6 @@ struct StatusBarView: View {
                         )
                     }
                 }
-            }
-
-            // A quiet word while the guest is holding the pointer (a dialog
-            // pinning its arrow, *MOUSE OFF, the ROM idle): the host cursor has
-            // reappeared at a distance from the guest's, and this says why. No
-            // modal, no toast, no animation; gone when the guest lets go.
-            if pointerStatus.constrained {
-                HStack(spacing: 3) {
-                    Image(systemName: "cursorarrow.slash")
-                        .font(.system(size: 10))
-                    Text(PointerStatusModel.machineHoldsPointerText)
-                        .font(.system(size: 11))
-                }
-                .foregroundColor(.secondary)
             }
 
             Spacer()
@@ -121,7 +106,6 @@ struct StatusBarView_Previews: PreviewProvider {
             keyboardClient: KeyboardClient(),
             keyboardMappingManager: KeyboardMappingManager(),
             machineManager: MachineManager.shared,
-            pointerStatus: PointerStatusModel(),
             connectionTarget: .localhost
         )
         .frame(width: 600)

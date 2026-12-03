@@ -396,7 +396,6 @@ struct ContentView: View {
             keyboardClient: keyboardClient,
             keyboardMappingManager: keyboardMappingManager,
             machineManager: MachineManager.shared,
-            pointerStatus: pointerClient.statusModel,
             connectionTarget: videoClient.target,
             onToggleUnlink: { toggleUnlinkCurrentMachine() }
         )

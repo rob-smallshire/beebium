@@ -427,15 +427,6 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
             Self.modifierKeyIsDown(keyCode: $0, rawFlags: current.rawValue)
         }
 
-        // Hold-to-reveal: Command held shows the host cursor over the display
-        // (Command already means "the host's pointer" for Cmd-drag). The view
-        // drops a mouse sample made under Command, so Command's own transitions
-        // reach the pointer controller only here. Fed on every flags change,
-        // including while a selection owns the qualifiers below.
-        if pointerIsActive {
-            pointerClient?.controller?.setCommandHeld(current.contains(.command))
-        }
-
         // While a host drag owns the screen, further modifiers qualify the
         // selection rather than reaching the machine. Update the interpretation
         // and swallow the change so no spurious modifier press or release is
@@ -622,9 +613,7 @@ final class KeyboardMTKView: MTKView, NSMenuItemValidation {
     func releaseHeldKeysOnFocusLoss() {
         keyboardClient?.releaseAllKeys()
         lastModifiers = []
-        // Focus is leaving: the host cursor must be the host's again, and a
-        // Command held at this moment will not get its release here (it goes to
-        // whoever gains focus), so clear the reveal state too.
+        // Focus is leaving: the host cursor must be the host's again.
         pointerClient?.controller?.showHostCursor()
     }
 
