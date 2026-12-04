@@ -32,16 +32,31 @@ inline std::vector<std::string> regions_of_address_space(const std::string& addr
     return {"bank_" + address_space.substr(address_space.find(':') + 1)};
 }
 
-// Only words in graphics units, which are all the server can follow.
+// Where `coordinate` keeps its value, in `region`. `first` and `last` are where
+// its first and last values are on the display, in graphics units.
+inline PointerVariable pointer_variable(const library::PointerDescriptor& pointer,
+                                        const library::PointerDescriptor::Coordinate& coordinate,
+                                        const std::string& region, double first, double last) {
+    PointerVariable variable{region, coordinate.address, pointer.gain,
+                             std::min(coordinate.first, coordinate.last),
+                             std::max(coordinate.first, coordinate.last)};
+    if (pointer.units == "pixels") {
+        variable.scale = (last - first) / (coordinate.last - coordinate.first);
+        variable.origin = first - coordinate.first * variable.scale;
+    }
+    return variable;
+}
+
+// Only words, which are all the server can follow.
 inline void add_pointer_variables(const library::Item& item, PointerVariables& variables) {
     if (!item.pointer) return;
     const auto& pointer = *item.pointer;
-    if (pointer.units != "graphics" || pointer.x.width != 2 || pointer.y.width != 2) return;
+    if (pointer.x.width != 2 || pointer.y.width != 2) return;
     for (const auto& region : regions_of_address_space(pointer.address_space)) {
-        variables.x.push_back({region, pointer.x.address, pointer.gain, pointer.x.lowest,
-                               pointer.x.highest});
-        variables.y.push_back({region, pointer.y.address, pointer.gain, pointer.y.lowest,
-                               pointer.y.highest});
+        variables.x.push_back(
+            pointer_variable(pointer, pointer.x, region, 0.0, GRAPHICS_WIDTH - 1.0));
+        variables.y.push_back(
+            pointer_variable(pointer, pointer.y, region, GRAPHICS_HEIGHT - 1.0, 0.0));
     }
 }
 

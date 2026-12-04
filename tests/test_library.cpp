@@ -953,7 +953,7 @@ TEST_CASE("A library sidecar may say where its software keeps the mouse pointer"
     REQUIRE(item.pointer);
     CHECK(item.pointer->x.address == 0x1A2B);
     CHECK(item.pointer->y.address == 0x1A2D);
-    CHECK(item.pointer->y.highest == 1023);
+    CHECK(item.pointer->y.last == 1023);
     CHECK(item.pointer->gain == 4);
     CHECK(item.pointer->address_space == "main");
 
@@ -976,6 +976,31 @@ TEST_CASE("A library sidecar may say where its software keeps the mouse pointer"
     CHECK(known_pointer_variables(fitted, {rom.sha1}, {}, {}).x.at(0).region == "bank_4");
 }
 
+TEST_CASE("A pointer in pixels is laid over the display by the values at its edges",
+          "[library][pointer]") {
+    // The origin is at the top left, then at the bottom left.
+    const auto [top, bottom] = GENERATE(std::pair{0, 255}, std::pair{507, 0});
+    std::string json = POINTER_JSON;
+    const auto swap = [&](const std::string& from, const std::string& to) {
+        json.replace(json.find(from), from.size(), to);
+    };
+    swap("graphics", "pixels");
+    swap("[0, 1279]", "[0, 639]");
+    swap("[0, 1023]", "[" + std::to_string(top) + ", " + std::to_string(bottom) + "]");
+    const beebium::library::Library discs({floppy_item("{}", pointer_field(json))}, {});
+    const auto known = beebium::server::known_pointer_variables({}, {}, discs, {"disc"});
+    REQUIRE(known.y.size() == 1);
+    const auto graphics = [](const beebium::PointerVariable& v, int value) {
+        return v.origin + v.scale * value;
+    };
+    CHECK(std::abs(graphics(known.x.at(0), 0)) < 0.001);
+    CHECK(std::abs(graphics(known.x.at(0), 639) - 1279) < 0.001);
+    CHECK(std::abs(graphics(known.y[0], top) - 1023) < 0.001);
+    CHECK(std::abs(graphics(known.y[0], bottom)) < 0.001);
+    CHECK(known.y[0].lowest == std::min(top, bottom));
+    CHECK(known.y[0].highest == std::max(top, bottom));
+}
+
 TEST_CASE("A library sidecar whose pointer is malformed is not listed, saying why",
           "[library][pointer]") {
     struct Fault {
@@ -987,6 +1012,7 @@ TEST_CASE("A library sidecar whose pointer is malformed is not listed, saying wh
         Fault{"graphics", "furlongs", "units are not one of"},
         Fault{"\"gain\": 4", "\"gain\": 0", "gain is not a number of units"},
         Fault{"\"x\": [0, 1279]", "\"x\": [0]", "no range for x"},
+        Fault{"[0, 1023]", "[1023, 0]", "no range for y"},
         Fault{"\"notes\"", "\"speed\"", "the key 'speed'"});
     std::string json = POINTER_JSON;
     json.replace(json.find(fault.from), fault.from.size(), fault.to);

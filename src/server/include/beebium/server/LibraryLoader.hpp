@@ -258,6 +258,7 @@ inline library::PointerDescriptor parse_pointer(const nlohmann::json& j) {
                                      "', which a pointer does not take");
         }
     }
+    const auto units = optional_string(j, "units");
     const auto coordinate = [&](const char* axis) {
         const auto at = j.find(axis);
         if (at == j.end() || !at->is_object() || at->size() != 2 || !at->contains("address") ||
@@ -269,16 +270,17 @@ inline library::PointerDescriptor parse_pointer(const nlohmann::json& j) {
         const bool ranged = ranges != j.end() && ranges->is_object() && ranges->contains(axis);
         const auto range = ranged ? ranges->at(axis) : nlohmann::json();
         if (!range.is_array() || range.size() != 2 || !range[0].is_number_integer() ||
-            !range[1].is_number_integer() || range[0].get<int>() >= range[1].get<int>()) {
+            !range[1].is_number_integer() || range[0] == range[1] ||
+            (units != "pixels" && range[0].get<int>() > range[1].get<int>())) {
             throw std::runtime_error(std::string("its pointer has no range for ") + axis +
-                                     ", a lowest and a highest value");
+                                     ", two values");
         }
         return library::PointerDescriptor::Coordinate{parse_address(at->at("address")),
                                                       at->at("width").get<int>(),
                                                       range[0].get<int>(), range[1].get<int>()};
     };
     library::PointerDescriptor pointer{coordinate("x"), coordinate("y"), 0,
-                                       optional_string(j, "units"),
+                                       units,
                                        optional_string(j, "address_space")};
     const auto gain = j.find("gain");
     if (gain == j.end() || !gain->is_number_integer() || gain->get<int>() < 1) {

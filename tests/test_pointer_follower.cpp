@@ -87,6 +87,10 @@ struct Guest {
     int y = 512;
     int lowest_x = 0;
     int highest_x = 1276;
+    int highest_y = 1020;
+    int x_units = 4;  // what a count adds
+    int y_units = 4;
+    int counts_a_frame = 10;
     std::function<void(int dx, int dy)> also;  // given the counts of each frame
 
     Guest() { store(); }
@@ -97,12 +101,12 @@ struct Guest {
     }
 
     void frame() {
-        const int dx = std::clamp(mouse.owing.x, -10, 10);
-        const int dy = std::clamp(mouse.owing.y, -10, 10);
+        const int dx = std::clamp(mouse.owing.x, -counts_a_frame, counts_a_frame);
+        const int dy = std::clamp(mouse.owing.y, -counts_a_frame, counts_a_frame);
         mouse.owing.x -= dx;
         mouse.owing.y -= dy;
-        x = std::clamp(x + 4 * dx, lowest_x, highest_x);
-        y = std::clamp(y + 4 * dy, 0, 1020);
+        x = std::clamp(x + x_units * dx, lowest_x, highest_x);
+        y = std::clamp(y + y_units * dy, 0, highest_y);
         store();
         if (also) also(dx, dy);
         follower.frame(ram);
@@ -360,4 +364,42 @@ TEST_CASE("Converged changes only after holding for a tenth of a second", "[poin
     CHECK(guest.follower.converged());
     guest.frames(2);
     CHECK_FALSE(guest.follower.converged());
+}
+
+TEST_CASE("Coordinates in a program's own units are followed on the display", "[pointer]") {
+    Guest guest;
+    guest.x = 100;
+    guest.y = 200;
+    guest.x_units = 1;
+    guest.counts_a_frame = 20;
+    PointerVariable x{"ram", 0xDA6, 1, 0, 635};
+    PointerVariable y{"ram", 0xDA8, 1, 0, 507};
+    x.scale = 1279.0 / 635;
+    SECTION("from the bottom") {
+        guest.highest_x = 635;
+        guest.highest_y = 507;
+        guest.y_units = 1;
+        y.scale = 1023.0 / 507;
+    }
+    SECTION("from the top") {
+        guest.highest_x = 635;
+        guest.highest_y = 255;
+        guest.y_units = -1;
+        y.highest = 255;
+        y.scale = -1023.0 / 255;
+        y.origin = 1023;
+    }
+    guest.store();
+    guest.follower.know({{x}, {y}});
+    CHECK(guest.wander() < 100);
+    CHECK(guest.ram.scans == 0);
+
+    for (const GraphicsPoint target : {GraphicsPoint{1000, 900}, GraphicsPoint{50, 100}}) {
+        guest.follower.point_at(target);
+        guest.frames(100);
+        CHECK(std::abs(guest.x * x.scale - target.x) <= 4);
+        CHECK(std::abs(y.origin + guest.y * y.scale - target.y) <= 5);
+        CHECK(std::abs(guest.follower.position()->y - target.y) <= 5);
+        CHECK(guest.follower.converged());
+    }
 }

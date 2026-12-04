@@ -90,8 +90,10 @@ struct PointerDescriptor {
     struct Coordinate {
         uint32_t address;
         int width;  // in bytes
-        int lowest;
-        int highest;
+        // In graphics units, the lowest and highest values. In pixels, those at
+        // the left and right edges of the display, or at its top and bottom.
+        int first;
+        int last;
     };
     Coordinate x;
     Coordinate y;

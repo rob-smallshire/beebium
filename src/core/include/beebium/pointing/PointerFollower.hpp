@@ -77,7 +77,7 @@ public:
         for (Axis* axis : {&x_, &y_}) {
             axis->blocked_at.reset();
             axis->held = false;
-            axis->last_value = -1;
+            axis->last_position.reset();
         }
     }
 
@@ -95,8 +95,8 @@ public:
         bool converged = false;
         bool constrained = false;
         if (observed_) {
-            estimate_.place({static_cast<double>(x->value), static_cast<double>(y->value)},
-                            x->units_per_count, y->units_per_count, target_.has_value());
+            estimate_.place({x->position, y->position}, x->units_per_count,
+                            y->units_per_count, target_.has_value());
             if (target_) {
                 request({x_.steer(*x, target_->x, x_emitted, owed.x),
                          y_.steer(*y, target_->y, y_emitted, owed.y)});
@@ -139,7 +139,7 @@ private:
     struct Axis {
         PointerVariableSearch search;
         int64_t requested = 0;
-        int last_value = -1;
+        std::optional<double> last_position{};
         int64_t emitted_at_last_move = 0;
         std::optional<double> blocked_at{};  // how far off the target was
         int frames_blocked = 0;
@@ -149,11 +149,11 @@ private:
         // The counts to ask for.
         int32_t steer(const PointerVariableSearch::Found& found, double target, int64_t emitted,
                       int32_t owed) {
-            const double error = target - found.value;
+            const double error = target - found.position;
             within_cell = std::abs(error) <= CELL_UNITS;
             const bool arrived = std::abs(error) <= found.units_per_count;
-            if (found.value != last_value || arrived) {
-                last_value = found.value;
+            if (found.position != last_position || arrived) {
+                last_position = found.position;
                 held = false;
                 try_again(emitted);
             } else if (blocked_at && (std::abs(error) < *blocked_at ||

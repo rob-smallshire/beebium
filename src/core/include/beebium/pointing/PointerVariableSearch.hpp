@@ -16,6 +16,7 @@
 #include "GuestRam.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -26,13 +27,17 @@
 
 namespace beebium {
 
-// Where a guest keeps one coordinate of its pointer, in graphics units.
+// Where a guest keeps one coordinate of its pointer. A value is at
+// `origin + scale * value` in graphics units; a search finds only those that
+// are in graphics units already.
 struct PointerVariable {
     std::string region;
     uint32_t address;
     int units_per_count;
     int lowest;  // of the values seen
     int highest;
+    double scale = 1.0;
+    double origin = 0.0;
 };
 
 // Finds the word of guest RAM holding one coordinate of the guest's pointer,
@@ -111,14 +116,16 @@ public:
         begin_batch(ram, requested, emitted, other_emitted);
     }
 
+    // In graphics units.
     struct Found {
-        int value;
-        int units_per_count;
+        double position;
+        double units_per_count;
     };
     std::optional<Found> found() const {
         if (stage_ != Stage::Tracking) return std::nullopt;
         const auto& best = *std::min_element(candidates_.begin(), candidates_.end(), preferred);
-        return Found{best.value, best.units_per_count()};
+        return Found{best.origin + best.scale * best.value,
+                     std::abs(best.scale) * best.units_per_count()};
     }
 
     // Every variable found by searching, now or before, the one followed first.
@@ -140,6 +147,8 @@ private:
     // Counts the word may be ahead or behind by at each end of a batch.
     static constexpr int SLACK_COUNTS = 2;
     static constexpr int MAX_UNITS_PER_COUNT = 16;
+    // A change of less than this is the mouse's, whatever the units.
+    static constexpr int LEAST_LEAP = 128;
     static constexpr int MOST_COUNTS_A_FRAME = 12;
 
     enum class Stage {
@@ -170,6 +179,8 @@ private:
         int downs_ignored = 0;
         bool known = false;
         bool doubted = false;
+        double scale = 1.0;  // as a PointerVariable's
+        double origin = 0.0;
 
         int range() const { return highest - lowest; }
 
@@ -183,7 +194,8 @@ private:
         // two is out by 256. No frame's counts move it so far, so a leap is
         // believed when the next frame bears it out.
         void sample(int now) {
-            doubted = !doubted && std::abs(now - value) > units_per_count() * MOST_COUNTS_A_FRAME;
+            doubted = !doubted && std::abs(now - value) >
+                                      std::max(LEAST_LEAP, units_per_count() * MOST_COUNTS_A_FRAME);
             if (doubted) return;
             steps |= static_cast<unsigned>(std::abs(now - value));
             value = now;
@@ -192,13 +204,14 @@ private:
         }
 
         Verdict follows(int64_t counts, int limit) const {
-            const int moved = counts > 0 ? value - first_value : first_value - value;
-            if (value >= limit || moved < 0 || units_per_count() < 2 ||
+            const bool rising = (counts > 0) == (scale > 0);
+            const int moved = rising ? value - first_value : first_value - value;
+            if (value >= limit || moved < 0 || units_per_count() < (known ? 1 : 2) ||
                 moved > units_per_count() * (std::llabs(counts) + SLACK_COUNTS)) {
                 return Verdict::Miss;
             }
             if (moved > 0) return Verdict::Moved;
-            return value == (counts > 0 ? highest : lowest) ? Verdict::AtEdge : Verdict::Ignored;
+            return value == (rising ? highest : lowest) ? Verdict::AtEdge : Verdict::Ignored;
         }
     };
 
@@ -252,6 +265,8 @@ private:
                 Candidate c{*offset, now, now, std::min(now, v.lowest), std::max(now, v.highest),
                             static_cast<unsigned>(v.units_per_count)};
                 c.known = variables == &known_;
+                c.scale = v.scale;
+                c.origin = v.origin;
                 candidates_.push_back(c);
             }
         }
