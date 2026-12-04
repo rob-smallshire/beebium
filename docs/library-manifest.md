@@ -188,8 +188,8 @@ moment and nothing more.
 | `x`, `y` | `{ "address": "&0DA6", "width": 2 }` | The variable's address, as `&` hex, and its width in bytes (1 or 2, little-endian). |
 | `address_space` | `main`, `shadow`, `sideways:<slot>` | Where the addresses are read; `main` when absent. |
 | `gain` | a number | Units the variable moves per mouse count: 4 for the AMX ROM at its default `*SENSITIVITY 2`. |
-| `units` | `graphics`, `pixels` | `graphics` is the BBC graphics space, 0 to 1279 by 0 to 1023, origin bottom left; `pixels` is the mode's own pixel grid, origin top left. |
-| `ranges` | `{ "x": [0, 1279], "y": [0, 1023] }` | What the software clamps the variable to. |
+| `units` | `graphics`, `pixels` | `graphics` is the BBC graphics space, 0 to 1279 by 0 to 1023, origin bottom left, and `ranges` is what the software clamps to. `pixels` is a grid of the software's own, mapped linearly onto the display by `ranges`. |
+| `ranges` | `{ "x": [0, 1279], "y": [0, 1023] }` | For `graphics`, what the software clamps the variable to. For `pixels`, the variable's values at the display's left and right edges, then at its top and bottom edges, in that order; either pair may descend, so a grid whose origin is bottom left is `{ "x": [0, 635], "y": [507, 0] }` (Paintball's) and an ordinary top-left grid `{ "x": [0, 639], "y": [0, 255] }`. |
 | `notes` | text | How the descriptor was established: the search, the ROM version, what was confirmed in the code. |
 
 A curator establishes the values by running the server's search once with
