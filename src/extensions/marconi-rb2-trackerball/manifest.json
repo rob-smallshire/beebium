@@ -1,0 +1,9 @@
+{
+    "name": "marconi-rb2-trackerball",
+    "display_name": "Marconi RB2 Tracker Ball",
+    "short_name": "RB2 Tracker Ball",
+    "description": "The Marconi RB2 Tracker Ball, also sold as the Acorn Tracker Ball, which plugs into the user port. It has three buttons.",
+    "library": "marconi-rb2-trackerball",
+    "attaches_to": ["user-port"],
+    "cli": "marconi-rb2-trackerball"
+}

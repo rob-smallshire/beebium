@@ -74,6 +74,15 @@ inline constexpr PointerWiring AMX_POINTER_WIRING{
     {0x20, 0x40, 0x80},
 };
 
+// The Marconi RB2 tracker ball: X1 on CB1, X2 on PB3, Y2 on CB2, Y1 on PB4, and
+// the left, middle and right buttons on PB0, PB1 and PB2. Its software too
+// counts right or up when a falling edge finds the level high.
+inline constexpr PointerWiring RB2_POINTER_WIRING{
+    {LEVEL_HIGH_FOR_POSITIVE, 0x08},
+    {LEVEL_HIGH_FOR_POSITIVE, 0x10},
+    {0x01, 0x02, 0x04},
+};
+
 }  // namespace beebium
 
 #endif  // BEEBIUM_POINTING_POINTER_WIRING_HPP
