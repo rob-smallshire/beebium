@@ -130,7 +130,13 @@ makes non-obvious (Rob, 2026-12-04). All three of its modes read the ball:
 &DBF1 with the ROMs of the test rig) with no fixed relation to the screen,
 so a host pointer stays open loop with it; `*POINTER K` moves the text
 cursor with the ball, as observed; `*POINTER J` reads the port too but was
-not seen to work.
+not seen to work. The ROM in user mode and the Softball disc's INTRO clash:
+INTRO installs its own driver, which turns the buttons into keys, only if
+IRQ1V still points into the MOS, and in user mode the vector is already the
+ROM's, so at "Press RETURN or Centre button" the centre button does nothing
+(press RETURN, or `*POINTER O` before booting the disc). Paintball installs
+its own routine regardless and gets the ball and all three buttons either
+way. The disc does not need the ROM.
 
 ## PointerService
 
