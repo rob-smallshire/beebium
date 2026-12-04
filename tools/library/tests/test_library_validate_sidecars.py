@@ -104,6 +104,38 @@ def test_a_faulty_floppy_sidecar_is_reported(root: Path, change: dict, expected:
     assert faults(root)[0] == f"discs/library/item.json: {expected}"
 
 
+def pointer(**change) -> dict:
+    return {
+        "x": {"address": "&0903", "width": 2}, "y": {"address": "&0905", "width": 2},
+        "gain": 1, "units": "pixels", "ranges": {"x": [0, 635], "y": [507, 0]},
+        "address_space": "main", "notes": "From its listing.",
+    } | change
+
+
+def test_a_rom_or_a_disc_may_say_where_its_pointer_is(root: Path) -> None:
+    add(root, "discs/library", "disc", "floppy-disc", ".ssd", pointer=pointer())
+    add(root, "roms", "mouse", "rom", ".rom", models=["model-b"], requires={"socket": "sideways"},
+        pointer=pointer(units="graphics", ranges={"x": [0, 1276], "y": [0, 1020]}))
+    assert faults(root) == []
+    add(root, "tapes/library", "tape", "tape", ".uef", pointer=pointer())
+    assert faults(root) == ["tapes/library/tape.json: 'pointer' is given, which a tape does not take"]
+
+
+@pytest.mark.parametrize("change, expected", [
+    ({"speed": 2}, "pointer.speed is not a key a pointer takes"),
+    ({"x": {"address": "0903", "width": 2}}, "pointer.x is not an address like '&0D5E' and a width of 1 or 2"),
+    ({"y": {"address": "&0905", "width": 4}}, "pointer.y is not an address like '&0D5E' and a width of 1 or 2"),
+    ({"ranges": {"x": [0, 635]}}, "pointer.ranges has no two values for y"),
+    ({"units": "graphics"}, "pointer.ranges has no two values for y, lowest first"),
+    ({"gain": 0}, "pointer.gain is not a number of units"),
+    ({"units": "furlongs"}, "pointer.units is 'furlongs', not one of graphics, pixels"),
+    ({"address_space": "sideways:16"}, "pointer.address_space is 'sideways:16', not main, shadow or sideways:<slot>"),
+])
+def test_a_faulty_pointer_is_reported(root: Path, change: dict, expected: str) -> None:
+    add(root, "discs/library", "item", "floppy-disc", ".ssd", pointer=pointer(**change))
+    assert faults(root) == [f"discs/library/item.json: {expected}"]
+
+
 def test_a_missing_payload_is_reported(root: Path) -> None:
     (root / "discs/library/gone.json").write_text(
         json.dumps(sidecar("gone", "floppy-disc", ".ssd", b"x")))
