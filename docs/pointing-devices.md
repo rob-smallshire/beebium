@@ -283,6 +283,18 @@ hardware too, though it has not been measured there. Software that polls
 hard therefore undercounts, which is one reason the design closes a loop on
 the guest's own pointer rather than trusting the counts to arrive.
 
+## Trying it by hand
+
+A Model B with the DFS, the AMX Super ROM 3.41 in a high sideways slot and
+the `amx-mouse` extension is enough: the ROM carries a painting program of
+its own. At the prompt, `*POINTER ON`, Ctrl-Break, then `*ART` starts it (the
+full Super Art disc adds what the ROM leaves out; basic painting works
+without it). With an AMX disc in drive 0, Shift-Break boots its menu. The
+host cursor is visible until the arrow has converged within a character
+cell, then hidden over the display, and back when the software holds its
+pointer or the pointer leaves the display. Confirmed by hand on macOS and
+on a Raspberry Pi 400 (2026-12-04).
+
 ## Testing
 
 `tests/test_amx_mouse.cpp`: the phase sequence per axis per direction; one
