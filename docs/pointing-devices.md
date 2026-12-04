@@ -258,9 +258,11 @@ live. Hiding is a blank cursor on the display widget alone, composed with
 immersive mode's idle hide so that either may hide and the cursor shows only
 when neither wants it hidden; "Show Host Pointer" is a checkable action on
 the View menu persisted in the client settings, off by default, and does not
-stop the idle hide. Known: in immersive mode moving the mouse still raises
-the exit bar over the top of the display, which covers an AMX desktop's menu
-bar; whether mouse software should suppress it is open.
+stop the idle hide. In immersive mode, while the machine has a pointing
+device, mouse motion does not raise the exit bar (it would sit over an AMX
+desktop's menu bar); the keyboard shortcuts leave immersive mode and show
+the sidebar and status bar. Without a pointing device the bar behaves as
+before.
 
 ## Stopping with a stream open
 

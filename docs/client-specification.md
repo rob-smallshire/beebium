@@ -3064,6 +3064,10 @@ Conformance:
   on disconnect
   and window close; no client test touches the real cursor (a seam with a
   fake, the production implementation unreachable from tests).
+- MANDATORY where the client raises a control bar on mouse motion in
+  immersive mode (the Linux client's exit bar): not while the machine has a
+  pointing device, since the motion is the guest's; the keyboard shortcuts
+  remain the way out.
 - LATITUDE: the event rate; the one-button convention; where the "Show Host
   Pointer" toggle sits.
 - Deferred to the client rounds: capture, if it is ever built.
