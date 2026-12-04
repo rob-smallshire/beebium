@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "marconi-rb2-softball.ssd",
+  "sha1": "bd2a2b29098e81bbe17c76a55e70e80f67a3f225",
+  "title": "Marconi RB2 Softball",
+  "publisher": "Marconi Electronic Devices",
+  "date": "1984",
+  "description": "The disc for the Marconi RB2 Tracker Ball: utilities that make the ball act as cursor keys or a joystick, or let your own programs read it, the four-colour drawing program Paintball, and an editing demonstration.",
+  "keywords": ["trackerball", "tracker ball", "mouse", "Paintball", "drawing"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "marconi-rb2-trackerball"
+  },
+  "pointer": {
+    "x": { "address": "&0903", "width": 2 },
+    "y": { "address": "&0905", "width": 2 },
+    "gain": 1,
+    "units": "pixels",
+    "ranges": { "x": [0, 635], "y": [507, 0] },
+    "address_space": "main",
+    "notes": "Paintball's, from its listing: it keeps the words within these ranges, with Y counting upwards, and draws at 4 + 2 * the word in graphics units."
+  }
+}
