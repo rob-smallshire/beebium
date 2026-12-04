@@ -1,0 +1,481 @@
+USERGUIDEFORTNE
+BBC Micro Model 'B' Version
+CONTENTS
+
+Para.   1 Welcome
+
+Para.   2   Intro
+
+Para.   3   Connecting Up
+
+Para.   4   Software Description
+
+Para.   5   Loading and running the Utilities Software
+
+Para.   6   Loading and running drawing program Paintball 1
+
+Para.   7   Transferring to disc
+
+Para.   8   Specification
+
+Para.   9   User Port connections
+
+Para. 10 Maintenance
+I. WELCOME TO THE 112 TRACKER BALL
+
+This booklet and the cassette tape that
+goes with it will help you to get your
+Tracker Ball working and show you how
+versatile and accurate the Tracker Ball is
+in positioning the cursor on a video
+display.
+
+For the more advanced user, this booklet
+contains technical information which
+explains how the Tracker Ball works and
+ways in which it can be programmed.
+
+Firstly check that the box contains the
+following:
+• Tracker Ball with inbuilt connecting
+    cable.
+•   Tape cassette containing the Utilities
+    program.
+2. INTRODUalON
+
+
+The function of the Tracker Ball is to act as
+a pointing device to move the cursor on
+the video display.
+
+Tracker balls evolved from joysticks, and
+are so accurate that the Tracker Ball is
+now recognised as the ultimate device for
+quick and precise control of a cursor.
+
+The Marconi RB2/PC-1 Tracker Ball has
+been designed for the BBC Micro Model
+'B' version and contains three user
+assignable buttons which can replace
+existing keyboard key functions or act as
+additional keys specially assigned by the
+user.
+
+The tape cassette supplied with your
+Tracker Ball provides a Utilities program
+which allows you to run many of your
+existing programs but using the Tracker Ball
+instead of cursor keys, joysticks or
+·mouse'. The tape also provides a
+demonstration drawing program
+Paintball.
+
+To see how versatile and accurate your
+Tracker Ball is follow the next few pages
+of the booklet.
+3. CONNEOING-UP
+
+As a minimum you will need the following:
+
+e BBC Micro Model 'B'
+•   Cassette player
+
+•   Monitor or television set
+
+•   Tracker Ball
+
+•   Tape cassette
+
+The booklets supplied with your BBC
+Micro Model 'B' will tell you all you need to
+know about connecting up the BBC Micro.
+cassette player. disc drive unit and
+monitor (or television set).
+
+Before connecting up the Tracker Ball.
+make sure that the electrical supply is
+disconnected or switched off.
+
+Connect the Tracker Ball into the
+connector marked ·user port· on your
+BBC Micro Model 'B'. This connector is
+underneath the keyboard in the centre
+position.
+
+Switch on the electrical supply. You are
+now ready to load the software.
+4. SORWARE DESCRIPTION
+
+Note: This software is suitable for BBC         1. Utilities Program
+      Operating systems 1.0 and above.
+                                                This allows the user to substitute Tracker
+                                                Ball
+Enclosed with the Tracker Ball is a
+cassette tape, with programs to allow your      a) As cursor control in place of cursor
+Tracker Ball to be used with your BBC              keys. This is particularly good with
+Model 'B' Microcomputer. The tape is               Wordwise and in general program
+titled SOFTBALL.                                   editing.
+
+Side1                                           b) As replacement for the joystick used in
+                                                   certain compatible games.
+1. A utilities program which assembles          c) Finally, a specially written utility is
+   machine code cursor control and                 provided for inclusion in user-written
+   joystick simulation programs. It also           programs.
+   provides a utility to allow the user to
+   include a Tracker Ball facility in his own   Cursor Control Utility-
+   program.                                     TRACKER BALL
+
+2. A demonstration drawing program,             The cursor control option provides full
+   called Paintball, which allows the user      control over the editing cursor using the
+   to create complex graphic displays           Tracker Ball instead of the cursor keys.
+   using the Tracker Ball.                      This is useful for word processing, e.g. in
+                                                conjunction with Wordwise. The program
+Side2                                           also assigns the DELETE, RETURN and
+                                                COPY functions to the three push buttons
+1. A version of the utilities program           on the Tracker Ball. Alternatively, the user
+   suitable for saving to disc.                 may assign his own choice of keys to
+                                                these three push buttons. The only keys
+2. A slightly modified version of the           not permitted are ESCAPE, CAPS LOCK.
+   demonstration drawing program on             SHIFT LOCK. CONTROL, SHIFT and
+   SIDE 1.                                      BREAK.
+Joystick       Simulation        Utility-     joystick program to be run. The utilities
+JOYSTICK                                      program helps here by offering the user a
+                                              choice of memory locations likely to be
+This routine is intended for use with those   available. The correct choice is found by
+games and other programs which would          trial. In most instances the &900 location
+benefit from the use of Tracker Ball as an    is suitable.
+alternative to a joystick. The routine also
+allows a user-written joystick program to     2. Demonstration Drawing Program
+have a Tracker Ball alternative by            Paintball
+including the BASIC ADVAL() function or
+using OSBYTE & 80.                            Paintball is a versatile but user-friendly
+                                              package which allows the user to create
+User written programs -      DIRECT           four-colour drawings with the aid of the
+                                              RB2 Tracker Ball. Both text and graphics
+A programmer who wishes to build the          can be fully mixed and the results can be
+Tracker Ball into his program would           saved to tape or disc for future use.
+normally assemble this utility and save to    The package is very easy to use, thanks
+disc or tape. It is then ready to assemble    to the use of a menu and the RB2 Tracker
+into his program when convenient.             Ball, which vastly speeds up cursor
+                                              positioning.
+Which joystick programs will work
+with RB2 Tracker Balls?                       Cursor Control
+
+First, since the above utilities use 256      The cursor controlled by the Tracker Ball
+Bytes of memory when loaded, it is            is central to Paintball. The cursor is used
+necessary that any joystick program to be     for positioning and drawing points and
+run does not occupy the whole memory of       also for helping to select options from the
+the BBC.                                      menu which is on the right hand side of the
+Second, the above utilities must not be       screen. The Tracker Ball functions as the
+loaded into a memory location used by the     sole input most of the time.
+Buttons                                          Text
+
+The ball moves the cursor and the left           Text can be typed in from the keyboard at
+hand and centre buttons are used as              any time. If the text is not over the menu
+·select' buttons. The right hand button is       then it will be printed on the screen at the
+important. When it is pressed the X and Y        cursor position.
+co-ordinates of the cursor are displayed.
+If a shape is being drawn the distance D         The text can be positioned on the screen
+from the last point to the cursor is             by moving the Tracker Ball. Pressing a
+displayed. For a circle the radius R is          ·select' button freezes the text.
+displayed.
+                                                 Text can be of the normal type or of a
+Colours                                          special compressed type which is only
+                                                 available in upper case. The compressed
+Four colours are allowed on the screen at        text is accessed by holding down the
+any time. The colours are accessed via           CTRL key while typing.
+the bottom four buttons of the menu. Each
+of the colour boxes is split into two. When      Menu functions available
+the left hand portion is selected, that colour
+becomes the ·current' colour and the 'ON'        GRID: When selected, a grid of points is
+is displayed.                                    superimposed on the screen. This is to
+                                                 help with alignment. Selecting GRID
+When the right hand portion is selected,         again takes the grid away.
+the next colour in a sequence of four
+replaces the selected colour. A further          The GRID function should be used with
+push on the button selects the next colour       caution since grid points drawn over while
+and so on.                                       the function is on will reappear while the
+                                                 function is switched off. See also section
+NOTE: The colour selected cannot be a            6.
+colour already on screen.
+SOLID: Circles, triangles and oblongs          Note: It is only possible to fill over the
+will be drawn in solid if this function is     background colour, that is, the colour
+selected, as well as the shape function.       shown 'ON' in the bottom colour box.
+Otherwise they will be drawn in outline.
+                                               CLEAR: This resets the menu and clears
+CIRCL: When selected, a circle may be          the screen to the background colour.
+drawn by first defining its centre, then any
+point on its circumference.                    LOAD: This will load a named drawing
+                                               from disc or tape on to the screen for
+TRNGL: When selected, a triangle may           further use. See also section 6.
+be drawn by defining three cursor points.
+                                               SA VE: This will save a named drawing,
+OBLNG: When selected, an oblong may            along with its colour palette to a disc or
+be drawn by defining two diagonal              tape for future use.
+corners.
+                                               USER: This function is left blank to allow
+LINE: When selected, a line may be             a programmer to add a function of his own
+drawn by defining two points. Rubber           choice, e.g. a screen dump routine. The
+banding is employed for ease of use.           USER function may be intercepted as a
+                                               procedure at line 6500 in PBALL 1.
+DRAW: When selected, the user may
+draw free-hand. This is achieved by            The result of selecting USER on the
+moving the ball, while holding down a          standard unmodified system is merely to
+·select' button with the other hand.           reset the menu.
+
+FILL: After selection, an enclosed shape       CAT: This is a catalogue function
+may be filled by positioning the cursor        available for disc systems only. When
+inside the shape and pressing a ·select'       selected, a catalogue of the disc contents
+button. To stop filling, press ESCAPE key.     is displayed for three seconds.
+5. LOADING AND RUNNING THE UTILITIES SGnWARE
+
+Programs written specifically to use            If UTILITIES is selected, the next menu
+Tracker Ball, e.g. Paintball, may be            offers UTILITIES
+loaded directly from tape or disc and run
+immediately. Where the program to be               1. DIRECT
+run needs the Utilities, the following             2. JOYSTICK
+sequence of loading and running should             3. TBALL
+be followed.                                       4. HELP
+                                                as previously described.
+First insert side 1 of tape Softball into the
+cassette player and rewind.                     Select your choice by moving the Tracker
+                                                Ball and pressing the Tracker Ball centre
+To load, type CH."", followed by                button. HELP provides assistance. A brief
+RETURN and wait for the tape to load.           explanation of the chosen utility is then
+                                                displayed.
+NOTE: If your machine is fitted with a
+disc filing system or Econet, remember to       If JOYSTICK is selected - follow the
+type *T. followed by RETURN.                    sequence of screen menu selections
+                                                summarised below:-
+Once loaded, the screen first displays an
+explanation of the system.                      Menu1      Asks if the joystick program
+                                                          to run uses Joystick 1,
+Next, an initial menu option is offered:                  Joystick 2 or both. After a
+                                                response:-
+1. Proceed to UTILITIES
+                                                Menu2       Asks which joystick
+2. Pass straight to demonstration                           connection is required -
+   drawing Paintball.                                       Acorn standard, reversed X
+                                                            and Y axes etc. After a
+3. Look at an EDIT DEMO. (Disc version                      response:-
+   only)
+Menu3       Asks the user to select the          If TBALL is selected:
+            memory location required for
+            the location of the Utility. After       Menu options are offered in a similar
+            a response:-                             way to the joystick utility.
+
+Menu4       Tells the user that the Utility is       Menu 1 Asks the user to select the
+            now ready and offers the                        designation of t 1,e three
+            choice:-                                        Tracker Ball Buttons.
+
+1 . RUN CODE if required to run                       1. DEFAULT KEYS (i.e. standard
+    immediately                                          DELETE, RETURN, COPY)
+
+2. SAVE CODE to disc or tape                         2. USER KEYS
+
+3. RESTART if required                               If USER KEYS is selected press the
+                                                     choice of keys you require to be
+A frequently used utility should be given a          simulated by the given ball
+file number and saved separately on disc             movements. Note, while this screen
+or tape.                                             selection is present, DO NOT move
+                                                     the Tracker Ball.
+To RUN CODE simply press BREAK. A
+tell-tale MEDL -J symbol will then                   Menu 2 Offers choice of memory
+appear on the top of the screen next to                     location, as for JOYSTICK
+'BBC Computer'. The presence of this
+MEDL-J sign whenever BREAK is                        Once the memory location has been
+pressed is always an indication that the             selected, proceed as for JOYSTICK.
+Utility is present.
+                                                 A MEDL-T symbol indicates the presence
+You are now ready to load the main               of the utility.
+joystick program in the normal way.
+If DIRECT is selected:-                  Loading the main program
+
+Choice of memory location is offered.    Load and run all main programs as
+Once this has been done proceed as for   normal, but use Tracker Ball instead of
+JOYSTICK.                                Joystick or cursor keys.
+
+A MEDL-D symbol indicates the presence   Hints
+of the utility.
+                                         1. The main program may be run
+                                            normally without upsetting the utility.
+                                            Pressing BREAK or SHIFT/BREAK on
+                                            most programs will not usually affect it.
+                                            Only CTRUBREAK will remove the
+                                            utility.
+
+                                         2. If the memory location chosen for the
+                                            utility won't allow the main program to
+                                            be run, start again, and try another
+                                            location.
+
+                                         3. Never try to load a utility into memory
+                                            when one is already there. Always
+                                            clear memory by pressing CTRU
+                                            BREAK.
+
+                                         4. In the final selection menu, if SAVE
+                                            CODE is selected in error press
+                                            BREAK and start again.
+6. LOADING AND RUNNING DUWING PROGRAM PAINTBALL
+
+CAUTION: Before attempting to load this      2. Erasing. If a mistake is made it can be
+         program, always clear the              erased by drawing solid oblongs or
+         memory by pressing CTRU                triangles in the background colour over
+         BREAK.                                 the troubled area.
+Insert Side 1 of cassette tape Softball.
+                                               Unwanted grid dots left superimposed
+Type CH 'PBALL' (RETURN) and wait              on a coloured area may be removed,
+                                               asfollows:-
+for the tape to load.
+
+NOTE: If your machine is fitted with a          Select as background colour, colour of
+disc filing system or Econet, don't forget      affected area. Select DRAW for individual
+to first type *T. (RETURN).                     dot::; or LINE for row of dots.
+
+When loaded the screen displays the          3. LOAD or SAVE selected by mistake.
+prompt 'Do You require instructions
+(Y /N)'.                                       If this happens, an 'Enter filename ·
+                                               appears at the top of the screen. Enter
+If you press Yes, the cassette                 a dummy filename, e.g.
+commences to load the main program of          QQQ(RETURN). The screen then
+instructions. This is several screens of       displays LOAD Y /Nor SAVE Y/N. If
+text explaining how to use the program         you type N screen returns to normal
+with Tracker Ball.                             menu. If you type Y by mistake, a load
+                                               onto tape or disc is attempted. Press
+If you press No, the cassette loads the        ESCAPE, to return to normal menu.
+screen menu and you are ready to draw
+using the Tracker Ball.                      4. BREAK is pressed by mistake.
+
+Hints                                          To restore the menu type RUN
+1. When FILLING if a colour 'leaks' then       followed by RETURN.
+   press ESCAPE to stop filling.
+7. TUIISFEIIUNG TO DISC
+
+Side 2 of the Softball tape contains a
+version of the Utilities and Paintball
+suitable for transferring to disc.
+
+To help you do this, a disc-making
+program is included at the beginning of
+the tape.
+
+To load type *T. (RETURN)
+Then CH.""
+
+Once the new disc is made it can be called
+up by CH." " INTRO" "(RETURN)
+8. SPECIFICATION
+
+
+The Marconi AB2 Tracker Ball is                   In addition, the Marconi AB2 Tracker Ball
+designed for desk top mounting and is             has three buttons which can have any
+housed in an attractive plastic moulding          function assigned by the user.
+styled to match the modern office
+environment.                                      The AB2 Tracker Ball does not contain its
+                                                  own electrical supply. It requires only a 5
+The Tracker Ball is operated either by the        volt de supply for operation and it derives
+fingers or by the palm of the hand and is         this supply from the user port of the BBC
+free to rotate in any direction without           Micro Model 'B'.
+limiting stops. The ball sits on two freely
+rotating steel shafts at right angles to each     Output Waveforms
+other and a roller bearing forms a third
+support point. The two shafts drive optical
+                                                     x11v11UliuL..fLJ
+encoders which produce trains of
+electrical pulses in X and Y directions, the         X21Y2)     u-ui_n_n__r
+number of pulses produced being                                 Xl !Yl I Lead,ng means RIGHT (DOWN)
+proportional to the vector quantities
+derived from the ball's movement. The
+pulses are shaped internally such that the            X1 IY1) u-ui_n_n__r
+                                                      X2 (Y2i ___n__ri_n.__s-
+final output of the Tracker Ball is 2 trains of
+square wave pulses for each of the X and                           X2 IY2) Leading means LEFT (UP)
+Y directions. The phase relationship
+between these pulses determines the
+direction. This is clear from the output
+waveforms.
+Physical Characteristics
+
+Length            200mm (7.87 in)
+Width              115mm (4.53 in)
+Height               70mm (2.76 in)
+Weight            600gm (21.12oz)
+Ball diameter       57mm (2.25 in)
+Ball colour        Brown
+Body colour        Ivory
+Tracking force    30gm (1.06 oz)
+                  Tangential force on
+                  ball periphery
+Drive ratio        200 pulses ±5%
+                   for 1 full ball
+                   revolution in X or Y
+                  direction.
+Buttons            Three, each user
+                   assignable.
+                   Guaranteed life
+                   10 7 operations per
+                   button.
+Operating
+temperature          5° Cto     45° C
+Storage
+temperature
+Electrical Characteristics
+
+Cable Length        1 metre (39.37 in)
+Connector
+Type                20-Way connector
+                  compatible with BBC
+                  Micro User Port.
+
+Input Power
+Requirements        5Vdc 5% 60mA
+                    max from user port
+                    of BBC Micro
+                    Model 'B'.
+Square Wave
+Outputs             Standard 5V TIL
+                    levels. Encoded
+                    square wave
+                    outputs are
+                    quadrature coded
+                    to provide
+                    directional inform-
+                    ation.
+Button
+Outputs             Normally 5V TIL
+                    level. Output falls to
+                    OV when button is
+                    pressed. The switch
+                    outputs are norm-
+                    ally logic '1 ' and
+                    logic ·o· when
+                    pressed.
+9. USER PORT CONNEmONs                        10. MAlffllWIQ
+
+
+The Tracker Ball outputs are fed directly     An occasional clean and polish of the ball
+into the user port with the port defined as   is normally sufficient to keep the RB2
+an input. The CB 1 and CB2 lines are used     running smoothly.
+in conjunction with PB3 and PB4 for
+sensing pulses and determining the            In the event of liquid spillage past the ball,
+direction of rotation of the ball.            the inside of the RB2 should be dried out.
+                                              First remove the 4 screws holding the top
+The connections are:-                         cover of the RB2. Next, remove the top
+                                              cover and then the ball. Carefully dry all
+CB1            X1                             parts with a non-fluffy cloth and
+CB2            Y2                             reassemble.
+PBO            Left switch button
+PB 1           Middle switch button
+PB2            Right switch button
+PB3            X2
+PB4            Y1
+PB5, PB6, PB7, not used
+5V             Power Connection
+OV             Power Connection.
+Marconi
+Electronic Devices
+Power Division
+Carholme Road, Lincoln LN1 1SG
+Tel: (0522) 29992 Telex: 56163
+
