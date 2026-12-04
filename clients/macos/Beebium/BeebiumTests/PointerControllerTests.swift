@@ -51,6 +51,13 @@ final class PointerControllerTests: XCTestCase {
         id: "amx-mouse", displayName: "AMX Mouse",
         buttonIDs: ["execute", "move", "cancel"])
 
+    /// The Marconi RB2 Tracker Ball's buttons, in the device's left-to-right
+    /// order. Its centre button is the middle one (index 1), which is the
+    /// button Paintball's "Centre button" prompt wants.
+    private let rb2 = PointerDevice(
+        id: "marconi-rb2-trackerball", displayName: "Marconi RB2 Tracker Ball",
+        buttonIDs: ["left", "middle", "right"])
+
     /// A plain 640x256 display with no borders and no edge margin, laid into a
     /// drawable of the given size. With an aspect-matching drawable the picture
     /// fills the view, so a normalised point maps linearly to frame pixels; a
@@ -211,6 +218,45 @@ final class PointerControllerTests: XCTestCase {
         let event = sink.events[0]
         XCTAssertTrue(pressed(event, "move"), "Option-left is the middle button")
         XCTAssertFalse(pressed(event, "execute"))
+    }
+
+    /// The centre-button case Rob hit by hand on the RB2: on a device listing
+    /// left/middle/right, the host middle button and Option+left both press the
+    /// centre (index 1) button, the right button presses index 2, and the full
+    /// three-button ButtonState array travels on every event. This locks the
+    /// client's positional mapping for a left/middle/right device; the real
+    /// NSEvent-to-sample path in KeyboardMTKView cannot be unit-tested, but it
+    /// reads the same host buttons and the same Option flag into these samples.
+    func testRb2CentreButtonMapsByPosition() {
+        let (_, host, sink, _) = makeController(device: rb2)
+
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.middle], optionHeld: false, commandHeld: false)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.left], optionHeld: true, commandHeld: false)
+        host.viewPointer(movedToNormalizedPoint: CGPoint(x: 0.5, y: 0.5),
+                         buttons: [.right], optionHeld: false, commandHeld: false)
+
+        XCTAssertEqual(sink.events.count, 3)
+        for event in sink.events {
+            XCTAssertEqual(event.buttons.map { $0.id }, ["left", "middle", "right"],
+                           "every event carries the full button state")
+        }
+
+        let realMiddle = sink.events[0]
+        XCTAssertTrue(pressed(realMiddle, "middle"), "the middle host button is the centre button")
+        XCTAssertFalse(pressed(realMiddle, "left"))
+        XCTAssertFalse(pressed(realMiddle, "right"))
+
+        let optionMiddle = sink.events[1]
+        XCTAssertTrue(pressed(optionMiddle, "middle"), "Option-left is the centre button too")
+        XCTAssertFalse(pressed(optionMiddle, "left"))
+        XCTAssertFalse(pressed(optionMiddle, "right"))
+
+        let right = sink.events[2]
+        XCTAssertTrue(pressed(right, "right"), "the right host button is index 2")
+        XCTAssertFalse(pressed(right, "left"))
+        XCTAssertFalse(pressed(right, "middle"))
     }
 
     // MARK: - Command and selection never reach the guest
