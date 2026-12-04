@@ -498,7 +498,7 @@ later rounds. Whether any of it enters the library is a curation decision.
    and the measurements of 4.1 and 5.2.
 4. **Linux client**: hover, with the Wayland question answered if capture
    is ever built.
-5. **The RB2 tracker ball**, then the 512 mouse: the RB2 pin map, their
+5. **The RB2 tracker ball** (built 2026-12-04), then the 512 mouse: the RB2 pin map, their
    extensions, the RB2's ceiling; the Watford mouse and others as their
    wiring is confirmed. Capture, if milestone 3 showed a need.
 6. **Library**: the AMX presets and whatever curation admits.

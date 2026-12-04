@@ -6,13 +6,14 @@ are in `docs/discussion/pointing-devices.md`; the survey of other emulators
 in `docs/pointing/emulator-survey.md`; the AMX Mouse User Guide's text in
 `docs/pointing/amx-mouse/`. The driving issue is #211.
 
-State: milestone 3. The engine, the AMX wiring and the `amx-mouse`
+State: milestones 3 and 5. The engine, the AMX wiring and the `amx-mouse`
 extension are tested against the AMX Super ROM on a Model B and a Master
-128; `PointerService` carries a client's pointer to the device; the server
-finds the guest's own pointer variables in memory and keeps the guest's
-pointer under the host's; the macOS and Linux clients hide the host cursor
-over the display while the guest is taking the pointer. The tracker ball and
-the other mice follow.
+128, and the RB2 wiring and the `marconi-rb2-trackerball` extension against
+the Softball disc's Paintball and the Acorn RB2 Pointer ROM; `PointerService`
+carries a client's pointer to the device; the server finds the guest's own
+pointer variables in memory and keeps the guest's pointer under the host's;
+the macOS and Linux clients hide the host cursor over the display while the
+guest is taking the pointer. The other mice follow.
 
 ## The hardware
 
@@ -91,16 +92,39 @@ machine beside its `ControllerRegistry` and reached with
 `ExtensionContext::get<PointingDeviceRegistry>()`; a device adds itself in
 `init()` and removes itself in `shutdown()`.
 
-## The AMX Mouse extension
+## The extensions: the AMX Mouse and the Marconi RB2 Tracker Ball
 
-`amx-mouse` ("AMX Mouse", `--amx-mouse`, no parameters,
-`src/extensions/amx-mouse/`) is a plugin, like `acorn-rtc`, attached to
-`user-port`. The port holds one device, so the mouse and the real-time clock
-exclude each other, as on the real connector. It implements `UserPortDevice`
-(driving CB1 and CB2 from the wiring on every tick and answering port B
-reads with the level bits and buttons, unused pins 1, DDR honoured) and
-`PointingDevice`, with buttons `execute`, `move` and `cancel`. No stock
-preset attaches it; a user adds it in New Machine or with `--amx-mouse`.
+A quadrature pointing device is a name, a wiring and its buttons over one
+shared body, `QuadraturePointerExtension`: a plugin, like `acorn-rtc`,
+attached to `user-port`, implementing `UserPortDevice` (driving CB1 and CB2
+from the wiring on every tick and answering port B reads with the level
+bits and buttons, unused pins 1, DDR honoured) and `PointingDevice`. The
+port holds one device, so a pointing device and the real-time clock exclude
+each other, as on the real connector. No stock preset attaches either; a
+user adds one in New Machine or on the command line.
+
+`amx-mouse` ("AMX Mouse", `--amx-mouse`, `src/extensions/amx-mouse/`): the
+AMX wiring, buttons `execute`, `move` and `cancel`, 2,048 ticks a count.
+
+`marconi-rb2-trackerball` ("Marconi RB2 Tracker Ball",
+`--marconi-rb2-trackerball`, `src/extensions/marconi-rb2-trackerball/`): the
+RB2 wiring (CB1 X1, CB2 Y2, PB3 X2, PB4 Y1, buttons `left`, `middle`,
+`right` on PB0 to PB2, active low; the same phase table as the AMX, since on
+both axes the level line high at the pulse line's falling edge means right
+and up), 1,024 ticks a count (976 counts a second, twice the mouse's): the
+Softball disc's Paintball and the Acorn RB2 Pointer ROM both take IRQ1V and
+read the direction within a median 39 to 45 us of the edge, 176 us at
+worst over 500 counts on a lightly loaded machine, so half a count's 508 us
+is ample. Paintball still loses about half a percent of counts at any speed,
+its vsync handler reading port B and clearing the flags; the follower makes
+them up. Paintball keeps its pointer at &0903 (0 to 635) and &0905 (0 to
+507, counting upwards) and draws at 4 + 2 x the word, which is the first
+`pixels` descriptor in the library (see "Finding and following"). The Acorn
+RB2 Pointer ROM 0.03 is a 65C02 ROM: a Model B with it fitted does not
+start, so it is offered for the Master 128 only, where `*POINTER U` keeps
+raw counts in its private workspace (HAZEL, &DBEF and &DBF1 with the ROMs
+of the test rig) with no fixed relation to the screen; with that ROM a host
+pointer stays open loop.
 
 ## PointerService
 
@@ -165,8 +189,11 @@ scanning frame costs up to a millisecond on a Master. Tracking, it reads
 only the found words each batch (under a microsecond a frame); a word that
 ignores counts in both directions is dropped and the search resumes, trying
 the known descriptors first, since the likeliest cause is the guest software
-changing hands. Only 16-bit words in graphics units are followed; software
-that keeps its pointer in other units stays open loop.
+changing hands. Only 16-bit words in graphics units are found by the search; a `pixels`
+descriptor from a sidecar is followed too, its `ranges` giving the word's
+values at the display's left, right, top and bottom edges (either pair may
+descend, as Paintball's Y does), mapped linearly onto the frame. Software
+that keeps its pointer in other units and has no sidecar stays open loop.
 
 **Descriptors come from the library first.** A ROM's or a disc's sidecar may
 carry a `pointer` block (`docs/library-manifest.md`) saying where its

@@ -31,7 +31,7 @@ Moreover, this architecture also facilitates native GUIs with first-class host p
   - *Econet transports* — AUN over UDP, and Piconet bridging to real Econet hardware
   - *Storage* — Acorn SCSI host adapter and SCSI hard-disc targets
   - *Real-time clock* — Acorn user-port RTC module
-  - *Pointing devices* -- the AMX Mouse on the user port, raw quadrature driven in emulated time, with the tracker ball and the other mice to follow ([docs/pointing-devices.md](docs/pointing-devices.md))
+  - *Pointing devices* -- the AMX Mouse and the Marconi RB2 Tracker Ball on the user port, raw quadrature driven in emulated time, the host pointer followed by the guest's own with no capture mode, with the other mice to follow ([docs/pointing-devices.md](docs/pointing-devices.md))
   - *Sound* -- Hybrid Music 5000 synthesiser and Music 3000 expander on the 1 MHz bus, with the board's own analogue output filter ([docs/music-5000.md](docs/music-5000.md))
   - *Analogue port* -- the uPD7002 converter with its measured conversion timing, a joystick, and the Voltmace Delta 14B/1 adapter with two Delta 14B handsets in the analogue and user ports together; a client sets their sticks and buttons through `ControllerService` ([docs/analogue-port.md](docs/analogue-port.md))
 - **Headless core** — deterministic, UI-free emulation server
