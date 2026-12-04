@@ -37,6 +37,10 @@ public:
     // Immersive mode began or ended.
     void set_active(bool active);
     bool active() const { return active_; }
+    // The machine has a use for the mouse (15): the bar would cover what it
+    // is pointing at, so it stays away and the shortcuts are the way out.
+    // The pointer still hides at rest.
+    void set_mouse_in_use(bool in_use);
     bool bar_shown() const;
     bool pointer_hidden() const { return pointer_hidden_; }
     // The bar's toggles for the surfaces that stay reachable while
@@ -70,6 +74,7 @@ private:
     QPushButton* status_bar_button_;
     QTimer rest_timer_;
     bool active_ = false;
+    bool mouse_in_use_ = false;
     bool pointer_hidden_ = false;
 };
 

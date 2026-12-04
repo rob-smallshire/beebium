@@ -71,10 +71,19 @@ void ImmersiveExit::set_active(bool active) {
     }
 }
 
+void ImmersiveExit::set_mouse_in_use(bool in_use) {
+    mouse_in_use_ = in_use;
+    if (in_use) {
+        hide();
+    }
+}
+
 void ImmersiveExit::reveal() {
-    place();
-    show();
-    raise();
+    if (!mouse_in_use_) {
+        place();
+        show();
+        raise();
+    }
     set_pointer_hidden(false);
     rest_timer_.start();
 }

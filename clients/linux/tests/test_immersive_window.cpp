@@ -17,6 +17,7 @@
 
 #include "app/ConnectionRecovery.hpp"
 #include "app/DisplayFrame.hpp"
+#include "app/DisplayWidget.hpp"
 #include "app/ImmersiveExit.hpp"
 #include "app/MachineSession.hpp"
 #include "app/MainWindow.hpp"
@@ -24,11 +25,13 @@
 #include "FakeBeebiumServer.hpp"
 
 #include <QAction>
+#include <QMouseEvent>
 #include <QMenuBar>
 #include <QPushButton>
 #include <QStatusBar>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <memory>
 
@@ -50,11 +53,25 @@ struct LiveWindow {
     FakeServer server;
     MainWindow window{QRhiWidget::Api::OpenGL};
 
-    LiveWindow() {
+    explicit LiveWindow(bool mouse = false, bool opens_immersive = false) {
+        if (mouse) {
+            server.pointers.pointers = {amx_mouse()};
+        }
+        if (opens_immersive) {
+            window.set_immersive_when_live();
+        }
         window.show();
         window.connect_to(server.endpoint());
         REQUIRE(wait_until([&] { return window.session().connected(); }));
         REQUIRE(wait_until([&] { return is_live(window.recovery().verdict()); }));
+        REQUIRE(wait_until([&] { return server.pointers.listings == 1; }));
+        REQUIRE(wait_until([&] { return window.display().takes_mouse() == mouse; }));
+    }
+    void move_mouse() {
+        QMouseEvent event(QEvent::MouseMove, QPointF(50, 50),
+                          window.display().mapToGlobal(QPointF(50, 50)), Qt::NoButton, Qt::NoButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&window.display(), &event);
     }
     ~LiveWindow() {
         window.set_quitting(true);
@@ -145,6 +162,42 @@ TEST_CASE("Show Beebium is reachable while immersive, its menu bar hidden",
     QObject::connect(&live.window, &MainWindow::home_requested, [&] { ++requested; });
     home->trigger();
     CHECK(requested == 1);
+}
+
+TEST_CASE("Moving the mouse raises the exit bar only where the machine has no use for the mouse",
+          "[immersive][window][pointer]") {
+    const bool mouse = GENERATE(false, true);
+    CAPTURE(mouse);
+    LiveWindow live(mouse);
+    live.immersive()->trigger();
+    REQUIRE(live.window.presentation() == Presentation::immersive);
+    CHECK(live.exit_bar()->bar_shown() != mouse);
+    live.exit_bar()->hide();
+    live.move_mouse();
+    CHECK(live.exit_bar()->bar_shown() != mouse);
+
+    // The keyboard reaches everything on the bar, either way.
+    REQUIRE(live.full_screen());
+    CHECK(live.full_screen()->shortcut() == QKeySequence(Qt::Key_F11));
+    for (const char* name : {"Show Sidebar", "Show Status Bar"}) {
+        QAction* action = view_action(live.window, QLatin1String(name));
+        REQUIRE(action);
+        CHECK_FALSE(action->shortcuts().isEmpty());
+        action->trigger();
+        CHECK(live.exit_bar()->bar_shown() != mouse);
+    }
+    live.full_screen()->trigger();
+    CHECK(live.window.presentation() == Presentation::windowed);
+}
+
+TEST_CASE("A pointing device found once immersive takes the exit bar away",
+          "[immersive][window][pointer]") {
+    LiveWindow live(true, true);
+    REQUIRE(live.window.presentation() == Presentation::immersive);
+    CHECK_FALSE(live.exit_bar()->bar_shown());
+    // The resting mouse still hides.
+    CHECK(wait_until([&] { return live.exit_bar()->pointer_hidden(); },
+                     std::chrono::milliseconds(ImmersiveExit::REST_MS + 2000)));
 }
 
 TEST_CASE("The exit bar leaves immersive", "[immersive][window]") {

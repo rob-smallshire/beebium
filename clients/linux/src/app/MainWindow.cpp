@@ -1047,12 +1047,19 @@ void MainWindow::build_pointer() {
                 pointer_->attach(attached, [this](const beebium::PointerEvent& event) {
                     session_->pointers().send(event);
                 });
+                immersive_exit_->set_mouse_in_use(pointer_->attached());
             });
     connect(&pointers, &SessionPointers::status_changed, this,
             [this](const beebium::PointerStatus& status) { pointer_->on_status(status); });
     connect(&pointers, &SessionPointers::ended, this,
-            [this](const std::string& pointer_id) { pointer_->ended(pointer_id); });
-    connect(&pointers, &SessionPointers::stopping, this, [this] { pointer_->detach(); });
+            [this](const std::string& pointer_id) {
+                pointer_->ended(pointer_id);
+                immersive_exit_->set_mouse_in_use(pointer_->attached());
+            });
+    connect(&pointers, &SessionPointers::stopping, this, [this] {
+        pointer_->detach();
+        immersive_exit_->set_mouse_in_use(false);
+    });
     connect(immersive_exit_, &ImmersiveExit::pointer_on_bar, this,
             [this] { pointer_->handle({}); });
 }
