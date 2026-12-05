@@ -337,6 +337,32 @@ closes, and the bound (512 counts, just over a second's worth) may want to
 come down once hover is measured. The loop is also what recovers the counts
 software loses by polling OSWORD 64 (section 2.3).
 
+**Superseded (2026-12-05): motion first, correction riding on motion.**
+The position servo above was built and then amended four times against
+the AMX ROM's basic Art (a frame-bounded step, a windowed hand speed, a
+time-bounded in-flight horizon with no lead, a rest rule) and each round
+moved the symptom rather than removing it: every threshold misbehaves
+where the error hovers around one count, which is slow careful drawing,
+"the worst possible moment" (Rob). A real mouse has no target: it turns
+hand travel into counts deterministically and the guest integrates them,
+and slow drawing is its best case. The replacement law, approved by Rob:
+the host's movement becomes counts by the gain with a fractional
+accumulator per axis (relative, as a mouse); the observer's error is a
+bias, never a move: each frame the request is the hand's motion plus a
+correction bounded to a quarter of that motion (the whole of it when the
+error exceeds two cells, so entry still snaps under the pointer within a
+short movement); an axis the hand did not move this frame requests
+nothing, ever, which is the invariant that removes every uncommanded
+excursion; lost and misread counts are drift the bias absorbs on the next
+movement, not re-requested; edges and clamps have no special case, since
+the guest simply moves again with the hand and the bias closes the
+offset as it goes; the device's queue is capped at about two frames and
+motion beyond it dropped, so nothing is banked. Converged keeps its
+meaning and the cursor rule is untouched. The trade is that alignment
+after a disturbance takes a little travel rather than being instant,
+invisible with the host cursor hidden, against the guest never moving on
+its own.
+
 ### 4.3 Saturation, not fighting
 
 When the observer reports the pointer not moving while counts are being
