@@ -15,6 +15,112 @@ pointer variables in memory and keeps the guest's pointer under the host's;
 the macOS and Linux clients hide the host cursor over the display while the
 guest is taking the pointer. The other mice follow.
 
+## The parts and their roles
+
+The whole is a loop with the guest's own software inside it. Reading from
+the host inwards:
+
+```
+ host pointer (trackpad, mouse)
+   |  position over the display, frame pixels, every button's state
+   v
+ client (macOS, Linux): PointerClient, PointerController
+   |  StreamPointer                              ^ WatchPointerStatus
+   v                                             |  converged, constrained
+ PointerService ---------------------------------+
+   |  target position                 ^ observed position
+   v                                  |
+ PointerFollower (the servo)    PointerVariableSearch (the observer)
+   |  counts owed per axis            |  reads the guest's words each frame
+   v                                  |
+ QuadratureEngine -> PointerWiring -> User Port VIA lines
+   |  edges in emulated time
+   v
+ the guest: driver ROM or program  ---- its X and Y words in RAM ----+
+```
+
+| Part | Where | Role |
+|---|---|---|
+| `QuadratureEngine` | `src/core/include/beebium/pointing/` | Turns counts owed into the four-phase edges a real mouse makes, in emulated time: whole cycles, the level settled before each pulse edge, the ceiling the ROM's latency allows, a count or two owed spread over half a frame, both axes over one horizon so a displacement closes on the straight line. Knows nothing of positions. |
+| `PointerWiring` | same | Which port lines each axis and button drive; one table per device (AMX, RB2). |
+| `PointingDevice`, `PointingDeviceRegistry` | `src/core/include/beebium/extension/` | The seam: a thing moved by counts with named buttons. A machine's devices register here. |
+| `amx-mouse`, `marconi-rb2-trackerball` | `src/extensions/` | The two devices, one `QuadraturePointerExtension` body with a wiring and names each. |
+| `PointerService` | `src/service/` | The gRPC face: lists devices, takes a client's stream of host positions and buttons, reports the relation between the two pointers. Owns the loop below per device. |
+| `PointerFollower` | `src/core/include/beebium/pointing/` | The servo: each frame asks the engine for the whole error between the target and the observed position, through the gain. Defines converged and constrained. |
+| `PointerVariableSearch`, `GuestRam` | same | The observer: finds and reads the words the guest keeps its pointer in, from the library's descriptors first, then its own memory of this session, then a passive search of RAM. |
+| `PointerDescriptors`, the library sidecars | `src/server/include/beebium/server/`, `roms/*.json`, `discs/library/*.json` | Curated knowledge of where known software keeps its pointer and in what representation; the next section. |
+| `PointerClient`, `PointerController` | `clients/macos/`, `clients/linux/src/app/` | Send the host pointer, hide or show the host cursor by what the server reports and the View > Host Pointer state, show the button legend in Peripherals. Never compute a mapping. |
+
+The division of labour is the point: the client knows the host, the server
+knows the guest, and nothing on either side recognises what is drawn. A
+client is correct when it sends positions and obeys the status; a device is
+correct when its edges are what the real hardware's would be; the loop is
+correct when the guest's own variables say the pointer is under the host's.
+
+## Describing where a program keeps its pointer
+
+The observer can find a 16-bit position in BBC graphics units unaided, in
+about a second of circling, and nothing else; everything else the loop
+knows about a program's pointer comes from the library sidecar of the ROM
+or disc that carries the program, as a `pointers` list. The schema is in
+`docs/library-manifest.md`, "The pointer descriptors"; this section is the
+procedure and the representations, because more programs will need
+describing and each new representation is a schema decision.
+
+**How the loop uses a descriptor.** On every attempt to find the pointer,
+before its own cache and before any scan, the server reads every
+descriptor of every fitted ROM and mounted disc and validates each against
+the counts it is emitting: the words must move with the counts by the
+stated gain, at least half of them, on both axes. A descriptor that fails
+costs a moment and is tried again the next time tracking is lost. The
+server cannot know which program is running (the BBC has no process), so
+`program` is documentary and every descriptor is tried; a stale or wrong
+descriptor is harmless, a right one makes the loop coherent within one
+batch of counts instead of a second of searching. That is why Paintball,
+CHAINed from a menu that keeps no position, is followed at once.
+
+**How to establish one.** Mount the image, start the program, move the
+host pointer in circles until the status shows converged, and read what
+the search found from the per-user cache, `pointer-variables.json` in the
+per-user state directory, which records the addresses, widths and gain of
+every hit keyed by the software's identity (a trace, with
+`BEEBIUM_POINTER_TRACE_FILEPATH` set, shows the observed position and the
+search stage per frame but not the addresses); the Python client's
+debugger can read the words to confirm. Then confirm in the code or
+listing which routine writes those words and what it clamps them to
+(`uvx oaknut-basic detokenise` for a BASIC program, a disassembly for
+machine code), and write the entry with `notes` saying how it was
+established. For a `pixels` grid, find the values the program takes at the
+four edges of the display, not its clamps: Paintball draws at 4 + 2 x the
+word, so its ranges are `[0, 635]` and `[507, 0]` with Y ascending. Run
+`tools/library/validate_sidecars.py`, then the search again with the
+sidecar in place to see the loop converge without scanning.
+
+**The representations.** What the schema expresses today, and what is
+known to exist and is not yet expressible. Each unexpressed form is added
+to the schema only when a real program presents it, and the shape it will
+take is noted so the addition is small.
+
+| Representation | Example | Today | When needed |
+|---|---|---|---|
+| 16-bit, graphics units 0-1279 by 0-1023, origin bottom left | the AMX Super ROM's OSWORD 64 pair at &0DA6/&0DA8 | `units: graphics`, `width: 2`, `ranges` = the clamps; also found unaided | |
+| 16-bit, the program's own pixel grid, either axis ascending or descending | Paintball's &0903/&0905, 0-635 by 507-0 | `units: pixels`, `ranges` = values at the display's edges | |
+| 8-bit, one byte per axis | a MODE 2 game's sprite position | `width: 1`, read as a byte, with `pixels` ranges | |
+| In shadow or sideways RAM | a Master or B+ program | `address_space: shadow` or `sideways:<slot>` | |
+| Text cell coordinates | `*POINTER K`, menus moved by cursor keys | not handled; such software usually keeps no position (the Softball menus) | `units: cells`, mapped through the frame's per-region character geometry, which the server already publishes |
+| Split tables, low bytes and high bytes at unrelated addresses | sprite games with X.lo and X.hi arrays | not handled | `x: { "low": "&...", "high": "&..." }` beside `address`, same width rules |
+| Signed values | a position relative to a centre | not handled; the search treats a wrap as a wrong-way move | `signed: true` on the coordinate |
+| BASIC integer variables | a program keeping `X%` and `Y%` | not handled; a 32-bit word at the variable's slot in the heap, which moves between runs | an address is wrong by construction; would need a name resolved through BASIC's variable list each attempt |
+| Raw unbounded counts that wrap | the UTILS DIRECT driver, the Pointer ROM in user mode | no screen meaning, so no position to converge on; the loop stays open and the host cursor shows | nothing: the host cursor is the pointer |
+| Joystick values in the MOS ADC workspace | the UTILS JOYSTICK driver | read as velocity by the software, so no position | nothing |
+| Several programs on one disc with different mechanisms | the Softball disc: menus, DIRECT, JOYSTICK, Paintball | one descriptor per program that keeps a position; the rest need none | |
+
+Two rules hold across all of these. The sidecar describes the software,
+never Beebium: no address or gain is baked into the server, and a program
+nobody has described still works through the search for the first form or
+through the host cursor for the rest. And the server decides, not the
+client: a client never learns an address, only converged and constrained.
+
 ## The hardware
 
 The AMX Mouse is raw quadrature on the User Port: two waves per axis whose
