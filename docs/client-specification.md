@@ -3093,7 +3093,11 @@ Conformance:
   describes the device carries the same sentence there (the macOS client
   has none). The gestures are the platform's, the names the server's.
 - LATITUDE: the event rate; the one-button convention and the wording of
-  the gestures in the legend; where the "Host Pointer" submenu sits.
+  the gestures in the legend (macOS maps Option-click to the second button
+  because its trackpads have no middle button; the Linux client deliberately
+  maps no modifier, decided 2026-12-05, since its users have a middle button
+  or the desktop's own middle-click emulation, and its legend names the
+  middle button only); where the "Host Pointer" submenu sits.
 - Deferred to the client rounds: capture, if it is ever built.
 
 Scenarios: a Model B with no pointing device -> `ListPointers` is empty and
