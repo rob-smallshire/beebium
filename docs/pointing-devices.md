@@ -82,6 +82,17 @@ positive count and down for a negative one:
   server: 19 and 48 misread counts in the circles before, 0 and 0 after;
   Paintball on the RB2, which serves the ball within about 45 us, is
   unchanged.
+- The two axes share one drain horizon, H = max(PACE_TICKS, ceiling x
+  the larger axis's owed counts), and each axis's count length is
+  max(ceiling, H / its own owed), so the larger axis runs at the ceiling,
+  the smaller at the ratio, and a large displacement closes along the
+  straight line instead of a 45-degree leg followed by an axis-aligned one
+  (Rob saw the L on both clients; the old engine left the guest 65 units
+  off the line on a 400-by-100 move, the shared horizon 15.5). The tail is
+  harmonic because each count re-plans, so the axes end within a count of
+  the line rather than at the same instant; the invariant tested is the
+  remaining off-line distance, never more than one count of the smaller
+  axis.
 
 `request()`, `set_button()` and `owed()` may be called from any thread and
 keep their state in atomics; `tick()` belongs to the emulation thread. Steps
