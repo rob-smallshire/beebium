@@ -260,19 +260,33 @@ guest in a frame (the device's counts a second over 50: 19.5 for the RB2,
 hand takes effect within two frames. Counts passed in the frame just gone
 that the word does not yet show are taken as in flight and not asked for
 twice; older ones it never shows were lost and are asked for again. The
-target's movement over the last frame is added as feedforward, so the guest
-keeps pace with a moving hand rather than trailing a frame behind (worst
-trailing on the model guest at 600 units/s round a circle: 5.8 units with
-it, 17 without), ignored when it exceeds R on either axis, since such a jump
-is an arrival or a flick and would drive the pointer a step past. A held
-axis drops out of the proportioning so it cannot stall the other. The old
+hand's position and speed are taken over the last five frames (a tenth of a
+second, in which 60 Hz and 120 Hz host reports fall evenly): the step aims
+at the mean of those positions moved on by the speed, so the guest keeps
+pace with a moving hand rather than trailing a frame behind (worst trailing
+on the model guest at 600 units/s round a circle: 7.3 units, 17 without
+feedforward), the speed is zero when no new report has arrived or the
+target has jumped further than R, and converged is still judged from the
+raw target. The first version took the last frame's delta as the speed, and
+against the AMX ROM at 4 units a count that gave two faults a host's event
+cadence exposes: at 60 Hz every fifth frame holds two reports, so a steady
+hand's requests ran 0, 1, 1, 0, 2 (a stall then a leap), and a single
+report a few counts from a still hand read as a speed and was added to the
+error, driving the pointer twice the twitch and back (an uncommanded
+jiggle of up to R counts, about 200 a minute on a twitching hand). The
+window removes both: every frame's step is the floor or ceiling of the
+hand's counts a frame, and a twitch is never passed. The ROM shows each
+count as it arrives, one per 2,048 ticks, so a frame's step lands within the
+frame it is requested and the one-frame horizon fits. A held axis drops out
+of the proportioning so it cannot stall the other. The old
 law, which requested the whole error into the device's queue of up to 512
 counts, traced a diagonal as a 45-degree run then a straight one, could not
 be re-aimed for half a second once the hand turned, and against the AMX ROM
 trailed a 600 units/s circle by a median 23.7 units; the new one trails by
 11.3 (p95 24, max 27), with the client's polling lag included. Confirmed by
 hand in Paintball on macOS with a touchpad: smoother movement, the zig-zag
-gone (2026-12-05). Converged means the observed
+gone (2026-12-05); the AMX ROM's basic Art then showed the stall and the
+jiggle above, fixed by the window. Converged means the observed
 position is within 32 graphics units, one MODE 4 character cell, of the
 target; a moving hand leaves the guest a frame behind, measured at 7 to 22
 units, so a tighter definition was never true while moving. Constrained
