@@ -363,6 +363,29 @@ after a disturbance takes a little travel rather than being instant,
 invisible with the host cursor hidden, against the guest never moving on
 its own.
 
+**Outcome (2026-12-05, same day): the servo is the law again.** Built as
+ee5f01ba and d0f1d9bf, the motion-first law passed its synthetic tests and
+failed under Rob's hand within minutes, as the four servo amendments had.
+The decision was then taken on data: a server trace of every pointer event
+and follower frame (`BEEBIUM_POINTER_TRACE_FILEPATH`) and a replay harness,
+with Rob drawing the same circles, strokes and holds under each law in the
+AMX ROM's basic Art. Replayed through both laws, his circles under the
+servo: converged throughout, gap 4 to 7 units, no leaps; under motion-first:
+100 to 170 frames a circle not converged, gap 15 to 45, 15 to 36 far
+episodes a circle. The model's premise failed on a guest that misreads
+counts: a bias bounded to a fraction of the hand's motion cannot close an
+error that the misreads keep reopening, so the host cursor showed for
+seconds at a time; the entry approach, meant for arriving over the display,
+fired mid-stroke when that creeping error reached two cells and leapt 60
+units; and a still hand was left wherever the drift had put it. The servo's
+own jerks on his hand were five in four circles, each Art's coordinate
+stepping backwards under interrupt latency and then catching up. Lessons:
+no control law is tuned on a synthetic path again; a recorded hand is the
+test. The remaining lead is ours, not the law's: the engine emits a frame's
+counts at the ROM's ceiling rate however slowly the hand moves, so slow
+drawing still presents Art with two-millisecond edges it misreads while
+plotting; pacing the emission to the hand is the next measurement.
+
 ### 4.3 Saturation, not fighting
 
 When the observer reports the pointer not moving while counts are being

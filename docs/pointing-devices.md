@@ -250,59 +250,56 @@ server stops normally and holding only what the search found for software
 without a sidecar. With a sidecar or a cache entry the pointer is followed
 within 0.2 s of emulated time. No address is in Beebium's code.
 
-**The follower** (`PointerFollower`) works as a mouse does. Each movement
-of the host's pointer becomes counts by the guest's gain, with one
-fractional carry per axis, so however slowly the hand goes its own path is
-what the guest draws; a count is asked for once the carry passes three
-quarters (half a count plus the one unit a still hand is reported to
-wander), so trackpad wander at rest moves nothing, at the cost of half a
-count of backlash on a reversal. Once the guest's coordinates are read,
-where its pointer is seen to be adds a bias to that motion: three tenths of
-the error beyond a count and that unit, bounded to a quarter of the hand's
-motion on that axis, and only on an axis the hand moved this frame, so a
-still hand moves nothing, ever, while the two pointers are near (within two
-character cells, 64 units, on both axes). Counts the guest loses, reads the
-wrong way or keeps from passing an edge become an error the next movement
-closes; nothing is re-requested and nothing is banked, the device never
-owing more than two frames of counts, the rest dropped as a flick faster
-than the ROM's rate is lost on real hardware. Far (beyond two cells on
-either axis, on entering the display above all) the guest approaches the
-host whether or not the hand moves: the whole error less what is owed,
-scaled straight so the larger axis takes at most a frame of counts (9 on
-the AMX) and both arrive together, the hand's own motion passing on top;
-far is left on arrival, within a count. An axis whose word does not move
-with approach counts (a clamp at an edge, a program not reading the mouse)
-is held and gets one try every half second while the hand is still on it,
-so nothing is banked into a clamp; leaving the display clears far. Drift
-while drawing stays far below the band (a lossy guest on a circle never
-exceeds 16 units; a program polling OSWORD 64 settles two to four counts
-off), so a drawing hand never meets the approach. Converged means the
-observed position is within 32 graphics units, one MODE 4 character cell,
-of the target; a moving hand leaves the guest a count or so behind.
-Constrained (held) is reported for the clients' cursor, changes only after
-holding for 100 ms in the server so no client debounces, and changes
-nothing requested in the near state. A target off the screen clamps to the
-edge, which the guest can reach, so it is converged, not constrained.
+**The follower** (`PointerFollower`): a position sets the target; every
+frame while a target is set the error between target and observed position
+is turned into counts through the gain, with the remainder carried, so a
+count the ROM lost is requested again. Converged means the observed
+position is within 32 graphics units, one MODE 4 character cell, of the
+target; a moving hand leaves the guest a frame behind, measured at 7 to 22
+units, so a tighter definition was never true while moving. Constrained
+means the guest has held its pointer more than a cell short of the target
+through 48 clocked counts (about 100 ms; a program polling OSWORD 64 hard
+lost 13 counts in a row, and 24 still gave false positives); while
+constrained the server requests nothing, then tries again every half second
+with at most 48 counts, so lost counts cannot leave the pointer stuck and
+nothing is banked. A target off the screen clamps to the edge, which the
+guest can reach, so it is converged, not constrained. Both flags change only
+after holding for 100 ms, in the server, so no client debounces. A program
+polling OSWORD 64 without pause still converges, in one to three and a half
+seconds for a large move on a Model B, and may report constrained on the
+way. The learned gain also scales motion events.
 
-This law replaced a position servo, built first and amended four times
-against the AMX ROM's basic Art: a frame-bounded straight step, a
-five-frame windowed hand speed, a time-bounded in-flight horizon with no
-lead, and a rest rule. Each round moved the symptom (zig-zag, stall and
-leap, uncommanded jiggles, ringing after a stroke, chords cut inside a slow
-circle) rather than removing it, because every threshold a servo needs
-misbehaves where the error hovers around one count, which is slow careful
-drawing. Two facts from those rounds stand: Art's interrupt latency passes
-the 1,024 us half-count often while plotting (median 500 us, p99 up to 3
-ms), so 12 to 30 counts a stroke are read the wrong way, the same on real
-hardware at this rate; and the ROM shows each count as it arrives, one per
-2,048 ticks. Measured in *ART with the brush held, three circles at 100,
-200 and 400 units/s: the median gap between hand and pointer fell from 4.9
-to 10.9 units under the servo to 2.1 to 3.2, with no stalls, no reversals
-and no count ever asked on a still axis; a fast stop makes no move after
-the hand stops; entry from 400 units away converges within four frames of
-moving in every direction, or under a still hand with no travel at all.
-Paintball on the RB2 was smooth under the servo already and stays so. The
-servo's history is in `docs/discussion/pointing-devices.md`, 4.2.
+**The law was tried against alternatives and kept (2026-12-05).** Four
+amendments (a frame-bounded straight step, a windowed hand speed, a
+time-bounded in-flight horizon, a rest rule) and then a replacement law,
+motion first with the observed error as a bias and the guest never moving
+on an axis the hand had not moved, were each built, measured on synthetic
+paths and found wanting under Rob's hand in the AMX ROM's basic Art. The
+decision was made on two recorded traces of his drawing (see the trace
+below), replayed through both laws against the model guest and the ROM:
+on his circles the servo holds the guest 4 to 7 units from the finger,
+never loses converged and never leaps, where the motion-first law drifted
+15 to 45 units, showed the host cursor for spans of four to six seconds
+(its bias, bounded to a quarter of the hand's motion, cannot close an error
+the ROM's misread counts keep reopening), leapt 60 units when its entry
+approach fired mid-stroke, and left a still hand 47 units off. The servo's
+remaining jerks, five of 8 to 12 units in four circles, are each Art's own
+coordinate stepping backwards (a count read the wrong way under the ROM's
+interrupt latency while plotting) and then catching up. Paintball on the
+RB2 was smooth under the straight-step amendment and remains the one case
+the servo does less well, a zig-zag on diagonals; the history and the
+numbers are in `docs/discussion/pointing-devices.md`, 4.2.
+
+**The trace.** With `BEEBIUM_POINTER_TRACE_FILEPATH` set, the server
+appends one line per pointer event received (time of receipt, cycle,
+position or delta, buttons) and one per follower frame (target, observed
+position, error, state, counts asked and owed, converged, constrained, the
+search stage per axis) to that file, and `tests/pointer_trace_replay.hpp`
+replays such a file through the follower over the model guest or an
+in-process machine with the AMX ROM, placing each event in its frame by
+time, with meters for stalls, cuts, reversals, flats and convergence lost
+while still. A recorded hand is the test a synthetic path is not. The proto
+carries no client timestamp, so times are the server's.
 
 **`PointerStatus`** reports the observer in use (`MEMORY` once a hit is
 validated, `NONE` otherwise), the observed position in frame pixels (the
