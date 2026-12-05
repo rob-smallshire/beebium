@@ -3089,8 +3089,9 @@ Conformance:
   a user without a middle button discovers the second button where they
   look when a device is fitted, as the Keyboard sidebar already shows the
   host keys for the BBC's; the legend appears nowhere else (no tooltip over
-  the display, no first-use notice), and the Help carries the same
-  sentence. The gestures are the platform's, the names the server's.
+  the display, no first-use notice), and a client with Help content that
+  describes the device carries the same sentence there (the macOS client
+  has none). The gestures are the platform's, the names the server's.
 - LATITUDE: the event rate; the one-button convention and the wording of
   the gestures in the legend; where the "Host Pointer" submenu sits.
 - Deferred to the client rounds: capture, if it is ever built.
