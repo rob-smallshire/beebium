@@ -96,8 +96,9 @@ struct Guest {
     int x_units = 4;  // what a count adds
     int y_units = 4;
     int counts_a_frame = 10;
-    bool lagging = false;  // the word shows the counts a frame late
     int x_width = 2;       // in bytes
+    int lose_every = 0;    // a count in so many is passed but never shown
+    int counted = 0;
     std::function<void(int dx, int dy)> also;  // given the counts of each frame
 
     Guest() {
@@ -119,12 +120,18 @@ struct Guest {
         const int dy = std::clamp(mouse.owing.y, -counts_a_frame, counts_a_frame);
         mouse.owing.x -= dx;
         mouse.owing.y -= dy;
-        if (lagging) store();
-        x = std::clamp(x + x_units * dx, lowest_x, highest_x);
-        y = std::clamp(y + y_units * dy, 0, highest_y);
-        if (!lagging) store();
+        x = std::clamp(x + x_units * shown(dx), lowest_x, highest_x);
+        y = std::clamp(y + y_units * shown(dy), 0, highest_y);
+        store();
         if (also) also(dx, dy);
         follower.frame(ram);
+    }
+    int shown(int counts) {
+        int lost = 0;
+        for (int i = 0; i < std::abs(counts); ++i) {
+            if (lose_every && ++counted % lose_every == 0) ++lost;
+        }
+        return counts - (counts > 0 ? lost : -lost);
     }
     void frames(int count) {
         for (int i = 0; i < count; ++i) frame();
@@ -552,8 +559,7 @@ TEST_CASE("A known word that moves the wrong way for a batch is still followed a
 namespace {
 
 // A guest settled with its pointer at `start`, the word a frame late or not.
-Guest& settle(Guest& guest, GraphicsPoint start, bool lagging) {
-    guest.lagging = lagging;
+Guest& settle(Guest& guest, GraphicsPoint start) {
     guest.wander();
     REQUIRE(guest.follower.observed());
     guest.follower.point_at(start);
@@ -566,19 +572,18 @@ Guest& settle(Guest& guest, GraphicsPoint start, bool lagging) {
 int sign(double value) { return (value > 0) - (value < 0); }
 
 // The furthest the guest's pointer is from a hand going round at 600 units a
-// second, in units: 7.3 measured, under two counts, with the hand's speed
-// over five frames fed forward (5.8 with the last frame's alone, which
-// ripples with the host's event rate; 17.0 with none).
-constexpr double TRAILING_BOUND = 8.0;
+// second, in units: 17.8 measured, a frame of the hand's motion and a count.
+// It aims where the hand is, not a frame on, since a hand that stops is gone
+// past by as much as it is led; the host's pointer is hidden, so a guest's a
+// frame behind it is not seen to be.
+constexpr double TRAILING_BOUND = 20.0;
 
 }  // namespace
 
 TEST_CASE("The guest's pointer goes to a diagonal target in a straight line, both axes together",
           "[pointer][steering]") {
-    const bool lagging = GENERATE(false, true);
-    INFO("lagging " << lagging);
     Guest guest;
-    settle(guest, {400, 400}, lagging);
+    settle(guest, {400, 400});
     const double x0 = guest.x, y0 = guest.y;
     const GraphicsPoint target{x0 + 400, y0 + 200};
     guest.follower.point_at(target);
@@ -604,14 +609,12 @@ TEST_CASE("The guest's pointer goes to a diagonal target in a straight line, bot
 TEST_CASE("The guest's pointer follows a hand going round at touchpad speed, close behind",
           "[pointer][steering]") {
     // 600 units a second on a circle of radius 200: 12 units a frame.
-    const bool lagging = GENERATE(false, true);
-    INFO("lagging " << lagging);
     Guest guest;
     const auto at = [](int i) {
         const double angle = i * 0.06;
         return GraphicsPoint{640 + 200 * std::sin(angle), 512 - 200 * std::cos(angle)};
     };
-    settle(guest, at(0), lagging);
+    settle(guest, at(0));
 
     double trailing = 0.0;
     int overshoots = 0;
@@ -655,10 +658,8 @@ TEST_CASE("The guest's pointer follows a hand going round at touchpad speed, clo
 }
 
 TEST_CASE("A hand that turns back is followed back within two frames", "[pointer][steering]") {
-    const bool lagging = GENERATE(false, true);
-    INFO("lagging " << lagging);
     Guest guest;
-    settle(guest, {300, 512}, lagging);
+    settle(guest, {300, 512});
     const int r = guest.counts_a_frame;  // the counts an axis emits in a frame
     bool bounded = true;
     guest.follower.point_at({1200, 512});
@@ -686,7 +687,7 @@ TEST_CASE("A hand that jumps back beside the guest's pointer is not overshot",
           "[pointer][steering]") {
     // A jump is not a speed to keep up with.
     Guest guest;
-    settle(guest, {640, 512}, false);
+    settle(guest, {640, 512});
     guest.follower.point_at({900, 512});  // for a frame
     guest.frame();
     guest.follower.point_at({650, 512});
@@ -732,7 +733,7 @@ TEST_CASE("A steady hand reported at a host's event rate moves the guest's point
     INFO(hz << " Hz, " << speed << " units a second");
     Guest guest;
     const GraphicsPoint start{200, 300};
-    settle(guest, start, false);
+    settle(guest, start);
     const double angle = 15 * 3.14159265358979 / 180;
     const auto at = [&](double t) {
         return GraphicsPoint{start.x + speed * t * std::cos(angle),
@@ -773,7 +774,7 @@ TEST_CASE("A steady hand that stops is run past by no more than a frame of its m
     const double speed = GENERATE(150.0, 450.0, 900.0);  // units a second, along x
     INFO(hz << " Hz, " << speed << " units a second");
     Guest guest;
-    settle(guest, {200, 512}, false);
+    settle(guest, {200, 512});
     const double stop_at = 1000;
     int event = 0;
     int furthest = 0;
@@ -797,7 +798,7 @@ TEST_CASE("A still hand that twitches is followed without passing it and coming 
     const int counts = GENERATE(1, 2, 4, 8);
     INFO("a twitch of " << counts << " counts");
     Guest guest;
-    settle(guest, {400, 400}, false);
+    settle(guest, {400, 400});
     for (int twitch = 1; twitch <= 4; ++twitch) {
         const double target = 400 + twitch * counts * 4.0;
         guest.follower.point_at({target, 400});
@@ -809,4 +810,59 @@ TEST_CASE("A still hand that twitches is followed without passing it and coming 
         CHECK(furthest <= target);
         CHECK(std::abs(guest.x - target) <= 4);
     }
+}
+
+TEST_CASE("A long fast move that stops comes to rest without coming back", "[pointer][steering]") {
+    // After a long move the host goes on reporting the hand where it stopped,
+    // or within a unit of it, as a trackpad does; and software busy drawing,
+    // as AMX Art is, misses counts while the pointer moves. Neither is a
+    // reason for the guest's pointer to go past the hand and come back.
+    const bool jitter = GENERATE(false, true);
+    const int lose_every = GENERATE(0, 8);
+    const double degrees = GENERATE(0.0, 35.0);
+    const double hz = GENERATE(60.0, 120.0);
+    INFO((jitter ? "jittered" : "steady") << " reports at " << hz << " Hz, a count in "
+                                           << lose_every << " lost, at " << degrees << " degrees");
+    Guest guest;
+    const GraphicsPoint start{150, 200};
+    settle(guest, start);
+    guest.lose_every = lose_every;
+    const double angle = degrees * 3.14159265358979 / 180;
+    const auto at = [&](double t) {
+        const double u = 800 * std::min(t, 0.8);
+        GraphicsPoint p{start.x + u * std::cos(angle), start.y + u * std::sin(angle)};
+        if (jitter && t > 0.8) {
+            const int k = static_cast<int>(t * hz);
+            p.x += k % 3 - 1;
+            p.y += (k / 3) % 3 - 1;
+        }
+        return p;
+    };
+    int event = 0;
+    const auto report = [&](int n) {
+        while ((event + 1) / hz <= n / 50.0) guest.follower.point_at(at(++event / hz));
+    };
+    for (int n = 1; n <= 40; ++n) {
+        report(n);
+        guest.frame();
+    }
+    // The hand stopped in frame 40: from here the guest's pointer may go on
+    // towards it, but never away, and is still within three frames.
+    int moves = 0;
+    int last_move = 0;
+    for (int n = 41; n <= 115; ++n) {
+        report(n);
+        const int x = guest.x, y = guest.y;
+        guest.frame();
+        if (guest.x == x && guest.y == y) continue;
+        const GraphicsPoint stop = at(0.8);
+        INFO("frame " << n << ": " << x << "," << y << " to " << guest.x << "," << guest.y);
+        CHECK(std::hypot(stop.x - guest.x, stop.y - guest.y) < std::hypot(stop.x - x, stop.y - y));
+        ++moves;
+        last_move = n - 40;
+        UNSCOPED_INFO("move at stop+" << n - 40 << ": " << x << "," << y << " to " << guest.x << ","
+                                      << guest.y << " for " << at(n / 50.0).x << "," << at(n / 50.0).y);
+    }
+    CHECK(moves <= 2);
+    CHECK(last_move <= 3);
 }
