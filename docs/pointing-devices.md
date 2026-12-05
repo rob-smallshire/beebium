@@ -61,6 +61,27 @@ positive count and down for a negative one:
 - `QuadratureConfig::max_owed` bounds the backlog, 512 counts an axis by
   default; motion beyond it is dropped, never saved, so the guest's pointer
   stops soon after the hand does.
+- A count or two owed is spread over half a frame (`PACE_TICKS`, 10,000):
+  a count's length is decided when it starts as the greater of the ceiling
+  and 10,000 divided by the counts owed, so one owed count takes 10 ms, two
+  take 5 ms each, and from five upwards the ceiling applies as before. The
+  reason is the ROM's interrupt latency while it draws: at the ceiling the
+  level line changes about 1 ms after the pulse edge, and the AMX ROM in
+  *ART serves the interrupt 2 to 3 ms late at some points of its frame
+  (p99 2.4 ms measured), so an isolated count asked from rest at a bad
+  moment read the level after its next change and stepped the word one
+  count backwards; the servo's closing of that gap next frame was the
+  8-to-12-unit jerk seen under a slow hand. A real mouse moving slowly
+  emits slowly and the ROM never misreads it; the ceiling is still the
+  latency bound for working off a backlog. The fault hid from the test rig,
+  whose frames were exactly 40,000 cycles and so a fixed phase against the
+  guest's field; the server's frames run after each pacer slice, about
+  40,160 cycles, and drift through every phase in about five seconds. The
+  guarding test draws a slow circle in the ROM's *ART on drifting frames
+  and fails unpaced. Replaying Rob's two recorded hands through the real
+  server: 19 and 48 misread counts in the circles before, 0 and 0 after;
+  Paintball on the RB2, which serves the ball within about 45 us, is
+  unchanged.
 
 `request()`, `set_button()` and `owed()` may be called from any thread and
 keep their state in atomics; `tick()` belongs to the emulation thread. Steps

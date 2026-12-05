@@ -392,7 +392,17 @@ backwards (18/10/5/7 frames a circle in run 1) when a correct replay of the
 same events into the ROM's *ART shows none: the live machine's ROM set and
 IRQ chain, or the attribution of counts requested between frames in the
 metric. The trace header now records the machine so a trace is
-self-describing.
+self-describing. Resolved the same evening: replaying the recorded events
+through the real server reproduced the misreads, and the difference from
+the rig was the frame phase. The server's follower frames run about 40,160
+cycles and drift against the guest's 40,000-cycle field; the rig's exact
+40,000-cycle frames held one phase, and only a few phases are bad. At a bad
+phase the ROM serves the interrupt after the level line has changed for the
+next count, so a lone count from rest reads backwards. Pacing a count or
+two owed over half a frame (b7d1d6cd) removes every misread in the live
+replay of both hands and leaves Paintball unchanged. The frame hook's
+phase was left alone: a hand is not phase-locked and neither is a real
+mouse; pacing is the fix and drifting frames merely exposed the fault.
 
 ### 4.3 Saturation, not fighting
 
