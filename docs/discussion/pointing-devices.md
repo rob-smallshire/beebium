@@ -307,7 +307,7 @@ In decreasing fidelity, tried in this order, with the choice reported in
    and a sidecar describes (the AMX ROM); a 16-bit pixel grid of the
    program's own, either axis ascending or descending, is sidecar only
    through `units: pixels` and edge ranges (Paintball); an 8-bit variable
-   is sidecar only, by width 1; raw unbounded counts that wrap (the UTILS
+   is sidecar only, by width 1, recalled and read as a byte; raw unbounded counts that wrap (the UTILS
    DIRECT driver, the Pointer ROM in user mode) have no screen meaning, so
    the loop stays open; joystick values in the MOS ADC workspace (the
    UTILS JOYSTICK driver) are read as velocity by most software, so there

@@ -230,7 +230,11 @@ first move, measured at two batches after any still spell. Only 16-bit words in 
 descriptor from a sidecar is followed too, its `ranges` giving the word's
 values at the display's left, right, top and bottom edges (either pair may
 descend, as Paintball's Y does), mapped linearly onto the frame. Software
-that keeps its pointer in other units and has no sidecar stays open loop.
+that keeps its pointer in other units and has no sidecar stays open loop. A
+sidecar may say a coordinate is a byte (`width` 1): it is recalled and read
+as one, mapped through the same `ranges`, and never found by the scan,
+which stays 16-bit; a byte is never torn, though the one-frame doubt that
+guards against a half-written word still applies to a leap of 128 or more.
 
 **Descriptors come from the library first.** A ROM's or a disc's sidecar may
 carry a `pointers` list (`docs/library-manifest.md`), one entry per program
