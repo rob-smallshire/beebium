@@ -15,13 +15,16 @@
     "filing_system": "dfs",
     "extension": "marconi-rb2-trackerball"
   },
-  "pointer": {
-    "x": { "address": "&0903", "width": 2 },
-    "y": { "address": "&0905", "width": 2 },
-    "gain": 1,
-    "units": "pixels",
-    "ranges": { "x": [0, 635], "y": [507, 0] },
-    "address_space": "main",
-    "notes": "Paintball's, from its listing: it keeps the words within these ranges, with Y counting upwards, and draws at 4 + 2 * the word in graphics units."
-  }
+  "pointers": [
+    {
+      "program": "PBALL1",
+      "x": { "address": "&0903", "width": 2 },
+      "y": { "address": "&0905", "width": 2 },
+      "gain": 1,
+      "units": "pixels",
+      "ranges": { "x": [0, 635], "y": [507, 0] },
+      "address_space": "main",
+      "notes": "Paintball's, from its listing: PBALL assembles the driver at &0900 that keeps these words within these ranges, with Y counting upwards, then CHAINs PBALL1, which draws at 4 + 2 * the word in graphics units. INTRO and UTILS move a highlight by typed cursor keys and keep no position, so there is nothing else to follow; the DIRECT driver UTILS installs for other software keeps raw counts, not a position."
+    }
+  ]
 }

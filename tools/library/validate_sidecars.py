@@ -64,7 +64,7 @@ EXTENSIONS = {
 # Every key a sidecar may have (docs/library-manifest.md, "Fields").
 KEYS = {"schema", "kind", "filename", "sha1", "parts", "title", "publisher", "version", "date",
         "description", "keywords", "source", "licence", "requires", "provides", "models", "notes",
-        "pointer"}
+        "pointers"}
 REQUIRED_FIELDS = ("kind", "filename", "sha1", "title", "publisher", "description",
                    "source", "licence")
 # The fields a ROM set's `parts` stand in for.
@@ -82,7 +82,7 @@ ENUMERATED_VALUES = {
     "socket": {"mos", "sideways", "phrom", "cartridge"},
     "fdc_chip": {"8271", "WD1770"},
 }
-POINTER_KEYS = {"x", "y", "gain", "units", "ranges", "address_space", "notes"}
+POINTER_KEYS = {"x", "y", "gain", "units", "ranges", "address_space", "notes", "program"}
 POINTER_UNITS = {"graphics", "pixels"}
 ADDRESS_SPACES = {"main", "shadow"} | {f"sideways:{slot}" for slot in range(16)}
 PROVIDES = {"filing_system": {"dfs", "adfs"}}
@@ -211,24 +211,36 @@ def is_whole(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def check_pointer(sidecar: Sidecar, root: Path, report: Report) -> None:
-    """The server's rules, in LibraryLoader.hpp's parse_pointer()."""
-    if "pointer" not in sidecar.data:
+def check_pointers(sidecar: Sidecar, root: Path, report: Report) -> None:
+    """The server's rules, in LibraryLoader.hpp: `pointers` is a list of one
+    or more, each as parse_pointer() takes it."""
+    if "pointers" not in sidecar.data:
         return
+    pointers = sidecar.data["pointers"]
+    if sidecar.kind == TAPE:
+        report.fault(sidecar.path, root, "'pointers' is given, which a tape does not take")
+        return
+    if not isinstance(pointers, list) or not pointers:
+        report.fault(sidecar.path, root, "'pointers' is not a list of one or more pointers")
+        return
+    for index, pointer in enumerate(pointers):
+        check_pointer(sidecar, root, report, pointer, f"pointers[{index}]")
+
+
+def check_pointer(sidecar: Sidecar, root: Path, report: Report, pointer, name: str) -> None:
+    """One entry of `pointers`, called `name` in a fault."""
 
     def fault(message: str) -> None:
         report.fault(sidecar.path, root, message)
 
-    pointer = sidecar.data["pointer"]
-    if sidecar.kind == TAPE:
-        fault("'pointer' is given, which a tape does not take")
-        return
     if not isinstance(pointer, dict):
-        fault("'pointer' is not an object")
+        fault(f"{name} is not an object")
         return
     for key in pointer:
         if key not in POINTER_KEYS:
-            fault(f"pointer.{key} is not a key a pointer takes")
+            fault(f"{name}.{key} is not a key a pointer takes")
+    if not isinstance(pointer.get("program", ""), str):
+        fault(f"{name}.program is not text")
     units = pointer.get("units")
     ranges = pointer.get("ranges")
     for axis in ("x", "y"):
@@ -236,21 +248,21 @@ def check_pointer(sidecar: Sidecar, root: Path, report: Report) -> None:
         if not isinstance(at, dict) or set(at) != {"address", "width"} or \
                 not re.fullmatch(r"&[0-9A-Fa-f]{1,4}", str(at["address"])) or \
                 not is_whole(at["width"]) or at["width"] not in (1, 2):
-            fault(f"pointer.{axis} is not an address like '&0D5E' and a width of 1 or 2")
+            fault(f"{name}.{axis} is not an address like '&0D5E' and a width of 1 or 2")
         values = ranges.get(axis) if isinstance(ranges, dict) else None
         if not isinstance(values, list) or len(values) != 2 or \
                 not all(is_whole(v) for v in values) or values[0] == values[1]:
-            fault(f"pointer.ranges has no two values for {axis}")
+            fault(f"{name}.ranges has no two values for {axis}")
         elif units == "graphics" and values[0] > values[1]:
-            fault(f"pointer.ranges has no two values for {axis}, lowest first")
+            fault(f"{name}.ranges has no two values for {axis}, lowest first")
     gain = pointer.get("gain")
     if not is_whole(gain) or gain < 1:
-        fault("pointer.gain is not a number of units")
+        fault(f"{name}.gain is not a number of units")
     if units not in POINTER_UNITS:
-        fault(f"pointer.units is {units!r}, not one of " + ", ".join(sorted(POINTER_UNITS)))
+        fault(f"{name}.units is {units!r}, not one of " + ", ".join(sorted(POINTER_UNITS)))
     space = pointer.get("address_space", "main")
     if space not in ADDRESS_SPACES:
-        fault(f"pointer.address_space is {space!r}, not main, shadow or sideways:<slot>")
+        fault(f"{name}.address_space is {space!r}, not main, shadow or sideways:<slot>")
 
 
 def check_payload(path: Path, filename: str, sha1, found: dict[str, bytes | None], root: Path,
@@ -358,7 +370,7 @@ def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | Non
             report.fault(path, root, f"'{key}' is not a key a sidecar takes")
     check_requires(sidecar, root, report)
     check_provides(sidecar, root, report)
-    check_pointer(sidecar, root, report)
+    check_pointers(sidecar, root, report)
     for name in ("source", "licence"):
         value = data.get(name)
         if isinstance(value, str) and PRIVATE_PATTERN.search(value):

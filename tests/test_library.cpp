@@ -943,7 +943,7 @@ constexpr const char* POINTER_JSON =
     "\"ranges\": {\"x\": [0, 1279], \"y\": [0, 1023]}, \"notes\": \"Found by searching.\"";
 
 std::string pointer_field(const std::string& contents) {
-    return "  \"pointer\": {" + contents + "},\n";
+    return "  \"pointers\": [{" + contents + "}],\n";
 }
 
 }  // namespace
@@ -951,12 +951,14 @@ std::string pointer_field(const std::string& contents) {
 TEST_CASE("A library sidecar may say where its software keeps the mouse pointer",
           "[library][pointer]") {
     const auto item = floppy_item("{}", pointer_field(POINTER_JSON));
-    REQUIRE(item.pointer);
-    CHECK(item.pointer->x.address == 0x1A2B);
-    CHECK(item.pointer->y.address == 0x1A2D);
-    CHECK(item.pointer->y.last == 1023);
-    CHECK(item.pointer->gain == 4);
-    CHECK(item.pointer->address_space == "main");
+    REQUIRE(item.pointers.size() == 1);
+    const auto& pointer = item.pointers[0];
+    CHECK(pointer.x.address == 0x1A2B);
+    CHECK(pointer.y.address == 0x1A2D);
+    CHECK(pointer.y.last == 1023);
+    CHECK(pointer.gain == 4);
+    CHECK(pointer.address_space == "main");
+    CHECK(pointer.program.empty());
 
     // It is used while the disc is in a drive, and on the machine's own names.
     const beebium::library::Library discs({item}, {});
@@ -971,10 +973,32 @@ TEST_CASE("A library sidecar may say where its software keeps the mouse pointer"
 
     auto rom = item;
     rom.kind = Kind::Rom;
-    rom.pointer->address_space = "sideways:4";
+    rom.pointers[0].address_space = "sideways:4";
     const beebium::library::Library fitted({rom}, {});
     CHECK(known_pointer_variables(fitted, {}, {}, {}).x.empty());
     CHECK(known_pointer_variables(fitted, {rom.sha1}, {}, {}).x.at(0).region == "bank_4");
+}
+
+TEST_CASE("A library sidecar may list a pointer for each of its programs, all of them used",
+          "[library][pointer]") {
+    std::string second = POINTER_JSON;
+    second.replace(second.find("&1A2B"), 5, "&0903");
+    second.replace(second.find("&1A2D"), 5, "&0905");
+    const auto item = floppy_item(
+        "{}", "  \"pointers\": [{" + std::string(POINTER_JSON) + ", \"program\": \"FIRST\"}, {" +
+                  second + "}],\n");
+    REQUIRE(item.pointers.size() == 2);
+    CHECK(item.pointers[0].program == "FIRST");
+    CHECK(item.pointers[1].program.empty());
+    CHECK(item.pointers[1].x.address == 0x0903);
+
+    // The server cannot tell which program is running, so it tries every one.
+    const beebium::library::Library discs({item}, {});
+    const auto known = beebium::server::known_pointer_variables({}, {}, discs, {"disc"});
+    REQUIRE(known.x.size() == 2);
+    CHECK(known.x[0].address == 0x1A2B);
+    CHECK(known.x[1].address == 0x0903);
+    CHECK(known.y[1].address == 0x0905);
 }
 
 TEST_CASE("A pointer in pixels is laid over the display by the values at its edges",
@@ -1014,7 +1038,8 @@ TEST_CASE("A library sidecar whose pointer is malformed is not listed, saying wh
         Fault{"\"gain\": 4", "\"gain\": 0", "gain is not a number of units"},
         Fault{"\"x\": [0, 1279]", "\"x\": [0]", "no range for x"},
         Fault{"[0, 1023]", "[1023, 0]", "no range for y"},
-        Fault{"\"notes\"", "\"speed\"", "the key 'speed'"});
+        Fault{"\"notes\"", "\"speed\"", "the key 'speed'"},
+        Fault{"\"notes\": \"Found by searching.\"", "\"program\": 7", "'program' is not a string"});
     std::string json = POINTER_JSON;
     json.replace(json.find(fault.from), fault.from.size(), fault.to);
     beebium::test::ScopedTempDir dir("beebium_library_pointer_");
@@ -1023,6 +1048,17 @@ TEST_CASE("A library sidecar whose pointer is malformed is not listed, saying wh
     CHECK(read_library_dirpath(dir.path(), Kind::FloppyDisc, complaints).empty());
     INFO(complaints.str());
     CHECK(complaints.str().find(fault.complaint) != std::string::npos);
+}
+
+TEST_CASE("A library sidecar whose pointers are not a list is not listed, saying why",
+          "[library][pointer]") {
+    const auto contents = GENERATE(std::string("[]"), std::string("{") + POINTER_JSON + "}");
+    beebium::test::ScopedTempDir dir("beebium_library_pointers_");
+    add_floppy(dir.path(), "disc", 'a', "{}", "  \"pointers\": " + contents + ",\n");
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::FloppyDisc, complaints).empty());
+    INFO(complaints.str());
+    CHECK(complaints.str().find("is not a list of one or more pointers") != std::string::npos);
 }
 
 TEST_CASE("Where a pointer was found is kept for the next machine with the same ROMs",

@@ -249,9 +249,9 @@ inline bool is_address_space(const std::string& text) {
 }
 
 inline library::PointerDescriptor parse_pointer(const nlohmann::json& j) {
-    if (!j.is_object()) throw std::runtime_error("its 'pointer' is not an object");
-    static constexpr std::string_view KEYS[] = {"x",      "y",             "gain", "units",
-                                                "ranges", "address_space", "notes"};
+    if (!j.is_object()) throw std::runtime_error("its 'pointers' has an entry that is not an object");
+    static constexpr std::string_view KEYS[] = {"x",      "y",             "gain",  "units",
+                                                "ranges", "address_space", "notes", "program"};
     for (const auto& [key, value] : j.items()) {
         if (std::find(std::begin(KEYS), std::end(KEYS), key) == std::end(KEYS)) {
             throw std::runtime_error("its pointer has the key '" + key +
@@ -281,7 +281,8 @@ inline library::PointerDescriptor parse_pointer(const nlohmann::json& j) {
     };
     library::PointerDescriptor pointer{coordinate("x"), coordinate("y"), 0,
                                        units,
-                                       optional_string(j, "address_space")};
+                                       optional_string(j, "address_space"),
+                                       optional_string(j, "program")};
     const auto gain = j.find("gain");
     if (gain == j.end() || !gain->is_number_integer() || gain->get<int>() < 1) {
         throw std::runtime_error("its pointer's gain is not a number of units");
@@ -342,7 +343,7 @@ inline library::Item library_item_from_sidecar(const nlohmann::json& j, const st
     static constexpr std::string_view KEYS[] = {
         "schema",  "kind",     "filename", "sha1",     "parts",  "title",  "publisher",
         "version", "date",     "description", "keywords", "source", "licence",
-        "requires", "provides", "models",   "notes",    "pointer"};
+        "requires", "provides", "models",   "notes",    "pointers"};
     for (const auto& [key, value] : j.items()) {
         if (std::find(std::begin(KEYS), std::end(KEYS), key) == std::end(KEYS)) {
             throw std::runtime_error("it has the key '" + key + "', which a sidecar does not take");
@@ -445,11 +446,14 @@ inline library::Item library_item_from_sidecar(const nlohmann::json& j, const st
         }
     }
     item.notes = optional_string(j, "notes");
-    if (const auto pointer = j.find("pointer"); pointer != j.end()) {
+    if (const auto pointers = j.find("pointers"); pointers != j.end()) {
         if (kind == library::Kind::Tape) {
-            throw std::runtime_error("it has a 'pointer' block, which a tape does not take");
+            throw std::runtime_error("it has a 'pointers' list, which a tape does not take");
         }
-        item.pointer = parse_pointer(*pointer);
+        if (!pointers->is_array() || pointers->empty()) {
+            throw std::runtime_error("its 'pointers' is not a list of one or more pointers");
+        }
+        for (const auto& pointer : *pointers) item.pointers.push_back(parse_pointer(pointer));
     }
     if (!item.is_set()) item.payload_filepath = dirpath / item.filename;
     if (!check_payloads) return item;

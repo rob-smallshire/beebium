@@ -16,14 +16,16 @@
     "model-b-watford-rom-ram", "model-b-integra-b",
     "model-b-plus", "model-b-plus-128k", "master-128"
   ],
-  "pointer": {
-    "x": { "address": "&0DA6", "width": 2 },
-    "y": { "address": "&0DA8", "width": 2 },
-    "gain": 4,
-    "units": "graphics",
-    "ranges": { "x": [0, 1276], "y": [0, 1020] },
-    "address_space": "main",
-    "notes": "Found by the server's search on a Model B and a Master 128 and confirmed in the 3.41 code, which adds to and subtracts from these words at &903E to &9089. Gain is for the default *SENSITIVITY 2."
-  },
+  "pointers": [
+    {
+      "x": { "address": "&0DA6", "width": 2 },
+      "y": { "address": "&0DA8", "width": 2 },
+      "gain": 4,
+      "units": "graphics",
+      "ranges": { "x": [0, 1276], "y": [0, 1020] },
+      "address_space": "main",
+      "notes": "Found by the server's search on a Model B and a Master 128 and confirmed in the 3.41 code, which adds to and subtracts from these words at &903E to &9089. Gain is for the default *SENSITIVITY 2."
+    }
+  ],
   "notes": "For every model; needs nothing in particular."
 }

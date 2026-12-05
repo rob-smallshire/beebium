@@ -403,3 +403,133 @@ TEST_CASE("Coordinates in a program's own units are followed on the display", "[
         CHECK(guest.follower.converged());
     }
 }
+
+namespace {
+
+// One axis of a guest, driving a PointerVariableSearch directly: every count
+// asked for is emitted at once, and the word at 0xDA6 adds four units a count
+// while `follows`.
+struct SearchRig {
+    FakeRam ram;
+    PointerVariableSearch search{1280};
+    int64_t counts = 0;
+    int value = 640;
+    bool follows = true;
+
+    SearchRig() { ram.set_word(0xDA6, value); }
+
+    // A frame in which the hand moves `step` counts.
+    void frame(int step) {
+        counts += step;
+        if (follows) value = std::clamp(value + 4 * step, 0, 1276);
+        ram.set_word(0xDA6, value);
+        search.frame(ram, counts, counts, 0);
+    }
+
+    // Back and forth, 8 counts a frame, for this many frames.
+    void wiggle(int frames, int phase = 0) {
+        for (int i = 0; i < frames; ++i) frame((i + phase) % 12 < 6 ? 8 : -8);
+    }
+
+    // Frames until it is tracked, moving one way 8 counts a frame.
+    int frames_to_track(int most = 100) {
+        for (int i = 0; i < most; ++i) {
+            frame(i < most / 2 ? 8 : -8);
+            if (search.found()) return i + 1;
+        }
+        return most;
+    }
+};
+
+const PointerVariable KNOWN_X{"ram", 0xDA6, 4, 0, 1276};
+
+}  // namespace
+
+TEST_CASE("A known word is tracked within a batch of starting to move, however long it was still",
+          "[pointer]") {
+    // Before it moves, the search has scanned RAM and found nothing, whatever
+    // its phase when the word starts.
+    for (int still_frames = 4; still_frames < 60; ++still_frames) {
+        SearchRig rig;
+        rig.search.know({KNOWN_X});
+        rig.follows = false;
+        rig.wiggle(still_frames);
+        REQUIRE_FALSE(rig.search.found());
+        rig.follows = true;
+        // A batch is 16 counts, two frames; the one under way when it starts
+        // may be judged a miss.
+        CHECK(rig.frames_to_track() <= 4);
+    }
+}
+
+TEST_CASE("A known word that misses is still followed when it follows again", "[pointer]") {
+    SearchRig rig;
+    rig.search.know({KNOWN_X});
+    REQUIRE(rig.frames_to_track() <= 4);
+
+    // The guest moves it against the counts for several batches.
+    bool kept = true;
+    for (int i = 0; i < 12; ++i) {
+        rig.counts += 8;
+        rig.value -= 32;
+        rig.ram.set_word(0xDA6, rig.value);
+        rig.search.frame(rig.ram, rig.counts, rig.counts, 0);
+        kept = kept && rig.search.found().has_value();
+    }
+    CHECK(kept);
+
+    rig.wiggle(8);
+    REQUIRE(rig.search.found());
+    CHECK(rig.search.found()->position == rig.value);
+}
+
+TEST_CASE("A remembered word is tried again before a scan once it is lost", "[pointer]") {
+    SearchRig rig;
+    rig.search.remember(KNOWN_X);
+    REQUIRE(rig.frames_to_track() <= 4);
+    REQUIRE(rig.ram.scans == 0);
+
+    // It stops following for a while, and is let go.
+    rig.value = 2000;
+    rig.follows = false;
+    for (int i = 0; i < 12 && rig.search.found(); ++i) rig.frame(8);
+    REQUIRE_FALSE(rig.search.found());
+
+    rig.value = 640;
+    rig.follows = true;
+    CHECK(rig.frames_to_track() <= 6);
+    CHECK(rig.ram.scans == 0);
+}
+
+TEST_CASE("A known word that moves the wrong way for a batch is still followed and steered from",
+          "[pointer]") {
+    // As when the guest holds interrupts off across two edges and reads the
+    // direction wrongly.
+    Guest guest;
+    guest.follower.know({{KNOWN_X}, {{"ram", 0xDA8, 4, 0, 1020}}});
+    REQUIRE(guest.wander() < 40);
+    guest.follower.point_at({640, 512});
+    guest.frames(30);
+    REQUIRE(guest.follower.converged());
+    guest.ram.scans = 0;
+
+    guest.follower.point_at({1000, 512});
+    guest.x_units = -4;
+    bool observed = true;
+    for (int i = 0; i < 10; ++i) {  // several batches of 16 counts
+        guest.frame();
+        observed = observed && guest.follower.observed();
+    }
+    // It went the wrong way, and the follower saw where it went.
+    CHECK(guest.x < 640);
+    CHECK(guest.follower.position()->x == guest.x);
+    guest.x_units = 4;
+    for (int i = 0; i < 60; ++i) {
+        guest.frame();
+        observed = observed && guest.follower.observed();
+    }
+    CHECK(observed);
+    CHECK(guest.ram.scans == 0);
+    CHECK(guest.x == 1000);
+    CHECK(guest.follower.converged());
+}

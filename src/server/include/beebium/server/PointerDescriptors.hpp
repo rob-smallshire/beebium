@@ -11,7 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 // Where the library says the software a machine is running keeps its pointer
-// (#211): the "pointer" blocks of its fitted ROMs and mounted discs.
+// (#211): the "pointers" lists of its fitted ROMs and mounted discs.
 
 #pragma once
 
@@ -47,16 +47,17 @@ inline PointerVariable pointer_variable(const library::PointerDescriptor& pointe
     return variable;
 }
 
-// Only words, which are all the server can follow.
+// Every entry, whichever program is running. Only words, which are all the
+// server can follow.
 inline void add_pointer_variables(const library::Item& item, PointerVariables& variables) {
-    if (!item.pointer) return;
-    const auto& pointer = *item.pointer;
-    if (pointer.x.width != 2 || pointer.y.width != 2) return;
-    for (const auto& region : regions_of_address_space(pointer.address_space)) {
-        variables.x.push_back(
-            pointer_variable(pointer, pointer.x, region, 0.0, GRAPHICS_WIDTH - 1.0));
-        variables.y.push_back(
-            pointer_variable(pointer, pointer.y, region, GRAPHICS_HEIGHT - 1.0, 0.0));
+    for (const auto& pointer : item.pointers) {
+        if (pointer.x.width != 2 || pointer.y.width != 2) continue;
+        for (const auto& region : regions_of_address_space(pointer.address_space)) {
+            variables.x.push_back(
+                pointer_variable(pointer, pointer.x, region, 0.0, GRAPHICS_WIDTH - 1.0));
+            variables.y.push_back(
+                pointer_variable(pointer, pointer.y, region, GRAPHICS_HEIGHT - 1.0, 0.0));
+        }
     }
 }
 

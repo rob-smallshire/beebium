@@ -50,10 +50,13 @@ struct PointerVariable {
 // So the units a count adds are learned from the size of the word's steps,
 // which a lost count does not change, and not from how far it went.
 //
-// All of RAM is read only while searching. Once found, a word is all that is
-// read, and each batch goes on testing it. If it stops following the mouse, the
-// words known or found before are tried ahead of another search, since the
-// likely cause is that the guest's software has changed.
+// Until one is found, every batch tries the words known or found before, as
+// the guest's software may start using one at any moment. All of RAM is read
+// only when a batch of those has found nothing, and only so often while
+// nothing turns up. Once found, a word is all that is read, and each batch
+// goes on testing it. A word known is never given up for moving wrongly, as
+// software that stops its pointer at an edge can seem to; one that stops
+// moving at all is, and is tried again with the rest once nothing is found.
 class PointerVariableSearch {
 public:
     // The coordinate runs from 0 to below `limit`.
@@ -78,10 +81,7 @@ public:
     // axis's.
     void frame(const GuestRam& ram, int64_t requested, int64_t emitted, int64_t other_emitted) {
         for (auto& candidate : candidates_) candidate.sample(ram.word(candidate.offset));
-        if (pause_ > 0) {
-            --pause_;
-            return;
-        }
+        if (scan_pause_ > 0) --scan_pause_;
         const int64_t step = emitted - last_emitted_;
         last_emitted_ = emitted;
         if (!in_batch_) {
@@ -97,11 +97,14 @@ public:
 
         const int64_t counts = emitted - first_emitted_;
         const bool still = first_requested_ == first_emitted_ && requested == first_requested_;
+        // Whether a search is under way: RAM read this batch, or words it
+        // found on trial.
+        bool searching = has_found_candidates();
         if (std::llabs(counts) >= BATCH_COUNTS) {
-            if (candidates_.empty()) {
+            judge([&](const Candidate& c) { return c.follows(counts, limit_); });
+            if (scanning_) {
                 find_candidates(ram, counts);
-            } else {
-                judge([&](const Candidate& c) { return c.follows(counts, limit_); });
+                searching = true;
             }
         } else if (still && std::llabs(other_emitted - first_other_emitted_) >= BATCH_COUNTS) {
             judge([](const Candidate& c) {
@@ -110,9 +113,16 @@ public:
         } else {
             return;
         }
-        if (stage_ != Stage::Tracking) confirm(ram);
-        if (candidates_.empty()) next_stage();
-        if (pause_ > 0) return;
+        if (!tracking_) {
+            confirm(ram);
+            // Next time, search as well, unless a search has come to nothing:
+            // most likely nothing is reading the mouse.
+            if (recall_only_batches_ > 0) --recall_only_batches_;
+            if (searching && !has_found_candidates()) scan_pause_ = FRAMES_BETWEEN_SEARCHES;
+        } else if (candidates_.empty()) {
+            tracking_ = false;
+            recall_only_batches_ = MISSES_TO_DROP;
+        }
         begin_batch(ram, requested, emitted, other_emitted);
     }
 
@@ -122,7 +132,7 @@ public:
         double units_per_count;
     };
     std::optional<Found> found() const {
-        if (stage_ != Stage::Tracking) return std::nullopt;
+        if (!tracking_) return std::nullopt;
         const auto& best = *std::min_element(candidates_.begin(), candidates_.end(), preferred);
         return Found{best.origin + best.scale * best.value,
                      std::abs(best.scale) * best.units_per_count()};
@@ -151,12 +161,6 @@ private:
     static constexpr int LEAST_LEAP = 128;
     static constexpr int MOST_COUNTS_A_FRAME = 12;
 
-    enum class Stage {
-        Recalling,  // trying the words remembered
-        Scanning,   // all of RAM, then the words that have passed so far
-        Tracking,   // reading the words found
-    };
-
     enum class Verdict {
         Moved,    // as the counts say it should
         AtEdge,   // it did not, and is as far that way as it has been
@@ -178,6 +182,7 @@ private:
         int ups_ignored = 0;  // since it last moved
         int downs_ignored = 0;
         bool known = false;
+        bool recalled = false;  // known, or remembered
         bool doubted = false;
         double scale = 1.0;  // as a PointerVariable's
         double origin = 0.0;
@@ -210,18 +215,24 @@ private:
                 moved > units_per_count() * (std::llabs(counts) + SLACK_COUNTS)) {
                 return Verdict::Miss;
             }
+            // A known word may move a unit a count, so it must move by most of
+            // them: half of another word, which moves a unit now and then,
+            // would otherwise pass, and a known word is not given up.
+            if (known && moved > 0 && 2 * moved < std::llabs(counts) - SLACK_COUNTS) {
+                return Verdict::Miss;
+            }
             if (moved > 0) return Verdict::Moved;
             return value == (rising ? highest : lowest) ? Verdict::AtEdge : Verdict::Ignored;
         }
     };
 
-    // The one to follow first: the one still moving, then the one known, then
-    // the one that has been furthest, as a program's copy may be kept from
-    // where the ROM's goes.
+    // The one to follow first: the one still following, then the one known,
+    // then the one that has been furthest, as a program's copy may be kept
+    // from where the ROM's goes.
     static bool preferred(const Candidate& a, const Candidate& b) {
-        const int a_ignored = a.ups_ignored + a.downs_ignored;
-        const int b_ignored = b.ups_ignored + b.downs_ignored;
-        if (a_ignored != b_ignored) return a_ignored < b_ignored;
+        const int a_astray = a.ups_ignored + a.downs_ignored + a.misses;
+        const int b_astray = b.ups_ignored + b.downs_ignored + b.misses;
+        if (a_astray != b_astray) return a_astray < b_astray;
         if (a.known != b.known) return a.known;
         return a.range() > b.range();
     }
@@ -233,18 +244,33 @@ private:
         first_requested_ = requested;
         first_emitted_ = emitted;
         first_other_emitted_ = other_emitted;
-        if (candidates_.empty() && stage_ == Stage::Recalling) {
+        scanning_ = false;
+        if (!tracking_) {
             recall(ram);
-            if (candidates_.empty()) stage_ = Stage::Scanning;
+            // A word recalled has as long alone as it would have to be
+            // given up, then a search goes on alongside it.
+            const bool recalling = recall_only_batches_ > 0 && has_recalled_candidates();
+            scanning_ = !recalling && !has_found_candidates() && scan_pause_ == 0;
+            if (scanning_) ram.copy_to(before_);
         }
-        if (candidates_.empty()) ram.copy_to(before_);
         for (auto& c : candidates_) c.first_value = c.value;
+    }
+
+    bool has_recalled_candidates() const {
+        return std::any_of(candidates_.begin(), candidates_.end(),
+                           [](const Candidate& c) { return c.recalled; });
+    }
+    // By a search.
+    bool has_found_candidates() const {
+        return std::any_of(candidates_.begin(), candidates_.end(),
+                           [](const Candidate& c) { return !c.recalled; });
     }
 
     void find_candidates(const GuestRam& ram, int64_t counts) {
         ram.copy_to(after_);
         const int most = MAX_UNITS_PER_COUNT * static_cast<int>(std::llabs(counts) + SLACK_COUNTS);
         for (size_t i = 0; i + 1 < after_.size(); ++i) {
+            if (is_candidate(i)) continue;
             const int from = before_[i] | (before_[i + 1] << 8);
             const int to = after_[i] | (after_[i + 1] << 8);
             const int moved = counts > 0 ? to - from : from - to;
@@ -256,15 +282,22 @@ private:
         }
     }
 
+    bool is_candidate(size_t offset) const {
+        return std::any_of(candidates_.begin(), candidates_.end(),
+                           [&](const Candidate& c) { return c.offset == offset; });
+    }
+
+    // Those not being tried already.
     void recall(const GuestRam& ram) {
         for (const auto* variables : {&known_, &remembered_}) {
             for (const auto& v : *variables) {
                 const auto offset = ram.offset_of(v.region, v.address);
-                if (!offset || *offset + 1 >= ram.size()) continue;
+                if (!offset || *offset + 1 >= ram.size() || is_candidate(*offset)) continue;
                 const int now = ram.word(*offset);
                 Candidate c{*offset, now, now, std::min(now, v.lowest), std::max(now, v.highest),
                             static_cast<unsigned>(v.units_per_count)};
                 c.known = variables == &known_;
+                c.recalled = true;
                 c.scale = v.scale;
                 c.origin = v.origin;
                 candidates_.push_back(c);
@@ -272,33 +305,21 @@ private:
         }
     }
 
-    // Track the words that have passed often enough, and only those.
+    // Track the words that have passed often enough, and only those: one
+    // known or remembered after a batch, one a search found after several.
     void confirm(const GuestRam& ram) {
         const auto passed = [&](const Candidate& c) {
-            if (stage_ == Stage::Recalling) return c.ups + c.downs > 0;
+            if (c.recalled) return c.ups + c.downs > 0;
             return c.ups > 0 && c.downs > 0 && c.ups + c.downs >= BATCHES_TO_CONFIRM;
         };
         if (std::none_of(candidates_.begin(), candidates_.end(), passed)) return;
         std::erase_if(candidates_, [&](const Candidate& c) { return !passed(c); });
-        stage_ = Stage::Tracking;
+        tracking_ = true;
         remember_candidates(ram);
     }
 
-    void next_stage() {
-        switch (stage_) {
-            case Stage::Recalling: stage_ = Stage::Scanning; break;
-            case Stage::Tracking: stage_ = Stage::Recalling; break;
-            case Stage::Scanning:
-                // Most likely nothing is reading the mouse.
-                stage_ = Stage::Recalling;
-                in_batch_ = false;
-                pause_ = FRAMES_BETWEEN_SEARCHES;
-                break;
-        }
-    }
-
     void remember_candidates(const GuestRam& ram) {
-        if (stage_ != Stage::Tracking) return;
+        if (!tracking_) return;
         std::stable_sort(candidates_.begin(), candidates_.end(), preferred);
         for (auto c = candidates_.rbegin(); c != candidates_.rend(); ++c) {
             if (c->known) continue;
@@ -310,7 +331,6 @@ private:
     template<typename Judge>
     void judge(Judge&& verdict_on) {
         const bool up = direction_ > 0;
-        const int misses_to_drop = stage_ == Stage::Scanning ? 1 : MISSES_TO_DROP;
         std::erase_if(candidates_, [&](Candidate& c) {
             const Verdict verdict = verdict_on(c);
             if (verdict == Verdict::Still) return false;
@@ -319,25 +339,32 @@ private:
                 c.misses = c.ups_ignored = c.downs_ignored = 0;
                 return false;
             }
-            if (verdict != Verdict::Miss && stage_ == Stage::Tracking) {
+            if (verdict != Verdict::Miss && tracking_) {
                 ++(up ? c.ups_ignored : c.downs_ignored);
                 return c.ups_ignored >= IGNORED_TO_DROP && c.downs_ignored >= IGNORED_TO_DROP;
             }
-            return verdict != Verdict::AtEdge && ++c.misses >= misses_to_drop;
+            if (verdict == Verdict::AtEdge) return false;
+            ++c.misses;
+            // A word known is not given up for this; one a search has only
+            // just found is, at once.
+            if (c.known) return false;
+            return c.misses >= (tracking_ || c.recalled ? MISSES_TO_DROP : 1);
         });
     }
 
     int limit_;
-    Stage stage_ = Stage::Recalling;
+    bool tracking_ = false;
+    int recall_only_batches_ = MISSES_TO_DROP;  // before RAM is searched as well
+    bool scanning_ = false;       // this batch searches RAM, from before_
     std::vector<PointerVariable> known_;
     std::vector<PointerVariable> remembered_;  // the latest first
     std::vector<Candidate> candidates_;
-    std::vector<uint8_t> before_;  // all of RAM, while there are no candidates
+    std::vector<uint8_t> before_;  // all of RAM, at the start of a batch that searches
     std::vector<uint8_t> after_;
 
     bool in_batch_ = false;
     int direction_ = 0;
-    int pause_ = 0;
+    int scan_pause_ = 0;  // frames before RAM is searched again
     int64_t last_emitted_ = 0;
     int64_t first_requested_ = 0;
     int64_t first_emitted_ = 0;

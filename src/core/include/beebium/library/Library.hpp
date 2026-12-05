@@ -84,8 +84,8 @@ struct Part {
     std::filesystem::path payload_filepath;
 };
 
-// Where a ROM's or a disc's software keeps its mouse pointer (a sidecar's
-// "pointer" block), in the manifest's terms.
+// Where a ROM's or a disc's software keeps its mouse pointer (an entry of a
+// sidecar's "pointers" list), in the manifest's terms.
 struct PointerDescriptor {
     struct Coordinate {
         uint32_t address;
@@ -100,6 +100,9 @@ struct PointerDescriptor {
     int gain;                   // units a count of the mouse adds
     std::string units;          // "graphics" or "pixels"
     std::string address_space;  // "main", "shadow" or "sideways:<slot>"
+    // The program that keeps it, for people: the server cannot tell which
+    // program is running, so it tries every entry.
+    std::string program;
 };
 
 // One library item: its manifest, and where its payload is.
@@ -130,7 +133,9 @@ struct Item {
     // never empty).
     std::vector<std::string> models;
     std::string notes;
-    std::optional<PointerDescriptor> pointer;
+    // Where its software keeps the mouse pointer, one entry for each
+    // program that keeps one its own way.
+    std::vector<PointerDescriptor> pointers;
     std::filesystem::path payload_filepath;  // the read-only master; empty for a set
     // Whether the guest may write it, so that borrowing it gives a working
     // copy, as the loader judges the payload: a floppy disc yes, a ROM no, a

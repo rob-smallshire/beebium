@@ -113,26 +113,41 @@ def pointer(**change) -> dict:
 
 
 def test_a_rom_or_a_disc_may_say_where_its_pointer_is(root: Path) -> None:
-    add(root, "discs/library", "disc", "floppy-disc", ".ssd", pointer=pointer())
+    add(root, "discs/library", "disc", "floppy-disc", ".ssd",
+        pointers=[pointer(program="PBALL1"), pointer(x={"address": "&1A2B", "width": 2})])
     add(root, "roms", "mouse", "rom", ".rom", models=["model-b"], requires={"socket": "sideways"},
-        pointer=pointer(units="graphics", ranges={"x": [0, 1276], "y": [0, 1020]}))
+        pointers=[pointer(units="graphics", ranges={"x": [0, 1276], "y": [0, 1020]})])
     assert faults(root) == []
-    add(root, "tapes/library", "tape", "tape", ".uef", pointer=pointer())
-    assert faults(root) == ["tapes/library/tape.json: 'pointer' is given, which a tape does not take"]
+    add(root, "tapes/library", "tape", "tape", ".uef", pointers=[pointer()])
+    assert faults(root) == ["tapes/library/tape.json: 'pointers' is given, which a tape does not take"]
+
+
+@pytest.mark.parametrize("pointers", [[], pointer()])
+def test_pointers_that_are_not_a_list_are_reported(root: Path, pointers) -> None:
+    add(root, "discs/library", "item", "floppy-disc", ".ssd", pointers=pointers)
+    assert faults(root) == [
+        "discs/library/item.json: 'pointers' is not a list of one or more pointers"]
+
+
+def test_the_old_single_pointer_is_reported(root: Path) -> None:
+    add(root, "discs/library", "item", "floppy-disc", ".ssd", pointer=pointer())
+    assert any("'pointer'" in fault for fault in faults(root))
 
 
 @pytest.mark.parametrize("change, expected", [
-    ({"speed": 2}, "pointer.speed is not a key a pointer takes"),
-    ({"x": {"address": "0903", "width": 2}}, "pointer.x is not an address like '&0D5E' and a width of 1 or 2"),
-    ({"y": {"address": "&0905", "width": 4}}, "pointer.y is not an address like '&0D5E' and a width of 1 or 2"),
-    ({"ranges": {"x": [0, 635]}}, "pointer.ranges has no two values for y"),
-    ({"units": "graphics"}, "pointer.ranges has no two values for y, lowest first"),
-    ({"gain": 0}, "pointer.gain is not a number of units"),
-    ({"units": "furlongs"}, "pointer.units is 'furlongs', not one of graphics, pixels"),
-    ({"address_space": "sideways:16"}, "pointer.address_space is 'sideways:16', not main, shadow or sideways:<slot>"),
+    ({"speed": 2}, "pointers[1].speed is not a key a pointer takes"),
+    ({"program": 7}, "pointers[1].program is not text"),
+    ({"x": {"address": "0903", "width": 2}}, "pointers[1].x is not an address like '&0D5E' and a width of 1 or 2"),
+    ({"y": {"address": "&0905", "width": 4}}, "pointers[1].y is not an address like '&0D5E' and a width of 1 or 2"),
+    ({"ranges": {"x": [0, 635]}}, "pointers[1].ranges has no two values for y"),
+    ({"units": "graphics"}, "pointers[1].ranges has no two values for y, lowest first"),
+    ({"gain": 0}, "pointers[1].gain is not a number of units"),
+    ({"units": "furlongs"}, "pointers[1].units is 'furlongs', not one of graphics, pixels"),
+    ({"address_space": "sideways:16"}, "pointers[1].address_space is 'sideways:16', not main, shadow or sideways:<slot>"),
 ])
 def test_a_faulty_pointer_is_reported(root: Path, change: dict, expected: str) -> None:
-    add(root, "discs/library", "item", "floppy-disc", ".ssd", pointer=pointer(**change))
+    add(root, "discs/library", "item", "floppy-disc", ".ssd",
+        pointers=[pointer(), pointer(**change)])
     assert faults(root) == [f"discs/library/item.json: {expected}"]
 
 
@@ -302,3 +317,15 @@ def test_main_exits_1_on_a_fault(root: Path, capsys) -> None:
 
 def test_this_repository_has_no_faults() -> None:
     assert validate_sidecars.validate(REPO_ROOT).faults == []
+
+
+@pytest.mark.parametrize("relpath", ["roms/amx-super-rom_3_41.json",
+                                     "discs/library/marconi-rb2-softball.json"])
+def test_the_shipped_pointer_lists_have_no_faults(root: Path, relpath: str) -> None:
+    source = REPO_ROOT / relpath
+    data = json.loads(source.read_text())
+    assert isinstance(data["pointers"], list) and data["pointers"]
+    target = root / relpath
+    target.write_text(source.read_text())
+    (target.parent / data["filename"]).write_bytes((source.parent / data["filename"]).read_bytes())
+    assert faults(root) == []
