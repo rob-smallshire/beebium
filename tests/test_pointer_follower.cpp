@@ -866,3 +866,59 @@ TEST_CASE("A long fast move that stops comes to rest without coming back", "[poi
     CHECK(moves <= 2);
     CHECK(last_move <= 3);
 }
+
+TEST_CASE("A hand drawing a slow circle is followed round it without stalling and cutting across",
+          "[pointer][steering]") {
+    // A slow hand, a count a frame or less, still moves: a frame with less in
+    // it than the last is no stop. Taken for one, the guest's pointer waited
+    // for a count and a half and then went straight at the hand, cutting
+    // across the curve.
+    const double speed = GENERATE(100.0, 200.0, 400.0);  // units a second
+    const double hz = GENERATE(60.0, 120.0);
+    INFO(speed << " units a second, reports at " << hz << " Hz, jittered by a unit");
+    Guest guest;
+    const double radius = 160;
+    const GraphicsPoint centre{450, 560};
+    const double omega = speed / radius;
+    const auto at = [&](double t) {
+        const int k = static_cast<int>(t * hz + 0.5);
+        return GraphicsPoint{centre.x + radius * std::sin(omega * t) + (k * 7 % 3) - 1,
+                             centre.y - radius * std::cos(omega * t) + (k * 5 / 3 % 3) - 1};
+    };
+    settle(guest, at(0));
+    const double counts_a_frame = speed / 50 / 4;
+    const int frames = static_cast<int>(2 * 3.14159265358979 / omega * 50);
+    int event = 0;
+    int still = 0;   // frames running with no step
+    int stalls = 0;  // two or more of them, then a step of two counts or more
+    int cuts = 0;    // one, then a step of two counts or more
+    double worst = 0.0;
+    for (int n = 1; n <= frames; ++n) {
+        while ((event + 1) / hz <= n / 50.0) guest.follower.point_at(at(++event / hz));
+        const size_t asked = guest.mouse.requests.size();
+        guest.frame();
+        int step = 0;
+        for (size_t i = asked; i < guest.mouse.requests.size(); ++i) {
+            step = std::max({step, std::abs(guest.mouse.requests[i].x),
+                             std::abs(guest.mouse.requests[i].y)});
+        }
+        if (n > 25) {
+            if (step >= 2 && counts_a_frame < 1.5) {
+                stalls += still >= 2;
+                cuts += still == 1;
+            }
+            worst = std::max(worst, std::abs(std::hypot(guest.x - centre.x, guest.y - centre.y) -
+                                             radius));
+        }
+        still = step == 0 ? still + 1 : 0;
+    }
+    INFO(stalls << " stalls, " << cuts << " single frames of none then two, " << worst
+                << " units from the circle at most");
+    // A pointer that truncates its steps short of the hand, behind a hand
+    // going a count a frame, now and then finds it just under a count away
+    // and waits a frame: 3 and 4 a circle measured at 200 units a second, 5
+    // and 7 before, with 1 and 3 stalls; at 100, 9 and 11 stalls before.
+    CHECK(stalls == 0);
+    CHECK(cuts <= 4);
+    CHECK(worst <= 4.0 + std::sqrt(2.0));  // within a count, and the reports' unit either way
+}
