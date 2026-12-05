@@ -1357,6 +1357,9 @@ beebium-model-b capture-screenshot --output <filepath> [options]
 | `--border <pixels>` | Black border around the image (default: 20) |
 | `--crop <mode>` | `none` (default) or `auto` |
 
+The PNG applies the same progressive-mode height doubling as the clients, so
+every mode captures at the same picture size.
+
 `--crop auto` crops to the screen's content -- a boot banner typically sits
 top-left in a mostly black frame -- and enlarges it to the same image size and
 border a `--crop none` thumbnail would have, so a thumbnail set stays uniform in

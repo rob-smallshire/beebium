@@ -11,7 +11,11 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 // A machine's screen as a PNG: the one capture path for capture-screenshot,
-// preset thumbnails and a saved machine's thumbnail.png.
+// preset thumbnails and a saved machine's thumbnail.png. It composes the
+// picture as the clients do (client specification 6.2): a progressive frame
+// is doubled in height and an interlaced frame used as it is, so every mode
+// captures at the same picture size (#333). The pixel aspect, which 6.3 makes
+// the user's choice in a client, is not applied.
 
 #pragma once
 
@@ -30,7 +34,8 @@ namespace beebium::server {
 
 // Writes the frame `frame_buffer` holds to `filepath` as a PNG, atomically:
 // scaled from the logical frame to the display size, inside a black border
-// of `border_pixels`. With `crop_auto` the screen's content is found and
+// of `border_pixels`. The display height is the frame's scanline count, so a
+// progressive (non-interlaced) frame is written at twice it. With `crop_auto` the screen's content is found and
 // enlarged to the same size, keeping the frame's aspect ratio and resampling
 // with a filter (Lanczos-3) rather than replicating pixels; without it the
 // whole frame is scaled nearest-neighbour. Returns false, writing nothing,
@@ -47,7 +52,9 @@ inline bool write_frame_png(const FrameBuffer& frame_buffer, const std::filesyst
     const std::size_t stride_pixels = frame_buffer.stride_pixels();
 
     const std::uint32_t display_width = metadata.display_width;
-    const std::uint32_t display_height = metadata.display_height;
+    // A progressive frame's lines are doubled, as the clients double them.
+    const std::uint32_t display_height =
+        metadata.interlaced ? metadata.display_height : 2 * metadata.display_height;
     const std::uint32_t border = border_pixels;
     const std::uint32_t output_width = display_width + 2 * border;
     const std::uint32_t output_height = display_height + 2 * border;

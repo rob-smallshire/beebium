@@ -2334,6 +2334,16 @@ if(BEEBIUM_BUILD_SERVICE)
     )
     catch_discover_tests(test_screenshot_crop)
 
+    # write_frame_png: progressive frames doubled to the interlaced height (#333).
+    add_executable(test_frame_png test_frame_png.cpp)
+    target_link_libraries(test_frame_png PRIVATE
+        beebium_server_headers
+        beebium_core
+        stb_image_write
+        Catch2::Catch2WithMain
+    )
+    catch_discover_tests(test_frame_png)
+
     # Separable Lanczos-3 image resampler (pure header, no machine).
     add_executable(test_image_resample test_image_resample.cpp)
     target_link_libraries(test_image_resample PRIVATE
