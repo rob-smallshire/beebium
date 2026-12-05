@@ -267,12 +267,23 @@ The hand's position is taken over the last five frames (a tenth of a
 second, in which 60 Hz and 120 Hz host reports fall evenly) and the step
 aims at the window's estimate of where the hand is now, with no lead: a
 lead of a frame's motion overshot every sudden stop by that much and came
-back. The hand has stopped when every report in the window is within 3
-units of the latest or the last frame's movement is under half the
-window's average; then the window is cleared and the aim is the target
-itself, and the pointer moves again only for 1.5 counts or more, so a
-unit of trackpad jitter cannot tip a pointer resting short across the
-one-count line. The cost of no lead is trailing: worst 21 units on the
+back. The hand is at rest when the window spans at least three frames and every
+report of the last three lies within 3 units of the latest; a hand going
+two counts a frame or more that moved no further than that in the frame
+just gone has also stopped. Only then does the pointer move again only for
+1.5 counts or more, so a unit of trackpad jitter cannot tip a pointer
+resting short across the one-count line. The first form of the rule also
+called a hand stopped when one frame's movement fell under half the
+window's average, which a unit of jitter does on a slow hand: at 200
+units/s (a count a frame, a freehand circle drawn over five seconds) it
+fired 128 times in three circles, cleared the window, held the pointer
+for 1.5 counts and then stepped straight at the hand, cutting a chord
+inside the curve each time; at 100 units/s it fired on nearly every frame.
+Restricting the shortcut to hands at two counts a frame or more took the
+stalls to none at every speed. A one-frame unevenness of a count remains
+at exactly a count a frame, where an error of 3.9 units truncates to
+nothing and the next frame's 8.6 to two; rounding instead dithered seven
+to fourteen times as often, so truncation stays. The cost of no lead is trailing: worst 21 units on the
 600 units/s circle against the AMX ROM (17.8 on the model guest), judged
 invisible with the host cursor hidden where going past and back was not.
 Converged is still judged from the raw target. The first version took the last frame's delta as the speed, and
