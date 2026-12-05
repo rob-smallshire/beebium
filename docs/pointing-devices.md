@@ -247,9 +247,26 @@ without a sidecar. With a sidecar or a cache entry the pointer is followed
 within 0.2 s of emulated time. No address is in Beebium's code.
 
 **The follower** (`PointerFollower`): a position sets the target; every
-frame while a target is set the error between target and observed position
-is turned into counts through the gain, with the remainder carried, so a
-count the ROM lost is requested again. Converged means the observed
+frame while a target is set a step is planned afresh from where the guest's
+pointer is observed. The step goes straight towards the target, both axes
+proportioned to the error vector so a diagonal is one line with both axes
+arriving together, and is no longer than R, the counts an axis passes to the
+guest in a frame (the device's counts a second over 50: 19.5 for the RB2,
+9.8 for the AMX), so the device is left owing at most R and a turn of the
+hand takes effect within two frames. Counts passed in the frame just gone
+that the word does not yet show are taken as in flight and not asked for
+twice; older ones it never shows were lost and are asked for again. The
+target's movement over the last frame is added as feedforward, so the guest
+keeps pace with a moving hand rather than trailing a frame behind (worst
+trailing on the model guest at 600 units/s round a circle: 5.8 units with
+it, 17 without), ignored when it exceeds R on either axis, since such a jump
+is an arrival or a flick and would drive the pointer a step past. A held
+axis drops out of the proportioning so it cannot stall the other. The old
+law, which requested the whole error into the device's queue of up to 512
+counts, traced a diagonal as a 45-degree run then a straight one, could not
+be re-aimed for half a second once the hand turned, and against the AMX ROM
+trailed a 600 units/s circle by a median 23.7 units; the new one trails by
+11.3 (p95 24, max 27), with the client's polling lag included. Converged means the observed
 position is within 32 graphics units, one MODE 4 character cell, of the
 target; a moving hand leaves the guest a frame behind, measured at 7 to 22
 units, so a tighter definition was never true while moving. Constrained
