@@ -3048,10 +3048,15 @@ computes a mapping of its own. In hover mode the host cursor is visible
 (milestone 2); when the server reports the guest taking the pointer
 (milestone 3) the client hides the host cursor over the display and shows it
 again when the guest is not, never on the strength of recognising a drawn
-pointer, and a "Show Host Pointer" toggle on the View menu shows it on
-demand. Nothing announces the constrained state; the reappearing host cursor
-does. The host cursor is never warped. Ending the stream releases every
-button.
+pointer. A "Host Pointer" submenu on the View menu holds three exclusive
+states, "Hidden", "Shown When Apart" and "Shown", persisted per client with
+the other View settings; "Shown When Apart" is the default and is the rule
+just described, "Shown" shows the host cursor over the display always, and
+"Hidden" hides it over the display always, apart or not, the follower
+unchanged in every state. Nothing announces the constrained state; in the
+default state the reappearing host cursor does, and a user who chooses
+"Hidden" gives up that cue, which is the trade the state offers. The host
+cursor is never warped. Ending the stream releases every button.
 
 Conformance:
 
@@ -3064,6 +3069,11 @@ Conformance:
   on disconnect
   and window close; no client test touches the real cursor (a seam with a
   fake, the production implementation unreachable from tests).
+- MANDATORY: the View menu's "Host Pointer" submenu offers exactly the three
+  states "Hidden", "Shown When Apart" and "Shown", one checked, "Shown When
+  Apart" the default; the state persists across launches; "Hidden" and
+  "Shown" never depend on the server's flags and "Shown When Apart" depends
+  on nothing else; the state never affects what is sent to the server.
 - MANDATORY where the client raises a control bar on mouse motion in
   immersive mode (the Linux client's exit bar): not while the machine has a
   pointing device, since the motion is the guest's; the keyboard shortcuts

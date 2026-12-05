@@ -348,9 +348,14 @@ over the letterbox, outside the view, while constrained, while the guest is
 still catching up, and whenever no observer exists. Hiding is a transparent
 per-view cursor installed through the view's cursor rects, never
 `NSCursor.hide()`, so AppKit confines it to the view and restores the real
-cursor on leaving, deactivation, close and disconnect. "Show Host Pointer",
-a checkmark on the View menu persisted in the user defaults and off by
-default, shows it always, the loop unchanged; it is the one reveal control.
+cursor on leaving, deactivation, close and disconnect. The View menu's
+"Host Pointer" submenu (spec 15) holds the three states "Hidden", "Shown
+When Apart" and "Shown", persisted in the user defaults, "Shown When Apart"
+the default and the rule above; "Shown" shows the cursor always and
+"Hidden" hides it over the display always, the loop unchanged in each. It
+replaced the "Show Host Pointer" checkmark on 2026-12-05, once the paced
+emission made the following good enough that a user may choose to forgo
+the reappearing cursor.
 Nothing announces the constrained state: the host cursor reappearing at a
 distance from a pointer held at a dialog's boundary explains itself. No
 decision is debounced in the client: the server's flags carry the
@@ -379,9 +384,10 @@ that follows reach the selection and never the guest, Alt held alone still
 moves the guest's pointer, and the host cursor shows while a selection is
 live. Hiding is a blank cursor on the display widget alone, composed with
 immersive mode's idle hide so that either may hide and the cursor shows only
-when neither wants it hidden; "Show Host Pointer" is a checkable action on
-the View menu persisted in the client settings, off by default, and does not
-stop the idle hide. In immersive mode, while the machine has a pointing
+when neither wants it hidden; the View menu's "Host Pointer" submenu holds
+the same three exclusive states as on macOS, persisted in the client
+settings, "Shown When Apart" the default, and "Shown" does not stop the
+idle hide. In immersive mode, while the machine has a pointing
 device, mouse motion does not raise the exit bar (it would sit over an AMX
 desktop's menu bar); the keyboard shortcuts leave immersive mode and show
 the sidebar and status bar. Without a pointing device the bar behaves as

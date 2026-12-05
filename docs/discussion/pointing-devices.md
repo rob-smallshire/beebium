@@ -470,7 +470,12 @@ whenever it is over the machine view. Transitions:
   a "Show Host Pointer" toggle on the existing View menu (a state control,
   with the Linux equivalent on its View menu) keeps the host cursor visible
   over the display at all times, the guest pointer sitting under it; the
-  loop is unchanged. It is also the debugging view of the loop. A held
+  loop is unchanged. It is also the debugging view of the loop. Amended
+  2026-12-05, once the paced emission made the following good enough: the
+  toggle became a "Host Pointer" submenu of three exclusive states, "Hidden",
+  "Shown When Apart" (the default, the ownership rule) and "Shown"; "Hidden"
+  trades away the reappearing cursor that announces the constrained state,
+  a trade only worth offering when the guest rarely falls behind. A held
   modifier that reveals the cursor was built and dropped: Command, the
   natural key on macOS, already freezes the display for screen-text
   selection, and rather than find another key for a feature of unproven use
