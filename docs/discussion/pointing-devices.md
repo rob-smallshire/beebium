@@ -284,11 +284,18 @@ In decreasing fidelity, tried in this order, with the choice reported in
    since the likeliest cause is the guest software changing hands. The
    descriptor (addresses, width, gain, units, ranges) is library metadata,
    not code: a driver ROM's sidecar in `roms/` carries the ROM's pair and an
-   application disc's sidecar its own copy, so a stock preset starts warm
-   and nothing is baked into Beebium; a per-user cache holds only what the
-   search found for software without a sidecar; precedence is sidecar, then
-   cache, then search, and every descriptor is validated before the loop
-   trusts it. Which survivor to follow when the two
+   application disc's sidecar a list, one entry per program on it that keeps
+   a position (a disc may hold several programs with several mechanisms, and
+   the BBC has no notion of a process, so the server cannot tell which is
+   running and tries every entry; a `program` name on an entry is for the
+   reader), so a stock preset starts warm and nothing is baked into Beebium;
+   a per-user cache holds only what the search found for software without a
+   sidecar; precedence is sidecar, then cache, then search, and every
+   descriptor is validated before the loop trusts it. Known descriptors and
+   what the search has found since power-on are recalled on every batch
+   while nothing is tracked, never after a pause and never dropped for
+   missing, since that recall is far cheaper than a scan and is what lets a
+   program started later cohere within a batch (Rob, 2026-12-05). Which survivor to follow when the two
    disagree, the ROM's or the application's with its own clamping, is a
    measurement for milestone 3: the one whose clamping matches what the
    screen shows, which the sprite observer arbitrates when it exists, and

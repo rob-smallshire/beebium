@@ -138,6 +138,20 @@ ROM's, so at "Press RETURN or Centre button" the centre button does nothing
 its own routine regardless and gets the ball and all three buttons either
 way. The disc does not need the ROM.
 
+The Softball disc holds four drivers in three shapes, all on one IRQ1V and
+EVNTV skeleton. TBALL (built into INTRO, the UTILS option of that name, and
+the saved copies CURS, DCODE, ECODE, FCODE and MCODE) turns every eight
+counts into a cursor key through OSBYTE &99 and the buttons into DELETE,
+RETURN and COPY; its two bytes are accumulators reset at eight, so the menus
+have no position and nothing for the loop to follow, and the host cursor
+rightly stays visible there. JOYSTICK writes two 8-bit values into the MOS
+ADC results at &2BA to &2BD so ADVAL sees the ball. DIRECT keeps 16-bit X
+and Y at code+3 and code+5 and the buttons at code+7, relocatable to &900,
+&A00, &B00, &C00 or an address of the user's, free-running; Paintball
+installs the same layout at &900 clamped to 0 to 635 and 0 to 507, which is
+the disc's one sidecar entry. INTRO insists on BREAK before Paintball because
+PBALL overwrites &900, where INTRO's driver lives.
+
 ## PointerService
 
 `pointer.proto`. Adding it changed the protocol fingerprint.
@@ -201,18 +215,31 @@ scanning frame costs up to a millisecond on a Master. Tracking, it reads
 only the found words each batch (under a microsecond a frame); a word that
 ignores counts in both directions is dropped and the search resumes, trying
 the known descriptors first, since the likeliest cause is the guest software
-changing hands. Only 16-bit words in graphics units are found by the search; a `pixels`
+changing hands. The recall is immediate and on every batch while nothing is
+tracked: the known and remembered words are tried alone for two batches,
+then with a scan of RAM alongside, and the pause between scans applies to
+the scan only. A sidecar's word is never dropped for moving wrongly (a clamp
+at an edge, or a count the guest read the wrong way through a long plot);
+it is set aside only when it ignores counts both ways or another word is
+tracked, and is tried again the moment tracking is lost. To pass, a known
+word must move by at least half the counts, since half of another word can
+step by one unit. What the search found since power-on keeps the two-miss
+rule but is likewise recalled before any scan. So a program started later
+(Paintball CHAINed from the Softball menu) is followed within a batch of its
+first move, measured at two batches after any still spell. Only 16-bit words in graphics units are found by the search; a `pixels`
 descriptor from a sidecar is followed too, its `ranges` giving the word's
 values at the display's left, right, top and bottom edges (either pair may
 descend, as Paintball's Y does), mapped linearly onto the frame. Software
 that keeps its pointer in other units and has no sidecar stays open loop.
 
 **Descriptors come from the library first.** A ROM's or a disc's sidecar may
-carry a `pointer` block (`docs/library-manifest.md`) saying where its
-software keeps the position; the server reads every fitted library ROM's and
-mounted library disc's descriptor on attach and tries it before anything
-else, validated against the counts it emits before the loop trusts it. An
-off-by-one descriptor is rejected and the search takes over. Next comes the
+carry a `pointers` list (`docs/library-manifest.md`), one entry per program
+on the image that keeps a position; the server reads every fitted library
+ROM's and mounted library disc's entries on attach and tries them all before
+anything else, validated against the counts it emits before the loop trusts
+one. An entry's `program` name is for the reader: the server cannot know
+which program is running, so it tries every entry. An off-by-one descriptor
+is rejected and the search takes over. Next comes the
 per-user cache, `pointer-variables.json` in the per-user directory, keyed by
 a hash of the fitted ROMs' SHA-1s with the MOS included, written when the
 server stops normally and holding only what the search found for software

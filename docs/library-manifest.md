@@ -95,7 +95,7 @@ One JSON object per file. Field order is as below by convention.
 | `provides` | `rom` | no | What the ROM offers to the machine, the mirror of `requires`; see below. Today one key, `filing_system`, which lets a floppy's `requires.filing_system` be matched against the fitted ROMs. |
 | `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is for: the machines a curator would offer it on, drawn from where it works and where it is useful. Not a compatibility claim in either direction; ADFS 1.30 would run on a Master and is listed for the B and B+ only, because the Master has its own. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says, and only when the machine does not already have it. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." |
 | `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
-| `pointer` | `rom`, `floppy-disc` | no | Where the software keeps its pointer position, for the pointing-device loop (`docs/pointing-devices.md`): a driver ROM's own pair (the AMX Super ROM's OSWORD 64 coordinates) or an application's copy. See "The pointer descriptor" below. Metadata, so that no address is baked into Beebium. |
+| `pointers` | `rom`, `floppy-disc` | no | Where the software keeps its pointer position, for the pointing-device loop (`docs/pointing-devices.md`): a list of descriptors, one per program on the image that keeps a position, each a driver ROM's own pair (the AMX Super ROM's OSWORD 64 coordinates) or an application's copy. See "The pointer descriptors" below. Metadata, so that no address is baked into Beebium. |
 
 Model ids are the server's own: `model-b`, `model-b-plus`,
 `model-b-plus-128k`, `model-b-romram`, `model-b-atpl-sidewise`,
@@ -171,20 +171,26 @@ same shape, and so that a key can be added when tapes start to differ in
 what they need.
 
 
-### The pointer descriptor
+### The pointer descriptors
 
-A `pointer` object says where the software keeps the position of its
-pointer, so the server can observe the guest's pointer and drive the
-emulated mouse to where the host's is (the correspondence loop of
-`docs/pointing-devices.md`). A ROM carries its own pair; an application
-disc carries its copy when it keeps one with its own clamping. The server
-tries a fitted ROM's or a mounted disc's descriptor before its per-user
-discovery cache and before searching memory, and validates it against the
-counts it emits before the loop trusts it, so a stale descriptor costs a
-moment and nothing more.
+`pointers` is a list of descriptor objects saying where the software keeps
+the position of its pointer, so the server can observe the guest's pointer
+and drive the emulated mouse to where the host's is (the correspondence loop
+of `docs/pointing-devices.md`). A ROM carries its own pair; an application
+disc carries one entry for each program on it that keeps a position with its
+own clamping. A disc may hold several programs with several mechanisms (the
+Softball disc's menus turn the ball into cursor keys and keep no position at
+all, while its Paintball keeps a clamped pair), and the server cannot tell
+which program is running, since the BBC has no notion of a process, so it
+tries every entry on every attempt, before its per-user discovery cache and
+before searching memory, and validates each against the counts it emits
+before the loop trusts it. A stale entry costs a moment and nothing more. A
+known entry that stops following is kept and tried again the moment the loop
+loses what it was tracking, so a program started later is found at once.
 
 | Key | Values | Meaning |
 |---|---|---|
+| `program` | text | Which program on the image this entry belongs to, for the reader only: the server cannot know which program is running and uses the name for nothing. Omitted for a ROM, whose entry is its own. |
 | `x`, `y` | `{ "address": "&0DA6", "width": 2 }` | The variable's address, as `&` hex, and its width in bytes (1 or 2, little-endian). |
 | `address_space` | `main`, `shadow`, `sideways:<slot>` | Where the addresses are read; `main` when absent. |
 | `gain` | a number | Units the variable moves per mouse count: 4 for the AMX ROM at its default `*SENSITIVITY 2`. |
