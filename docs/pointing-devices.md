@@ -270,7 +270,9 @@ law, which requested the whole error into the device's queue of up to 512
 counts, traced a diagonal as a 45-degree run then a straight one, could not
 be re-aimed for half a second once the hand turned, and against the AMX ROM
 trailed a 600 units/s circle by a median 23.7 units; the new one trails by
-11.3 (p95 24, max 27), with the client's polling lag included. Converged means the observed
+11.3 (p95 24, max 27), with the client's polling lag included. Confirmed by
+hand in Paintball on macOS with a touchpad: smoother movement, the zig-zag
+gone (2026-12-05). Converged means the observed
 position is within 32 graphics units, one MODE 4 character cell, of the
 target; a moving hand leaves the guest a frame behind, measured at 7 to 22
 units, so a tighter definition was never true while moving. Constrained
