@@ -18,6 +18,7 @@
 #include "PointerEstimate.hpp"
 #include "PointerSpace.hpp"
 #include "PointerVariableSearch.hpp"
+#include "QuadratureEngine.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -39,9 +40,9 @@ struct PointerFollowerFrame {
     std::optional<GraphicsPoint> target;    // the host's pointer
     bool observed = false;                  // the guest's coordinates are read
     std::optional<GraphicsPoint> position;  // the guest's pointer, as read
-    GraphicsPoint carried{0, 0};            // counts not yet asked for
+    GraphicsPoint carried{0, 0};            // unused by the servo, which carries nothing
     GraphicsPoint error{0, 0};              // the target less the position, in units
-    const char* state = "unobserved";       // near, far, far-held; the servo's own
+    const char* state = "unobserved";       // steering, or held
     PointerCounts asked{0, 0};              // since the frame before, of every kind
     PointerCounts owed{0, 0};               // at the start of the frame
     bool converged = false;
@@ -52,31 +53,13 @@ struct PointerFollowerFrame {
 
 // Keeps the guest's pointer under the host's, by moving a pointing device.
 //
-// It works as a mouse does. Each movement of the host's pointer becomes
-// counts by the guest's gain, the fraction carried to the next movement, so
-// that however slowly the hand goes, its own path is what the guest's pointer
-// draws; a count is asked for only once the fraction passes half a count and
-// the unit a still hand is reported to wander. Once the guest's coordinates
-// have been found in its RAM, where its pointer is seen to be adds a bias to
-// that motion: a share of the error beyond what a count and that unit allow,
-// and only on an axis the hand moved in the frame, so that a still hand moves
-// nothing, ever. The bias is no more than a quarter of the hand's motion, so
-// that the pointer always goes with the hand. Counts the guest loses, reads
-// the wrong way, or keeps from going past an edge become an error the next
-// movement closes; nothing is banked, the device never being left owing more
-// than two frames of counts. This replaced a position servo, which
-// steered at the error itself: every threshold it needed misbehaved where the
-// error hovers about a count, which is slow, careful drawing. Until the
-// coordinates are found there is no bias.
+// Once the guest's own coordinates have been found in its RAM, each frame asks
+// for the counts still missing, so one the guest lost is asked for again. Until
+// then it goes by an estimate.
 //
-// All that is the law while the pointers are near. When they are more than
-// two character cells apart, as when the host's pointer arrives over the
-// display, the host's cursor is shown, and the guest's pointer is brought to
-// it at a frame of counts a frame, both axes together, whether or not the
-// hand moves, until within a count; an axis the pointer will not come along,
-// at an edge or in a program not reading the mouse, is tried again every
-// half second while the hand is still on it, so that nothing is pushed into
-// a clamp. A drawing hand never gets so far from the pointer.
+// A law that sent the hand's motion first and only a bias towards the error
+// was tried against recorded hands, and lost: a guest that misreads counts
+// opens an error that only asking for the whole of it again closes (#211).
 //
 // Not thread safe.
 class PointerFollower {
@@ -98,33 +81,23 @@ public:
     // The host's pointer is here.
     void point_at(GraphicsPoint target) {
         target_ = target;
-        if (last_report_) {
-            move(target.x - last_report_->x, target.y - last_report_->y);
-        } else if (!observed_) {
-            estimate_.arrive(target);
-        }
-        last_report_ = target;
+        if (!observed_) request(estimate_.move_to(target));
     }
 
     // The host's pointer moved by this many graphics units.
     void move_by(double dx, double dy) {
         target_.reset();
-        last_report_.reset();
-        move(dx, dy);
+        request(estimate_.move_by(dx, dy));
     }
 
     // The host's pointer is not over the display.
     void leave() {
         target_.reset();
-        last_report_.reset();
-        far_ = false;
         estimate_.lose_contact();
         for (Axis* axis : {&x_, &y_}) {
-            axis->carried = 0.0;
-            axis->moved = 0.0;
+            axis->blocked_at.reset();
             axis->held = false;
             axis->last_position.reset();
-            axis->unblock();
         }
     }
 
@@ -143,29 +116,14 @@ public:
         bool constrained = false;
         if (observed_) {
             estimate_.place({x->position, y->position}, x->units_per_count,
-                            y->units_per_count, estimate_.in_contact());
-            x_.watch(*x, x_emitted);
-            y_.watch(*y, y_emitted);
+                            y->units_per_count, target_.has_value());
             if (target_) {
-                const double x_off = std::abs(target_->x - x->position);
-                const double y_off = std::abs(target_->y - y->position);
-                x_.within_cell = x_off <= CELL_UNITS;
-                y_.within_cell = y_off <= CELL_UNITS;
-                if (!far_ && (x_off > FAR_UNITS || y_off > FAR_UNITS)) {
-                    far_ = true;
-                    for (Axis* axis : {&x_, &y_}) axis->unblock();
-                }
-                if (far_) {
-                    approach(*x, *y, owed);
-                } else {
-                    request({x_.bias(*x, target_->x, owed.x), y_.bias(*y, target_->y, owed.y)});
-                }
+                request({x_.steer(*x, target_->x, x_emitted, owed.x),
+                         y_.steer(*y, target_->y, y_emitted, owed.y)});
                 converged = x_.within_cell && y_.within_cell;
                 constrained = (x_.held && !x_.within_cell) || (y_.held && !y_.within_cell);
             }
         }
-        x_.moved = 0.0;
-        y_.moved = 0.0;
         converged_.update(converged);
         constrained_.update(constrained);
         if (!observed_) converged_ = constrained_ = {};
@@ -178,9 +136,8 @@ public:
             if (target_) {
                 last_frame_.error = {target_->x - x->position, target_->y - y->position};
             }
-            last_frame_.state = !far_ ? "near" : x_.blocked || y_.blocked ? "far-held" : "far";
+            last_frame_.state = x_.blocked_at || y_.blocked_at ? "held" : "steering";
         }
-        last_frame_.carried = {x_.carried, y_.carried};
         last_frame_.asked = asked_;
         last_frame_.owed = owed;
         last_frame_.converged = converged_.value;
@@ -211,117 +168,51 @@ private:
     // Counts the guest may ignore before it is taken to be holding its pointer.
     // A program polling OSWORD 64 without pause loses runs of them.
     static constexpr int64_t COUNTS_TO_BLOCK = 48;
+    // How long to leave a blocked pointer before trying it again, in case the
+    // counts were only lost.
+    static constexpr int FRAMES_TO_RETRY = 25;
     // A MODE 4 character cell. The guest is a frame behind a moving hand, so
     // anything much closer would be reached only when the hand stopped.
     static constexpr double CELL_UNITS = 32.0;
     // A tenth of a second.
     static constexpr int FRAMES_TO_SETTLE = 5;
-    // How often frame() is called.
-    static constexpr double FRAMES_PER_SECOND = 50.0;
-    // The share of the error, in counts, added to a frame's motion.
-    static constexpr double BIAS_GAIN = 0.3;
-    // The most that share may be, as a part of the hand's motion in the
-    // frame: a quarter, unseen in the drawing.
-    static constexpr double BIAS_SHARE = 0.25;
-    // Further apart than this, the guest's pointer is brought to the host's.
-    static constexpr double FAR_UNITS = 2 * CELL_UNITS;
-    // How long a pointer that would not come is left before it is tried
-    // again: half a second.
-    static constexpr int FRAMES_TO_RETRY = 25;
-    // How far a hand at rest is reported to wander either way, in graphics
-    // units.
-    static constexpr double WANDER_UNITS = 1.0;
-    // The frames of counts the device may be left owing.
-    static constexpr double FRAMES_OWED = 2.0;
 
     struct Axis {
         PointerVariableSearch search;
         int64_t requested = 0;
-        double carried = 0.0;  // the fraction of a count, of motion and bias, not yet asked for
-        double moved = 0.0;    // the hand's motion this frame, in counts
         std::optional<double> last_position{};
         int64_t emitted_at_last_move = 0;
-        bool held = false;  // counts passed without the pointer moving
-        bool within_cell = false;
-        bool blocked = false;  // the pointer would not come, so it is not sent
+        std::optional<double> blocked_at{};  // how far off the target was
         int frames_blocked = 0;
-        std::optional<double> tried_from{};  // where it was when last tried
+        bool held = false;  // blocked, and not moved since
+        bool within_cell = false;
 
-        void unblock() {
-            blocked = false;
-            frames_blocked = 0;
-            tried_from.reset();
-        }
-
-        // The whole counts that would bring the pointer to the hand on this
-        // axis, once the counts owed have arrived; none while it is blocked,
-        // but for a try every half second while the hand is still on it.
-        double wanted(const PointerVariableSearch::Found& found, double target, int32_t owed) {
+        // The counts to ask for.
+        int32_t steer(const PointerVariableSearch::Found& found, double target, int64_t emitted,
+                      int32_t owed) {
             const double error = target - found.position;
-            if (tried_from) {
-                if ((found.position - *tried_from) * error > 0) unblock();
-                tried_from.reset();
-            }
-            if (!blocked && held) {
-                blocked = true;
-                frames_blocked = 0;
-            }
-            if (blocked) {
-                ++frames_blocked;
-                if (moved != 0.0 || frames_blocked % FRAMES_TO_RETRY != 0) return 0.0;
-                tried_from = found.position;
-            }
-            return std::trunc(error / found.units_per_count - owed);
-        }
-
-        // The hand moved by this many counts: the whole counts of it, and of
-        // any fraction carried.
-        int32_t motion(double counts, double units_per_count) {
-            moved += counts;
-            return carry(counts, units_per_count);
-        }
-
-        // The whole counts of what is carried, with this added. A count is
-        // asked for only once the fraction passes half a count and the unit
-        // a still hand is reported to wander, so that such a hand moves
-        // nothing; going back, the hand goes that unit either way, twice,
-        // before the pointer follows.
-        int32_t carry(double counts, double units_per_count) {
-            carried += counts;
-            const double past = 0.5 + WANDER_UNITS / units_per_count;
-            double whole = 0.0;
-            if (carried > past) whole = std::ceil(carried - past);
-            if (carried < -past) whole = -std::ceil(-carried - past);
-            carried -= whole;
-            return static_cast<int32_t>(whole);
-        }
-
-        // Whether the guest is holding its pointer, as a status only.
-        void watch(const PointerVariableSearch::Found& found, int64_t emitted) {
-            if (found.position != last_position) {
+            within_cell = std::abs(error) <= CELL_UNITS;
+            const bool arrived = std::abs(error) <= found.units_per_count;
+            if (found.position != last_position || arrived) {
                 last_position = found.position;
-                emitted_at_last_move = emitted;
                 held = false;
-            } else if (std::llabs(emitted - emitted_at_last_move) >= COUNTS_TO_BLOCK) {
+                try_again(emitted);
+            } else if (blocked_at && (std::abs(error) < *blocked_at ||
+                                      ++frames_blocked >= FRAMES_TO_RETRY)) {
+                try_again(emitted);
+            }
+            if (!blocked_at && std::llabs(emitted - emitted_at_last_move) >= COUNTS_TO_BLOCK) {
+                blocked_at = std::abs(error);
+                frames_blocked = 0;
                 held = true;
             }
+            if (blocked_at) return -owed;
+            return static_cast<int32_t>(error / found.units_per_count) - owed;
         }
 
-        // The counts of bias to add to this frame's motion: a share of how
-        // far the guest's pointer will be from the hand once the counts owed
-        // have arrived, beyond the half count it can be no nearer than and
-        // the unit a still hand is reported to wander; no more than a part of
-        // the hand's motion this frame; and none on an axis the hand did not
-        // move. Without the half count and the unit, a hand still between
-        // two counts would have the pointer go from one to the other and back.
-        int32_t bias(const PointerVariableSearch::Found& found, double target, int32_t owed) {
-            if (moved == 0.0) return 0;
-            const double off = target - found.position - owed * found.units_per_count;
-            const double near = found.units_per_count / 2 + WANDER_UNITS;
-            const double error =
-                std::copysign(std::max(std::abs(off) - near, 0.0), off) / found.units_per_count;
-            const double most = BIAS_SHARE * std::abs(moved);
-            return carry(std::clamp(BIAS_GAIN * error, -most, most), found.units_per_count);
+        void try_again(int64_t emitted) {
+            blocked_at.reset();
+            emitted_at_last_move = emitted;
         }
     };
 
@@ -338,61 +229,31 @@ private:
         }
     };
 
-    // The pointer is brought straight to the host's, both axes arriving
-    // together, at a frame of counts a frame, whether or not the hand moves.
-    // Arrived within a count, the bias takes over again.
-    void approach(const PointerVariableSearch::Found& x, const PointerVariableSearch::Found& y,
-                  PointerCounts owed) {
-        double x_counts = x_.wanted(x, target_->x, owed.x);
-        double y_counts = y_.wanted(y, target_->y, owed.y);
-        const double most = std::max(std::abs(x_counts), std::abs(y_counts));
-        const double reach = std::floor(device_.counts_per_second() / FRAMES_PER_SECOND);
-        if (most > reach) {
-            x_counts = std::trunc(x_counts * reach / most);
-            y_counts = std::trunc(y_counts * reach / most);
-        }
-        if (most == 0.0 && !x_.blocked && !y_.blocked) {
-            far_ = false;
-            return;
-        }
-        request({static_cast<int32_t>(x_counts), static_cast<int32_t>(y_counts)});
-    }
-
-    void move(double dx, double dy) {
-        const double x_units = estimate_.x_units_per_count();
-        const double y_units = estimate_.y_units_per_count();
-        request({x_.motion(dx / x_units, x_units), y_.motion(dy / y_units, y_units)});
-    }
-
-    // No more than the device can pass in a couple of frames is left owing;
-    // the rest is dropped.
+    // Only what the device will take, so that what it owes tells what it has
+    // emitted.
     void request(PointerCounts counts) {
         const auto owed = device_.owed();
-        const auto most =
-            static_cast<int32_t>(FRAMES_OWED * device_.counts_per_second() / FRAMES_PER_SECOND);
-        counts.x = std::clamp(owed.x + counts.x, -most, most) - owed.x;
-        counts.y = std::clamp(owed.y + counts.y, -most, most) - owed.y;
+        const int32_t most = QuadratureConfig{}.max_owed;
+        counts.x = std::clamp(counts.x, -most - owed.x, most - owed.x);
+        counts.y = std::clamp(counts.y, -most - owed.y, most - owed.y);
         if (counts.x == 0 && counts.y == 0) return;
         x_.requested += counts.x;
         y_.requested += counts.y;
         asked_.x += counts.x;
         asked_.y += counts.y;
-        if (!observed_) estimate_.advance(counts);
         device_.move(counts.x, counts.y);
     }
 
     PointingDevice& device_;
     PointerEstimate estimate_;
     std::optional<GraphicsPoint> target_;
-    std::optional<GraphicsPoint> last_report_;
     Axis x_{PointerVariableSearch(static_cast<int>(GRAPHICS_WIDTH))};
     Axis y_{PointerVariableSearch(static_cast<int>(GRAPHICS_HEIGHT))};
     bool observed_ = false;
-    bool far_ = false;  // apart by more than two cells, until brought together
-    PointerCounts asked_{0, 0};  // since the last frame
-    PointerFollowerFrame last_frame_;
     Settled converged_;
     Settled constrained_;
+    PointerCounts asked_{0, 0};  // since the last frame
+    PointerFollowerFrame last_frame_;
 };
 
 }  // namespace beebium

@@ -22,7 +22,6 @@
 #include "beebium/pointing/PointerFollower.hpp"
 #include "beebium/pointing/PointerSpace.hpp"
 #include "beebium/pointing/PointerTrace.hpp"
-#include "beebium/pointing/ServoPointerFollower.hpp"
 
 #include <grpcpp/grpcpp.h>
 
@@ -167,7 +166,7 @@ public:
 private:
     struct State {
         explicit State(PointingDevice& device) : follower(device) {}
-        SelectedPointerFollower follower;  // the law BEEBIUM_POINTER_LAW names, for A/B
+        PointerFollower follower;
         uint64_t last_sequence = 0;
     };
 

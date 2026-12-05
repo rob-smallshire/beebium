@@ -51,7 +51,7 @@ class QuadraturePointerExtension : public PeripheralExtension,
 public:
     // `model` must outlive the extension.
     QuadraturePointerExtension(const QuadraturePointerModel& model, const QuadratureConfig& config)
-        : model_(model), engine_(config), ticks_per_count_(config.ticks_per_count) {}
+        : model_(model), engine_(config) {}
 
     // PeripheralExtension
     std::span<const std::string_view> attaches_to() const override {
@@ -107,13 +107,10 @@ public:
                                     " has no button named " + std::string(button_id) + ".");
     }
     PointerCounts owed() const override { return {engine_.x().owed(), engine_.y().owed()}; }
-    // The engine ticks at 1 MHz.
-    double counts_per_second() const override { return 1.0e6 / ticks_per_count_; }
 
 private:
     const QuadraturePointerModel& model_;
     QuadratureEngine engine_;
-    uint32_t ticks_per_count_;
     PointingDeviceRegistry* registry_ = nullptr;
 };
 

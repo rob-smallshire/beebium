@@ -184,9 +184,6 @@ public:
                     std::cerr << "Cannot open the pointer trace " << trace_filepath << "\n";
                 }
             }
-            if (beebium::SelectedPointerFollower::servo_selected()) {
-                std::cerr << "Following the pointer by the servo law, for comparison only\n";
-            }
 
             std::vector<grpc::Service*> extension_services;
             extension_services.push_back(&controller_service);

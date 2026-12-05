@@ -191,18 +191,10 @@ TEST_CASE("A position moves the guest from the one before", "[pointer][grpc]") {
     CHECK(served.mouse.owed().y == 0);
 
     // One MODE 4 pixel is four units, so one count; y is down on the frame.
-    REQUIRE(served.send({served.at(100, 100), served.at(110, 96)}).ok());
-    CHECK(served.response.events() == 2);
-    CHECK(served.mouse.owed().x == 10);
-    CHECK(served.mouse.owed().y == 4);
-}
-
-TEST_CASE("Motion beyond what the mouse passes in two frames is dropped", "[pointer][grpc]") {
-    // The AMX mouse passes 488 counts a second: 19 in two frames.
-    Served served;
     REQUIRE(served.send({served.at(100, 100), served.at(150, 80)}).ok());
-    CHECK(served.mouse.owed().x == 19);
-    CHECK(served.mouse.owed().y == 19);
+    CHECK(served.response.events() == 2);
+    CHECK(served.mouse.owed().x == 50);
+    CHECK(served.mouse.owed().y == 20);
 }
 
 TEST_CASE("Fractions of a count are carried between positions", "[pointer][grpc]") {
@@ -224,15 +216,15 @@ TEST_CASE("After leaving the display the next position is a new arrival", "[poin
 
 TEST_CASE("A motion is a fraction of the view it was made over", "[pointer][grpc]") {
     Served served;
-    // A twentieth of the view to the right and a thirty-second down.
-    REQUIRE(served.send({served.moved(32, 16)}).ok());
-    CHECK(served.mouse.owed().x == 16);
-    CHECK(served.mouse.owed().y == -8);
+    // A quarter of the view to the right and an eighth down.
+    REQUIRE(served.send({served.moved(160, 64)}).ok());
+    CHECK(served.mouse.owed().x == 80);
+    CHECK(served.mouse.owed().y == -32);
 
     // Half a count at a time.
     const std::vector<PointerEvent> halves(4, served.moved(1, 0, 640, 512));
     REQUIRE(served.send(halves).ok());
-    CHECK(served.mouse.owed().x == 18);
+    CHECK(served.mouse.owed().x == 82);
 }
 
 TEST_CASE("The buttons are held while the stream lasts", "[pointer][grpc]") {
@@ -313,12 +305,12 @@ TEST_CASE("WatchPointerStatus reports on subscribing and on change", "[pointer][
     CHECK_FALSE(status.constrained());
     CHECK(status.last_sequence() == 0);
 
-    REQUIRE(served.send({served.at(100, 100), served.at(110, 96)}).ok());
+    REQUIRE(served.send({served.at(100, 100), served.at(150, 80)}).ok());
     while (status.last_sequence() < 2) REQUIRE(reader->Read(&status));
-    CHECK(status.guest_position().x() == Approx(110));
-    CHECK(status.guest_position().y() == Approx(96));
-    CHECK(status.owed_x() == 10);
-    CHECK(status.owed_y() == 4);
+    CHECK(status.guest_position().x() == Approx(150));
+    CHECK(status.guest_position().y() == Approx(80));
+    CHECK(status.owed_x() == 50);
+    CHECK(status.owed_y() == 20);
     context.TryCancel();
     reader->Finish();
 }
