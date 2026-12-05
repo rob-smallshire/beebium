@@ -319,7 +319,14 @@ search stage per axis) to that file, and `tests/pointer_trace_replay.hpp`
 replays such a file through the follower over the model guest or an
 in-process machine with the AMX ROM, placing each event in its frame by
 time, with meters for stalls, cuts, reversals, flats and convergence lost
-while still. A recorded hand is the test a synthetic path is not. The proto
+while still. A recorded hand is the test a synthetic path is not: two of
+Rob's hands in the ROM's *ART, recorded 2026-12-05 under each law before
+the pacing, are checked in under `tests/assets/pointing/traces/` with a
+README naming the machine and the exercise, and `test_amx_mouse.cpp`
+replays both through the in-process *ART rig on drifting frames, finding
+the circles and the still hold from the events themselves, and asserts no
+misread count, no jerk of 10 units or more and converged throughout (the
+same test counts 20 and 32 misreads with the pacing removed). The proto
 carries no client timestamp, so times are the server's.
 
 **`PointerStatus`** reports the observer in use (`MEMORY` once a hit is
