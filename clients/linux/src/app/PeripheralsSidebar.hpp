@@ -16,7 +16,14 @@
 #include "app/ExtensionViewWidget.hpp"
 #include "connection/PeripheralTree.hpp"
 
+#include "pointer.pb.h"
+
+#include <QString>
 #include <QWidget>
+
+#include <map>
+#include <string>
+#include <vector>
 
 class QLabel;
 class QVBoxLayout;
@@ -32,13 +39,20 @@ class SessionPeripherals;
 // chose, a device on several points shown once with the others as "also:"
 // badges. A node with a UI embeds its panel, subscribed only while the
 // mode shows. The serial port's section carries the on-board serial
-// interface's line. No extension is known by name.
+// interface's line, and a fitted pointing device's entry its button
+// legend (15). No extension is known by name.
 class PeripheralsSidebar : public QWidget {
     Q_OBJECT
 
 public:
     PeripheralsSidebar(SessionPeripherals& peripherals, SessionExtensions& extensions,
                        ExtensionViewWidget::Shares shares, QWidget* parent = nullptr);
+
+    // The machine's pointing devices while the window has them; none once
+    // the connection ends. Each one's entry carries its button legend.
+    void set_pointers(const std::vector<beebium::PointerDescription>& pointers);
+    // One device's streams ended by themselves.
+    void remove_pointer(const std::string& pointer_id);
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -55,6 +69,8 @@ private:
     QWidget* content_;
     QVBoxLayout* layout_;
     QLabel* serial_line_ = nullptr;
+    // By extension instance id.
+    std::map<std::string, QString> legends_;
 };
 
 }  // namespace beebium::linux_client

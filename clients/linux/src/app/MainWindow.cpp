@@ -147,9 +147,9 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
                            session_->sideways(),
                            [this] { return session_->server_shares_filesystem(); }, sidebar_));
     const auto shares = [this] { return session_->server_shares_filesystem(); };
-    sidebar_->add_mode(SidebarMode::peripherals,
-                       new PeripheralsSidebar(session_->peripherals(), session_->extensions(),
-                                              shares, sidebar_));
+    peripherals_mode_ = new PeripheralsSidebar(session_->peripherals(), session_->extensions(),
+                                               shares, sidebar_);
+    sidebar_->add_mode(SidebarMode::peripherals, peripherals_mode_);
     auto* video_mode = new VideoSidebar(sidebar_);
     video_mode->set_settings(display_->video_settings());
     connect(video_mode, &VideoSidebar::changed, display_, &DisplayWidget::set_video_settings);
@@ -1060,6 +1060,7 @@ void MainWindow::build_pointer() {
                     session_->pointers().send(event);
                 });
                 immersive_exit_->set_mouse_in_use(pointer_->attached());
+                peripherals_mode_->set_pointers(attached);
             });
     connect(&pointers, &SessionPointers::status_changed, this,
             [this](const beebium::PointerStatus& status) { pointer_->on_status(status); });
@@ -1067,10 +1068,12 @@ void MainWindow::build_pointer() {
             [this](const std::string& pointer_id) {
                 pointer_->ended(pointer_id);
                 immersive_exit_->set_mouse_in_use(pointer_->attached());
+                peripherals_mode_->remove_pointer(pointer_id);
             });
     connect(&pointers, &SessionPointers::stopping, this, [this] {
         pointer_->detach();
         immersive_exit_->set_mouse_in_use(false);
+        peripherals_mode_->set_pointers({});
     });
     connect(immersive_exit_, &ImmersiveExit::pointer_on_bar, this,
             [this] { pointer_->handle({}); });

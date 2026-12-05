@@ -18,6 +18,8 @@
 
 #include "pointer.pb.h"
 
+#include <QString>
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -33,6 +35,14 @@ using HostButtons = unsigned;
 constexpr HostButtons HOST_BUTTON_LEFT = 1U << 0;
 constexpr HostButtons HOST_BUTTON_MIDDLE = 1U << 1;
 constexpr HostButtons HOST_BUTTON_RIGHT = 1U << 2;
+
+// The device's buttons with the host gestures that reach them, one line for
+// its Peripherals entry (client specification 15): "Execute: click. Move:
+// middle button. Cancel: right-click" for the AMX Mouse. The names are the
+// server's, left to right; the gestures are this client's, the host's
+// left, middle and right buttons, as the display widget reports them. A
+// button past the third has no gesture and is left out.
+QString pointer_button_legend(const beebium::PointerDescription& pointer);
 
 // One mouse event over the display, as the display widget reports it.
 struct HostPointerSample {

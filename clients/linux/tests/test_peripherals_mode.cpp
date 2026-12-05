@@ -23,6 +23,7 @@
 #include "app/Sidebar.hpp"
 
 #include "FakeBeebiumServer.hpp"
+#include "ScriptedPointerService.hpp"
 
 #include <QLabel>
 
@@ -226,6 +227,76 @@ TEST_CASE("No peripherals, a failed listing and the wait each say so", "[periphe
         }));
         CHECK(texts(mode).contains(QStringLiteral("the listing failed")));
     }
+}
+
+namespace {
+
+beebium::ListExtensionsResponse with_mouse() {
+    beebium::ListExtensionsResponse r = listing();
+    auto* user_port = r.add_attachment_points();
+    user_port->set_id("user-port");
+    user_port->set_display_name("User Port");
+    auto* mouse = r.add_extensions();
+    mouse->set_id("amx-mouse");
+    mouse->set_label("AMX Mouse");
+    attach(mouse, "user-port");
+    return r;
+}
+
+const QString AMX_LEGEND = QStringLiteral("Execute: click. Move: middle button. Cancel: right-click");
+
+}  // namespace
+
+TEST_CASE("A fitted pointing device's entry carries its button legend, and only then",
+          "[peripherals][mode][pointer]") {
+    Fixture f(with_mouse());
+    PeripheralsSidebar mode(f.peripherals, f.extensions, [] { return true; });
+    mode.resize(Sidebar::WIDTH, 700);
+    mode.show();
+    REQUIRE(wait_until([&] { return label_with(mode, QStringLiteral("AMX Mouse")) != nullptr; }));
+    CHECK_FALSE(texts(mode).contains(AMX_LEGEND));
+
+    // A widget added to a shown layout shows from the event loop.
+    const auto shows = [&] { return texts(mode).contains(AMX_LEGEND); };
+    mode.set_pointers({amx_mouse()});
+    REQUIRE(wait_until(shows));
+    CHECK(texts(mode).count(AMX_LEGEND) == 1);
+    // One line under the device's name, indented with it, and no tooltip.
+    QLabel* name = label_with(mode, QStringLiteral("AMX Mouse"));
+    QLabel* line = label_with(mode, AMX_LEGEND);
+    CHECK(line->mapTo(&mode, QPoint()).y() > name->mapTo(&mode, QPoint()).y());
+    CHECK(line->mapTo(&mode, QPoint()).x() == name->mapTo(&mode, QPoint()).x());
+    CHECK(line->toolTip().isEmpty());
+
+    mode.remove_pointer("amx-mouse");
+    CHECK_FALSE(texts(mode).contains(AMX_LEGEND));
+    CHECK(label_with(mode, QStringLiteral("AMX Mouse")) != nullptr);
+    mode.set_pointers({amx_mouse()});
+    REQUIRE(wait_until(shows));
+    mode.set_pointers({});
+    CHECK_FALSE(texts(mode).contains(AMX_LEGEND));
+}
+
+TEST_CASE("A pointing device known before the listing gets its legend when the listing comes",
+          "[peripherals][mode][pointer]") {
+    Fixture f(with_mouse());
+    PeripheralsSidebar mode(f.peripherals, f.extensions, [] { return true; });
+    mode.set_pointers({amx_mouse()});
+    mode.resize(Sidebar::WIDTH, 700);
+    mode.show();
+    REQUIRE(wait_until([&] { return texts(mode).contains(AMX_LEGEND); }));
+}
+
+TEST_CASE("Without a pointing device among the peripherals no legend shows",
+          "[peripherals][mode][pointer]") {
+    Fixture f;
+    PeripheralsSidebar mode(f.peripherals, f.extensions, [] { return true; });
+    // A device the listing does not hold has no entry to carry a line.
+    mode.set_pointers({amx_mouse()});
+    mode.resize(Sidebar::WIDTH, 700);
+    mode.show();
+    REQUIRE(wait_until([&] { return label_with(mode, QStringLiteral("Serial Port")) != nullptr; }));
+    CHECK_FALSE(texts(mode).contains(AMX_LEGEND));
 }
 
 TEST_CASE("A machine window offers the Peripherals mode on Meta+3", "[peripherals][window]") {

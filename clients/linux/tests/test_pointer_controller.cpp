@@ -278,3 +278,24 @@ TEST_CASE("The cursor shows only when neither the guest nor a resting mouse hide
     rig.cursor.hide_for_rest(false);
     CHECK(rig.log.hidden == std::vector<bool>{true, false});
 }
+
+TEST_CASE("The button legend names the device's buttons, left to right, with the host's gestures",
+          "[pointer][legend]") {
+    CHECK(pointer_button_legend(amx_mouse()) ==
+          QStringLiteral("Execute: click. Move: middle button. Cancel: right-click"));
+    beebium::PointerDescription ball;
+    ball.set_pointer_id("marconi-rb2-trackerball");
+    for (const char* name : {"Left", "Centre", "Right"}) {
+        ball.add_buttons()->set_display_name(name);
+    }
+    CHECK(pointer_button_legend(ball) ==
+          QStringLiteral("Left: click. Centre: middle button. Right: right-click"));
+    // A fourth button has no gesture here, so it is not offered.
+    ball.add_buttons()->set_display_name("Fourth");
+    CHECK(pointer_button_legend(ball) ==
+          QStringLiteral("Left: click. Centre: middle button. Right: right-click"));
+    beebium::PointerDescription one;
+    one.add_buttons()->set_display_name("Fire");
+    CHECK(pointer_button_legend(one) == QStringLiteral("Fire: click"));
+    CHECK(pointer_button_legend(beebium::PointerDescription()).isEmpty());
+}

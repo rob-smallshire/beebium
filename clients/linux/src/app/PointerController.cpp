@@ -14,6 +14,9 @@
 
 #include "app/DisplayCursor.hpp"
 
+#include <QCoreApplication>
+#include <QStringList>
+
 #include <algorithm>
 #include <array>
 #include <utility>
@@ -31,6 +34,23 @@ bool hides_host_pointer(bool over_display, beebium::PointerObserver observer, bo
         break;
     }
     return over_display && observer != beebium::POINTER_OBSERVER_NONE && converged && !constrained;
+}
+
+QString pointer_button_legend(const beebium::PointerDescription& pointer) {
+    // Left to right, as the display widget reports the host's buttons.
+    const std::array gestures{
+        QCoreApplication::translate("PointerController", "click"),
+        QCoreApplication::translate("PointerController", "middle button"),
+        QCoreApplication::translate("PointerController", "right-click"),
+    };
+    QStringList parts;
+    const auto count = std::min(static_cast<std::size_t>(pointer.buttons_size()), gestures.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        const beebium::PointerButton& button = pointer.buttons(static_cast<int>(i));
+        parts << QCoreApplication::translate("PointerController", "%1: %2")
+                     .arg(QString::fromStdString(button.display_name()), gestures[i]);
+    }
+    return parts.join(QStringLiteral(". "));
 }
 
 PointerController::PointerController(DisplayCursor& cursor, Mapping mapping)

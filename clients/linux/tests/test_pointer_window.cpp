@@ -20,6 +20,7 @@
 #include "app/ImmersiveExit.hpp"
 #include "app/MachineSession.hpp"
 #include "app/MainWindow.hpp"
+#include "app/PeripheralsSidebar.hpp"
 
 #include "FakeBeebiumServer.hpp"
 #include "FakeHostPointer.hpp"
@@ -27,6 +28,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QEnterEvent>
+#include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
@@ -62,6 +64,16 @@ struct PointerWindow {
     explicit PointerWindow(bool mouse = true) {
         if (mouse) {
             server.pointers.pointers = {amx_mouse()};
+            std::lock_guard lock(server.peripherals.mutex);
+            auto* user_port = server.peripherals.listing.add_attachment_points();
+            user_port->set_id("user-port");
+            user_port->set_display_name("User Port");
+            auto* device = server.peripherals.listing.add_extensions();
+            device->set_id("amx-mouse");
+            device->set_label("AMX Mouse");
+            device->add_attaches_to("user-port");
+            auto* attachment = device->add_attachments();
+            attachment->set_point("user-port");
         }
         window = std::make_unique<MainWindow>(QRhiWidget::Api::OpenGL, nullptr, &settings);
         window->setAttribute(Qt::WA_DeleteOnClose, false);
@@ -257,6 +269,35 @@ TEST_CASE("Shown wins over the status, Hidden hides apart, and the state is kept
     CHECK(live.host_pointer_state(another, QStringLiteral("Hidden"))->isChecked());
     CHECK_FALSE(
         live.host_pointer_state(another, QStringLiteral("Shown When Apart"))->isChecked());
+}
+
+namespace {
+
+bool shows_legend(MainWindow& window) {
+    auto* mode = window.findChild<PeripheralsSidebar*>();
+    REQUIRE(mode);
+    for (QLabel* label : mode->findChildren<QLabel*>()) {
+        if (label->text() == QStringLiteral("Execute: click. Move: middle button. Cancel: right-click") &&
+            label->isVisibleTo(mode)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("The Peripherals entry carries the button legend while the device is the window's",
+          "[pointer][window]") {
+    PointerWindow live;
+    REQUIRE(wait_until([&] { return shows_legend(*live.window); }));
+    live.window->session().disconnect_from_server();
+    CHECK(wait_until([&] { return !shows_legend(*live.window); }));
+}
+
+TEST_CASE("Without a pointing device there is no button legend", "[pointer][window]") {
+    PointerWindow live(false);
+    CHECK_FALSE(shows_legend(*live.window));
 }
 
 TEST_CASE("With no pointing device the display leaves the mouse alone", "[pointer][window]") {

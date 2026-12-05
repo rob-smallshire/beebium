@@ -14,6 +14,7 @@
 #include "app/Tones.hpp"
 
 #include "app/ExtensionPanel.hpp"
+#include "app/PointerController.hpp"
 #include "app/SessionPeripherals.hpp"
 
 #include <QFrame>
@@ -75,6 +76,23 @@ PeripheralsSidebar::PeripheralsSidebar(SessionPeripherals& peripherals,
     connect(&peripherals_, &SessionPeripherals::serial_changed, this,
             &PeripheralsSidebar::show_serial);
     rebuild();
+}
+
+void PeripheralsSidebar::set_pointers(const std::vector<beebium::PointerDescription>& pointers) {
+    legends_.clear();
+    for (const auto& pointer : pointers) {
+        const QString legend = pointer_button_legend(pointer);
+        if (!legend.isEmpty()) {
+            legends_[pointer.pointer_id()] = legend;
+        }
+    }
+    rebuild();
+}
+
+void PeripheralsSidebar::remove_pointer(const std::string& pointer_id) {
+    if (legends_.erase(pointer_id) != 0) {
+        rebuild();
+    }
 }
 
 void PeripheralsSidebar::showEvent(QShowEvent* event) {
@@ -175,6 +193,10 @@ void PeripheralsSidebar::add_node(const PeripheralNode& node, int depth, QVBoxLa
         row_layout->addWidget(badge);
     }
     into->addWidget(row);
+    if (const auto legend = legends_.find(node.id); legend != legends_.end()) {
+        // Under its name, as the Keyboard mode lists the host's keys.
+        into->addWidget(indented(secondary(legend->second, content_), indent, content_));
+    }
     if (node.has_ui) {
         // Subservient to its node: subscribed while it shows.
         auto* panel = new ExtensionPanel(extensions_, node.id, shares_, content_);

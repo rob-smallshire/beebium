@@ -45,6 +45,7 @@ class DisplayFrame;
 class Sidebar;
 class IndicatorStrip;
 class KeyboardSidebar;
+class PeripheralsSidebar;
 class ImmersiveExit;
 
 // A machine window: one per connection to a server. It holds the menu bar
@@ -199,6 +200,7 @@ private:
     ClientSettings* settings_ = nullptr;
     DisplayFrame* frame_ = nullptr;
     ImmersiveExit* immersive_exit_ = nullptr;
+    PeripheralsSidebar* peripherals_mode_ = nullptr;
     QAction* status_bar_action_ = nullptr;
     QAction* full_screen_action_ = nullptr;
     QAction* immersive_action_ = nullptr;

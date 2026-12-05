@@ -26,6 +26,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace beebium::linux_client::testing {
@@ -34,8 +35,11 @@ inline beebium::PointerDescription amx_mouse() {
     beebium::PointerDescription pointer;
     pointer.set_pointer_id("amx-mouse");
     pointer.set_display_name("AMX Mouse");
-    for (const char* id : {"execute", "move", "cancel"}) {
-        pointer.add_buttons()->set_id(id);
+    for (const auto& [id, name] : {std::pair{"execute", "Execute"}, std::pair{"move", "Move"},
+                                   std::pair{"cancel", "Cancel"}}) {
+        beebium::PointerButton* button = pointer.add_buttons();
+        button->set_id(id);
+        button->set_display_name(name);
     }
     return pointer;
 }
