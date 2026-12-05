@@ -21,6 +21,8 @@
 #include "beebium/pointing/GuestRam.hpp"
 #include "beebium/pointing/PointerFollower.hpp"
 #include "beebium/pointing/PointerSpace.hpp"
+#include "beebium/pointing/PointerTrace.hpp"
+#include "beebium/pointing/ServoPointerFollower.hpp"
 
 #include <grpcpp/grpcpp.h>
 
@@ -30,6 +32,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -57,6 +60,14 @@ public:
     // Call before the server starts.
     void set_frame_source(FrameSource frame) { frame_ = std::move(frame); }
 
+    // Appends a trace of every event and every frame to this file (#211);
+    // false if it cannot be opened. Call before the server starts.
+    bool trace_to(const std::string& filepath) {
+        trace_ = std::make_unique<PointerTraceWriter>(filepath);
+        if (!trace_->is_open()) trace_.reset();
+        return trace_ != nullptr;
+    }
+
     // Where the guest's software is documented to keep its pointer, whenever
     // that software changes.
     void know(PointerVariables variables) {
@@ -76,10 +87,16 @@ public:
                                : states_.begin()->second.follower.variables(ram);
     }
 
-    // Once a frame of emulated time, on the emulation thread.
-    void frame(const GuestRam& ram) {
+    // Once a frame of emulated time, on the emulation thread, at this cycle.
+    void frame(const GuestRam& ram, uint64_t cycle = 0) {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (auto& [device, state] : states_) state.follower.frame(ram);
+        cycle_ = cycle;
+        for (auto& [device, state] : states_) {
+            state.follower.frame(ram);
+            if (trace_) {
+                trace_->frame(cycle, std::string(device->device_id()), state.follower.last_frame());
+            }
+        }
     }
 
     grpc::Status ListPointers(grpc::ServerContext*, const ListPointersRequest*,
@@ -150,7 +167,7 @@ public:
 private:
     struct State {
         explicit State(PointingDevice& device) : follower(device) {}
-        PointerFollower follower;
+        SelectedPointerFollower follower;  // the law BEEBIUM_POINTER_LAW names, for A/B
         uint64_t last_sequence = 0;
     };
 
@@ -204,23 +221,46 @@ private:
                 device.set_button(button.id(), button.pressed());
             }
 
+            std::string traced = "none";
             switch (event.input_case()) {
-                case PointerEvent::kPosition:
-                    state.follower.point_at(
-                        to_graphics(frame, {event.position().x(), event.position().y()}));
+                case PointerEvent::kPosition: {
+                    const FramePoint pixels{event.position().x(), event.position().y()};
+                    const GraphicsPoint at = to_graphics(frame, pixels);
+                    state.follower.point_at(at);
+                    if (trace_) {
+                        traced = "at=" + PointerTraceWriter::point(at) + " pixels=" +
+                                 PointerTraceWriter::point(GraphicsPoint{pixels.x, pixels.y});
+                    }
                     break;
+                }
                 case PointerEvent::kMotion: {
                     const auto& motion = event.motion();
-                    state.follower.move_by(
+                    const GraphicsPoint by{
                         motion.dx_points() * GRAPHICS_WIDTH / motion.view_width_points(),
-                        -motion.dy_points() * GRAPHICS_HEIGHT / motion.view_height_points());
+                        -motion.dy_points() * GRAPHICS_HEIGHT / motion.view_height_points()};
+                    state.follower.move_by(by.x, by.y);
+                    if (trace_) {
+                        traced = "by=" + PointerTraceWriter::point(by) + " points=" +
+                                 PointerTraceWriter::point(
+                                     GraphicsPoint{motion.dx_points(), motion.dy_points()}) +
+                                 "/" + std::to_string(motion.view_width_points()) + "x" +
+                                 std::to_string(motion.view_height_points());
+                    }
                     break;
                 }
                 case PointerEvent::kLeftDisplay:
                     state.follower.leave();
+                    traced = "left";
                     break;
                 case PointerEvent::INPUT_NOT_SET:
                     break;
+            }
+            if (trace_) {
+                std::vector<std::pair<std::string, bool>> buttons;
+                for (const auto& button : event.buttons()) {
+                    buttons.emplace_back(button.id(), button.pressed());
+                }
+                trace_->event(cycle_, event.pointer_id(), event.sequence(), traced, buttons);
             }
             state.last_sequence = event.sequence();
             ++changes_;
@@ -264,6 +304,8 @@ private:
     std::condition_variable changed_;
     uint64_t changes_ = 0;
     std::map<const PointingDevice*, State> states_;
+    std::unique_ptr<PointerTraceWriter> trace_;
+    uint64_t cycle_ = 0;  // of the last frame
 };
 
 }  // namespace beebium::service

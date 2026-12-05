@@ -128,6 +128,16 @@ public:
     }
 
     // In graphics units.
+    // What the search is doing, for a trace: "following" the coordinate it
+    // found, "trying" ones it found or recalled, "scanning" RAM, "watching" a
+    // batch of counts, or "idle" until the mouse is used.
+    const char* stage() const {
+        if (tracking_) return "following";
+        if (!in_batch_) return "idle";
+        if (scanning_) return "scanning";
+        return has_found_candidates() ? "trying" : "watching";
+    }
+
     struct Found {
         double position;
         double units_per_count;

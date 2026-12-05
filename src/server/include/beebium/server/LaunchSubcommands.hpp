@@ -176,6 +176,17 @@ public:
             beebium::service::PointerServiceImpl pointer_service(am.pointing_device_registry);
             const PointerVariableCache pointer_cache(am.fitted_rom_sha1s);
             pointer_service.remember(pointer_cache.load());
+            if (const char* trace_filepath = std::getenv("BEEBIUM_POINTER_TRACE_FILEPATH");
+                trace_filepath && *trace_filepath) {
+                if (pointer_service.trace_to(trace_filepath)) {
+                    std::cerr << "Tracing the pointer to " << trace_filepath << "\n";
+                } else {
+                    std::cerr << "Cannot open the pointer trace " << trace_filepath << "\n";
+                }
+            }
+            if (beebium::SelectedPointerFollower::servo_selected()) {
+                std::cerr << "Following the pointer by the servo law, for comparison only\n";
+            }
 
             std::vector<grpc::Service*> extension_services;
             extension_services.push_back(&controller_service);
@@ -397,7 +408,7 @@ public:
                             am.rom_library, am.fitted_rom_sha1s, am.floppy_library, disc_ids));
                         known_disc_ids = std::move(disc_ids);
                     }
-                    pointer_service.frame(ram);
+                    pointer_service.frame(ram, machine.cycle_count());
                 });
                 pointer_cache.save(pointer_service.variables(ram));
             }

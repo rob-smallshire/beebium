@@ -34,6 +34,22 @@ struct PointerVariables {
     std::vector<PointerVariable> y;
 };
 
+// What a follower saw and did in one frame, for a trace (#211).
+struct PointerFollowerFrame {
+    std::optional<GraphicsPoint> target;    // the host's pointer
+    bool observed = false;                  // the guest's coordinates are read
+    std::optional<GraphicsPoint> position;  // the guest's pointer, as read
+    GraphicsPoint carried{0, 0};            // counts not yet asked for
+    GraphicsPoint error{0, 0};              // the target less the position, in units
+    const char* state = "unobserved";       // near, far, far-held; the servo's own
+    PointerCounts asked{0, 0};              // since the frame before, of every kind
+    PointerCounts owed{0, 0};               // at the start of the frame
+    bool converged = false;
+    bool constrained = false;
+    const char* x_stage = "idle";  // each axis's search
+    const char* y_stage = "idle";
+};
+
 // Keeps the guest's pointer under the host's, by moving a pointing device.
 //
 // It works as a mouse does. Each movement of the host's pointer becomes
@@ -153,7 +169,29 @@ public:
         converged_.update(converged);
         constrained_.update(constrained);
         if (!observed_) converged_ = constrained_ = {};
+
+        last_frame_ = {};
+        last_frame_.target = target_;
+        last_frame_.observed = observed_;
+        if (observed_) {
+            last_frame_.position = GraphicsPoint{x->position, y->position};
+            if (target_) {
+                last_frame_.error = {target_->x - x->position, target_->y - y->position};
+            }
+            last_frame_.state = !far_ ? "near" : x_.blocked || y_.blocked ? "far-held" : "far";
+        }
+        last_frame_.carried = {x_.carried, y_.carried};
+        last_frame_.asked = asked_;
+        last_frame_.owed = owed;
+        last_frame_.converged = converged_.value;
+        last_frame_.constrained = constrained_.value;
+        last_frame_.x_stage = x_.search.stage();
+        last_frame_.y_stage = y_.search.stage();
+        asked_ = {0, 0};
     }
+
+    // What the last frame saw and did.
+    const PointerFollowerFrame& last_frame() const { return last_frame_; }
 
     // Whether the guest's own coordinates are being read.
     bool observed() const { return observed_; }
@@ -337,6 +375,8 @@ private:
         if (counts.x == 0 && counts.y == 0) return;
         x_.requested += counts.x;
         y_.requested += counts.y;
+        asked_.x += counts.x;
+        asked_.y += counts.y;
         if (!observed_) estimate_.advance(counts);
         device_.move(counts.x, counts.y);
     }
@@ -349,6 +389,8 @@ private:
     Axis y_{PointerVariableSearch(static_cast<int>(GRAPHICS_HEIGHT))};
     bool observed_ = false;
     bool far_ = false;  // apart by more than two cells, until brought together
+    PointerCounts asked_{0, 0};  // since the last frame
+    PointerFollowerFrame last_frame_;
     Settled converged_;
     Settled constrained_;
 };

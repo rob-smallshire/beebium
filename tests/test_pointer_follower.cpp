@@ -19,12 +19,20 @@
 
 #include <beebium/extension/PointingDevice.hpp>
 #include <beebium/pointing/PointerFollower.hpp>
+#include <beebium/pointing/PointerTrace.hpp>
+#include <beebium/pointing/ServoPointerFollower.hpp>
+
+#include "pointer_trace_replay.hpp"
+#include "test_temp_paths.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <set>
+#include <sstream>
 #include <span>
 #include <string>
 #include <vector>
@@ -85,7 +93,7 @@ public:
 struct Guest {
     FakeRam ram;
     FakeMouse mouse;
-    PointerFollower follower{mouse};
+    SelectedPointerFollower follower{mouse, false};
     size_t x_offset = 0xDA6;
     size_t y_offset = 0xDA8;
     int x = 640;
@@ -101,10 +109,21 @@ struct Guest {
     int counted = 0;
     std::function<void(int dx, int dy)> also;  // given the counts of each frame
 
-    Guest() {
+    // Under the servo law kept for comparison, or the product's.
+    explicit Guest(bool servo = false) : follower{mouse, servo} {
         mouse.counts_a_frame = &counts_a_frame;
         store();
     }
+
+    // Writes each report and frame as the server would, if set.
+    PointerTraceWriter* trace = nullptr;
+    uint64_t sequence = 0;
+    int frames_run = 0;
+    std::vector<PointerCounts> asked_by_frame;
+
+    // For a replay: the model passes a frame's counts all at its end.
+    void run_to(double) {}
+    void press(const std::string&, bool) {}
 
     void store() {
         if (x_width == 1) {
@@ -125,6 +144,9 @@ struct Guest {
         store();
         if (also) also(dx, dy);
         follower.frame(ram);
+        ++frames_run;
+        asked_by_frame.push_back(follower.last_frame().asked);
+        if (trace) trace->frame(frames_run * 40000ull, "mouse", follower.last_frame());
     }
     int shown(int counts) {
         int lost = 0;
@@ -155,6 +177,10 @@ struct Guest {
     void report(GraphicsPoint at) {
         hand = at;
         follower.point_at(at);
+        if (trace) {
+            trace->event(frames_run * 40000ull, "mouse", ++sequence,
+                         "at=" + PointerTraceWriter::point(at), {});
+        }
     }
 
     // A frame: what the hand did in it and what came of it.
@@ -998,4 +1024,154 @@ TEST_CASE("A coordinate the library says is a byte is read as one, followed and 
     CHECK(std::abs(guest.x * x.scale - 1000) <= 2 * x.scale);
     CHECK(guest.follower.converged());
     CHECK(guest.ram.bytes[0xDA7] == 0xA5);
+}
+
+TEST_CASE("A pointer trace is read back as it was written", "[pointer][trace]") {
+    const auto trace_filepath = beebium::test::unique_temp_path("beebium_pointer_trace_", ".txt");
+    {
+        PointerTraceWriter trace(trace_filepath.string());
+        REQUIRE(trace.is_open());
+        trace.event(80000, "amx-mouse", 7, "at=100.50,200.25 pixels=50.00,60.00",
+                    {{"execute", true}, {"cancel", false}});
+        trace.event(80000, "amx-mouse", 8, "by=-3.00,4.00 points=-1.00,1.00/640x512", {});
+        trace.event(80000, "amx-mouse", 9, "left", {});
+        PointerFollowerFrame f;
+        f.target = GraphicsPoint{100.5, 200.25};
+        f.observed = true;
+        f.position = GraphicsPoint{96, 204};
+        f.error = {4.5, -3.75};
+        f.state = "near";
+        f.asked = {1, -1};
+        f.owed = {2, 0};
+        f.converged = true;
+        trace.frame(120000, "amx-mouse", f);
+    }
+    std::ifstream in(trace_filepath);
+    const auto records = read_pointer_trace(in);
+    in.close();
+    std::filesystem::remove(trace_filepath);
+
+    REQUIRE(records.size() == 4);
+    const auto& at = records[0].event;
+    CHECK_FALSE(records[0].is_frame);
+    CHECK(at.cycle == 80000);
+    CHECK(at.pointer_id == "amx-mouse");
+    CHECK(at.sequence == 7);
+    CHECK(at.input == PointerTraceEvent::Input::Position);
+    CHECK(at.graphics.x == 100.5);
+    CHECK(at.graphics.y == 200.25);
+    REQUIRE(at.buttons.size() == 2);
+    CHECK(at.buttons[0] == std::pair<std::string, bool>{"execute", true});
+    CHECK(at.buttons[1] == std::pair<std::string, bool>{"cancel", false});
+    CHECK(records[1].event.input == PointerTraceEvent::Input::Motion);
+    CHECK(records[1].event.graphics.x == -3.0);
+    CHECK(records[2].event.input == PointerTraceEvent::Input::Left);
+    CHECK(records[0].event.host_us <= records[3].frame.host_us);
+
+    const auto& f = records[3].frame;
+    REQUIRE(records[3].is_frame);
+    CHECK(f.cycle == 120000);
+    CHECK(f.observed);
+    REQUIRE(f.position);
+    CHECK(f.position->x == 96);
+    CHECK(f.error.y == -3.75);
+    CHECK(f.state == "near");
+    CHECK(f.asked.y == -1);
+    CHECK(f.owed.x == 2);
+    CHECK(f.converged);
+    CHECK_FALSE(f.constrained);
+}
+
+TEST_CASE("A trace replayed over the same guest asks what was asked as it was made",
+          "[pointer][trace]") {
+    const auto trace_filepath = beebium::test::unique_temp_path("beebium_pointer_trace_", ".txt");
+    Guest made;
+    {
+        PointerTraceWriter trace(trace_filepath.string());
+        made.trace = &trace;
+        made.wander();
+        made.follow([](double t) {
+                        const double a = t * 200 / 160;
+                        return GraphicsPoint{450 + 160 * std::sin(a), 560 - 160 * std::cos(a)};
+                    },
+                    300, 60);
+        made.frames(25);
+        made.trace = nullptr;
+    }
+    std::ifstream in(trace_filepath);
+    const auto records = read_pointer_trace(in);
+    in.close();
+    std::filesystem::remove(trace_filepath);
+
+    Guest replayed;
+    const auto metrics = beebium::test::replay_pointer_trace(records, replayed);
+    CHECK(metrics.frames == made.frames_run);
+    CHECK(replayed.asked_by_frame.size() == made.asked_by_frame.size());
+    bool same = replayed.asked_by_frame.size() == made.asked_by_frame.size();
+    for (size_t i = 0; same && i < made.asked_by_frame.size(); ++i) {
+        same = replayed.asked_by_frame[i].x == made.asked_by_frame[i].x &&
+               replayed.asked_by_frame[i].y == made.asked_by_frame[i].y;
+    }
+    CHECK(same);
+    CHECK(replayed.x == made.x);
+    CHECK(replayed.y == made.y);
+    CAPTURE(metrics.stalls, metrics.cuts, metrics.reversals, metrics.flats, metrics.seen_flats,
+            metrics.lost_while_still);
+    CHECK(metrics.stalls == 0);
+    CHECK(metrics.reversals == 0);
+    CHECK(metrics.lost_while_still == 0);
+
+    // The same hand under the law kept for comparison.
+    Guest servo(true);
+    const auto servo_metrics = beebium::test::replay_pointer_trace(records, servo);
+    CHECK(servo_metrics.frames == made.frames_run);
+    CHECK(servo.follower.converged());
+}
+
+TEST_CASE("A flat is a run of one axis asked nothing while the hand moves on both",
+          "[pointer][trace]") {
+    using beebium::test::ReplayFrame;
+    using beebium::test::ReplayMeter;
+    auto frame = [](GraphicsPoint moved, PointerCounts asked, GraphicsPoint at) {
+        ReplayFrame f;
+        f.moved = moved;
+        f.asked = asked;
+        f.position = at;
+        return f;
+    };
+    SECTION("three frames of it, the quiet axis owed two counts, are one flat") {
+        ReplayMeter meter;
+        for (int i = 0; i < 5; ++i) meter.add(frame({8, 3}, {2, 0}, {100.0 + 8 * i, 100}));
+        CHECK(meter.metrics().flats == 1);
+        CHECK(meter.metrics().seen_flats == 1);
+    }
+    SECTION("two frames of it are not") {
+        ReplayMeter meter;
+        meter.add(frame({8, 3}, {2, 0}, {100, 100}));
+        meter.add(frame({8, 3}, {2, 0}, {108, 100}));
+        meter.add(frame({8, 3}, {2, 1}, {116, 104}));
+        meter.add(frame({8, 3}, {2, 0}, {124, 104}));
+        CHECK(meter.metrics().flats == 0);
+    }
+    SECTION("a hand all but still on the quiet axis makes none") {
+        ReplayMeter meter;
+        for (int i = 0; i < 5; ++i) meter.add(frame({8, 0.5}, {2, 0}, {100.0 + 8 * i, 100}));
+        CHECK(meter.metrics().flats == 0);
+    }
+    SECTION("nor does a hand moving on one axis only") {
+        ReplayMeter meter;
+        for (int i = 0; i < 5; ++i) meter.add(frame({8, 0}, {2, 0}, {100.0 + 8 * i, 100}));
+        CHECK(meter.metrics().flats == 0);
+    }
+}
+
+TEST_CASE("Converged lost while the hand is still is counted", "[pointer][trace]") {
+    beebium::test::ReplayMeter meter;
+    beebium::test::ReplayFrame f;
+    f.position = GraphicsPoint{100, 100};
+    f.converged = true;
+    for (int i = 0; i < 10; ++i) meter.add(f);
+    f.converged = false;
+    meter.add(f);
+    CHECK(meter.metrics().lost_while_still == 1);
 }

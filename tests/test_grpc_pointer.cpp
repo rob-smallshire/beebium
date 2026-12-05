@@ -24,9 +24,13 @@
 #include <beebium/UserViaPeripheral.hpp>
 #include <beebium/service/PointerService.hpp>
 
+#include "test_temp_paths.hpp"
+
 #include <grpcpp/grpcpp.h>
 
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <string>
@@ -104,6 +108,9 @@ public:
         writer->WritesDone();
         return writer->Finish();
     }
+
+    bool trace_to(const std::string& filepath) { return service_.trace_to(filepath); }
+    void frame(const GuestRam& ram, uint64_t cycle) { service_.frame(ram, cycle); }
 
     AmxMouseExtension mouse;
     std::unique_ptr<PointerService::Stub> stub;
@@ -327,4 +334,67 @@ TEST_CASE("WatchPointerStatus refuses an unknown pointer", "[pointer][grpc]") {
     const auto finished = reader->Finish();
     CHECK(finished.error_code() == grpc::StatusCode::NOT_FOUND);
     CHECK(finished.error_message() == "There is no pointing device named trackball.");
+}
+
+namespace {
+
+class EmptyRam final : public GuestRam {
+public:
+    size_t size() const override { return 0x8000; }
+    uint8_t byte(size_t) const override { return 0; }
+    void copy_to(std::vector<uint8_t>& bytes) const override { bytes.assign(size(), 0); }
+    Address address_of(size_t offset) const override {
+        return {"ram", static_cast<uint32_t>(offset)};
+    }
+    std::optional<size_t> offset_of(std::string_view, uint32_t) const override {
+        return std::nullopt;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A pointer trace has each event and each frame in the order they came",
+          "[pointer][grpc][trace]") {
+    const auto trace_filepath = beebium::test::unique_temp_path("beebium_pointer_trace_", ".txt");
+    std::vector<PointerTraceRecord> records;
+    {
+        Served served;
+        REQUIRE(served.trace_to(trace_filepath.string()));
+        const EmptyRam ram;
+        served.frame(ram, 40000);  // no stream yet: no follower, no frame
+        auto pressed = served.at(100, 100);
+        hold(pressed, "execute", true);
+        REQUIRE(served.send({pressed, served.moved(2, -1), served.at(104, 100)}).ok());
+        served.frame(ram, 80000);
+    }
+    std::ifstream in(trace_filepath);
+    records = read_pointer_trace(in);
+    in.close();
+    std::filesystem::remove(trace_filepath);
+
+    REQUIRE(records.size() == 4);
+    const auto& at = records[0].event;
+    CHECK(at.cycle == 40000);
+    CHECK(at.pointer_id == "amx-mouse");
+    CHECK(at.sequence == 1);
+    CHECK(at.input == PointerTraceEvent::Input::Position);
+    // A MODE 4 pixel is four units, and y is down on the frame.
+    CHECK(at.graphics.x == Catch::Approx(400));
+    REQUIRE(at.buttons.size() == 1);
+    CHECK(at.buttons[0].first == "execute");
+    CHECK(at.buttons[0].second);
+    CHECK(records[1].event.input == PointerTraceEvent::Input::Motion);
+    CHECK(records[1].event.graphics.x == Catch::Approx(2.0 * 1280 / 640));
+    CHECK(records[2].event.input == PointerTraceEvent::Input::Position);
+    REQUIRE(records[3].is_frame);
+    CHECK(records[3].frame.cycle == 80000);
+    CHECK(records[3].frame.pointer_id == "amx-mouse");
+    CHECK_FALSE(records[3].frame.observed);
+    REQUIRE(records[3].frame.target);
+    CHECK(records[3].frame.target->x == Catch::Approx(416));
+}
+
+TEST_CASE("A pointer trace that cannot be opened is refused", "[pointer][grpc][trace]") {
+    Served served;
+    CHECK_FALSE(served.trace_to("/nonexistent-directory/trace.txt"));
 }

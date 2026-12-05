@@ -32,6 +32,9 @@
 #include <beebium/extension/PointingDeviceRegistry.hpp>
 #include <beebium/extension/UserPort.hpp>
 #include <beebium/pointing/PointerFollower.hpp>
+#include <beebium/pointing/ServoPointerFollower.hpp>
+
+#include "pointer_trace_replay.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -41,6 +44,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -659,4 +663,57 @@ TEST_CASE("The AMX ROM's pointer is followed at any speed", "[amx_mouse][rom]") 
     CHECK(std::abs(rig.rom_x() - 900) <= 8);
     CHECK(std::abs(rig.rom_y() - 300) <= 8);
     CHECK(rig.follower.converged());
+}
+
+namespace {
+
+// The ROM with a trace replayed into it, as the server would have it: the
+// guest run up to each event's time within the frame.
+struct ReplayRig : RomRig<ModelB> {
+    MachineRam<ModelB::Memory> ram{machine.memory()};
+    SelectedPointerFollower follower;
+    int into_frame = 0;  // cycles
+
+    explicit ReplayRig(bool servo) : follower(mouse, servo) {
+        follower.know({{{"main_ram", AMX_X, 4, 0, 1276}}, {{"main_ram", AMX_Y, 4, 0, 1020}}});
+    }
+
+    void run_to(double fraction) {
+        const int to = static_cast<int>(fraction * 40000);
+        if (to > into_frame) machine.run(to - into_frame);
+        into_frame = std::max(into_frame, to);
+    }
+    void frame() {
+        run_to(1.0);
+        into_frame = 0;
+        follower.frame(ram);
+    }
+    void press(const std::string& id, bool down) { mouse.set_button(id, down); }
+};
+
+}  // namespace
+
+TEST_CASE("A trace of a hand replayed into the AMX ROM has its pointer follow, by either law",
+          "[amx_mouse][rom][trace]") {
+    const bool servo = GENERATE(false, true);
+    std::stringstream trace;
+    beebium::test::write_hand_trace(
+        trace,
+        [](double t) {
+            const double a = t * 200 / 160;
+            return GraphicsPoint{450 + 160 * std::sin(a), 560 - 160 * std::cos(a)};
+        },
+        6.0, 60, "amx-mouse", 50);
+    const auto records = read_pointer_trace(trace);
+
+    ReplayRig rig(servo);
+    const auto metrics = beebium::test::replay_pointer_trace(records, rig);
+    CAPTURE(servo, metrics.stalls, metrics.cuts, metrics.reversals, metrics.flats,
+            metrics.seen_flats, metrics.lost_while_still);
+    CHECK(metrics.frames == 350);
+    CHECK(rig.follower.observed());
+    CHECK(rig.follower.converged());
+    const GraphicsPoint end{450 + 160 * std::sin(7.5), 560 - 160 * std::cos(7.5)};
+    CHECK(std::abs(rig.word(AMX_X) - end.x) <= 32);
+    CHECK(std::abs(rig.word(AMX_Y) - end.y) <= 32);
 }
