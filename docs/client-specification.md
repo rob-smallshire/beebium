@@ -3036,7 +3036,10 @@ Profile: Peripheral management. Binding documents: `pointing-devices.md`
 mode.
 
 Behaviour. A pointing device (the AMX Mouse; the tracker ball and other mice
-to follow) reports motion, not position, so it is not a controller. The
+to follow) reports motion, not position, so it is not a controller. macOS
+has no system gesture for a middle click, so a trackpad or Magic Mouse user
+cannot guess one: each client states its gestures in the device's
+Peripherals entry (conformance below). The
 client discovers the attached devices with `ListPointers` and, while one is
 attached, opens one `StreamPointer` for it and sends the host pointer's
 position over the display in frame pixel coordinates, the same ones
@@ -3078,8 +3081,18 @@ Conformance:
   immersive mode (the Linux client's exit bar): not while the machine has a
   pointing device, since the motion is the guest's; the keyboard shortcuts
   remain the way out.
-- LATITUDE: the event rate; the one-button convention; where the "Show Host
-  Pointer" toggle sits.
+- MANDATORY: while a pointing device is fitted, its entry in the Peripherals
+  sidebar shows a one-line button legend built from the device's own button
+  names (`PointerButton.display_name`, left to right) and the host gestures
+  that reach them on this platform, e.g. on macOS "Execute: click. Move:
+  middle button or Option-click. Cancel: right-click or Control-click", so
+  a user without a middle button discovers the second button where they
+  look when a device is fitted, as the Keyboard sidebar already shows the
+  host keys for the BBC's; the legend appears nowhere else (no tooltip over
+  the display, no first-use notice), and the Help carries the same
+  sentence. The gestures are the platform's, the names the server's.
+- LATITUDE: the event rate; the one-button convention and the wording of
+  the gestures in the legend; where the "Host Pointer" submenu sits.
 - Deferred to the client rounds: capture, if it is ever built.
 
 Scenarios: a Model B with no pointing device -> `ListPointers` is empty and
