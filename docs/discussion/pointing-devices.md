@@ -300,6 +300,23 @@ In decreasing fidelity, tried in this order, with the choice reported in
    measurement for milestone 3: the one whose clamping matches what the
    screen shows, which the sprite observer arbitrates when it exists, and
    the ROM's pair otherwise.
+
+   Representations a guest may keep its position in, and where each
+   stands (Rob's question, 2026-12-05): 16-bit OS graphics units (1280 by
+   1024, origin bottom left) are the one shape the search finds unaided
+   and a sidecar describes (the AMX ROM); a 16-bit pixel grid of the
+   program's own, either axis ascending or descending, is sidecar only
+   through `units: pixels` and edge ranges (Paintball); an 8-bit variable
+   is sidecar only, by width 1; raw unbounded counts that wrap (the UTILS
+   DIRECT driver, the Pointer ROM in user mode) have no screen meaning, so
+   the loop stays open; joystick values in the MOS ADC workspace (the
+   UTILS JOYSTICK driver) are read as velocity by most software, so there
+   is no position to converge on; text cell coordinates (`*POINTER K`,
+   menus) are not handled, though the frame metadata's per-region
+   character geometry would make a `units: cells` descriptor cheap; BASIC
+   integer variables (32-bit), split low and high byte tables as sprite
+   games keep, and signed values are not handled. Cells, split bytes and
+   signed forms are added only when a real program presents one.
 2. **The drawn pointer.** The pointer sprite located in the framebuffer by
    differencing frames around an emitted batch; works for software that
    counts edges itself and observes what the user sees, a frame late. The
