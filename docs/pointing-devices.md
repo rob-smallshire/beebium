@@ -250,87 +250,59 @@ server stops normally and holding only what the search found for software
 without a sidecar. With a sidecar or a cache entry the pointer is followed
 within 0.2 s of emulated time. No address is in Beebium's code.
 
-**The follower** (`PointerFollower`): a position sets the target; every
-frame while a target is set a step is planned afresh from where the guest's
-pointer is observed. The step goes straight towards the target, both axes
-proportioned to the error vector so a diagonal is one line with both axes
-arriving together, and is no longer than R, the counts an axis passes to the
-guest in a frame (the device's counts a second over 50: 19.5 for the RB2,
-9.8 for the AMX), so the device is left owing at most R and a turn of the
-hand takes effect within two frames. Counts passed in the frame just gone
-that the word does not yet show are taken as in flight and not asked for
-twice; older ones were lost and are asked for again. In flight is bounded
-by time, not by frame: only counts passed within 5 ms of the read can be
-(Art's measured worst interrupt latency is 3.2 ms), so a lost count is
-asked for again at once rather than carried as expected through a stroke.
-The hand's position is taken over the last five frames (a tenth of a
-second, in which 60 Hz and 120 Hz host reports fall evenly) and the step
-aims at the window's estimate of where the hand is now, with no lead: a
-lead of a frame's motion overshot every sudden stop by that much and came
-back. The hand is at rest when the window spans at least three frames and every
-report of the last three lies within 3 units of the latest; a hand going
-two counts a frame or more that moved no further than that in the frame
-just gone has also stopped. Only then does the pointer move again only for
-1.5 counts or more, so a unit of trackpad jitter cannot tip a pointer
-resting short across the one-count line. The first form of the rule also
-called a hand stopped when one frame's movement fell under half the
-window's average, which a unit of jitter does on a slow hand: at 200
-units/s (a count a frame, a freehand circle drawn over five seconds) it
-fired 128 times in three circles, cleared the window, held the pointer
-for 1.5 counts and then stepped straight at the hand, cutting a chord
-inside the curve each time; at 100 units/s it fired on nearly every frame.
-Restricting the shortcut to hands at two counts a frame or more took the
-stalls to none at every speed. A one-frame unevenness of a count remains
-at exactly a count a frame, where an error of 3.9 units truncates to
-nothing and the next frame's 8.6 to two; rounding instead dithered seven
-to fourteen times as often, so truncation stays. The cost of no lead is trailing: worst 21 units on the
-600 units/s circle against the AMX ROM (17.8 on the model guest), judged
-invisible with the host cursor hidden where going past and back was not.
-Converged is still judged from the raw target. The first version took the last frame's delta as the speed, and
-against the AMX ROM at 4 units a count that gave two faults a host's event
-cadence exposes: at 60 Hz every fifth frame holds two reports, so a steady
-hand's requests ran 0, 1, 1, 0, 2 (a stall then a leap), and a single
-report a few counts from a still hand read as a speed and was added to the
-error, driving the pointer twice the twitch and back (an uncommanded
-jiggle of up to R counts, about 200 a minute on a twitching hand). The
-window removes both: every frame's step is the floor or ceiling of the
-hand's counts a frame, and a twitch is never passed. The ROM shows each
-count as it arrives, one per 2,048 ticks, so a frame's step lands within the
-frame it is requested and the one-frame horizon fits. A held axis drops out
-of the proportioning so it cannot stall the other. The old
-law, which requested the whole error into the device's queue of up to 512
-counts, traced a diagonal as a 45-degree run then a straight one, could not
-be re-aimed for half a second once the hand turned, and against the AMX ROM
-trailed a 600 units/s circle by a median 23.7 units; the new one trails by
-11.3 (p95 24, max 27), with the client's polling lag included. Confirmed by
-hand in Paintball on macOS with a touchpad: smoother movement, the zig-zag
-gone (2026-12-05); the AMX ROM's basic Art then showed the stall and the
-jiggle above, fixed by the window, and then, when painting after a long
-stroke, a ringing of about 8 pixels for half a second. Measured in *ART with
-the brush down: Art's interrupt latency passes the 1,024 us half-count
-often (median 500 us, p99 up to 3 ms), so 12 to 30 counts a stroke are read
-the wrong way, the same on real hardware at this rate; the in-flight model
-then carried those lost counts as expected through the stroke and, at the
-stop, asked back and then forward (the first step went back in 21 of 25
-runs; the commit message's "all 25" is the one error in it), and a jittered
-report after the stop kept the window's speed alive for a second move back
-three frames later. e09f0e2d's time-bounded in-flight, no lead and stop
-rule took 50 reversals and 30 moves away in 25 runs to none, at rest within
-three frames of the stop in every run. Converged means the observed
-position is within 32 graphics units, one MODE 4 character cell, of the
-target; a moving hand leaves the guest a frame behind, measured at 7 to 22
-units, so a tighter definition was never true while moving. Constrained
-means the guest has held its pointer more than a cell short of the target
-through 48 clocked counts (about 100 ms; a program polling OSWORD 64 hard
-lost 13 counts in a row, and 24 still gave false positives); while
-constrained the server requests nothing, then tries again every half second
-with at most 48 counts, so lost counts cannot leave the pointer stuck and
-nothing is banked. A target off the screen clamps to the edge, which the
-guest can reach, so it is converged, not constrained. Both flags change only
-after holding for 100 ms, in the server, so no client debounces. A program
-polling OSWORD 64 without pause still converges, in one to three and a half
-seconds for a large move on a Model B, and may report constrained on the
-way. The learned gain also scales motion events.
+**The follower** (`PointerFollower`) works as a mouse does. Each movement
+of the host's pointer becomes counts by the guest's gain, with one
+fractional carry per axis, so however slowly the hand goes its own path is
+what the guest draws; a count is asked for once the carry passes three
+quarters (half a count plus the one unit a still hand is reported to
+wander), so trackpad wander at rest moves nothing, at the cost of half a
+count of backlash on a reversal. Once the guest's coordinates are read,
+where its pointer is seen to be adds a bias to that motion: three tenths of
+the error beyond a count and that unit, bounded to a quarter of the hand's
+motion on that axis, and only on an axis the hand moved this frame, so a
+still hand moves nothing, ever, while the two pointers are near (within two
+character cells, 64 units, on both axes). Counts the guest loses, reads the
+wrong way or keeps from passing an edge become an error the next movement
+closes; nothing is re-requested and nothing is banked, the device never
+owing more than two frames of counts, the rest dropped as a flick faster
+than the ROM's rate is lost on real hardware. Far (beyond two cells on
+either axis, on entering the display above all) the guest approaches the
+host whether or not the hand moves: the whole error less what is owed,
+scaled straight so the larger axis takes at most a frame of counts (9 on
+the AMX) and both arrive together, the hand's own motion passing on top;
+far is left on arrival, within a count. An axis whose word does not move
+with approach counts (a clamp at an edge, a program not reading the mouse)
+is held and gets one try every half second while the hand is still on it,
+so nothing is banked into a clamp; leaving the display clears far. Drift
+while drawing stays far below the band (a lossy guest on a circle never
+exceeds 16 units; a program polling OSWORD 64 settles two to four counts
+off), so a drawing hand never meets the approach. Converged means the
+observed position is within 32 graphics units, one MODE 4 character cell,
+of the target; a moving hand leaves the guest a count or so behind.
+Constrained (held) is reported for the clients' cursor, changes only after
+holding for 100 ms in the server so no client debounces, and changes
+nothing requested in the near state. A target off the screen clamps to the
+edge, which the guest can reach, so it is converged, not constrained.
+
+This law replaced a position servo, built first and amended four times
+against the AMX ROM's basic Art: a frame-bounded straight step, a
+five-frame windowed hand speed, a time-bounded in-flight horizon with no
+lead, and a rest rule. Each round moved the symptom (zig-zag, stall and
+leap, uncommanded jiggles, ringing after a stroke, chords cut inside a slow
+circle) rather than removing it, because every threshold a servo needs
+misbehaves where the error hovers around one count, which is slow careful
+drawing. Two facts from those rounds stand: Art's interrupt latency passes
+the 1,024 us half-count often while plotting (median 500 us, p99 up to 3
+ms), so 12 to 30 counts a stroke are read the wrong way, the same on real
+hardware at this rate; and the ROM shows each count as it arrives, one per
+2,048 ticks. Measured in *ART with the brush held, three circles at 100,
+200 and 400 units/s: the median gap between hand and pointer fell from 4.9
+to 10.9 units under the servo to 2.1 to 3.2, with no stalls, no reversals
+and no count ever asked on a still axis; a fast stop makes no move after
+the hand stops; entry from 400 units away converges within four frames of
+moving in every direction, or under a still hand with no travel at all.
+Paintball on the RB2 was smooth under the servo already and stays so. The
+servo's history is in `docs/discussion/pointing-devices.md`, 4.2.
 
 **`PointerStatus`** reports the observer in use (`MEMORY` once a hit is
 validated, `NONE` otherwise), the observed position in frame pixels (the
