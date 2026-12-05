@@ -360,12 +360,12 @@ TEST_CASE("Counts the guest lost are made up as the hand next moves, and not bef
     REQUIRE(guest.follower.observed());
     guest.stroke_to({1000, 200});
     guest.frames(10);
-    guest.x -= 100;  // 25 counts' worth
-    const int x = guest.x + 100;
+    guest.x -= 40;  // 10 counts' worth, within two cells
+    const int x = guest.x + 40;
     const size_t asked = guest.mouse.requests.size();
     guest.frames(60);
     CHECK(guest.mouse.requests.size() == asked);
-    CHECK(guest.x == x - 100);
+    CHECK(guest.x == x - 40);
     // Away from the guest's pointer, then back.
     guest.stroke_to({1200, 200});
     guest.stroke_to({1000, 200});
@@ -385,7 +385,8 @@ TEST_CASE("A word read half written is not believed", "[pointer]") {
     REQUIRE(guest.follower.converged());
     const int x = guest.x;
     guest.also = [&](int, int) { guest.ram.set_word(0xDA6, guest.x + 256); };
-    guest.stroke_to({644, 512});
+    guest.report({644, 512});
+    guest.frame();
     guest.also = nullptr;
     CHECK(guest.mouse.owing.x == 0);
     guest.frames(10);
@@ -670,6 +671,7 @@ TEST_CASE("A hand still on an axis moves nothing on it, and a moving hand no mor
               << " Hz");
     Guest guest;
     guest.x_units = guest.y_units = gain;
+    guest.counts_a_frame = 40 / gain;  // faster than the hand goes round
     guest.follower.know({{{"ram", 0xDA6, gain, 0, 1276}},
                          {{"ram", 0xDA8, gain, 0, 1020}}});
     settle(guest, {400, 300});
@@ -783,43 +785,62 @@ TEST_CASE("Counts a guest loses while the hand draws are made up as it draws",
         worst = std::max(worst, last);
     });
     INFO("apart " << worst << " units at most, " << last << " at the end");
+    // Never two cells apart, so never brought together whatever the hand.
     CHECK(worst <= 16.0);
     CHECK(last <= 16.0);
 }
 
-TEST_CASE("A hand arriving away from the guest's pointer has it under the host's within a short "
-          "movement, and moves nothing when still",
+TEST_CASE("A hand arriving away from the guest's pointer has it come under the host's within a "
+          "second, still or moving",
           "[pointer][steering]") {
-    const double degrees = GENERATE(0.0, 45.0);
-    INFO("arriving 400 units right of the guest's pointer, moving at " << degrees << " degrees");
+    const double degrees = GENERATE(-1.0, 0.0, 45.0, 90.0, 180.0);  // -1: still
+    const double hz = GENERATE(60.0, 120.0);
+    INFO("arriving 400 units right of the guest's pointer, "
+         << (degrees < 0 ? std::string("still") : "moving at " + std::to_string(degrees))
+         << ", reports at " << hz << " Hz");
     Guest guest;
-    settle(guest, {100, 300});
+    settle(guest, {300, 400});
     guest.follower.leave();
     const GraphicsPoint arrival{guest.x + 400.0, static_cast<double>(guest.y)};
     guest.hand = arrival;
+    guest.follower.point_at(arrival);
     const double angle = degrees * PI / 180;
-    const double seconds = 2.5;
+    const double speed = degrees < 0 ? 0.0 : 300.0;
     const auto at = [&](double t) {
-        const double u = 300 * std::min(t, seconds);
+        const double u = speed * std::min(t, 1.5);
         return GraphicsPoint{arrival.x + u * std::cos(angle), arrival.y + u * std::sin(angle)};
     };
-    guest.follower.point_at(arrival);
-    double converged_after = -1;  // units of travel
-    int still_moved = 0;
-    guest.follow(at, 175, 60, [&](const Guest::Frame& f) {
-        if (converged_after < 0 && std::abs(f.hand.x - guest.x) <= 32 &&
-            std::abs(f.hand.y - guest.y) <= 32) {
-            converged_after = 300 * f.n / 50.0;
-        }
-        if (f.moved.x == 0 && f.asked.x != 0) ++still_moved;
-        if (f.moved.y == 0 && f.asked.y != 0) ++still_moved;
+    int converged_at = -1;
+    double past = 0.0;  // beyond the hand, along the way the guest's pointer came
+    bool stayed = true;
+    guest.follow(at, 100, hz, [&](const Guest::Frame& f) {
+        const bool near = std::abs(f.hand.x - guest.x) <= 32 && std::abs(f.hand.y - guest.y) <= 32;
+        if (converged_at < 0 && near) converged_at = f.n;
+        if (converged_at >= 0) stayed = stayed && near;
+        if (converged_at < 0 || f.n <= converged_at + 2) past = std::max(past, guest.x - f.hand.x);
     });
-    INFO("converged after " << converged_after << " units of travel");
-    // Hastened by as much again as the hand's motion until within two cells,
-    // and by a quarter of it from there to one: 400 - 64 + 4 * 32 units.
-    CHECK(still_moved == 0);
-    CHECK(converged_after >= 0);
-    CHECK(converged_after * std::cos(angle) <= 480);
+    INFO("converged at frame " << converged_at << ", " << past << " units past the hand");
+    REQUIRE(converged_at >= 0);
+    CHECK(converged_at <= 50);
+    CHECK(past <= 4.0);
+    CHECK(stayed);
+    CHECK(guest.follower.converged());
+}
+
+TEST_CASE("A pointer the guest put two cells or more from a still hand is brought to it",
+          "[pointer][steering]") {
+    Guest guest;
+    settle(guest, {640, 512});
+    const int x = guest.x;
+    guest.x -= 100;  // as when a program puts its pointer somewhere
+    guest.frames(5);
+    CHECK(std::abs(guest.x - x) <= 4);
+    CHECK(guest.mouse.owing.x == 0);
+    // Within two cells it is left until the hand moves.
+    guest.x -= 40;
+    const size_t asked = guest.mouse.requests.size();
+    guest.frames(30);
+    CHECK(guest.mouse.requests.size() == asked);
 }
 
 TEST_CASE("A hand that goes on past where the guest keeps its pointer moves it at once on "
@@ -833,7 +854,13 @@ TEST_CASE("A hand that goes on past where the guest keeps its pointer moves it a
     guest.stroke_to({1100, 512}, 400, 60, [&](const Guest::Frame&) {
         most_owed = std::max(most_owed, std::abs(guest.mouse.owing.x));
     });
-    guest.frames(20);
+    // Held still past the edge, the pointer is tried every half second, and
+    // what it is sent it does not keep.
+    guest.frames(5);
+    const size_t asked = guest.mouse.requests.size();
+    guest.frames(100);
+    CHECK(guest.mouse.requests.size() - asked <= 4);
+    guest.frames(1);
     CHECK(guest.x == 800);
     CHECK(most_owed <= 2 * guest.counts_a_frame);
     CHECK(guest.mouse.owing.x == 0);  // nothing banked

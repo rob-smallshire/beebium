@@ -44,16 +44,23 @@ struct PointerVariables {
 // have been found in its RAM, where its pointer is seen to be adds a bias to
 // that motion: a share of the error beyond what a count and that unit allow,
 // and only on an axis the hand moved in the frame, so that a still hand moves
-// nothing, ever. The bias slows the pointer by no more than a quarter of the
-// hand's motion, so that it always goes with the hand, and hastens it by as
-// much again while the error is beyond two character cells, so that a pointer
-// arriving over the display is soon under the host's. Counts the guest loses,
-// reads the wrong way, or keeps from going past an edge become an error the
-// next movement closes; nothing is banked, the device never being left owing
-// more than two frames of counts. This replaced a position servo, which
+// nothing, ever. The bias is no more than a quarter of the hand's motion, so
+// that the pointer always goes with the hand. Counts the guest loses, reads
+// the wrong way, or keeps from going past an edge become an error the next
+// movement closes; nothing is banked, the device never being left owing more
+// than two frames of counts. This replaced a position servo, which
 // steered at the error itself: every threshold it needed misbehaved where the
 // error hovers about a count, which is slow, careful drawing. Until the
 // coordinates are found there is no bias.
+//
+// All that is the law while the pointers are near. When they are more than
+// two character cells apart, as when the host's pointer arrives over the
+// display, the host's cursor is shown, and the guest's pointer is brought to
+// it at a frame of counts a frame, both axes together, whether or not the
+// hand moves, until within a count; an axis the pointer will not come along,
+// at an edge or in a program not reading the mouse, is tried again every
+// half second while the hand is still on it, so that nothing is pushed into
+// a clamp. A drawing hand never gets so far from the pointer.
 //
 // Not thread safe.
 class PointerFollower {
@@ -94,12 +101,14 @@ public:
     void leave() {
         target_.reset();
         last_report_.reset();
+        far_ = false;
         estimate_.lose_contact();
         for (Axis* axis : {&x_, &y_}) {
             axis->carried = 0.0;
             axis->moved = 0.0;
             axis->held = false;
             axis->last_position.reset();
+            axis->unblock();
         }
     }
 
@@ -122,7 +131,19 @@ public:
             x_.watch(*x, x_emitted);
             y_.watch(*y, y_emitted);
             if (target_) {
-                request({x_.bias(*x, target_->x, owed.x), y_.bias(*y, target_->y, owed.y)});
+                const double x_off = std::abs(target_->x - x->position);
+                const double y_off = std::abs(target_->y - y->position);
+                x_.within_cell = x_off <= CELL_UNITS;
+                y_.within_cell = y_off <= CELL_UNITS;
+                if (!far_ && (x_off > FAR_UNITS || y_off > FAR_UNITS)) {
+                    far_ = true;
+                    for (Axis* axis : {&x_, &y_}) axis->unblock();
+                }
+                if (far_) {
+                    approach(*x, *y, owed);
+                } else {
+                    request({x_.bias(*x, target_->x, owed.x), y_.bias(*y, target_->y, owed.y)});
+                }
                 converged = x_.within_cell && y_.within_cell;
                 constrained = (x_.held && !x_.within_cell) || (y_.held && !y_.within_cell);
             }
@@ -162,14 +183,13 @@ private:
     // The share of the error, in counts, added to a frame's motion.
     static constexpr double BIAS_GAIN = 0.3;
     // The most that share may be, as a part of the hand's motion in the
-    // frame: a quarter, unseen in the drawing. While the error is beyond two
-    // character cells it may hasten the guest's pointer by the whole of the
-    // motion, so that a pointer arriving over the display is soon under the
-    // host's; it never slows it by more than the quarter, or a pointer kept
-    // at an edge would not move when the hand came back.
+    // frame: a quarter, unseen in the drawing.
     static constexpr double BIAS_SHARE = 0.25;
-    static constexpr double BIAS_SHARE_FAR = 1.0;
+    // Further apart than this, the guest's pointer is brought to the host's.
     static constexpr double FAR_UNITS = 2 * CELL_UNITS;
+    // How long a pointer that would not come is left before it is tried
+    // again: half a second.
+    static constexpr int FRAMES_TO_RETRY = 25;
     // How far a hand at rest is reported to wander either way, in graphics
     // units.
     static constexpr double WANDER_UNITS = 1.0;
@@ -185,6 +205,36 @@ private:
         int64_t emitted_at_last_move = 0;
         bool held = false;  // counts passed without the pointer moving
         bool within_cell = false;
+        bool blocked = false;  // the pointer would not come, so it is not sent
+        int frames_blocked = 0;
+        std::optional<double> tried_from{};  // where it was when last tried
+
+        void unblock() {
+            blocked = false;
+            frames_blocked = 0;
+            tried_from.reset();
+        }
+
+        // The whole counts that would bring the pointer to the hand on this
+        // axis, once the counts owed have arrived; none while it is blocked,
+        // but for a try every half second while the hand is still on it.
+        double wanted(const PointerVariableSearch::Found& found, double target, int32_t owed) {
+            const double error = target - found.position;
+            if (tried_from) {
+                if ((found.position - *tried_from) * error > 0) unblock();
+                tried_from.reset();
+            }
+            if (!blocked && held) {
+                blocked = true;
+                frames_blocked = 0;
+            }
+            if (blocked) {
+                ++frames_blocked;
+                if (moved != 0.0 || frames_blocked % FRAMES_TO_RETRY != 0) return 0.0;
+                tried_from = found.position;
+            }
+            return std::trunc(error / found.units_per_count - owed);
+        }
 
         // The hand moved by this many counts: the whole counts of it, and of
         // any fraction carried.
@@ -227,18 +277,13 @@ private:
         // move. Without the half count and the unit, a hand still between
         // two counts would have the pointer go from one to the other and back.
         int32_t bias(const PointerVariableSearch::Found& found, double target, int32_t owed) {
-            within_cell = std::abs(target - found.position) <= CELL_UNITS;
             if (moved == 0.0) return 0;
             const double off = target - found.position - owed * found.units_per_count;
             const double near = found.units_per_count / 2 + WANDER_UNITS;
             const double error =
                 std::copysign(std::max(std::abs(off) - near, 0.0), off) / found.units_per_count;
-            const bool far = std::abs(target - found.position) > FAR_UNITS;
-            const double hastening = (far ? BIAS_SHARE_FAR : BIAS_SHARE) * std::abs(moved);
-            const double slowing = BIAS_SHARE * std::abs(moved);
-            return carry(moved > 0 ? std::clamp(BIAS_GAIN * error, -slowing, hastening)
-                                   : std::clamp(BIAS_GAIN * error, -hastening, slowing),
-                         found.units_per_count);
+            const double most = BIAS_SHARE * std::abs(moved);
+            return carry(std::clamp(BIAS_GAIN * error, -most, most), found.units_per_count);
         }
     };
 
@@ -254,6 +299,26 @@ private:
             }
         }
     };
+
+    // The pointer is brought straight to the host's, both axes arriving
+    // together, at a frame of counts a frame, whether or not the hand moves.
+    // Arrived within a count, the bias takes over again.
+    void approach(const PointerVariableSearch::Found& x, const PointerVariableSearch::Found& y,
+                  PointerCounts owed) {
+        double x_counts = x_.wanted(x, target_->x, owed.x);
+        double y_counts = y_.wanted(y, target_->y, owed.y);
+        const double most = std::max(std::abs(x_counts), std::abs(y_counts));
+        const double reach = std::floor(device_.counts_per_second() / FRAMES_PER_SECOND);
+        if (most > reach) {
+            x_counts = std::trunc(x_counts * reach / most);
+            y_counts = std::trunc(y_counts * reach / most);
+        }
+        if (most == 0.0 && !x_.blocked && !y_.blocked) {
+            far_ = false;
+            return;
+        }
+        request({static_cast<int32_t>(x_counts), static_cast<int32_t>(y_counts)});
+    }
 
     void move(double dx, double dy) {
         const double x_units = estimate_.x_units_per_count();
@@ -272,7 +337,7 @@ private:
         if (counts.x == 0 && counts.y == 0) return;
         x_.requested += counts.x;
         y_.requested += counts.y;
-        estimate_.advance(counts);
+        if (!observed_) estimate_.advance(counts);
         device_.move(counts.x, counts.y);
     }
 
@@ -283,6 +348,7 @@ private:
     Axis x_{PointerVariableSearch(static_cast<int>(GRAPHICS_WIDTH))};
     Axis y_{PointerVariableSearch(static_cast<int>(GRAPHICS_HEIGHT))};
     bool observed_ = false;
+    bool far_ = false;  // apart by more than two cells, until brought together
     Settled converged_;
     Settled constrained_;
 };
