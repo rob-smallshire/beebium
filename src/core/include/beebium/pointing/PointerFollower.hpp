@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <deque>
 #include <optional>
 #include <vector>
 
@@ -45,8 +46,16 @@ struct PointerVariables {
 // hand turns. Counts passed in the frame just gone that the guest has yet to
 // show are taken as on their way, so they are not asked for twice; any older
 // that it never shows were lost, and are asked for again. A step stops short
-// of the target rather than pass it. Until the coordinates are found it goes
-// by an estimate.
+// of the target rather than pass it.
+//
+// The host reports its pointer at its own rate, 60 or 120 times a second, not
+// once a frame, so a steady hand seems to move by one report in a frame and
+// two in the next. Where the hand is, and how fast it goes, are taken over
+// the last five frames, and the step aims at where it will be. A frame with
+// no new report is a hand at rest, and a report further off than the guest
+// goes in a frame is a jump: neither is a speed to run on at, so a still hand
+// that twitches is followed and not passed. Until the coordinates are found
+// it goes by an estimate.
 //
 // Not thread safe.
 class PointerFollower {
@@ -80,7 +89,7 @@ public:
     // The host's pointer is not over the display.
     void leave() {
         target_.reset();
-        last_target_.reset();
+        recent_targets_.clear();
         estimate_.lose_contact();
         for (Axis* axis : {&x_, &y_}) {
             axis->blocked_at.reset();
@@ -108,8 +117,9 @@ public:
             x_.see(*x, x_emitted);
             y_.see(*y, y_emitted);
             if (target_) {
-                const auto x_error = x_.steer(*x, target_->x, x_emitted);
-                const auto y_error = y_.steer(*y, target_->y, y_emitted);
+                const GraphicsPoint aim = hand(x->units_per_count, y->units_per_count);
+                const auto x_error = x_.steer(*x, target_->x, aim.x, x_emitted);
+                const auto y_error = y_.steer(*y, target_->y, aim.y, y_emitted);
                 const PointerCounts step = plan(x_error, y_error, x->units_per_count,
                                                 y->units_per_count);
                 request({x_error ? step.x - owed.x : -owed.x,
@@ -117,10 +127,10 @@ public:
                 converged = x_.within_cell && y_.within_cell;
                 constrained = (x_.held && !x_.within_cell) || (y_.held && !y_.within_cell);
             }
-            last_target_ = target_;
+            remember_target(x->units_per_count, y->units_per_count);
         } else {
             for (Axis* axis : {&x_, &y_}) axis->unsee();
-            last_target_.reset();
+            recent_targets_.clear();
         }
         converged_.update(converged);
         constrained_.update(constrained);
@@ -155,6 +165,9 @@ private:
     static constexpr int FRAMES_TO_SETTLE = 5;
     // How often frame() is called.
     static constexpr double FRAMES_PER_SECOND = 50.0;
+    // The frames the hand's speed is taken over: a tenth of a second, in
+    // which 60 or 120 host positions a second fall evenly.
+    static constexpr size_t VELOCITY_FRAMES = 5;
 
     struct Axis {
         PointerVariableSearch search;
@@ -191,9 +204,10 @@ private:
         // How far the guest's pointer has to go, in units, once the counts on
         // their way have arrived; nothing while it is being held.
         std::optional<double> steer(const PointerVariableSearch::Found& found, double target,
+                                    double aim,
                                     int64_t emitted) {
             within_cell = std::abs(target - found.position) <= CELL_UNITS;
-            const double error = target - (found.position + in_flight * found.units_per_count);
+            const double error = aim - (found.position + in_flight * found.units_per_count);
             const bool arrived = std::abs(error) <= found.units_per_count;
             if (found.position != last_position || arrived) {
                 last_position = found.position;
@@ -236,22 +250,71 @@ private:
     // past it.
     PointerCounts plan(std::optional<double> x_error, std::optional<double> y_error,
                        double x_units, double y_units) const {
-        const double reach = device_.counts_per_second() / FRAMES_PER_SECOND;
-        // Where the hand will be by the time the step is taken, if it is
-        // moving: a jump further than the guest goes in a frame is not.
-        GraphicsPoint velocity{0, 0};
-        if (target_ && last_target_) {
-            velocity = {target_->x - last_target_->x, target_->y - last_target_->y};
-            if (std::abs(velocity.x / x_units) > reach || std::abs(velocity.y / y_units) > reach) {
-                velocity = {0, 0};
-            }
-        }
+        const double reach = this->reach();
+        // Where the hand will be by the time the step is taken.
+        const GraphicsPoint velocity = hand_velocity(x_units, y_units);
         const double x = x_error ? (*x_error + velocity.x) / x_units : 0.0;
         const double y = y_error ? (*y_error + velocity.y) / y_units : 0.0;
         const double most = std::max(std::abs(x), std::abs(y));
         if (most < 1.0) return {0, 0};
         const double scale = std::min(most, reach) / most;
         return {static_cast<int32_t>(x * scale), static_cast<int32_t>(y * scale)};
+    }
+
+    // The counts an axis passes to the guest in a frame at most.
+    double reach() const { return device_.counts_per_second() / FRAMES_PER_SECOND; }
+
+    // Whether the host's pointer went from `from` to `to` faster than the
+    // guest's can follow: a jump, not a motion.
+    bool jumped(GraphicsPoint from, GraphicsPoint to, double x_units, double y_units) const {
+        return std::abs((to.x - from.x) / x_units) > reach() ||
+               std::abs((to.y - from.y) / y_units) > reach();
+    }
+
+    // The hand's motion a frame, over the last few frames: positions arrive
+    // at the host's rate, not the frames', so one frame may see two of them
+    // and the next one, and the motion over a single frame ripples. Nothing
+    // just after a jump.
+    GraphicsPoint hand_velocity(double x_units, double y_units) const {
+        // A frame with no new position is a hand at rest, which a host's
+        // events, at 60 or more a second, would otherwise have moved.
+        if (!target_ || recent_targets_.empty() ||
+            (recent_targets_.back().x == target_->x && recent_targets_.back().y == target_->y) ||
+            jumped(recent_targets_.back(), *target_, x_units, y_units)) {
+            return {0, 0};
+        }
+        const double frames = static_cast<double>(recent_targets_.size());
+        return {(target_->x - recent_targets_.front().x) / frames,
+                (target_->y - recent_targets_.front().y) / frames};
+    }
+
+    // Where the hand is, from its last few positions: the latest of them may
+    // be up to a host's report old, by an amount that varies, so a steady
+    // hand's positions seem to jitter. On a straight run this is where it is;
+    // on a curve it is a little inside; once the reports stop it is the last.
+    GraphicsPoint hand(double x_units, double y_units) const {
+        const GraphicsPoint velocity = hand_velocity(x_units, y_units);
+        if (velocity.x == 0 && velocity.y == 0) return *target_;
+        GraphicsPoint sum = *target_;
+        for (const auto& p : recent_targets_) {
+            sum.x += p.x;
+            sum.y += p.y;
+        }
+        const double n = static_cast<double>(recent_targets_.size() + 1);
+        return {sum.x / n + velocity.x * (n - 1) / 2, sum.y / n + velocity.y * (n - 1) / 2};
+    }
+
+    void remember_target(double x_units, double y_units) {
+        if (!target_) {
+            recent_targets_.clear();
+            return;
+        }
+        if (!recent_targets_.empty() &&
+            jumped(recent_targets_.back(), *target_, x_units, y_units)) {
+            recent_targets_.clear();
+        }
+        recent_targets_.push_back(*target_);
+        if (recent_targets_.size() > VELOCITY_FRAMES) recent_targets_.pop_front();
     }
 
     // Only what the device will take, so that what it owes tells what it has
@@ -270,7 +333,7 @@ private:
     PointingDevice& device_;
     PointerEstimate estimate_;
     std::optional<GraphicsPoint> target_;
-    std::optional<GraphicsPoint> last_target_;  // at the last frame
+    std::deque<GraphicsPoint> recent_targets_;  // at the last frames, the latest last
     Axis x_{PointerVariableSearch(static_cast<int>(GRAPHICS_WIDTH))};
     Axis y_{PointerVariableSearch(static_cast<int>(GRAPHICS_HEIGHT))};
     bool observed_ = false;

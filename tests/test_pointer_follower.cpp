@@ -566,8 +566,9 @@ Guest& settle(Guest& guest, GraphicsPoint start, bool lagging) {
 int sign(double value) { return (value > 0) - (value < 0); }
 
 // The furthest the guest's pointer is from a hand going round at 600 units a
-// second, in units: 5.8 measured, a count and a half, with the hand's speed
-// fed forward; 17.0 without, a frame of the hand's motion and more.
+// second, in units: 7.3 measured, under two counts, with the hand's speed
+// over five frames fed forward (5.8 with the last frame's alone, which
+// ripples with the host's event rate; 17.0 with none).
 constexpr double TRAILING_BOUND = 8.0;
 
 }  // namespace
@@ -719,4 +720,93 @@ TEST_CASE("A coordinate the library says is a byte is read as one, followed and 
     CHECK(std::abs(guest.x * x.scale - 1000) <= x.scale);
     CHECK(guest.follower.converged());
     CHECK(guest.ram.bytes[0xDA7] == 0xA5);
+}
+
+TEST_CASE("A steady hand reported at a host's event rate moves the guest's pointer evenly",
+          "[pointer][steering]") {
+    // Positions arrive at 60 or 120 a second against 50 frames, so a frame
+    // sees one or two of them at 60; the guest's pointer, at four units a
+    // count, should still move by the hand's speed a frame to within a count.
+    const double hz = GENERATE(60.0, 120.0);
+    const double speed = GENERATE(150.0, 450.0);  // units a second, at 15 degrees
+    INFO(hz << " Hz, " << speed << " units a second");
+    Guest guest;
+    const GraphicsPoint start{200, 300};
+    settle(guest, start, false);
+    const double angle = 15 * 3.14159265358979 / 180;
+    const auto at = [&](double t) {
+        return GraphicsPoint{start.x + speed * t * std::cos(angle),
+                             start.y + speed * t * std::sin(angle)};
+    };
+    const double x_counts = speed * std::cos(angle) / 50 / 4;  // a frame
+    const double y_counts = speed * std::sin(angle) / 50 / 4;
+    int event = 0;
+    int last_x = guest.x, last_y = guest.y;
+    int uneven = 0;
+    double worst = 0.0;
+    const int frames = static_cast<int>(900.0 / (speed * std::cos(angle)) * 50);  // on the screen
+    for (int n = 1; n <= frames; ++n) {
+        while ((event + 1) / hz <= n / 50.0) guest.follower.point_at(at(++event / hz));
+        guest.frame();
+        if (n > 25) {
+            const double x_step = (guest.x - last_x) / 4.0;
+            const double y_step = (guest.y - last_y) / 4.0;
+            uneven += x_step < std::floor(x_counts) || x_step > std::ceil(x_counts);
+            uneven += y_step < std::floor(y_counts) || y_step > std::ceil(y_counts);
+            worst = std::max(worst, std::abs(-(guest.x - start.x) * std::sin(angle) +
+                                             (guest.y - start.y) * std::cos(angle)));
+        }
+        last_x = guest.x;
+        last_y = guest.y;
+    }
+    CHECK(uneven == 0);
+    CHECK(worst <= 4.0);  // within a count of the hand's line
+}
+
+TEST_CASE("A steady hand that stops is run past by no more than a frame of its motion",
+          "[pointer][steering]") {
+    // The step for the frame in which the hand stops was planned for it going
+    // on; from the next frame on, a hand that has not moved is taken to be at
+    // rest. Measured: 4 and 12 units at 60 a second, 8 and 16 at 120, for 450
+    // and 900 units a second; none at 150.
+    const double hz = GENERATE(60.0, 120.0);
+    const double speed = GENERATE(150.0, 450.0, 900.0);  // units a second, along x
+    INFO(hz << " Hz, " << speed << " units a second");
+    Guest guest;
+    settle(guest, {200, 512}, false);
+    const double stop_at = 1000;
+    int event = 0;
+    int furthest = 0;
+    for (int n = 1; n <= 300; ++n) {
+        while ((event + 1) / hz <= n / 50.0) {
+            ++event;
+            guest.follower.point_at({std::min(200 + speed * event / hz, stop_at), 512});
+        }
+        guest.frame();
+        furthest = std::max(furthest, guest.x);
+    }
+    CHECK(furthest <= stop_at + speed / 50 + 4);
+    CHECK(std::abs(guest.x - stop_at) <= 4);
+}
+
+TEST_CASE("A still hand that twitches is followed without passing it and coming back",
+          "[pointer][steering]") {
+    // One host position a few counts on from a hand at rest is not a speed to
+    // run on at: taken for one, the guest's pointer went the twitch twice
+    // over and came back, a jiggle the size of the twitch.
+    const int counts = GENERATE(1, 2, 4, 8);
+    INFO("a twitch of " << counts << " counts");
+    Guest guest;
+    settle(guest, {400, 400}, false);
+    for (int twitch = 1; twitch <= 4; ++twitch) {
+        const double target = 400 + twitch * counts * 4.0;
+        guest.follower.point_at({target, 400});
+        int furthest = guest.x;
+        for (int n = 0; n < 15; ++n) {
+            guest.frame();
+            furthest = std::max(furthest, guest.x);
+        }
+        CHECK(furthest <= target);
+        CHECK(std::abs(guest.x - target) <= 4);
+    }
 }
