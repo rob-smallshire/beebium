@@ -57,6 +57,8 @@ struct BEEBIUM_EXT_API PointingDevice {
     virtual void set_button(std::string_view id, bool pressed) = 0;
 
     virtual PointerCounts owed() const = 0;
+    // The most counts an axis passes to the guest in a second.
+    virtual double counts_per_second() const = 0;
 };
 
 }  // namespace beebium

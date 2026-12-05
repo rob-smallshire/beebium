@@ -37,9 +37,16 @@ struct PointerVariables {
 
 // Keeps the guest's pointer under the host's, by moving a pointing device.
 //
-// Once the guest's own coordinates have been found in its RAM, each frame asks
-// for the counts still missing, so one the guest lost is asked for again. Until
-// then it goes by an estimate.
+// Once the guest's own coordinates have been found in its RAM, each frame
+// plans a step afresh from where the guest's pointer is seen to be. The step
+// goes straight towards the host's pointer, so a diagonal is one line with
+// both axes arriving together, and it is no longer than the counts an axis
+// passes to the guest in a frame, so that hardly any are left owed when the
+// hand turns. Counts passed in the frame just gone that the guest has yet to
+// show are taken as on their way, so they are not asked for twice; any older
+// that it never shows were lost, and are asked for again. A step stops short
+// of the target rather than pass it. Until the coordinates are found it goes
+// by an estimate.
 //
 // Not thread safe.
 class PointerFollower {
@@ -73,6 +80,7 @@ public:
     // The host's pointer is not over the display.
     void leave() {
         target_.reset();
+        last_target_.reset();
         estimate_.lose_contact();
         for (Axis* axis : {&x_, &y_}) {
             axis->blocked_at.reset();
@@ -97,12 +105,22 @@ public:
         if (observed_) {
             estimate_.place({x->position, y->position}, x->units_per_count,
                             y->units_per_count, target_.has_value());
+            x_.see(*x, x_emitted);
+            y_.see(*y, y_emitted);
             if (target_) {
-                request({x_.steer(*x, target_->x, x_emitted, owed.x),
-                         y_.steer(*y, target_->y, y_emitted, owed.y)});
+                const auto x_error = x_.steer(*x, target_->x, x_emitted);
+                const auto y_error = y_.steer(*y, target_->y, y_emitted);
+                const PointerCounts step = plan(x_error, y_error, x->units_per_count,
+                                                y->units_per_count);
+                request({x_error ? step.x - owed.x : -owed.x,
+                         y_error ? step.y - owed.y : -owed.y});
                 converged = x_.within_cell && y_.within_cell;
                 constrained = (x_.held && !x_.within_cell) || (y_.held && !y_.within_cell);
             }
+            last_target_ = target_;
+        } else {
+            for (Axis* axis : {&x_, &y_}) axis->unsee();
+            last_target_.reset();
         }
         converged_.update(converged);
         constrained_.update(constrained);
@@ -135,6 +153,8 @@ private:
     static constexpr double CELL_UNITS = 32.0;
     // A tenth of a second.
     static constexpr int FRAMES_TO_SETTLE = 5;
+    // How often frame() is called.
+    static constexpr double FRAMES_PER_SECOND = 50.0;
 
     struct Axis {
         PointerVariableSearch search;
@@ -145,12 +165,35 @@ private:
         int frames_blocked = 0;
         bool held = false;  // blocked, and not moved since
         bool within_cell = false;
+        // Where the guest's pointer was seen last frame, and the counts passed
+        // to it by then.
+        std::optional<double> seen{};
+        int64_t emitted_when_seen = 0;
+        double in_flight = 0.0;  // counts passed it has yet to show
 
-        // The counts to ask for.
-        int32_t steer(const PointerVariableSearch::Found& found, double target, int64_t emitted,
-                      int32_t owed) {
-            const double error = target - found.position;
-            within_cell = std::abs(error) <= CELL_UNITS;
+        // Counts passed in the frame just gone that the guest does not show
+        // yet. Those passed earlier are taken to have arrived or been lost.
+        void see(const PointerVariableSearch::Found& found, int64_t emitted) {
+            const double passed = static_cast<double>(emitted - emitted_when_seen);
+            if (seen) {
+                const double shown = (found.position - *seen) / found.units_per_count - in_flight;
+                in_flight = std::clamp(passed - shown, std::min(0.0, passed),
+                                       std::max(0.0, passed));
+            }
+            seen = found.position;
+            emitted_when_seen = emitted;
+        }
+        void unsee() {
+            seen.reset();
+            in_flight = 0.0;
+        }
+
+        // How far the guest's pointer has to go, in units, once the counts on
+        // their way have arrived; nothing while it is being held.
+        std::optional<double> steer(const PointerVariableSearch::Found& found, double target,
+                                    int64_t emitted) {
+            within_cell = std::abs(target - found.position) <= CELL_UNITS;
+            const double error = target - (found.position + in_flight * found.units_per_count);
             const bool arrived = std::abs(error) <= found.units_per_count;
             if (found.position != last_position || arrived) {
                 last_position = found.position;
@@ -165,8 +208,8 @@ private:
                 frames_blocked = 0;
                 held = true;
             }
-            if (blocked_at) return -owed;
-            return static_cast<int32_t>(error / found.units_per_count) - owed;
+            if (blocked_at) return std::nullopt;
+            return error;
         }
 
         void try_again(int64_t emitted) {
@@ -188,6 +231,29 @@ private:
         }
     };
 
+    // This frame's step, in counts: straight towards the target, as far as
+    // an axis goes in a frame at most, and short of the target rather than
+    // past it.
+    PointerCounts plan(std::optional<double> x_error, std::optional<double> y_error,
+                       double x_units, double y_units) const {
+        const double reach = device_.counts_per_second() / FRAMES_PER_SECOND;
+        // Where the hand will be by the time the step is taken, if it is
+        // moving: a jump further than the guest goes in a frame is not.
+        GraphicsPoint velocity{0, 0};
+        if (target_ && last_target_) {
+            velocity = {target_->x - last_target_->x, target_->y - last_target_->y};
+            if (std::abs(velocity.x / x_units) > reach || std::abs(velocity.y / y_units) > reach) {
+                velocity = {0, 0};
+            }
+        }
+        const double x = x_error ? (*x_error + velocity.x) / x_units : 0.0;
+        const double y = y_error ? (*y_error + velocity.y) / y_units : 0.0;
+        const double most = std::max(std::abs(x), std::abs(y));
+        if (most < 1.0) return {0, 0};
+        const double scale = std::min(most, reach) / most;
+        return {static_cast<int32_t>(x * scale), static_cast<int32_t>(y * scale)};
+    }
+
     // Only what the device will take, so that what it owes tells what it has
     // emitted.
     void request(PointerCounts counts) {
@@ -204,6 +270,7 @@ private:
     PointingDevice& device_;
     PointerEstimate estimate_;
     std::optional<GraphicsPoint> target_;
+    std::optional<GraphicsPoint> last_target_;  // at the last frame
     Axis x_{PointerVariableSearch(static_cast<int>(GRAPHICS_WIDTH))};
     Axis y_{PointerVariableSearch(static_cast<int>(GRAPHICS_HEIGHT))};
     bool observed_ = false;

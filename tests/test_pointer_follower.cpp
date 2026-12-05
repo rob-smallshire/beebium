@@ -15,6 +15,7 @@
 // follow it, and what is asked of the mouse. The AMX ROM is in test_amx_mouse.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <beebium/extension/PointingDevice.hpp>
 #include <beebium/pointing/PointerFollower.hpp>
@@ -64,13 +65,17 @@ public:
 class FakeMouse final : public PointingDevice {
 public:
     PointerCounts owing{0, 0};
+    const int* counts_a_frame = nullptr;  // the guest's, at 50 frames a second
+    std::vector<PointerCounts> requests;  // every move asked of it
 
     std::string_view device_id() const override { return "mouse"; }
     std::string_view display_name() const override { return "Mouse"; }
     std::span<const PointingDeviceButton> buttons() const override { return {}; }
+    double counts_per_second() const override { return 50.0 * *counts_a_frame; }
     void move(int32_t dx, int32_t dy) override {
         owing.x += dx;
         owing.y += dy;
+        requests.push_back({dx, dy});
     }
     void set_button(std::string_view, bool) override {}
     PointerCounts owed() const override { return owing; }
@@ -91,9 +96,13 @@ struct Guest {
     int x_units = 4;  // what a count adds
     int y_units = 4;
     int counts_a_frame = 10;
+    bool lagging = false;  // the word shows the counts a frame late
     std::function<void(int dx, int dy)> also;  // given the counts of each frame
 
-    Guest() { store(); }
+    Guest() {
+        mouse.counts_a_frame = &counts_a_frame;
+        store();
+    }
 
     void store() {
         ram.set_word(x_offset, x);
@@ -105,9 +114,10 @@ struct Guest {
         const int dy = std::clamp(mouse.owing.y, -counts_a_frame, counts_a_frame);
         mouse.owing.x -= dx;
         mouse.owing.y -= dy;
+        if (lagging) store();
         x = std::clamp(x + x_units * dx, lowest_x, highest_x);
         y = std::clamp(y + y_units * dy, 0, highest_y);
-        store();
+        if (!lagging) store();
         if (also) also(dx, dy);
         follower.frame(ram);
     }
@@ -532,4 +542,153 @@ TEST_CASE("A known word that moves the wrong way for a batch is still followed a
     CHECK(guest.ram.scans == 0);
     CHECK(guest.x == 1000);
     CHECK(guest.follower.converged());
+}
+
+namespace {
+
+// A guest settled with its pointer at `start`, the word a frame late or not.
+Guest& settle(Guest& guest, GraphicsPoint start, bool lagging) {
+    guest.lagging = lagging;
+    guest.wander();
+    REQUIRE(guest.follower.observed());
+    guest.follower.point_at(start);
+    guest.frames(60);
+    REQUIRE(guest.follower.converged());
+    guest.mouse.requests.clear();
+    return guest;
+}
+
+int sign(double value) { return (value > 0) - (value < 0); }
+
+// The furthest the guest's pointer is from a hand going round at 600 units a
+// second, in units: 5.8 measured, a count and a half, with the hand's speed
+// fed forward; 17.0 without, a frame of the hand's motion and more.
+constexpr double TRAILING_BOUND = 8.0;
+
+}  // namespace
+
+TEST_CASE("The guest's pointer goes to a diagonal target in a straight line, both axes together",
+          "[pointer][steering]") {
+    const bool lagging = GENERATE(false, true);
+    INFO("lagging " << lagging);
+    Guest guest;
+    settle(guest, {400, 400}, lagging);
+    const double x0 = guest.x, y0 = guest.y;
+    const GraphicsPoint target{x0 + 400, y0 + 200};
+    guest.follower.point_at(target);
+
+    int x_arrived = -1, y_arrived = -1;
+    double worst = 0.0;
+    for (int i = 0; i < 100; ++i) {
+        guest.frame();
+        // From the line through the start and the target, in units.
+        const double off = std::abs((guest.x - x0) * 200 - (guest.y - y0) * 400) /
+                           std::hypot(400.0, 200.0);
+        worst = std::max(worst, off);
+        if (x_arrived < 0 && std::abs(guest.x - target.x) <= 4) x_arrived = i;
+        if (y_arrived < 0 && std::abs(guest.y - target.y) <= 4) y_arrived = i;
+    }
+    CHECK(worst <= 4.0);  // a count
+    REQUIRE(x_arrived >= 0);
+    CHECK(x_arrived == y_arrived);
+    CHECK(std::none_of(guest.mouse.requests.begin(), guest.mouse.requests.end(),
+                       [](const PointerCounts& c) { return c.x < 0 || c.y < 0; }));
+}
+
+TEST_CASE("The guest's pointer follows a hand going round at touchpad speed, close behind",
+          "[pointer][steering]") {
+    // 600 units a second on a circle of radius 200: 12 units a frame.
+    const bool lagging = GENERATE(false, true);
+    INFO("lagging " << lagging);
+    Guest guest;
+    const auto at = [](int i) {
+        const double angle = i * 0.06;
+        return GraphicsPoint{640 + 200 * std::sin(angle), 512 - 200 * std::cos(angle)};
+    };
+    settle(guest, at(0), lagging);
+
+    double trailing = 0.0;
+    int overshoots = 0;
+    int x_flips = 0, y_flips = 0;
+    int x_last = 0, y_last = 0;
+    for (int i = 1; i < 1 + 2 * 105; ++i) {  // twice round
+        const GraphicsPoint target = at(i);
+        const GraphicsPoint velocity{target.x - at(i - 1).x, target.y - at(i - 1).y};
+        guest.follower.point_at(target);
+        const size_t asked = guest.mouse.requests.size();
+        guest.frame();
+        PointerCounts request{0, 0};
+        for (size_t k = asked; k < guest.mouse.requests.size(); ++k) {
+            request.x += guest.mouse.requests[k].x;
+            request.y += guest.mouse.requests[k].y;
+        }
+        if (i < 10) continue;  // under way
+        // What the guest showed against where the hand was when it was asked.
+        trailing = std::max(trailing, std::hypot(target.x - guest.x, target.y - guest.y));
+        if (sign(target.x - guest.x) == -sign(velocity.x) && std::abs(target.x - guest.x) > 4) {
+            ++overshoots;
+        }
+        if (sign(target.y - guest.y) == -sign(velocity.y) && std::abs(target.y - guest.y) > 4) {
+            ++overshoots;
+        }
+        if (request.x != 0) {
+            x_flips += x_last != 0 && sign(request.x) != x_last;
+            x_last = sign(request.x);
+        }
+        if (request.y != 0) {
+            y_flips += y_last != 0 && sign(request.y) != y_last;
+            y_last = sign(request.y);
+        }
+    }
+    INFO("trailing " << trailing);
+    // Each component of the hand's velocity changes sign twice a time round.
+    CHECK(x_flips <= 4);
+    CHECK(y_flips <= 4);
+    CHECK(overshoots == 0);
+    CHECK(trailing <= TRAILING_BOUND);
+}
+
+TEST_CASE("A hand that turns back is followed back within two frames", "[pointer][steering]") {
+    const bool lagging = GENERATE(false, true);
+    INFO("lagging " << lagging);
+    Guest guest;
+    settle(guest, {300, 512}, lagging);
+    const int r = guest.counts_a_frame;  // the counts an axis emits in a frame
+    bool bounded = true;
+    guest.follower.point_at({1200, 512});
+    for (int i = 0; i < 5; ++i) {
+        guest.frame();
+        bounded = bounded && std::abs(guest.mouse.owing.x) <= r * 3 / 2;
+    }
+    const int turned_at = guest.x;
+    guest.follower.point_at({300, 512});
+    int furthest = turned_at;
+    std::vector<int> xs;
+    for (int i = 0; i < 40; ++i) {
+        guest.frame();
+        bounded = bounded && std::abs(guest.mouse.owing.x) <= r * 3 / 2;
+        furthest = std::max(furthest, guest.x);
+        xs.push_back(guest.x);
+    }
+    CHECK(bounded);
+    CHECK(xs.at(2) < xs.at(1));  // going back by the second frame
+    CHECK(furthest <= turned_at + 2 * r * guest.x_units);
+    CHECK(std::abs(xs.back() - 300) <= 4);
+}
+
+TEST_CASE("A hand that jumps back beside the guest's pointer is not overshot",
+          "[pointer][steering]") {
+    // A jump is not a speed to keep up with.
+    Guest guest;
+    settle(guest, {640, 512}, false);
+    guest.follower.point_at({900, 512});  // for a frame
+    guest.frame();
+    guest.follower.point_at({650, 512});
+    int least = 2000;
+    for (int i = 0; i < 20; ++i) {
+        guest.frame();
+        least = std::min(least, guest.x);
+    }
+    CHECK(least >= 650 - 4);
+    CHECK(std::abs(guest.x - 650) <= 4);
 }
