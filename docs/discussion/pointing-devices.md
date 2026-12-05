@@ -381,10 +381,18 @@ units; and a still hand was left wherever the drift had put it. The servo's
 own jerks on his hand were five in four circles, each Art's coordinate
 stepping backwards under interrupt latency and then catching up. Lessons:
 no control law is tuned on a synthetic path again; a recorded hand is the
-test. The remaining lead is ours, not the law's: the engine emits a frame's
-counts at the ROM's ceiling rate however slowly the hand moves, so slow
-drawing still presents Art with two-millisecond edges it misreads while
-plotting; pacing the emission to the hand is the next measurement.
+test. Pacing the emission to the hand (spreading a frame's owed counts
+over half a frame instead of bursting at the ROM's ceiling) was then
+measured against both traces: a first probe said it removed every misread,
+but that probe's frames overran (Machine::run finishes the instruction in
+progress), and with frames timed exactly the replay shows almost no
+misreads with or without pacing, so it was withdrawn before commit. What
+remains open is why Rob's live runs show Art's coordinate stepping
+backwards (18/10/5/7 frames a circle in run 1) when a correct replay of the
+same events into the ROM's *ART shows none: the live machine's ROM set and
+IRQ chain, or the attribution of counts requested between frames in the
+metric. The trace header now records the machine so a trace is
+self-describing.
 
 ### 4.3 Saturation, not fighting
 
