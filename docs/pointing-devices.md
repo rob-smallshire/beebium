@@ -82,8 +82,9 @@ CHAINed from a menu that keeps no position, is followed at once.
 **How to establish one.** Mount the image, start the program, move the
 host pointer in circles until the status shows converged, and read what
 the search found from the per-user cache, `pointer-variables.json` in the
-per-user state directory, which records the addresses, widths and gain of
-every hit keyed by the software's identity (a trace, with
+per-user state directory, written when the machine is stopped normally and
+recording the addresses, widths and gain of every hit keyed by the fitted
+ROMs (a trace, with
 `BEEBIUM_POINTER_TRACE_FILEPATH` set, shows the observed position and the
 search stage per frame but not the addresses); the Python client's
 debugger can read the words to confirm. Then confirm in the code or
