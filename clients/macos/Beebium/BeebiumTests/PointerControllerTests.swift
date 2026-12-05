@@ -528,6 +528,37 @@ final class PointerControllerTests: XCTestCase {
         XCTAssertEqual(host.cursorHiddenCalls, [], "with no device listed the cursor is never touched")
     }
 
+    // MARK: - Peripherals-sidebar button legend
+
+    func testButtonLegendComposesNamesWithMacGestures() {
+        XCTAssertEqual(
+            PointerButtonLegend.line(forButtonNames: ["Execute", "Move", "Cancel"]),
+            "Execute: click. Move: middle button or Option-click. Cancel: right-click or Control-click",
+            "the AMX legend pairs each button name with its macOS gesture, left to right")
+    }
+
+    func testButtonLegendUsesTheServersOwnNames() {
+        // The RB2 has its own names; the gestures are the platform's.
+        XCTAssertEqual(
+            PointerButtonLegend.line(forButtonNames: ["Left", "Middle", "Right"]),
+            "Left: click. Middle: middle button or Option-click. Right: right-click or Control-click")
+    }
+
+    func testButtonLegendIsAbsentWithNoButtons() {
+        XCTAssertNil(PointerButtonLegend.line(forButtonNames: []),
+                     "no names, no legend")
+    }
+
+    func testPointerDeviceExposesItsLegend() {
+        let withNames = PointerDevice(id: "amx-mouse", displayName: "AMX Mouse",
+                                      buttonIDs: ["execute", "move", "cancel"],
+                                      buttonNames: ["Execute", "Move", "Cancel"])
+        XCTAssertEqual(withNames.buttonLegend,
+                       "Execute: click. Move: middle button or Option-click. Cancel: right-click or Control-click")
+        // A device the server listed without button names has no legend.
+        XCTAssertNil(amx.buttonLegend, "no names on the device, no legend")
+    }
+
     // MARK: - The persisted state
 
     private func isolatedDefaults() -> (UserDefaults, () -> Void) {

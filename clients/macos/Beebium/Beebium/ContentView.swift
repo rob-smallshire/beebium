@@ -276,6 +276,7 @@ struct ContentView: View {
                 serialClient: serialClient,
                 extensionUiClient: extensionUiClient,
                 peripheralsClient: peripheralsClient,
+                pointerClient: pointerClient,
                 transportsClient: transportsClient,
                 sidewaysClient: sidewaysClient,
                 systemClient: systemClient,

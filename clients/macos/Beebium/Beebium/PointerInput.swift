@@ -68,7 +68,7 @@ struct HostPointerSample: Equatable {
 }
 
 /// A pointing device the server listed, named the way `ListPointers` gives it:
-/// the instance id, a display name, and the button ids in the device's own
+/// the instance id, a display name, and the buttons in the device's own
 /// left-to-right order (AMX: execute, move, cancel). The controller maps the
 /// host's buttons onto these by position.
 struct PointerDevice: Equatable {
@@ -77,6 +77,44 @@ struct PointerDevice: Equatable {
     /// Button ids, left to right. Index 0 is the device's first (left) button,
     /// index 1 its second (middle), index 2 its third (right).
     var buttonIDs: [String]
+    /// Button display names (`PointerButton.display_name`), in the same
+    /// left-to-right order as `buttonIDs`. Used for the Peripherals-sidebar
+    /// legend; empty when the server listed no names.
+    var buttonNames: [String] = []
+
+    /// The one-line button legend for the Peripherals sidebar, or nil when the
+    /// device names no buttons. See `PointerButtonLegend`.
+    var buttonLegend: String? {
+        PointerButtonLegend.line(forButtonNames: buttonNames)
+    }
+}
+
+/// Composes the one-line button legend shown in a fitted pointing device's
+/// Peripherals-sidebar entry (spec 15): the device's own button names, left to
+/// right, each paired with the macOS host gesture that reaches it, so a user
+/// without a middle button (a trackpad or Magic Mouse) discovers the second
+/// button where they look. The names are the server's; the gestures are the
+/// platform's and state exactly what `KeyboardMTKView` / `PointerController`
+/// implement -- left is the first button, Option-click or the middle button the
+/// second, right-click or Control-click the third (macOS delivers a
+/// Control-click as a right-button event).
+enum PointerButtonLegend {
+    /// The macOS gesture for the device's first, second and third buttons.
+    static let gestures = [
+        "click",
+        "middle button or Option-click",
+        "right-click or Control-click",
+    ]
+
+    /// "Execute: click. Move: middle button or Option-click. Cancel:
+    /// right-click or Control-click" for the AMX's three names. One clause per
+    /// button that has both a name and a known host gesture, joined with ". ";
+    /// nil when there are no names.
+    static func line(forButtonNames names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        let clauses = zip(names, gestures).map { "\($0): \($1)" }
+        return clauses.isEmpty ? nil : clauses.joined(separator: ". ")
+    }
 }
 
 /// How the server knows where the guest's pointer is. Mirrors the proto's

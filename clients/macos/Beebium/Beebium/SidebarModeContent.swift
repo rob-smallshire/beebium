@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -86,6 +86,7 @@ struct SidebarModeContent: View {
     @ObservedObject var serialClient: SerialClient
     @ObservedObject var extensionUiClient: ExtensionUiClient
     @ObservedObject var peripheralsClient: PeripheralsClient
+    @ObservedObject var pointerClient: PointerClient
     @ObservedObject var transportsClient: EconetTransportsClient
     @ObservedObject var sidewaysClient: SidewaysClient
     @ObservedObject var systemClient: SystemClient
@@ -127,7 +128,8 @@ struct SidebarModeContent: View {
             PeripheralsModeView(client: peripheralsClient,
                                 extensionUiClient: extensionUiClient,
                                 serialClient: serialClient,
-                                isServerLocal: systemClient.isServerLocal)
+                                isServerLocal: systemClient.isServerLocal,
+                                pointerDevices: pointerClient.pointers)
         case .video:
             VideoModeView(videoSettings: videoSettings)
         case .sound:
@@ -875,6 +877,7 @@ struct SidebarModeContent_Previews: PreviewProvider {
             serialClient: SerialClient(),
             extensionUiClient: ExtensionUiClient(),
             peripheralsClient: PeripheralsClient(),
+            pointerClient: PointerClient(),
             transportsClient: EconetTransportsClient(),
             sidewaysClient: SidewaysClient(),
             systemClient: SystemClient(),

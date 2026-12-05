@@ -121,7 +121,8 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
             let devices = response.pointers.map { description in
                 PointerDevice(id: description.pointerID,
                               displayName: description.displayName,
-                              buttonIDs: description.buttons.map { $0.id })
+                              buttonIDs: description.buttons.map { $0.id },
+                              buttonNames: description.buttons.map { $0.displayName })
             }
             pointers = devices
             // Milestone 2 drives one device. A machine with no pointing device

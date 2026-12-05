@@ -30,6 +30,18 @@ struct PeripheralsModeView: View {
     /// Whether the server shares this host's filesystem; threaded to a peripheral
     /// extension's panel so a FileReference can gate "Reveal in Finder" (#170).
     var isServerLocal: Bool = false
+    /// The pointing devices the server listed (from `PointerService.ListPointers`).
+    /// A fitted device's node shows its button legend (spec 15); matched to a
+    /// peripheral node by instance id.
+    var pointerDevices: [PointerDevice] = []
+
+    /// Node id -> the device's one-line button legend, for the nodes that are
+    /// fitted pointing devices and name their buttons.
+    private var pointerLegendsByNodeID: [String: String] {
+        Dictionary(uniqueKeysWithValues: pointerDevices.compactMap { device in
+            device.buttonLegend.map { (device.id, $0) }
+        })
+    }
 
     var body: some View {
         Group {
@@ -106,7 +118,8 @@ struct PeripheralsModeView: View {
                     ExtensionPointSection(group: group,
                                           extensionUiClient: extensionUiClient,
                                           serialClient: serialClient,
-                                          isServerLocal: isServerLocal)
+                                          isServerLocal: isServerLocal,
+                                          pointerLegendsByNodeID: pointerLegendsByNodeID)
                 }
                 if !client.tree.orphans.isEmpty {
                     if !client.tree.groups.isEmpty {
@@ -114,7 +127,8 @@ struct PeripheralsModeView: View {
                     }
                     OrphanSection(orphans: client.tree.orphans,
                                   extensionUiClient: extensionUiClient,
-                                  isServerLocal: isServerLocal)
+                                  isServerLocal: isServerLocal,
+                                  pointerLegendsByNodeID: pointerLegendsByNodeID)
                 }
             }
             .padding(.vertical, 8)
@@ -145,6 +159,7 @@ private struct ExtensionPointSection: View {
     @ObservedObject var extensionUiClient: ExtensionUiClient
     @ObservedObject var serialClient: SerialClient
     var isServerLocal: Bool = false
+    var pointerLegendsByNodeID: [String: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -174,7 +189,8 @@ private struct ExtensionPointSection: View {
                 PeripheralNodeRow(node: node,
                                   depth: 0,
                                   extensionUiClient: extensionUiClient,
-                                  isServerLocal: isServerLocal)
+                                  isServerLocal: isServerLocal,
+                                  pointerLegendsByNodeID: pointerLegendsByNodeID)
             }
         }
     }
@@ -195,6 +211,7 @@ private struct OrphanSection: View {
     let orphans: [PeripheralNode]
     @ObservedObject var extensionUiClient: ExtensionUiClient
     var isServerLocal: Bool = false
+    var pointerLegendsByNodeID: [String: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -209,7 +226,8 @@ private struct OrphanSection: View {
                 PeripheralNodeRow(node: node,
                                   depth: 0,
                                   extensionUiClient: extensionUiClient,
-                                  isServerLocal: isServerLocal)
+                                  isServerLocal: isServerLocal,
+                                  pointerLegendsByNodeID: pointerLegendsByNodeID)
             }
         }
     }
@@ -222,6 +240,7 @@ private struct PeripheralNodeRow: View {
     let depth: Int
     @ObservedObject var extensionUiClient: ExtensionUiClient
     var isServerLocal: Bool = false
+    var pointerLegendsByNodeID: [String: String] = [:]
 
     private var leadingPadding: CGFloat {
         // Extensions sit one level in from their section header (which is at
@@ -265,6 +284,21 @@ private struct PeripheralNodeRow: View {
             // don't announce a spurious empty help string.
             .helpIfPresent(node.description)
 
+            // A fitted pointing device names its buttons and the macOS gesture
+            // that reaches each, so a user without a middle button discovers the
+            // second where they look (spec 15). One secondary line under the
+            // device name, shown only while the device is fitted; it appears
+            // nowhere else.
+            if let legend = pointerLegendsByNodeID[node.id] {
+                Text(legend)
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, leadingPadding)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 4)
+            }
+
             // ExtensionUi panel for this node, when the server signalled
             // that the extension implements one. ExtensionPanelView
             // manages its own subscribe/unsubscribe lifecycle via
@@ -283,7 +317,8 @@ private struct PeripheralNodeRow: View {
                 PeripheralNodeRow(node: child,
                                   depth: depth + 1,
                                   extensionUiClient: extensionUiClient,
-                                  isServerLocal: isServerLocal)
+                                  isServerLocal: isServerLocal,
+                                  pointerLegendsByNodeID: pointerLegendsByNodeID)
             }
         }
     }
