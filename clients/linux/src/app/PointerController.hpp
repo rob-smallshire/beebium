@@ -13,6 +13,7 @@
 #ifndef BEEBIUM_LINUX_APP_POINTER_CONTROLLER_HPP
 #define BEEBIUM_LINUX_APP_POINTER_CONTROLLER_HPP
 
+#include "app/HostPointerState.hpp"
 #include "display/PictureMapping.hpp"
 
 #include "pointer.pb.h"
@@ -44,10 +45,11 @@ struct HostPointerSample {
 };
 
 // Whether the host cursor is hidden (client specification 15): only over the
-// display's picture, while the server sees the guest's pointer, keeps it
-// under the host's and is let to.
+// display's picture, and there always when Hidden, never when Shown, and
+// when Shown When Apart while the server sees the guest's pointer and keeps
+// it under the host's.
 bool hides_host_pointer(bool over_display, beebium::PointerObserver observer, bool converged,
-                        bool constrained, bool show_always);
+                        bool constrained, HostPointerState state);
 
 // Turns the host's mouse over the display into the machine's pointing
 // devices' events (client specification 15). The server owns the relation
@@ -76,8 +78,8 @@ public:
 
     void handle(const HostPointerSample& sample);
     void on_status(const beebium::PointerStatus& status);
-    // View > Show Host Pointer.
-    void set_show_always(bool show);
+    // View > Host Pointer.
+    void set_state(HostPointerState state);
 
 private:
     struct Device {
@@ -96,7 +98,7 @@ private:
     Send send_;
     std::vector<Device> devices_;
     bool live_ = true;
-    bool show_always_ = false;
+    HostPointerState state_ = HostPointerState::shown_when_apart;
     bool over_display_ = false;
     // A press that was the client's keeps the mouse the client's until every
     // button is up.

@@ -21,9 +21,16 @@
 namespace beebium::linux_client {
 
 bool hides_host_pointer(bool over_display, beebium::PointerObserver observer, bool converged,
-                        bool constrained, bool show_always) {
-    return over_display && !show_always && observer != beebium::POINTER_OBSERVER_NONE &&
-           converged && !constrained;
+                        bool constrained, HostPointerState state) {
+    switch (state) {
+    case HostPointerState::hidden:
+        return over_display;
+    case HostPointerState::shown:
+        return false;
+    case HostPointerState::shown_when_apart:
+        break;
+    }
+    return over_display && observer != beebium::POINTER_OBSERVER_NONE && converged && !constrained;
 }
 
 PointerController::PointerController(DisplayCursor& cursor, Mapping mapping)
@@ -133,8 +140,8 @@ void PointerController::on_status(const beebium::PointerStatus& status) {
     update_cursor();
 }
 
-void PointerController::set_show_always(bool show) {
-    show_always_ = show;
+void PointerController::set_state(HostPointerState state) {
+    state_ = state;
     update_cursor();
 }
 
@@ -143,7 +150,7 @@ void PointerController::update_cursor() {
         std::any_of(devices_.begin(), devices_.end(), [this](const Device& device) {
             return hides_host_pointer(over_display_, device.status.observer(),
                                       device.status.converged(), device.status.constrained(),
-                                      show_always_);
+                                      state_);
         }));
 }
 

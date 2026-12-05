@@ -214,14 +214,49 @@ TEST_CASE("Mode 7 copies as character codes until displayed characters are chose
     CHECK(again.mode7_characters() == Mode7Characters::codes);
 }
 
-TEST_CASE("The host pointer is shown over the guest's only when asked, across runs",
+TEST_CASE("The host pointer's state is kept across runs, Shown When Apart by default",
           "[settings][pointer]") {
     QTemporaryDir directory;
     const QString filepath = directory.filePath(QStringLiteral("Beebium.conf"));
     {
         ClientSettings settings(filepath);
-        CHECK_FALSE(settings.show_host_pointer());
-        settings.set_show_host_pointer(true);
+        CHECK(settings.host_pointer_state() == HostPointerState::shown_when_apart);
+        settings.set_host_pointer_state(HostPointerState::hidden);
     }
-    CHECK(ClientSettings(filepath).show_host_pointer());
+    CHECK(ClientSettings(filepath).host_pointer_state() == HostPointerState::hidden);
+    {
+        ClientSettings settings(filepath);
+        settings.set_host_pointer_state(HostPointerState::shown);
+    }
+    CHECK(ClientSettings(filepath).host_pointer_state() == HostPointerState::shown);
+    // A value no longer understood is the default.
+    ClientSettings again(filepath);
+    again.store().setValue(QStringLiteral("view/hostPointer"), QStringLiteral("translucent"));
+    CHECK(again.host_pointer_state() == HostPointerState::shown_when_apart);
+}
+
+TEST_CASE("The old Show Host Pointer checkmark becomes a state once", "[settings][pointer]") {
+    QTemporaryDir directory;
+    const QString filepath = directory.filePath(QStringLiteral("Beebium.conf"));
+    const QString old_key = QStringLiteral("view/showHostPointer");
+    {
+        ClientSettings settings(filepath);
+        settings.store().setValue(old_key, true);
+        CHECK(settings.host_pointer_state() == HostPointerState::shown);
+        CHECK_FALSE(settings.store().contains(old_key));
+    }
+    {
+        ClientSettings settings(filepath);
+        CHECK(settings.host_pointer_state() == HostPointerState::shown);
+        // Once moved, the old key is not read again.
+        settings.set_host_pointer_state(HostPointerState::hidden);
+        settings.store().setValue(old_key, true);
+        CHECK(settings.host_pointer_state() == HostPointerState::hidden);
+    }
+    {
+        ClientSettings unchecked(directory.filePath(QStringLiteral("Unchecked.conf")));
+        unchecked.store().setValue(old_key, false);
+        CHECK(unchecked.host_pointer_state() == HostPointerState::shown_when_apart);
+        CHECK_FALSE(unchecked.store().contains(old_key));
+    }
 }

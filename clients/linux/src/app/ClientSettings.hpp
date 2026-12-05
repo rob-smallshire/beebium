@@ -13,6 +13,7 @@
 #ifndef BEEBIUM_LINUX_APP_CLIENT_SETTINGS_HPP
 #define BEEBIUM_LINUX_APP_CLIENT_SETTINGS_HPP
 
+#include "app/HostPointerState.hpp"
 #include "connection/Endpoint.hpp"
 #include "connection/ScreenReading.hpp"
 #include "display/VideoSettings.hpp"
@@ -96,10 +97,11 @@ public:
     Mode7Characters mode7_characters() const;
     void set_mode7_characters(Mode7Characters characters);
 
-    // Show Host Pointer (client specification 15): the host cursor over the
-    // display always, even with the guest's pointer under it.
-    bool show_host_pointer() const;
-    void set_show_host_pointer(bool show);
+    // View > Host Pointer (client specification 15), Shown When Apart by
+    // default. The Show Host Pointer checkmark it replaced is read once, as
+    // Shown when it was checked, and then forgotten.
+    HostPointerState host_pointer_state() const;
+    void set_host_pointer_state(HostPointerState state);
 
     QSettings& store() { return *settings_; }
 

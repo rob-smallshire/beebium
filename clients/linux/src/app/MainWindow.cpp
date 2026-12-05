@@ -736,15 +736,27 @@ void MainWindow::build_menus() {
             &MainWindow::update_immersive_enabled);
     connect(immersive_action_, &QAction::triggered, this,
             [this] { set_presentation(after_immersive_command(presentation_)); });
-    QAction* host_pointer_action = view->addAction(tr("Show &Host Pointer"));
-    host_pointer_action->setCheckable(true);
-    connect(host_pointer_action, &QAction::toggled, this, [this](bool show) {
-        pointer_->set_show_always(show);
-        if (settings_) {
-            settings_->set_show_host_pointer(show);
-        }
-    });
-    host_pointer_action->setChecked(settings_ && settings_->show_host_pointer());
+    QMenu* host_pointer_menu = view->addMenu(tr("&Host Pointer"));
+    auto* host_pointer_states = new QActionGroup(host_pointer_menu);
+    host_pointer_states->setExclusive(true);
+    const HostPointerState kept =
+        settings_ ? settings_->host_pointer_state() : HostPointerState::shown_when_apart;
+    pointer_->set_state(kept);
+    for (const auto& [text, state] :
+         {std::pair{tr("&Hidden"), HostPointerState::hidden},
+          std::pair{tr("Shown When &Apart"), HostPointerState::shown_when_apart},
+          std::pair{tr("&Shown"), HostPointerState::shown}}) {
+        QAction* action = host_pointer_menu->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(state == kept);
+        host_pointer_states->addAction(action);
+        connect(action, &QAction::triggered, this, [this, state] {
+            pointer_->set_state(state);
+            if (settings_) {
+                settings_->set_host_pointer_state(state);
+            }
+        });
+    }
     full_screen_action_ = view->addAction(tr("&Full Screen"));
     full_screen_action_->setCheckable(true);
     full_screen_action_->setShortcut(QKeySequence(Qt::Key_F11));

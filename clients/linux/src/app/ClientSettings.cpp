@@ -23,7 +23,12 @@ const QString RECENT_CONNECTIONS_KEY = QStringLiteral("connections/recent");
 const QString RECENT_MACHINES_KEY = QStringLiteral("machines/recent");
 const QString VIDEO_STYLE_KEY = QStringLiteral("video/defaultStyle");
 const QString MODE7_CHARACTERS_KEY = QStringLiteral("screenText/mode7Characters");
+const QString HOST_POINTER_KEY = QStringLiteral("view/hostPointer");
+// The Show Host Pointer checkmark, before the three states.
 const QString SHOW_HOST_POINTER_KEY = QStringLiteral("view/showHostPointer");
+const QString HOST_POINTER_HIDDEN = QStringLiteral("hidden");
+const QString HOST_POINTER_SHOWN_WHEN_APART = QStringLiteral("shownWhenApart");
+const QString HOST_POINTER_SHOWN = QStringLiteral("shown");
 const QString VIDEO_PIXELS_KEY = QStringLiteral("video/defaultPixels");
 const QString VIDEO_BOXING_KEY = QStringLiteral("video/defaultBoxingColour");
 const QString RECENT_DISCS_KEY = QStringLiteral("discs/recent");
@@ -210,12 +215,37 @@ void ClientSettings::set_mode7_characters(Mode7Characters characters) {
     settings_->sync();
 }
 
-bool ClientSettings::show_host_pointer() const {
-    return settings_->value(SHOW_HOST_POINTER_KEY, false).toBool();
+HostPointerState ClientSettings::host_pointer_state() const {
+    if (!settings_->contains(HOST_POINTER_KEY) && settings_->contains(SHOW_HOST_POINTER_KEY)) {
+        settings_->setValue(HOST_POINTER_KEY, settings_->value(SHOW_HOST_POINTER_KEY).toBool()
+                                                  ? HOST_POINTER_SHOWN
+                                                  : HOST_POINTER_SHOWN_WHEN_APART);
+        settings_->remove(SHOW_HOST_POINTER_KEY);
+        settings_->sync();
+    }
+    // Anything else, an unknown value included, is Shown When Apart.
+    const QString value = settings_->value(HOST_POINTER_KEY).toString();
+    if (value == HOST_POINTER_HIDDEN) {
+        return HostPointerState::hidden;
+    }
+    if (value == HOST_POINTER_SHOWN) {
+        return HostPointerState::shown;
+    }
+    return HostPointerState::shown_when_apart;
 }
 
-void ClientSettings::set_show_host_pointer(bool show) {
-    settings_->setValue(SHOW_HOST_POINTER_KEY, show);
+void ClientSettings::set_host_pointer_state(HostPointerState state) {
+    switch (state) {
+    case HostPointerState::hidden:
+        settings_->setValue(HOST_POINTER_KEY, HOST_POINTER_HIDDEN);
+        break;
+    case HostPointerState::shown_when_apart:
+        settings_->setValue(HOST_POINTER_KEY, HOST_POINTER_SHOWN_WHEN_APART);
+        break;
+    case HostPointerState::shown:
+        settings_->setValue(HOST_POINTER_KEY, HOST_POINTER_SHOWN);
+        break;
+    }
     settings_->sync();
 }
 

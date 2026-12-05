@@ -25,6 +25,7 @@
 #include "FakeHostPointer.hpp"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QEnterEvent>
 #include <QMenu>
 #include <QMenuBar>
@@ -100,15 +101,24 @@ struct PointerWindow {
         server.pointers.push(following());
         REQUIRE(wait_until([&] { return !log.shown(); }));
     }
-    static QAction* show_host_pointer(MainWindow& of) {
+    static QMenu* host_pointer_menu(MainWindow& of) {
         for (QAction* menu : of.menuBar()->actions()) {
             if (menu->text() == QStringLiteral("&View")) {
                 for (QAction* action : menu->menu()->actions()) {
-                    if (action->text().remove(QLatin1Char('&')) ==
-                        QStringLiteral("Show Host Pointer")) {
-                        return action;
+                    if (action->menu() && action->text().remove(QLatin1Char('&')) ==
+                                              QStringLiteral("Host Pointer")) {
+                        return action->menu();
                     }
                 }
+            }
+        }
+        return nullptr;
+    }
+    static QAction* host_pointer_state(MainWindow& of, const QString& text) {
+        QMenu* menu = host_pointer_menu(of);
+        for (QAction* action : menu ? menu->actions() : QList<QAction*>()) {
+            if (action->text().remove(QLatin1Char('&')) == text) {
+                return action;
             }
         }
         return nullptr;
@@ -205,19 +215,48 @@ TEST_CASE("A server heard from again has the mouse again, on the same connection
     CHECK(live.received().size() == 2);
 }
 
-TEST_CASE("Show Host Pointer wins over the status, and is kept", "[pointer][window]") {
+TEST_CASE("View > Host Pointer holds three exclusive states, Shown When Apart checked",
+          "[pointer][window]") {
     PointerWindow live;
-    QAction* toggle = live.show_host_pointer(*live.window);
-    REQUIRE(toggle);
-    CHECK(toggle->isCheckable());
-    CHECK_FALSE(toggle->isChecked());
+    QMenu* menu = live.host_pointer_menu(*live.window);
+    REQUIRE(menu);
+    QStringList texts;
+    for (QAction* action : menu->actions()) {
+        texts << action->text().remove(QLatin1Char('&'));
+        CHECK(action->isCheckable());
+        CHECK(action->shortcut().isEmpty());
+        REQUIRE(action->actionGroup());
+        CHECK(action->actionGroup()->isExclusive());
+    }
+    CHECK(texts == QStringList{QStringLiteral("Hidden"), QStringLiteral("Shown When Apart"),
+                               QStringLiteral("Shown")});
+    CHECK(live.host_pointer_state(*live.window, QStringLiteral("Shown When Apart"))->isChecked());
+}
+
+TEST_CASE("Shown wins over the status, Hidden hides apart, and the state is kept",
+          "[pointer][window]") {
+    PointerWindow live;
     live.hide_cursor();
-    toggle->trigger();
+    QAction* shown = live.host_pointer_state(*live.window, QStringLiteral("Shown"));
+    QAction* hidden = live.host_pointer_state(*live.window, QStringLiteral("Hidden"));
+    REQUIRE(shown);
+    REQUIRE(hidden);
+    shown->trigger();
     CHECK(live.log.shown());
-    CHECK(live.settings.show_host_pointer());
+    CHECK(live.settings.host_pointer_state() == HostPointerState::shown);
+    // Apart: the guest's pointer held back.
+    live.host_pointer_state(*live.window, QStringLiteral("Shown When Apart"))->trigger();
+    CHECK_FALSE(live.log.shown());
+    live.server.pointers.push(following(true));
+    REQUIRE(wait_until([&] { return live.log.shown(); }));
+    hidden->trigger();
+    CHECK_FALSE(live.log.shown());
+    CHECK(live.settings.host_pointer_state() == HostPointerState::hidden);
     // The next window opens with it.
     MainWindow another(QRhiWidget::Api::OpenGL, nullptr, &live.settings);
-    CHECK(live.show_host_pointer(another)->isChecked());
+    CHECK(live.host_pointer_state(another, QStringLiteral("Hidden"))->isChecked());
+    CHECK_FALSE(
+        live.host_pointer_state(another, QStringLiteral("Shown When Apart"))->isChecked());
 }
 
 TEST_CASE("With no pointing device the display leaves the mouse alone", "[pointer][window]") {

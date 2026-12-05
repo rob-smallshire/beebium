@@ -166,26 +166,31 @@ TEST_CASE("With no pointing device nothing is sent and nothing hides", "[pointer
     CHECK(rig.log.hidden.empty());
 }
 
-TEST_CASE("The host cursor hides only over the display, the guest's pointer under it",
+TEST_CASE("Shown When Apart hides the host cursor only over the display, the guest's pointer "
+          "under it",
           "[pointer][cursor]") {
     for (const bool over : {false, true}) {
         for (const auto observer : {beebium::POINTER_OBSERVER_NONE, beebium::POINTER_OBSERVER_MEMORY,
                                     beebium::POINTER_OBSERVER_SPRITE}) {
             for (const bool converged : {false, true}) {
                 for (const bool constrained : {false, true}) {
-                    for (const bool always : {false, true}) {
-                        const bool expected = over && observer != beebium::POINTER_OBSERVER_NONE &&
-                                              converged && !constrained && !always;
-                        CHECK(hides_host_pointer(over, observer, converged, constrained, always) ==
-                              expected);
-                    }
+                    const bool apart = observer == beebium::POINTER_OBSERVER_NONE || !converged ||
+                                       constrained;
+                    CHECK(hides_host_pointer(over, observer, converged, constrained,
+                                             HostPointerState::shown_when_apart) ==
+                          (over && !apart));
+                    // The other two states never look at the server's flags.
+                    CHECK(hides_host_pointer(over, observer, converged, constrained,
+                                             HostPointerState::hidden) == over);
+                    CHECK_FALSE(hides_host_pointer(over, observer, converged, constrained,
+                                                   HostPointerState::shown));
                 }
             }
         }
     }
 }
 
-TEST_CASE("The host cursor follows the status, the place and the toggle, asked only for changes",
+TEST_CASE("The host cursor follows the status, the place and the state, asked only for changes",
           "[pointer][cursor]") {
     Rig rig;
     rig.controller.on_status(following());
@@ -197,11 +202,46 @@ TEST_CASE("The host cursor follows the status, the place and the toggle, asked o
     rig.controller.on_status(following(true));
     CHECK(rig.log.hidden == std::vector<bool>{true, false});
     rig.controller.on_status(following());
-    rig.controller.set_show_always(true);
+    rig.controller.set_state(HostPointerState::shown);
     CHECK(rig.log.hidden == std::vector<bool>{true, false, true, false});
-    rig.controller.set_show_always(false);
+    rig.controller.set_state(HostPointerState::shown_when_apart);
     rig.controller.handle({});
     CHECK(rig.log.hidden == std::vector<bool>{true, false, true, false, true, false});
+}
+
+TEST_CASE("Hidden hides the host cursor over the display, apart or not", "[pointer][cursor]") {
+    Rig rig;
+    rig.controller.set_state(HostPointerState::hidden);
+    CHECK(rig.log.hidden.empty());  // not over the display yet
+    rig.over(0.5, 0.5);
+    CHECK(rig.log.hidden == std::vector<bool>{true});
+    rig.controller.on_status(following(true));  // constrained: apart
+    rig.controller.on_status(following());
+    CHECK(rig.log.hidden == std::vector<bool>{true});
+    rig.controller.handle({});  // off the display
+    CHECK(rig.log.hidden == std::vector<bool>{true, false});
+    rig.over(0.5, 0.5);
+    rig.controller.set_state(HostPointerState::shown_when_apart);
+    rig.controller.on_status(following(true));
+    CHECK(rig.log.hidden == std::vector<bool>{true, false, true, false});
+    // A selection is the client's, and shows the cursor in every state.
+    rig.controller.set_state(HostPointerState::hidden);
+    rig.over(0.5, 0.5, HOST_BUTTON_LEFT, true);
+    CHECK(rig.log.shown());
+    rig.over(0.5, 0.5);  // the release ends the client's gesture
+    // A silent server holds the mouse back, and the cursor shows.
+    rig.over(0.5, 0.5);
+    REQUIRE_FALSE(rig.log.shown());
+    rig.controller.set_live(false);
+    CHECK(rig.log.shown());
+    // And nothing hides without a device.
+    rig.controller.set_live(true);
+    rig.over(0.5, 0.5);
+    REQUIRE_FALSE(rig.log.shown());
+    rig.controller.detach();
+    CHECK(rig.log.shown());
+    rig.over(0.5, 0.5);
+    CHECK(rig.log.shown());
 }
 
 TEST_CASE("A selection shows the host cursor, the machine's picture being held still",
