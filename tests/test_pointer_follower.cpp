@@ -592,6 +592,31 @@ TEST_CASE("A coordinate the library says is a byte is read as one, followed and 
     CHECK(guest.ram.bytes[0xDA7] == 0xA5);
 }
 
+TEST_CASE("A pointer trace begins by describing its machine, which reading skips",
+          "[pointer][trace]") {
+    const auto trace_filepath = beebium::test::unique_temp_path("beebium_pointer_trace_", ".txt");
+    {
+        PointerTraceWriter trace(trace_filepath.string(), {"model BBC Model B", "fdc acorn-1770"});
+        REQUIRE(trace.is_open());
+        trace.event(80000, "amx-mouse", 1, "left", {});
+    }
+    std::ifstream in(trace_filepath);
+    std::vector<std::string> lines;
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    in.clear();
+    in.seekg(0);
+    const auto records = read_pointer_trace(in);
+    in.close();
+    std::filesystem::remove(trace_filepath);
+
+    REQUIRE(lines.size() == 4);
+    CHECK(lines[0] == "# beebium pointer trace 1");
+    CHECK(lines[1] == "# model BBC Model B");
+    CHECK(lines[2] == "# fdc acorn-1770");
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].event.input == PointerTraceEvent::Input::Left);
+}
+
 TEST_CASE("A pointer trace is read back as it was written", "[pointer][trace]") {
     const auto trace_filepath = beebium::test::unique_temp_path("beebium_pointer_trace_", ".txt");
     {

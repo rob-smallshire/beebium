@@ -59,10 +59,11 @@ public:
     // Call before the server starts.
     void set_frame_source(FrameSource frame) { frame_ = std::move(frame); }
 
-    // Appends a trace of every event and every frame to this file (#211);
-    // false if it cannot be opened. Call before the server starts.
-    bool trace_to(const std::string& filepath) {
-        trace_ = std::make_unique<PointerTraceWriter>(filepath);
+    // Appends a trace of every event and every frame to this file (#211),
+    // after `about`, lines describing the machine; false if it cannot be
+    // opened. Call before the server starts.
+    bool trace_to(const std::string& filepath, const std::vector<std::string>& about = {}) {
+        trace_ = std::make_unique<PointerTraceWriter>(filepath, about);
         if (!trace_->is_open()) trace_.reset();
         return trace_ != nullptr;
     }

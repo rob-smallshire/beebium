@@ -26,7 +26,8 @@
 // `left` when the host's pointer leaves the display; `none` for buttons
 // alone. A missing point is `-`. t counts microseconds of the host's steady
 // clock from the start of the trace; an event's cycle is that of the frame
-// before it. Lines are in the order things happened.
+// before it. Lines are in the order things happened. Comment lines after the
+// first describe the machine the trace was made on.
 
 #include "PointerFollower.hpp"
 #include "PointerSpace.hpp"
@@ -78,9 +79,14 @@ struct PointerTraceRecord {
 // Appends records to a file. Not thread safe.
 class PointerTraceWriter {
 public:
-    explicit PointerTraceWriter(const std::string& filepath)
+    // `about` is written as comment lines after the first.
+    explicit PointerTraceWriter(const std::string& filepath,
+                                const std::vector<std::string>& about = {})
         : file_(std::fopen(filepath.c_str(), "a")), start_(std::chrono::steady_clock::now()) {
-        if (file_) std::fprintf(file_, "# beebium pointer trace 1\n");
+        if (!file_) return;
+        std::fprintf(file_, "# beebium pointer trace 1\n");
+        for (const auto& line : about) std::fprintf(file_, "# %s\n", line.c_str());
+        std::fflush(file_);
     }
     ~PointerTraceWriter() {
         if (file_) std::fclose(file_);

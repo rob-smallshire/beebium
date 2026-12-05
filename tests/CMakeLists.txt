@@ -1678,6 +1678,8 @@ catch_discover_tests(test_pointer_follower)
 add_executable(test_amx_mouse test_amx_mouse.cpp)
 target_link_libraries(test_amx_mouse PRIVATE
     beebium_ext_amx_mouse
+    beebium_server_headers
+    nlohmann_json::nlohmann_json
     Catch2::Catch2WithMain
 )
 target_compile_definitions(test_amx_mouse PRIVATE

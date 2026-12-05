@@ -33,6 +33,7 @@
 #include <beebium/extension/UserPort.hpp>
 #include <beebium/pointing/PointerFollower.hpp>
 #include <beebium/pointing/PointerTrace.hpp>
+#include <beebium/server/PointerTraceHeader.hpp>
 
 #include "pointer_trace_replay.hpp"
 
@@ -429,6 +430,41 @@ TEST_CASE("The AMX wiring's unused pins read 1 and its buttons are active low", 
         mouse.update_control_lines(cb1, cb2);
         REQUIRE((mouse.update_port_b(0x00, 0x00) & 0x1A) == 0x1A);
     }
+}
+
+TEST_CASE("A pointer trace says what machine it was made on", "[amx_mouse][trace]") {
+    ModelB machine;
+    load_machine_roms(machine);
+    PointingDeviceRegistry registry;
+    ExtensionContext ctx(nullptr, &machine.memory().user_port());
+    ctx.set_pointing_device_registry(&registry);
+    AmxMouseExtension mouse;
+    mouse.set_config({{"id", "amx-mouse"}});
+    mouse.init(ctx);
+    const auto preset = nlohmann::ordered_json::parse(R"({
+        "model": "model-b",
+        "storage": {"fdc_socket": {"id": "acorn-1770"}},
+        "extensions": [{"name": "amx-mouse"}]
+    })");
+
+    const auto lines = beebium::server::pointer_trace_header(machine, registry, preset, "9.9.9");
+    mouse.shutdown();
+
+    const auto has = [&](const std::string& line) {
+        return std::find(lines.begin(), lines.end(), line) != lines.end();
+    };
+    CHECK(lines.front() == "server Beebium 9.9.9");
+    CHECK(has("model BBC Model B"));
+    // Each of the four sockets once, though each answers four slots.
+    CHECK(has("slot 12 (IC52): empty"));
+    CHECK(has("slot 13 (IC88): ROM (AMX Mouse Support V3.41)"));
+    CHECK(has("slot 14 (IC100): ROM (DFS 2.26)"));
+    CHECK(has("slot 15 (IC101): ROM bbc-basic_2.rom (BASIC)"));
+    CHECK(std::count_if(lines.begin(), lines.end(),
+                        [](const std::string& l) { return l.rfind("slot ", 0) == 0; }) == 4);
+    CHECK(has("fdc acorn-1770"));
+    CHECK(has("pointing device amx-mouse (AMX Mouse) config default"));
+    CHECK(lines.back().rfind("preset {", 0) == 0);
 }
 
 TEST_CASE("The AMX Mouse lists itself with the machine's pointing devices", "[amx_mouse]") {

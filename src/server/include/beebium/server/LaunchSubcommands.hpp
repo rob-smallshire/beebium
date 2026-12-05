@@ -18,6 +18,7 @@
 #include "beebium/server/FramePng.hpp"
 #include "beebium/server/MachineAssembly.hpp"
 #include "beebium/server/PointerDescriptors.hpp"
+#include "beebium/server/PointerTraceHeader.hpp"
 #include "beebium/server/PointerVariableCache.hpp"
 #include "beebium/server/MachineStoreImpl.hpp"
 #include "beebium/server/SystemDirectories.hpp"
@@ -116,6 +117,14 @@ public:
                 }
             }
 
+            // The configuration a pointer trace describes its machine by.
+            const char* trace_filepath = std::getenv("BEEBIUM_POINTER_TRACE_FILEPATH");
+            std::optional<nlohmann::ordered_json> traced_document;
+            if (trace_filepath && *trace_filepath) {
+                std::string trace_error;
+                traced_document = machine_preset_document(config, trace_error);
+            }
+
             auto assembly = assemble_machine<MachineType>(
                 config, /*with_audio=*/true, /*defer_auto_station=*/true);
             if (!assembly.assembled) {
@@ -176,9 +185,15 @@ public:
             beebium::service::PointerServiceImpl pointer_service(am.pointing_device_registry);
             const PointerVariableCache pointer_cache(am.fitted_rom_sha1s);
             pointer_service.remember(pointer_cache.load());
-            if (const char* trace_filepath = std::getenv("BEEBIUM_POINTER_TRACE_FILEPATH");
-                trace_filepath && *trace_filepath) {
-                if (pointer_service.trace_to(trace_filepath)) {
+            if (trace_filepath && *trace_filepath) {
+#ifdef BEEBIUM_VERSION
+                const std::string_view server_version = BEEBIUM_VERSION;
+#else
+                const std::string_view server_version = "unknown";
+#endif
+                const auto about = beebium::server::pointer_trace_header(
+                    machine, am.pointing_device_registry, traced_document, server_version);
+                if (pointer_service.trace_to(trace_filepath, about)) {
                     std::cerr << "Tracing the pointer to " << trace_filepath << "\n";
                 } else {
                     std::cerr << "Cannot open the pointer trace " << trace_filepath << "\n";
