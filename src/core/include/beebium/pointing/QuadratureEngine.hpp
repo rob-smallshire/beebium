@@ -22,13 +22,16 @@
 namespace beebium {
 
 struct QuadratureConfig {
-    // VIA ticks (1 MHz) one count takes, so the ceiling on an axis's speed:
-    // 2048 is 488 counts a second. Software has half of it, from an edge of
-    // the pulse wave until the level wave changes, to read the direction. The
-    // AMX ROM is offered the interrupt only after the MOS has tried everything
-    // else: under MOS 1.20 it reads the direction 450 us after the edge on an
-    // idle machine and up to 800 us after it on a busy one, so a shorter count
-    // makes it move the wrong way.
+    // VIA ticks (1 MHz) one count takes at the most, so the ceiling on an
+    // axis's speed: 2048 is 488 counts a second. Software has half of it, from
+    // an edge of the pulse wave until the level wave changes, to read the
+    // direction. The AMX ROM is offered the interrupt only after the MOS has
+    // tried everything else: under MOS 1.20 it reads the direction 450 us
+    // after the edge on an idle machine and up to 800 us after it on a busy
+    // one, so a shorter count makes it move the wrong way. This ceiling is
+    // still the bound the ROM's interrupt latency sets for working off a
+    // backlog; pacing only lowers the rate when little is owed, as a real
+    // mouse moving slowly goes slower (see QuadratureAxis::PACE_TICKS).
     uint32_t ticks_per_count = 2048;
     // The most counts an axis may owe. Motion beyond it is dropped, so the
     // guest's pointer stops soon after the hand does.
@@ -49,14 +52,24 @@ struct QuadratureConfig {
 // The level wave changes just before each edge of the pulse wave, not midway
 // between two, which leaves software as long as possible to read it.
 //
+// A count's length is decided as it starts, from what is owed then: the owed
+// counts spread over PACE_TICKS, but never shorter than ticks_per_count. A
+// slow hand owes a count or two a frame, and its counts then come 5 to 10 ms
+// apart, as a real mouse's do. At the ceiling the level wave changes 1 ms
+// after the pulse edge, and the AMX ROM in *ART, busy at some points of its
+// frame, serves the interrupt up to 2 or 3 ms late: it read such counts the
+// wrong way in a drawing hand's circles, which jerked them. A backlog of five
+// counts or more on the AMX still runs at the ceiling.
+//
 // request() and owed() may be called from any thread. tick() and phase()
 // belong to the emulation thread.
 class QuadratureAxis {
 public:
     explicit QuadratureAxis(const QuadratureConfig& config)
-        : ticks_after_pulse_(std::max<uint32_t>(config.ticks_per_count / 2, 2 * LEVEL_SETUP_TICKS) -
-                             LEVEL_SETUP_TICKS)
-        , max_owed_(config.max_owed) {}
+        : ticks_per_count_(config.ticks_per_count), max_owed_(config.max_owed) {}
+
+    // What is owed is spread over this many ticks, half a frame (#211).
+    static constexpr uint32_t PACE_TICKS = 10000;
 
     // Owe `counts` more, as far as the bound allows; the rest is dropped.
     void request(int32_t counts) { add_owed(counts); }
@@ -76,6 +89,10 @@ public:
             const int32_t owed_now = owed();
             if (owed_now == 0) return;
             direction_ = owed_now > 0 ? 1 : -1;
+            const auto owed_counts = static_cast<uint32_t>(owed_now > 0 ? owed_now : -owed_now);
+            const uint32_t length = std::max(ticks_per_count_, PACE_TICKS / owed_counts);
+            ticks_after_pulse_ =
+                std::max<uint32_t>(length / 2, 2 * LEVEL_SETUP_TICKS) - LEVEL_SETUP_TICKS;
         }
         const unsigned from = phase_;
         phase_ = (phase_ + static_cast<unsigned>(direction_)) & 3u;
@@ -101,7 +118,8 @@ private:
     // How long before an edge of the pulse wave the level wave changes.
     static constexpr uint32_t LEVEL_SETUP_TICKS = 4;
 
-    const uint32_t ticks_after_pulse_;
+    const uint32_t ticks_per_count_;
+    uint32_t ticks_after_pulse_ = 0;  // of the count in progress
     const int64_t max_owed_;
     std::atomic<int32_t> owed_{0};
     unsigned phase_ = 0;

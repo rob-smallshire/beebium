@@ -36,6 +36,7 @@
 #include <beebium/server/PointerTraceHeader.hpp>
 
 #include "pointer_trace_replay.hpp"
+#include "test_keyboard_helpers.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -59,6 +60,8 @@ constexpr uint16_t REG_IFR = 0xD;
 constexpr uint8_t IFR_CB1 = 0x10;
 constexpr uint8_t IFR_CB2 = 0x08;
 constexpr int TICKS_PER_COUNT = 2048;
+// The longest a count takes: one owed alone.
+constexpr int LONGEST_COUNT = static_cast<int>(QuadratureAxis::PACE_TICKS);
 
 const std::filesystem::path ROM_DIRPATH = BEEBIUM_ROM_DIR;
 const std::filesystem::path ASSETS_DIRPATH = BEEBIUM_TEST_ASSETS_DIR;
@@ -77,7 +80,7 @@ std::vector<Pair> trace(bool x_axis, int dx, int dy) {
     };
     std::vector<Pair> seen{pair()};
     engine.request(dx, dy);
-    for (int i = 0; i < 2 * TICKS_PER_COUNT; ++i) {
+    for (int i = 0; i < 2 * LONGEST_COUNT; ++i) {
         engine.tick();
         if (pair() != seen.back()) seen.push_back(pair());
     }
@@ -107,7 +110,7 @@ struct ViaRig {
 
     // Ticks until `flag` is raised; false if it is not within two counts.
     bool run_to_flag(uint8_t flag) {
-        for (int i = 0; i < 2 * TICKS_PER_COUNT; ++i) {
+        for (int i = 0; i < 2 * LONGEST_COUNT; ++i) {
             run(1);
             if (via.read(REG_IFR) & flag) return true;
         }
@@ -222,8 +225,7 @@ struct EdgeCounter : UserPortDevice {
     int x_edges = 0;
     int y_edges = 0;
     uint64_t ticks = 0;
-    uint64_t first_edge_tick = 0;
-    uint64_t last_edge_tick = 0;
+    std::vector<uint64_t> x_edge_ticks;
 
     uint8_t update_port_b(uint8_t output, uint8_t ddr) override {
         return mouse.update_port_b(output, ddr);
@@ -232,8 +234,8 @@ struct EdgeCounter : UserPortDevice {
         ++ticks;
         mouse.update_control_lines(cb1, cb2);
         if (last_cb1 && !cb1) {
-            if (x_edges++ == 0) first_edge_tick = ticks;
-            last_edge_tick = ticks;
+            ++x_edges;
+            x_edge_ticks.push_back(ticks);
         }
         if (last_cb2 && !cb2) ++y_edges;
         last_cb1 = cb1;
@@ -286,7 +288,7 @@ TEST_CASE("One count raises one interrupt flag whichever edge the PCR selects", 
     CHECK(level == ((direction > 0) != edge.positive));
 
     rig.via.write(REG_IFR, 0x7F);
-    rig.run(3 * TICKS_PER_COUNT);
+    rig.run(2 * LONGEST_COUNT);
     CHECK((rig.via.read(REG_IFR) & (IFR_CB1 | IFR_CB2)) == 0);
     CHECK(rig.mouse.owed().x == 0);
     CHECK(rig.mouse.owed().y == 0);
@@ -327,7 +329,11 @@ TEST_CASE("The edges counted are the counts requested at any speed", "[amx_mouse
 
     CHECK(counter.x_edges == 40);
     CHECK(counter.y_edges == 25);
-    CHECK(counter.last_edge_tick - counter.first_edge_tick == 39 * TICKS_PER_COUNT);
+    // At the ceiling while five or more are owed, then slower.
+    REQUIRE(counter.x_edge_ticks.size() == 40);
+    for (size_t i = 1; i < 36; ++i) {
+        CHECK(counter.x_edge_ticks[i] - counter.x_edge_ticks[i - 1] == TICKS_PER_COUNT);
+    }
 }
 
 TEST_CASE("Motion beyond the bound is dropped", "[amx_mouse]") {
@@ -341,9 +347,34 @@ TEST_CASE("Motion beyond the bound is dropped", "[amx_mouse]") {
     CHECK(engine.y().owed() == -512);
 
     // What was dropped does not come back: the axis stops after the bound.
-    for (int i = 0; i < 512 * TICKS_PER_COUNT; ++i) engine.tick();
+    for (int i = 0; i < 512 * TICKS_PER_COUNT + 2 * LONGEST_COUNT; ++i) engine.tick();
     CHECK(engine.x().owed() == 0);
     CHECK(engine.y().owed() == 0);
+}
+
+TEST_CASE("A count or two owed is spread over half a frame, and a backlog runs at the ceiling",
+          "[amx_mouse]") {
+    // The ticks from one count finished to the next, kept owing `counts`.
+    const auto period = [](int32_t counts) {
+        QuadratureEngine engine;
+        engine.request(counts, 0);
+        std::vector<int> finished;
+        for (int tick = 0; finished.size() < 4; ++tick) {
+            engine.tick();
+            if (engine.x().owed() != counts) {
+                finished.push_back(tick);
+                engine.request(counts - engine.x().owed(), 0);
+            }
+        }
+        return finished[3] - finished[2];
+    };
+    CHECK(period(1) == LONGEST_COUNT);
+    CHECK(period(-1) == LONGEST_COUNT);
+    CHECK(period(2) == LONGEST_COUNT / 2);
+    CHECK(period(4) == LONGEST_COUNT / 4);
+    // Five or more owed: as fast as the ROM can read them.
+    CHECK(period(5) == TICKS_PER_COUNT);
+    CHECK(period(-40) == TICKS_PER_COUNT);
 }
 
 TEST_CASE("The bound holds when the direction reverses within a count", "[amx_mouse]") {
@@ -351,7 +382,7 @@ TEST_CASE("The bound holds when the direction reverses within a count", "[amx_mo
     engine.request(1, 0);
     engine.tick();
     engine.request(-1000, 0);
-    for (int i = 0; i < 4 * TICKS_PER_COUNT; ++i) {
+    for (int i = 0; i < 2 * LONGEST_COUNT; ++i) {
         engine.tick();
         REQUIRE(engine.x().owed() >= -512);
     }
@@ -362,11 +393,12 @@ TEST_CASE("The level wave holds for half a count after each pulse edge", "[amx_m
     INFO("direction " << direction);
     QuadratureEngine engine(QuadratureConfig{.ticks_per_count = 400, .max_owed = 512});
     const auto& wiring = AMX_POINTER_WIRING;
-    engine.request(10 * direction, 0);
+    // Enough owed that the first ten counts are all at the ceiling.
+    engine.request(40 * direction, 0);
     std::vector<int> pulse_edges;
     uint8_t last_pulse = wiring.cb1(engine);
     uint8_t last_level = wiring.port_b(engine) & 0x01;
-    for (int tick = 0; tick < 6000; ++tick) {
+    for (int tick = 0; tick < 4000; ++tick) {
         const unsigned phase = engine.x().phase();
         engine.tick();
         const unsigned step = (engine.x().phase() - phase) & 3u;
@@ -405,7 +437,7 @@ TEST_CASE("A reversal part way through a count loses no edge", "[amx_mouse]") {
         engine.request(1, 0);
         run(offset);
         engine.request(-3, 0);
-        run(6 * TICKS_PER_COUNT);
+        run(6 * LONGEST_COUNT);
         CHECK(position == -2);
     }
 }
@@ -706,4 +738,135 @@ TEST_CASE("A trace of a hand replayed into the AMX ROM has its pointer follow",
     const GraphicsPoint end{450 + 160 * std::sin(7.5), 560 - 160 * std::cos(7.5)};
     CHECK(std::abs(rig.word(AMX_X) - end.x) <= 32);
     CHECK(std::abs(rig.word(AMX_Y) - end.y) <= 32);
+}
+
+namespace {
+
+// The AMX Super ROM's own *ART, with no disc, the brush down, its pointer
+// followed as the server does it.
+struct ArtRig {
+    ModelB machine;
+    AmxMouseExtension mouse;
+    MachineRam<ModelB::Memory> ram{machine.memory()};
+    PointerFollower follower{mouse};
+    int into_frame = 0;  // cycles
+
+    ArtRig() {
+        load_machine_roms(machine);
+        ExtensionContext ctx(nullptr, &machine.memory().user_port());
+        mouse.init(ctx);
+        machine.reset();
+        machine.run(4'000'000);
+        type("*POINTER ON\r");
+        machine.run(2'000'000);
+        auto& keys = machine.memory().system_via_peripheral;
+        keys.key_down(0, 1);  // CTRL held through BREAK
+        machine.soft_reset();
+        machine.run(1'000'000);
+        keys.key_up(0, 1);
+        machine.run(2'000'000);
+        type("*ART\r");
+        machine.run(8'000'000);
+        follower.know({{{"main_ram", AMX_X, 4, 0, 1276}}, {{"main_ram", AMX_Y, 4, 0, 1020}}});
+    }
+
+    void type(const char* text) {
+        auto& keys = machine.memory().system_via_peripheral;
+        for (const char* p = text; *p; ++p) {
+            const auto ch = static_cast<uint8_t>(*p);
+            const bool shift = beebium::test::needs_shift(ch);
+            if (shift) keys.key_down(0, 0);
+            beebium::test::press_key(machine, ch);
+            machine.run(60'000);
+            beebium::test::release_key(machine, ch);
+            if (shift) keys.key_up(0, 0);
+            machine.run(60'000);
+        }
+    }
+
+    // The server follows once 40,000 cycles have passed, at the end of a
+    // pacing slice, so its frames are a little longer than the guest's field
+    // and drift through it: counts start at every point of the guest's frame,
+    // where frames of exactly 40,000 cycles start them at one (#211).
+    static constexpr uint64_t FRAME_CYCLES = 40'160;
+    uint64_t frame_start = 0;
+    void run_to(double fraction) {
+        if (frame_start == 0) frame_start = machine.cycle_count();
+        const uint64_t to = frame_start + static_cast<uint64_t>(fraction * FRAME_CYCLES);
+        if (machine.cycle_count() < to) machine.run(to - machine.cycle_count());
+    }
+    void frame() {
+        run_to(1.0);
+        frame_start += FRAME_CYCLES;
+        follower.frame(ram);
+        frames.push_back(follower.last_frame());
+    }
+    void press(const std::string& id, bool down) { mouse.set_button(id, down); }
+
+    std::vector<PointerFollowerFrame> frames;
+
+    // Frames in which the ROM's pointer moved against the counts the mouse
+    // passed it since the frame before, on either axis.
+    int wrong_way_frames(size_t from) const {
+        int wrong = 0;
+        for (size_t i = std::max<size_t>(from, 1); i < frames.size(); ++i) {
+            const auto& a = frames[i - 1];
+            const auto& b = frames[i];
+            if (!a.position || !b.position) continue;
+            const int x_passed = a.owed.x + a.asked.x - b.owed.x;
+            const int y_passed = a.owed.y + a.asked.y - b.owed.y;
+            const double x_step = b.position->x - a.position->x;
+            const double y_step = b.position->y - a.position->y;
+            wrong += (x_passed * x_step < 0) || (y_passed * y_step < 0);
+        }
+        return wrong;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A slow circle drawn in the AMX ROM's *ART is never read the wrong way",
+          "[amx_mouse][rom][trace]") {
+    // Where the ROM is busy in its frame it serves the mouse's interrupt
+    // milliseconds late, so a count passed at the ceiling to a slow hand had
+    // its level changed again before it was read, and was read the wrong way
+    // in a person's circles; spread over half a frame, none are.
+    const double hz = GENERATE(60.0, 120.0);
+    INFO(hz << " Hz");
+    const double radius = 160;
+    const double speed = 200;  // units a second
+    const auto circle = [&](double t) {
+        const double a = t * speed / radius;
+        return GraphicsPoint{450 + radius * std::sin(a), 600 - radius * std::cos(a)};
+    };
+    // To the brush sizes, where the hand picks the one a person drew with,
+    // to the circle, and round it twice with the brush down.
+    const GraphicsPoint size{1147, 351};
+    const GraphicsPoint start = circle(0);
+    const auto line = [](GraphicsPoint from, GraphicsPoint to, double u) {
+        u = std::clamp(u, 0.0, 1.0);
+        return GraphicsPoint{from.x + u * (to.x - from.x), from.y + u * (to.y - from.y)};
+    };
+    const double drawing = 2 * 2 * 3.14159265358979 * radius / speed;
+    std::stringstream trace;
+    beebium::test::write_hand_trace(
+        trace,
+        [&](double t) {
+            if (t < 2.0) return line({640, 512}, size, t / 1.5);
+            if (t < 4.0) return line(size, start, (t - 2.0) / 1.5);
+            return circle(t - 4.0);
+        },
+        4.0 + drawing, hz, "amx-mouse", 25);
+    auto records = read_pointer_trace(trace);
+    for (auto& r : records) {
+        if (r.is_frame) continue;
+        const double t = r.event.host_us / 1e6;
+        r.event.buttons = {{"execute", (t >= 1.7 && t < 1.8) || t >= 4.0}};
+    }
+
+    ArtRig rig;
+    beebium::test::replay_pointer_trace(records, rig);
+    REQUIRE(rig.follower.observed());
+    CHECK(rig.wrong_way_frames(200) == 0);
+    CHECK(rig.follower.converged());
 }
