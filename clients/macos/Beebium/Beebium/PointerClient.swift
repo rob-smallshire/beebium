@@ -54,10 +54,10 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
     private weak var geometrySource: RenderGeometrySource?
     private var viewSize: CGSize?
 
-    /// The "Show Host Pointer" View-menu toggle, persisted in UserDefaults and
+    /// The View menu's "Host Pointer" state, persisted in UserDefaults and
     /// pushed down from the SwiftUI layer. Kept so a controller built later (on
     /// ListPointers) starts with the current value.
-    private var showHostPointerAlways = false
+    private var hostPointerVisibility: HostPointerVisibility = .shownWhenApart
 
     func connect(channel: GRPCChannel) {
         client = Beebium_PointerServiceNIOClient(channel: channel)
@@ -98,11 +98,11 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
         controller?.viewSize = size
     }
 
-    /// Set the "Show Host Pointer" toggle. Stored (so a controller built later
-    /// picks it up) and pushed to the live controller.
-    func setShowHostPointerAlways(_ always: Bool) {
-        showHostPointerAlways = always
-        controller?.setShowHostPointerAlways(always)
+    /// Set the "Host Pointer" state. Stored (so a controller built later picks
+    /// it up) and pushed to the live controller.
+    func setHostPointerVisibility(_ visibility: HostPointerVisibility) {
+        hostPointerVisibility = visibility
+        controller?.setHostPointerVisibility(visibility)
     }
 
     private func wireControllerIfPossible() {
@@ -138,7 +138,7 @@ final class PointerClient: ObservableObject, Disconnectable, PointerStreamSink {
     private func startStreaming(device: PointerDevice, client: Beebium_PointerServiceNIOClient) {
         let controller = PointerController(device: device, sink: self)
         self.controller = controller
-        controller.setShowHostPointerAlways(showHostPointerAlways)
+        controller.setHostPointerVisibility(hostPointerVisibility)
         wireControllerIfPossible()
 
         let call = client.streamPointer()

@@ -50,6 +50,10 @@ class BeebiumAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Migrate the pre-2026-12-05 "Show Host Pointer" boolean to the
+        // "Host Pointer" three-state enum once, before the View menu reads it.
+        PointerPreferences.migrateLegacy()
+
         // Start browsing now rather than when something first asks. Naming a
         // new machine consults what is on the network but will not wait for
         // it, so discovery needs a head start to be of any use to the first
@@ -235,7 +239,7 @@ struct BeebiumApp: App {
     @FocusedBinding(\.isImmersive) private var isImmersive
     @FocusedValue(\.pasteCoordinator) private var pasteCoordinator
     @FocusedValue(\.selectionCoordinator) private var selectionCoordinator
-    @AppStorage(PointerPreferences.showHostPointerKey) private var showHostPointer = false
+    @AppStorage(PointerPreferences.visibilityKey) private var hostPointerVisibility = HostPointerVisibility.shownWhenApart
     @StateObject private var keyboardMappingManager = KeyboardMappingManager()
     @StateObject private var connectWindowState = ConnectWindowState.shared
     @Environment(\.openWindow) private var openWindow
@@ -265,10 +269,18 @@ struct BeebiumApp: App {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(isImmersive == nil)
 
-                // A checkmark state control: when on, the host cursor stays
-                // visible over the display even while the guest owns the
-                // pointer (the loop is unchanged). Persisted; default off.
-                Toggle("Show Host Pointer", isOn: $showHostPointer)
+                // A submenu of three exclusive states for the host cursor over
+                // the display: "Hidden" always, "Shown When Apart" (the
+                // ownership rule, the default) or "Shown" always. Persisted; the
+                // follower and what is sent are the same in every state.
+                Menu("Host Pointer") {
+                    Picker("Host Pointer", selection: $hostPointerVisibility) {
+                        Text("Hidden").tag(HostPointerVisibility.hidden)
+                        Text("Shown When Apart").tag(HostPointerVisibility.shownWhenApart)
+                        Text("Shown").tag(HostPointerVisibility.shown)
+                    }
+                    .pickerStyle(.inline)
+                }
             }
             CommandGroup(before: .sidebar) {
                 Button(showSidebar == true ? "Hide Sidebar" : "Show Sidebar") {

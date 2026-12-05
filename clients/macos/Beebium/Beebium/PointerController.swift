@@ -101,18 +101,20 @@ final class PointerController {
     // (the server reports it following, converged, and not constrained), the
     // host cursor is hidden over the display so the guest's pointer is the only
     // one the hand sees. Over the letterbox or outside the view it is always
-    // shown. The "Show Host Pointer" toggle reveals it. The decision is pure
-    // (`shouldHideHostCursor`); the controller holds the inputs and asks the
-    // seam to hide or show only when the answer changes.
+    // shown. The View menu's "Host Pointer" state overrides this: "Shown" keeps
+    // the host cursor always, "Hidden" hides it over the display always.
+    // The decision is pure (`shouldHideHostCursor`); the controller holds the
+    // inputs and asks the seam to hide or show only when the answer changes.
 
     /// Whether the host pointer is over the active display area (not the
     /// letterbox, not off the view). Updated from each sample.
     private var pointerOverDisplay = false
 
-    /// The "Show Host Pointer" View-menu toggle: when on, the host cursor is
-    /// always shown over the display, the loop unchanged. The one reveal
-    /// control.
-    private var showHostPointerAlways = false
+    /// The View menu's "Host Pointer" state, one input to the decision. The
+    /// default `shownWhenApart` is the ownership rule above; "Shown" shows the
+    /// host cursor over the display always and "Hidden" hides it over the
+    /// display always, the loop unchanged in each.
+    private var hostPointerVisibility: HostPointerVisibility = .shownWhenApart
 
     /// The guest-pointer status the server reports, mirrored for the decision.
     private var guestObserver: PointerObserverKind = .none
@@ -186,11 +188,10 @@ final class PointerController {
 
     // MARK: - Cursor ownership
 
-    /// The View toggle: when on, the host cursor is always shown over the
-    /// display.
-    func setShowHostPointerAlways(_ always: Bool) {
-        guard showHostPointerAlways != always else { return }
-        showHostPointerAlways = always
+    /// The View menu's "Host Pointer" state. Recomputes ownership on a change.
+    func setHostPointerVisibility(_ visibility: HostPointerVisibility) {
+        guard hostPointerVisibility != visibility else { return }
+        hostPointerVisibility = visibility
         updateCursorOwnership()
     }
 
@@ -210,15 +211,20 @@ final class PointerController {
     }
 
     /// Whether the host cursor should be hidden over the display. Pure, so each
-    /// combination is unit-tested. Hidden only while the pointer is over the
-    /// display, the guest owns it (an observer, converged, not constrained),
-    /// and the "Show Host Pointer" reveal control is off.
+    /// combination is unit-tested. Off the display (letterbox or outside the
+    /// view) it is always shown. Over the display the "Host Pointer" state
+    /// decides: "Hidden" hides always, "Shown" shows always, and "Shown When
+    /// Apart" hides only while the guest owns the pointer (an observer,
+    /// converged, not constrained).
     static func shouldHideHostCursor(overDisplay: Bool, observer: PointerObserverKind,
                                      converged: Bool, constrained: Bool,
-                                     showAlways: Bool) -> Bool {
+                                     visibility: HostPointerVisibility) -> Bool {
         guard overDisplay else { return false }      // letterbox or off the view
-        if showAlways { return false }               // the one reveal control
-        return observer != .none && converged && !constrained
+        switch visibility {
+        case .hidden: return true
+        case .shown: return false
+        case .shownWhenApart: return observer != .none && converged && !constrained
+        }
     }
 
     private func updateCursorOwnership() {
@@ -226,7 +232,7 @@ final class PointerController {
         let hide = Self.shouldHideHostCursor(
             overDisplay: pointerOverDisplay, observer: guestObserver,
             converged: guestConverged, constrained: guestConstrained,
-            showAlways: showHostPointerAlways)
+            visibility: hostPointerVisibility)
         guard hide != cursorHidden else { return }   // unchanged: ask for nothing
         cursorHidden = hide
         hostPointer.setCursorHidden(hide)

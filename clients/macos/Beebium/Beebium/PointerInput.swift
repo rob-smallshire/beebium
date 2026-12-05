@@ -146,13 +146,29 @@ protocol PointerStreamSink: AnyObject {
 
 // MARK: - Preferences
 
-/// The persisted "Show Host Pointer" View-menu setting, behind one key so the
-/// menu (`@AppStorage`) and the client read the same place. Default off: the
-/// ownership rule hides the host cursor when the guest owns the pointer unless
-/// the user turns this on. Takes an injectable `UserDefaults` so a test uses an
-/// isolated suite and never touches the host's real settings.
+/// The View menu's "Host Pointer" states, exclusive. `shownWhenApart` is the
+/// default and the ownership rule (the host cursor hidden over the display
+/// while the guest owns the pointer, shown otherwise); `shown` keeps the host
+/// cursor over the display always; `hidden` hides it over the display always,
+/// apart or not. Stored as its raw string so `@AppStorage` and the client read
+/// the same key. The follower and what the client sends are the same in every
+/// state.
+enum HostPointerVisibility: String, CaseIterable {
+    case hidden
+    case shownWhenApart
+    case shown
+}
+
+/// The persisted "Host Pointer" View-menu setting, behind one key so the menu
+/// (`@AppStorage`) and the client read the same place. Default `shownWhenApart`.
+/// Takes an injectable `UserDefaults` so a test uses an isolated suite and never
+/// touches the host's real settings.
 struct PointerPreferences {
-    static let showHostPointerKey = "ShowHostPointer"
+    static let visibilityKey = "HostPointerVisibility"
+
+    /// The pre-2026-12-05 boolean toggle, read once by `migrateLegacy` and then
+    /// unused. `true` meant "always show", which is now `shown`.
+    static let legacyShowHostPointerKey = "ShowHostPointer"
 
     var defaults: UserDefaults
 
@@ -160,11 +176,29 @@ struct PointerPreferences {
         self.defaults = defaults
     }
 
-    /// Whether the host cursor is always shown over the display. `false` when
-    /// unset, which is the default.
-    var showHostPointer: Bool {
-        get { defaults.bool(forKey: Self.showHostPointerKey) }
-        nonmutating set { defaults.set(newValue, forKey: Self.showHostPointerKey) }
+    /// The host-pointer visibility state. `shownWhenApart` when unset, which is
+    /// the default.
+    var hostPointerVisibility: HostPointerVisibility {
+        get {
+            guard let raw = defaults.string(forKey: Self.visibilityKey),
+                  let state = HostPointerVisibility(rawValue: raw) else {
+                return .shownWhenApart
+            }
+            return state
+        }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.visibilityKey) }
+    }
+
+    /// Migrate the old boolean to the enum once, at startup: `true` -> `shown`,
+    /// absent or `false` -> `shownWhenApart`. Runs only while the new key is
+    /// unset, so it is idempotent; it then clears the old key, which is unused
+    /// thereafter. No backward-compat shim beyond this one read.
+    static func migrateLegacy(defaults: UserDefaults = .standard) {
+        guard defaults.string(forKey: visibilityKey) == nil else { return }
+        let wasAlwaysShown = defaults.bool(forKey: legacyShowHostPointerKey)
+        defaults.set((wasAlwaysShown ? HostPointerVisibility.shown : .shownWhenApart).rawValue,
+                     forKey: visibilityKey)
+        defaults.removeObject(forKey: legacyShowHostPointerKey)
     }
 }
 

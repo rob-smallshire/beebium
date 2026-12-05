@@ -387,27 +387,43 @@ final class PointerControllerTests: XCTestCase {
                          buttons: [], optionHeld: false, commandHeld: false)
     }
 
-    /// The pure decision: hidden only over the display, with an observer,
-    /// converged, not constrained, and the reveal toggle off.
+    /// The pure decision across the three "Host Pointer" states. "Shown When
+    /// Apart" hides only over the display with an observer, converged, not
+    /// constrained; "Shown" never hides; "Hidden" always hides over the
+    /// display. Off the display is always shown, whatever the state or status.
     func testShouldHideHostCursorByCombination() {
         for observer in [PointerObserverKind.none, .memory, .sprite] {
             for converged in [false, true] {
                 for constrained in [false, true] {
                     let guestOwns = observer != .none && converged && !constrained
+
+                    // Shown When Apart (the default): the ownership rule.
                     XCTAssertEqual(
                         PointerController.shouldHideHostCursor(
                             overDisplay: true, observer: observer, converged: converged,
-                            constrained: constrained, showAlways: false),
+                            constrained: constrained, visibility: .shownWhenApart),
                         guestOwns,
-                        "observer=\(observer) converged=\(converged) constrained=\(constrained)")
-                    // Off the display is always shown, whatever the status.
-                    XCTAssertFalse(PointerController.shouldHideHostCursor(
-                        overDisplay: false, observer: observer, converged: converged,
-                        constrained: constrained, showAlways: false))
-                    // The reveal toggle always shows.
+                        "shownWhenApart observer=\(observer) converged=\(converged) constrained=\(constrained)")
+
+                    // Shown: never hides over the display.
                     XCTAssertFalse(PointerController.shouldHideHostCursor(
                         overDisplay: true, observer: observer, converged: converged,
-                        constrained: constrained, showAlways: true))
+                        constrained: constrained, visibility: .shown),
+                        "shown never hides")
+
+                    // Hidden: always hides over the display, apart or not.
+                    XCTAssertTrue(PointerController.shouldHideHostCursor(
+                        overDisplay: true, observer: observer, converged: converged,
+                        constrained: constrained, visibility: .hidden),
+                        "hidden always hides over the display")
+
+                    // Off the display is always shown, in every state.
+                    for visibility in HostPointerVisibility.allCases {
+                        XCTAssertFalse(PointerController.shouldHideHostCursor(
+                            overDisplay: false, observer: observer, converged: converged,
+                            constrained: constrained, visibility: visibility),
+                            "\(visibility) off the display is shown")
+                    }
                 }
             }
         }
@@ -454,18 +470,33 @@ final class PointerControllerTests: XCTestCase {
         XCTAssertEqual(host.cursorHiddenCalls, [true, false], "the letterbox is off the display")
     }
 
-    func testShowHostPointerToggleShowsRegardlessAndRestores() {
+    func testShownStateShowsRegardlessAndRestores() {
         let (controller, host, _, _) = makeController(device: amx)
         moveOverDisplay(host)
         controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
         XCTAssertEqual(host.cursorHiddenCalls, [true])
-        controller.setShowHostPointerAlways(true)
-        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "the toggle shows the host cursor")
-        // A status that would otherwise hide must not while the toggle is on.
+        controller.setHostPointerVisibility(.shown)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "Shown shows the host cursor")
+        // A status that would otherwise hide must not while Shown is chosen.
         controller.updateGuestStatus(observer: .sprite, converged: true, constrained: false)
-        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "the toggle wins over the status")
-        controller.setShowHostPointerAlways(false)
-        XCTAssertEqual(host.cursorHiddenCalls, [true, false, true], "turning it off restores the rule")
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "Shown wins over the status")
+        controller.setHostPointerVisibility(.shownWhenApart)
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false, true], "Shown When Apart restores the rule")
+    }
+
+    func testHiddenStateHidesRegardlessAndRestores() {
+        let (controller, host, _, _) = makeController(device: amx)
+        // No observer, so Shown When Apart would show; Hidden hides anyway.
+        moveOverDisplay(host)
+        XCTAssertEqual(host.cursorHiddenCalls, [], "no observer: Shown When Apart shows")
+        controller.setHostPointerVisibility(.hidden)
+        XCTAssertEqual(host.cursorHiddenCalls, [true], "Hidden hides over the display, apart or not")
+        // Constrained would otherwise show; Hidden still hides.
+        controller.updateGuestStatus(observer: .memory, converged: true, constrained: true)
+        XCTAssertEqual(host.cursorHiddenCalls, [true], "Hidden wins over the status")
+        // Leaving the view still restores the real cursor.
+        host.viewPointerLeft()
+        XCTAssertEqual(host.cursorHiddenCalls, [true, false], "leaving the view shows it even when Hidden")
     }
 
     func testNoHideOrShowWhenNothingChanged() {
@@ -477,7 +508,7 @@ final class PointerControllerTests: XCTestCase {
         // still sent, but the cursor state did not change, so nothing is asked.
         moveOverDisplay(host)
         controller.updateGuestStatus(observer: .memory, converged: true, constrained: false)
-        controller.setShowHostPointerAlways(false)
+        controller.setHostPointerVisibility(.shownWhenApart)
         XCTAssertEqual(host.cursorHiddenCalls, [true], "an unchanged decision asks for nothing")
     }
 
@@ -497,16 +528,55 @@ final class PointerControllerTests: XCTestCase {
         XCTAssertEqual(host.cursorHiddenCalls, [], "with no device listed the cursor is never touched")
     }
 
-    // MARK: - The persisted toggle
+    // MARK: - The persisted state
 
-    func testShowHostPointerPreferenceDefaultsOffAndPersists() {
+    private func isolatedDefaults() -> (UserDefaults, () -> Void) {
         let suiteName = "beebium.pointer.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        return (defaults, { defaults.removePersistentDomain(forName: suiteName) })
+    }
+
+    func testHostPointerVisibilityDefaultsToShownWhenApartAndPersists() {
+        let (defaults, cleanup) = isolatedDefaults()
+        defer { cleanup() }
         let prefs = PointerPreferences(defaults: defaults)
-        XCTAssertFalse(prefs.showHostPointer, "the setting defaults off")
-        prefs.showHostPointer = true
-        XCTAssertTrue(PointerPreferences(defaults: defaults).showHostPointer,
-                      "and persists under the shared key")
+        XCTAssertEqual(prefs.hostPointerVisibility, .shownWhenApart, "the default is Shown When Apart")
+        prefs.hostPointerVisibility = .hidden
+        XCTAssertEqual(PointerPreferences(defaults: defaults).hostPointerVisibility, .hidden,
+                       "and persists under the shared key")
+    }
+
+    func testMigratesLegacyTrueToShown() {
+        let (defaults, cleanup) = isolatedDefaults()
+        defer { cleanup() }
+        defaults.set(true, forKey: PointerPreferences.legacyShowHostPointerKey)
+        PointerPreferences.migrateLegacy(defaults: defaults)
+        XCTAssertEqual(PointerPreferences(defaults: defaults).hostPointerVisibility, .shown,
+                       "the old 'always show' becomes Shown")
+        XCTAssertNil(defaults.object(forKey: PointerPreferences.legacyShowHostPointerKey),
+                     "the old key is cleared")
+    }
+
+    func testMigratesLegacyAbsentOrFalseToShownWhenApart() {
+        for legacy in [nil, false] as [Bool?] {
+            let (defaults, cleanup) = isolatedDefaults()
+            defer { cleanup() }
+            if let legacy { defaults.set(legacy, forKey: PointerPreferences.legacyShowHostPointerKey) }
+            PointerPreferences.migrateLegacy(defaults: defaults)
+            XCTAssertEqual(PointerPreferences(defaults: defaults).hostPointerVisibility, .shownWhenApart,
+                           "legacy \(String(describing: legacy)) becomes Shown When Apart")
+        }
+    }
+
+    func testMigrationIsIdempotentAndDoesNotOverrideAChosenState() {
+        let (defaults, cleanup) = isolatedDefaults()
+        defer { cleanup() }
+        // The user has already chosen Hidden under the new key; a stray old key
+        // must not override it.
+        PointerPreferences(defaults: defaults).hostPointerVisibility = .hidden
+        defaults.set(true, forKey: PointerPreferences.legacyShowHostPointerKey)
+        PointerPreferences.migrateLegacy(defaults: defaults)
+        XCTAssertEqual(PointerPreferences(defaults: defaults).hostPointerVisibility, .hidden,
+                       "a chosen state wins; migration runs only while the new key is unset")
     }
 }
