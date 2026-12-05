@@ -259,15 +259,23 @@ guest in a frame (the device's counts a second over 50: 19.5 for the RB2,
 9.8 for the AMX), so the device is left owing at most R and a turn of the
 hand takes effect within two frames. Counts passed in the frame just gone
 that the word does not yet show are taken as in flight and not asked for
-twice; older ones it never shows were lost and are asked for again. The
-hand's position and speed are taken over the last five frames (a tenth of a
-second, in which 60 Hz and 120 Hz host reports fall evenly): the step aims
-at the mean of those positions moved on by the speed, so the guest keeps
-pace with a moving hand rather than trailing a frame behind (worst trailing
-on the model guest at 600 units/s round a circle: 7.3 units, 17 without
-feedforward), the speed is zero when no new report has arrived or the
-target has jumped further than R, and converged is still judged from the
-raw target. The first version took the last frame's delta as the speed, and
+twice; older ones were lost and are asked for again. In flight is bounded
+by time, not by frame: only counts passed within 5 ms of the read can be
+(Art's measured worst interrupt latency is 3.2 ms), so a lost count is
+asked for again at once rather than carried as expected through a stroke.
+The hand's position is taken over the last five frames (a tenth of a
+second, in which 60 Hz and 120 Hz host reports fall evenly) and the step
+aims at the window's estimate of where the hand is now, with no lead: a
+lead of a frame's motion overshot every sudden stop by that much and came
+back. The hand has stopped when every report in the window is within 3
+units of the latest or the last frame's movement is under half the
+window's average; then the window is cleared and the aim is the target
+itself, and the pointer moves again only for 1.5 counts or more, so a
+unit of trackpad jitter cannot tip a pointer resting short across the
+one-count line. The cost of no lead is trailing: worst 21 units on the
+600 units/s circle against the AMX ROM (17.8 on the model guest), judged
+invisible with the host cursor hidden where going past and back was not.
+Converged is still judged from the raw target. The first version took the last frame's delta as the speed, and
 against the AMX ROM at 4 units a count that gave two faults a host's event
 cadence exposes: at 60 Hz every fifth frame holds two reports, so a steady
 hand's requests ran 0, 1, 1, 0, 2 (a stall then a leap), and a single
@@ -286,7 +294,18 @@ trailed a 600 units/s circle by a median 23.7 units; the new one trails by
 11.3 (p95 24, max 27), with the client's polling lag included. Confirmed by
 hand in Paintball on macOS with a touchpad: smoother movement, the zig-zag
 gone (2026-12-05); the AMX ROM's basic Art then showed the stall and the
-jiggle above, fixed by the window. Converged means the observed
+jiggle above, fixed by the window, and then, when painting after a long
+stroke, a ringing of about 8 pixels for half a second. Measured in *ART with
+the brush down: Art's interrupt latency passes the 1,024 us half-count
+often (median 500 us, p99 up to 3 ms), so 12 to 30 counts a stroke are read
+the wrong way, the same on real hardware at this rate; the in-flight model
+then carried those lost counts as expected through the stroke and, at the
+stop, asked back and then forward (the first step went back in 21 of 25
+runs; the commit message's "all 25" is the one error in it), and a jittered
+report after the stop kept the window's speed alive for a second move back
+three frames later. e09f0e2d's time-bounded in-flight, no lead and stop
+rule took 50 reversals and 30 moves away in 25 runs to none, at rest within
+three frames of the stop in every run. Converged means the observed
 position is within 32 graphics units, one MODE 4 character cell, of the
 target; a moving hand leaves the guest a frame behind, measured at 7 to 22
 units, so a tighter definition was never true while moving. Constrained
