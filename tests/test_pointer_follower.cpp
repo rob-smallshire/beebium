@@ -97,6 +97,7 @@ struct Guest {
     int y_units = 4;
     int counts_a_frame = 10;
     bool lagging = false;  // the word shows the counts a frame late
+    int x_width = 2;       // in bytes
     std::function<void(int dx, int dy)> also;  // given the counts of each frame
 
     Guest() {
@@ -105,7 +106,11 @@ struct Guest {
     }
 
     void store() {
-        ram.set_word(x_offset, x);
+        if (x_width == 1) {
+            ram.bytes[x_offset] = static_cast<uint8_t>(x);
+        } else {
+            ram.set_word(x_offset, x);
+        }
         ram.set_word(y_offset, y);
     }
 
@@ -691,4 +696,27 @@ TEST_CASE("A hand that jumps back beside the guest's pointer is not overshot",
     }
     CHECK(least >= 650 - 4);
     CHECK(std::abs(guest.x - 650) <= 4);
+}
+
+TEST_CASE("A coordinate the library says is a byte is read as one, followed and steered from",
+          "[pointer]") {
+    Guest guest;
+    guest.x_width = 1;
+    guest.x = 100;
+    guest.x_units = 1;
+    guest.highest_x = 255;
+    guest.ram.bytes[0xDA7] = 0xA5;  // the byte after it is something else
+    guest.store();
+    PointerVariable x{"ram", 0xDA6, 1, 0, 255};
+    x.width = 1;
+    x.scale = 1279.0 / 255;
+    guest.follower.know({{x}, {{"ram", 0xDA8, 4, 0, 1020}}});
+    CHECK(guest.wander() < 100);
+    CHECK(guest.ram.scans == 0);
+
+    guest.follower.point_at({1000, 600});
+    guest.frames(100);
+    CHECK(std::abs(guest.x * x.scale - 1000) <= x.scale);
+    CHECK(guest.follower.converged());
+    CHECK(guest.ram.bytes[0xDA7] == 0xA5);
 }

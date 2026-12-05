@@ -1001,6 +1001,22 @@ TEST_CASE("A library sidecar may list a pointer for each of its programs, all of
     CHECK(known.y[1].address == 0x0905);
 }
 
+TEST_CASE("A library sidecar's pointer may keep a coordinate in a byte", "[library][pointer]") {
+    std::string json = POINTER_JSON;
+    json.replace(json.find("\"width\": 2"), 10, "\"width\": 1");
+    json.replace(json.find("graphics"), 8, "pixels");
+    json.replace(json.find("[0, 1279]"), 9, "[0, 255]");
+    const auto item = floppy_item("{}", pointer_field(json));
+    REQUIRE(item.pointers.size() == 1);
+    CHECK(item.pointers[0].x.width == 1);
+    const beebium::library::Library discs({item}, {});
+    const auto known = beebium::server::known_pointer_variables({}, {}, discs, {"disc"});
+    REQUIRE(known.x.size() == 1);
+    CHECK(known.x[0].width == 1);
+    CHECK(known.y.at(0).width == 2);
+    CHECK(std::abs(known.x[0].origin + known.x[0].scale * 255 - 1279) < 0.001);
+}
+
 TEST_CASE("A pointer in pixels is laid over the display by the values at its edges",
           "[library][pointer]") {
     // The origin is at the top left, then at the bottom left.

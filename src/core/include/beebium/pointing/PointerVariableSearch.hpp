@@ -29,7 +29,7 @@ namespace beebium {
 
 // Where a guest keeps one coordinate of its pointer. A value is at
 // `origin + scale * value` in graphics units; a search finds only those that
-// are in graphics units already.
+// are in graphics units already, and in words.
 struct PointerVariable {
     std::string region;
     uint32_t address;
@@ -38,6 +38,7 @@ struct PointerVariable {
     int highest;
     double scale = 1.0;
     double origin = 0.0;
+    int width = 2;  // in bytes: a word, or a byte the library says it is
 };
 
 // Finds the word of guest RAM holding one coordinate of the guest's pointer,
@@ -80,7 +81,7 @@ public:
     // and worked off by it since the start, and `other_emitted` the other
     // axis's.
     void frame(const GuestRam& ram, int64_t requested, int64_t emitted, int64_t other_emitted) {
-        for (auto& candidate : candidates_) candidate.sample(ram.word(candidate.offset));
+        for (auto& candidate : candidates_) candidate.sample(candidate.read(ram));
         if (scan_pause_ > 0) --scan_pause_;
         const int64_t step = emitted - last_emitted_;
         last_emitted_ = emitted;
@@ -183,11 +184,16 @@ private:
         int downs_ignored = 0;
         bool known = false;
         bool recalled = false;  // known, or remembered
+        int width = 2;          // in bytes
         bool doubted = false;
         double scale = 1.0;  // as a PointerVariable's
         double origin = 0.0;
 
         int range() const { return highest - lowest; }
+
+        int read(const GuestRam& ram) const {
+            return width == 1 ? ram.byte(offset) : ram.word(offset);
+        }
 
         // The largest power of two that every step is a multiple of.
         int units_per_count() const {
@@ -292,10 +298,11 @@ private:
         for (const auto* variables : {&known_, &remembered_}) {
             for (const auto& v : *variables) {
                 const auto offset = ram.offset_of(v.region, v.address);
-                if (!offset || *offset + 1 >= ram.size() || is_candidate(*offset)) continue;
-                const int now = ram.word(*offset);
+                if (!offset || *offset + v.width > ram.size() || is_candidate(*offset)) continue;
+                const int now = v.width == 1 ? ram.byte(*offset) : ram.word(*offset);
                 Candidate c{*offset, now, now, std::min(now, v.lowest), std::max(now, v.highest),
                             static_cast<unsigned>(v.units_per_count)};
+                c.width = v.width;
                 c.known = variables == &known_;
                 c.recalled = true;
                 c.scale = v.scale;

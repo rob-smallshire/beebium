@@ -122,6 +122,13 @@ def test_a_rom_or_a_disc_may_say_where_its_pointer_is(root: Path) -> None:
     assert faults(root) == ["tapes/library/tape.json: 'pointers' is given, which a tape does not take"]
 
 
+def test_a_pointer_may_keep_a_coordinate_in_a_byte(root: Path) -> None:
+    add(root, "discs/library", "disc", "floppy-disc", ".ssd", requires={"recording": "fm"},
+        pointers=[pointer(program="GAME", x={"address": "&0070", "width": 1},
+                          ranges={"x": [0, 255], "y": [507, 0]})])
+    assert faults(root) == []
+
+
 @pytest.mark.parametrize("pointers", [[], pointer()])
 def test_pointers_that_are_not_a_list_are_reported(root: Path, pointers) -> None:
     add(root, "discs/library", "item", "floppy-disc", ".ssd", pointers=pointers)

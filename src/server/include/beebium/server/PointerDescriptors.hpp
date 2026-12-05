@@ -40,6 +40,7 @@ inline PointerVariable pointer_variable(const library::PointerDescriptor& pointe
     PointerVariable variable{region, coordinate.address, pointer.gain,
                              std::min(coordinate.first, coordinate.last),
                              std::max(coordinate.first, coordinate.last)};
+    variable.width = coordinate.width;
     if (pointer.units == "pixels") {
         variable.scale = (last - first) / (coordinate.last - coordinate.first);
         variable.origin = first - coordinate.first * variable.scale;
@@ -47,11 +48,9 @@ inline PointerVariable pointer_variable(const library::PointerDescriptor& pointe
     return variable;
 }
 
-// Every entry, whichever program is running. Only words, which are all the
-// server can follow.
+// Every entry, whichever program is running.
 inline void add_pointer_variables(const library::Item& item, PointerVariables& variables) {
     for (const auto& pointer : item.pointers) {
-        if (pointer.x.width != 2 || pointer.y.width != 2) continue;
         for (const auto& region : regions_of_address_space(pointer.address_space)) {
             variables.x.push_back(
                 pointer_variable(pointer, pointer.x, region, 0.0, GRAPHICS_WIDTH - 1.0));
