@@ -749,8 +749,6 @@ struct ArtRig {
     AmxMouseExtension mouse;
     MachineRam<ModelB::Memory> ram{machine.memory()};
     PointerFollower follower{mouse};
-    int into_frame = 0;  // cycles
-
     ArtRig() {
         load_machine_roms(machine);
         ExtensionContext ctx(nullptr, &machine.memory().user_port());
@@ -869,4 +867,140 @@ TEST_CASE("A slow circle drawn in the AMX ROM's *ART is never read the wrong way
     REQUIRE(rig.follower.observed());
     CHECK(rig.wrong_way_frames(200) == 0);
     CHECK(rig.follower.converged());
+}
+
+namespace {
+
+// Where in a recorded hand the button was held: circles drawn with it down,
+// and the still hold.
+struct HandWindows {
+    std::vector<std::pair<int64_t, int64_t>> circles;  // host microseconds
+    std::vector<std::pair<int64_t, int64_t>> still;
+};
+
+HandWindows hand_windows(const std::vector<PointerTraceRecord>& records) {
+    HandWindows windows;
+    std::optional<int64_t> down;
+    int64_t last_event = 0;
+    int64_t longest_gap = 0;
+    int events = 0;
+    for (const auto& r : records) {
+        if (r.is_frame) continue;
+        const auto& e = r.event;
+        bool held = false;
+        for (const auto& [id, pressed] : e.buttons) held = held || (id == "execute" && pressed);
+        if (down) longest_gap = std::max(longest_gap, e.host_us - last_event);
+        if (held && !down) {
+            down = e.host_us;
+            longest_gap = 0;
+            events = 0;
+        } else if (held) {
+            ++events;
+        } else if (down) {
+            const int64_t length = e.host_us - *down;
+            // Circles: four to nine seconds of a hand moving all the while.
+            if (length > 4'000'000 && length < 9'000'000 && longest_gap < 1'000'000) {
+                windows.circles.push_back({*down, e.host_us});
+            }
+            // The still hold: nine seconds or more and no motion at all.
+            if (length >= 9'000'000 && events == 0) windows.still.push_back({*down, e.host_us});
+            down.reset();
+        }
+        last_event = e.host_us;
+    }
+    return windows;
+}
+
+// A hand recorded in the server on 2026-12-05 (README.md beside the traces),
+// replayed on frames that drift through the guest's field as the server's do.
+// Before counts were paced, the server read 19 and 48 counts the wrong way in
+// these hands' circles and jerked 15 times; now none, and none.
+void follow_recorded_hand(const std::string& name) {
+    std::ifstream in(ASSETS_DIRPATH / "pointing" / "traces" / name);
+    REQUIRE(in);
+    const auto records = read_pointer_trace(in);
+    const auto windows = hand_windows(records);
+    REQUIRE(windows.circles.size() == 4);
+    REQUIRE(windows.still.size() == 1);
+
+    std::vector<int64_t> frame_us;
+    for (const auto& r : records) {
+        if (r.is_frame) frame_us.push_back(r.frame.host_us);
+    }
+    ArtRig rig;
+    beebium::test::replay_pointer_trace(records, rig);
+    REQUIRE(rig.frames.size() == frame_us.size());
+
+    constexpr double UNITS_PER_COUNT = 4;
+    constexpr double JERK_UNITS = 10;
+    const auto passed = [&](size_t i, int axis) {  // counts, frame i - 1 to i
+        const auto& a = rig.frames[i - 1];
+        const auto& b = rig.frames[i];
+        return axis == 0 ? a.owed.x + a.asked.x - b.owed.x : a.owed.y + a.asked.y - b.owed.y;
+    };
+    const auto within = [&](size_t i, const std::vector<std::pair<int64_t, int64_t>>& spans) {
+        return std::any_of(spans.begin(), spans.end(), [&](const auto& span) {
+            return frame_us[i] >= span.first && frame_us[i] <= span.second;
+        });
+    };
+    int misreads = 0;
+    int jerks = 0;
+    int unconverged = 0;
+    int unconverged_still = 0;
+    std::string jerk_lines;
+    for (size_t i = 2; i < rig.frames.size(); ++i) {
+        const bool circling = within(i, windows.circles);
+        const bool still = within(i, windows.still);
+        if (!circling && !still) continue;
+        const auto& before = rig.frames[i - 2];
+        const auto& a = rig.frames[i - 1];
+        const auto& b = rig.frames[i];
+        REQUIRE(a.position);
+        REQUIRE(b.position);
+        (still ? unconverged_still : unconverged) += !b.converged;
+        if (!circling) continue;
+        const double step[2] = {b.position->x - a.position->x, b.position->y - a.position->y};
+        // The ROM's pointer moved against the counts passed to it, other than
+        // by showing late, at a turn, the counts of the frame before.
+        bool misread = false;
+        for (int axis = 0; axis < 2; ++axis) {
+            const bool against = passed(i, axis) * step[axis] < 0;
+            const bool late = std::abs(step[axis] - UNITS_PER_COUNT * passed(i - 1, axis)) <=
+                              UNITS_PER_COUNT;
+            misread = misread || (against && !late);
+        }
+        misreads += misread;
+        // The pointer stepped other than as the hand did in the frame before,
+        // by more than the servo closing an error of two counts, which it may
+        // do with the hand all but still.
+        if (a.target && before.target) {
+            const double hand_x = a.target->x - before.target->x;
+            const double hand_y = a.target->y - before.target->y;
+            const double off = std::hypot(step[0] - hand_x, step[1] - hand_y);
+            if (off >= JERK_UNITS) {
+                std::ostringstream jerk;
+                jerk << "jerk at " << frame_us[i] / 1e6 << " s: step " << step[0] << "," << step[1]
+                     << " hand " << hand_x << "," << hand_y << "\n";
+                jerk_lines += jerk.str();
+                ++jerks;
+            }
+        }
+    }
+    CHECK(misreads == 0);
+    INFO(jerk_lines);
+    CHECK(jerks == 0);
+    CHECK(unconverged == 0);
+    CHECK(unconverged_still == 0);
+}
+
+}  // namespace
+
+TEST_CASE("A hand recorded under the servo is followed in *ART without a misread",
+          "[amx_mouse][rom][trace]") {
+    follow_recorded_hand("art-hand-servo.txt");
+}
+
+TEST_CASE("A hand recorded under the motion law is followed in *ART without a misread",
+          "[amx_mouse][rom][trace]") {
+    follow_recorded_hand("art-hand-motion.txt");
 }
