@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 
 namespace beebium {
 
@@ -31,7 +32,15 @@ struct QuadratureConfig {
     // one, so a shorter count makes it move the wrong way. This ceiling is
     // still the bound the ROM's interrupt latency sets for working off a
     // backlog; pacing only lowers the rate when little is owed, as a real
-    // mouse moving slowly goes slower (see QuadratureAxis::PACE_TICKS).
+    // mouse moving slowly goes slower (see QuadratureEngine::PACE_TICKS).
+    //
+    // The two axes share one horizon, the time the larger backlog takes at
+    // the ceiling (or PACE_TICKS, if longer), and each spreads its counts
+    // over it: the axis owing more runs at the ceiling and the other at the
+    // ratio, so the pointer goes in a straight line to the hand, not along a
+    // diagonal and then along one axis. Each count's length is still decided
+    // as it starts, so a change in what either axis owes bends the path at
+    // the next count.
     uint32_t ticks_per_count = 2048;
     // The most counts an axis may owe. Motion beyond it is dropped, so the
     // guest's pointer stops soon after the hand does.
@@ -53,13 +62,14 @@ struct QuadratureConfig {
 // between two, which leaves software as long as possible to read it.
 //
 // A count's length is decided as it starts, from what is owed then: the owed
-// counts spread over PACE_TICKS, but never shorter than ticks_per_count. A
-// slow hand owes a count or two a frame, and its counts then come 5 to 10 ms
-// apart, as a real mouse's do. At the ceiling the level wave changes 1 ms
-// after the pulse edge, and the AMX ROM in *ART, busy at some points of its
-// frame, serves the interrupt up to 2 or 3 ms late: it read such counts the
-// wrong way in a drawing hand's circles, which jerked them. A backlog of five
-// counts or more on the AMX still runs at the ceiling.
+// counts spread over the horizon the engine gives, but never shorter than
+// ticks_per_count. A slow hand owes a count or two a frame, and its counts
+// then come 5 to 10 ms apart, as a real mouse's do. At the ceiling the level
+// wave changes 1 ms after the pulse edge, and the AMX ROM in *ART, busy at
+// some points of its frame, serves the interrupt up to 2 or 3 ms late: it
+// read such counts the wrong way in a drawing hand's circles, which jerked
+// them. A backlog of five counts or more on the AMX still runs at the
+// ceiling, on the axis owing more.
 //
 // request() and owed() may be called from any thread. tick() and phase()
 // belong to the emulation thread.
@@ -67,9 +77,6 @@ class QuadratureAxis {
 public:
     explicit QuadratureAxis(const QuadratureConfig& config)
         : ticks_per_count_(config.ticks_per_count), max_owed_(config.max_owed) {}
-
-    // What is owed is spread over this many ticks, half a frame (#211).
-    static constexpr uint32_t PACE_TICKS = 10000;
 
     // Owe `counts` more, as far as the bound allows; the rest is dropped.
     void request(int32_t counts) { add_owed(counts); }
@@ -79,8 +86,11 @@ public:
 
     unsigned phase() const { return phase_; }
 
-    // One VIA tick: at most one phase step.
-    void tick() {
+    uint32_t ticks_per_count() const { return ticks_per_count_; }
+
+    // One VIA tick: at most one phase step. A count starting now is spread
+    // with the others owed over `horizon_ticks`.
+    void tick(uint32_t horizon_ticks) {
         if (ticks_to_wait_ > 0) {
             --ticks_to_wait_;
             return;
@@ -90,7 +100,7 @@ public:
             if (owed_now == 0) return;
             direction_ = owed_now > 0 ? 1 : -1;
             const auto owed_counts = static_cast<uint32_t>(owed_now > 0 ? owed_now : -owed_now);
-            const uint32_t length = std::max(ticks_per_count_, PACE_TICKS / owed_counts);
+            const uint32_t length = std::max(ticks_per_count_, horizon_ticks / owed_counts);
             ticks_after_pulse_ =
                 std::max<uint32_t>(length / 2, 2 * LEVEL_SETUP_TICKS) - LEVEL_SETUP_TICKS;
         }
@@ -138,6 +148,10 @@ class QuadratureEngine {
 public:
     explicit QuadratureEngine(const QuadratureConfig& config = {}) : x_(config), y_(config) {}
 
+    // The shortest horizon, half a frame, over which what is owed is spread
+    // (#211).
+    static constexpr uint32_t PACE_TICKS = 10000;
+
     // Move by this many counts: positive is right for x and up for y.
     void request(int32_t dx_counts, int32_t dy_counts) {
         if (dx_counts != 0) x_.request(dx_counts);
@@ -158,14 +172,22 @@ public:
     }
 
     void tick() {
-        x_.tick();
-        y_.tick();
+        const uint32_t horizon = drain_horizon();
+        x_.tick(horizon);
+        y_.tick(horizon);
     }
 
     const QuadratureAxis& x() const { return x_; }
     const QuadratureAxis& y() const { return y_; }
 
 private:
+    // The ticks the larger backlog takes at the ceiling, or PACE_TICKS.
+    uint32_t drain_horizon() const {
+        const auto most = static_cast<uint32_t>(
+            std::max(std::abs(int64_t{x_.owed()}), std::abs(int64_t{y_.owed()})));
+        return std::max(PACE_TICKS, x_.ticks_per_count() * most);
+    }
+
     QuadratureAxis x_;
     QuadratureAxis y_;
     std::atomic<uint8_t> buttons_{0};

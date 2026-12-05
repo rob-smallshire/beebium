@@ -144,7 +144,7 @@ TEST_CASE("The RB2 wiring leads with X1 for right and with Y2 for up", "[rb2_tra
         };
         std::vector<Pair> seen{pair()};
         engine.request(x_axis ? counts : 0, x_axis ? 0 : counts);
-        for (int i = 0; i < 2 * static_cast<int>(QuadratureAxis::PACE_TICKS); ++i) {
+        for (int i = 0; i < 2 * static_cast<int>(QuadratureEngine::PACE_TICKS); ++i) {
             engine.tick();
             if (pair() != seen.back()) seen.push_back(pair());
         }

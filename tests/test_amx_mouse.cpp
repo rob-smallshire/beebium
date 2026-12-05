@@ -61,7 +61,7 @@ constexpr uint8_t IFR_CB1 = 0x10;
 constexpr uint8_t IFR_CB2 = 0x08;
 constexpr int TICKS_PER_COUNT = 2048;
 // The longest a count takes: one owed alone.
-constexpr int LONGEST_COUNT = static_cast<int>(QuadratureAxis::PACE_TICKS);
+constexpr int LONGEST_COUNT = static_cast<int>(QuadratureEngine::PACE_TICKS);
 
 const std::filesystem::path ROM_DIRPATH = BEEBIUM_ROM_DIR;
 const std::filesystem::path ASSETS_DIRPATH = BEEBIUM_TEST_ASSETS_DIR;
@@ -375,6 +375,81 @@ TEST_CASE("A count or two owed is spread over half a frame, and a backlog runs a
     // Five or more owed: as fast as the ROM can read them.
     CHECK(period(5) == TICKS_PER_COUNT);
     CHECK(period(-40) == TICKS_PER_COUNT);
+}
+
+TEST_CASE("Both axes work off what they owe together, so the pointer moves in a straight line",
+          "[amx_mouse]") {
+    // The tick at which each count of each axis finished, and how far off
+    // the straight line what was left ever was, in counts of the axis owing
+    // less.
+    struct Drained {
+        std::vector<int> x, y;
+        double most_off = 0;
+    };
+    const auto drain = [](int32_t dx, int32_t dy, QuadratureConfig config = {}) {
+        QuadratureEngine engine(config);
+        engine.request(dx, dy);
+        Drained d;
+        int32_t x_owed = dx, y_owed = dy;
+        const double larger = std::max(std::abs(dx), std::abs(dy));
+        for (int tick = 1; (x_owed != 0 || y_owed != 0) && tick < 200 * LONGEST_COUNT; ++tick) {
+            engine.tick();
+            if (engine.x().owed() != x_owed) d.x.push_back(tick);
+            if (engine.y().owed() != y_owed) d.y.push_back(tick);
+            x_owed = engine.x().owed();
+            y_owed = engine.y().owed();
+            d.most_off = std::max(d.most_off, std::abs(double(x_owed) * dy - double(y_owed) * dx) /
+                                                  larger);
+        }
+        return d;
+    };
+    const auto interval = [](const std::vector<int>& done, size_t n) {
+        return done.at(n + 1) - done.at(n);
+    };
+
+    SECTION("The larger axis runs at the ceiling and the smaller at the ratio") {
+        const auto d = drain(40, 10);
+        REQUIRE(d.x.size() == 40);
+        REQUIRE(d.y.size() == 10);
+        CHECK(interval(d.x, 2) == TICKS_PER_COUNT);
+        CHECK(interval(d.y, 2) == 4 * TICKS_PER_COUNT);
+        CHECK(d.most_off <= 1.0);
+    }
+    SECTION("Either way round, and in any direction") {
+        const auto d = drain(10, -40);
+        REQUIRE(d.x.size() == 10);
+        REQUIRE(d.y.size() == 40);
+        CHECK(interval(d.x, 2) == 4 * TICKS_PER_COUNT);
+        CHECK(interval(d.y, 2) == TICKS_PER_COUNT);
+        CHECK(d.most_off <= 1.0);
+    }
+    SECTION("A long way") {
+        const auto d = drain(-400, 100);
+        CHECK(interval(d.x, 50) == TICKS_PER_COUNT);
+        CHECK(interval(d.y, 50) == 4 * TICKS_PER_COUNT);
+        CHECK(d.most_off <= 1.0);
+    }
+    SECTION("At the tracker ball's ceiling") {
+        const auto d = drain(40, 10, QuadratureConfig{.ticks_per_count = 1024});
+        CHECK(interval(d.x, 2) == 1024);
+        CHECK(interval(d.y, 2) == 4 * 1024);
+        CHECK(d.most_off <= 1.0);
+    }
+    SECTION("One axis alone is unchanged") {
+        const auto d = drain(40, 0);
+        REQUIRE(d.x.size() == 40);
+        for (size_t n = 0; n + 5 < 40; ++n) CHECK(interval(d.x, n) == TICKS_PER_COUNT);
+    }
+    SECTION("A count or two owed is paced as before") {
+        // Each count spread over half a frame by what was owed as it began,
+        // 3,333, 5,000 and 10,000 ticks: a count finishes half way through
+        // its last phase step, so these are the means of two.
+        const auto d = drain(3, 1);
+        REQUIRE(d.x.size() == 3);
+        REQUIRE(d.y.size() == 1);
+        CHECK(interval(d.x, 0) == (LONGEST_COUNT / 3 + LONGEST_COUNT / 2) / 2);
+        CHECK(interval(d.x, 1) == (LONGEST_COUNT / 2 + LONGEST_COUNT) / 2);
+    }
 }
 
 TEST_CASE("The bound holds when the direction reverses within a count", "[amx_mouse]") {
@@ -867,6 +942,59 @@ TEST_CASE("A slow circle drawn in the AMX ROM's *ART is never read the wrong way
     REQUIRE(rig.follower.observed());
     CHECK(rig.wrong_way_frames(200) == 0);
     CHECK(rig.follower.converged());
+}
+
+TEST_CASE("A pointer far from the hand in the AMX ROM's *ART comes to it in a straight line",
+          "[amx_mouse][rom][trace]") {
+    // Each axis working off its counts at the ceiling alone took the pointer
+    // along a diagonal until the shorter was done, then along the other axis.
+    const GraphicsPoint from{400, 400};
+    const GraphicsPoint to{from.x + 400, from.y + 100};
+    const double jump = 3.0;
+    // The hand moves to `from` so that the pointer is found, and waits there.
+    std::stringstream trace;
+    beebium::test::write_hand_trace(
+        trace,
+        [&](double t) {
+            if (t >= jump) return to;
+            const double u = std::min(t / 1.5, 1.0);
+            return GraphicsPoint{640 + u * (from.x - 640), 512 + u * (from.y - 512)};
+        },
+        6.0, 60, "amx-mouse");
+    auto records = read_pointer_trace(trace);
+
+    ArtRig rig;
+    beebium::test::replay_pointer_trace(records, rig);
+    REQUIRE(rig.follower.observed());
+    CHECK(rig.follower.converged());
+
+    // The guest's path from where it was when the hand moved.
+    size_t first = 0;
+    while (first < rig.frames.size() &&
+           !(rig.frames[first].target && rig.frames[first].target->x == to.x)) {
+        ++first;
+    }
+    REQUIRE(first < rig.frames.size());
+    REQUIRE(rig.frames[first].position);
+    const GraphicsPoint start = *rig.frames[first].position;
+    const GraphicsPoint end = *rig.frames.back().position;
+    CHECK(std::hypot(end.x - to.x, end.y - to.y) < 32);
+    const double length = std::hypot(end.x - start.x, end.y - start.y);
+    REQUIRE(length > 300);
+    double widest = 0;
+    std::string path;
+    for (size_t i = first; i < rig.frames.size(); ++i) {
+        const auto& p = *rig.frames[i].position;
+        const double off =
+            std::abs((end.x - start.x) * (p.y - start.y) - (end.y - start.y) * (p.x - start.x)) /
+            length;
+        widest = std::max(widest, off);
+        if (i < first + 40) {
+            path += "(" + std::to_string(int(p.x)) + "," + std::to_string(int(p.y)) + ") ";
+        }
+    }
+    INFO("path " << path);
+    CHECK(widest < 32);
 }
 
 namespace {
