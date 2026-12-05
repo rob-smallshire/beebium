@@ -137,15 +137,84 @@ struct Guest {
         for (int i = 0; i < count; ++i) frame();
     }
 
-    // The hand goes round in circles. How many frames it took to be observed.
+    // The hand goes round in circles, on from where it last stopped. How many
+    // frames it took to be observed.
+    int turned = 0;
     int wander(int most = 400) {
         for (int i = 0; i < most; ++i) {
-            const double angle = i * 2 * 3.14159265 / 75;
-            follower.point_at({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
+            const double angle = turned++ * 2 * 3.14159265 / 75;
+            report({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
             frame();
             if (follower.observed()) return i;
         }
         return most;
+    }
+
+    // Where the hand was last reported.
+    GraphicsPoint hand{640, 512};
+    void report(GraphicsPoint at) {
+        hand = at;
+        follower.point_at(at);
+    }
+
+    // A frame: what the hand did in it and what came of it.
+    struct Frame {
+        int n;               // from 1
+        GraphicsPoint hand;  // where it was last reported
+        GraphicsPoint moved;  // by the reports in the frame, in units
+        PointerCounts asked;  // of the mouse, in the frame
+        int x, y;             // the guest's, before
+    };
+
+    // The hand where `path` puts it, `t` seconds from now, reported `hz`
+    // times a second for this many frames; `each` sees every frame.
+    void follow(const std::function<GraphicsPoint(double)>& path, int count, double hz = 60,
+                const std::function<void(const Frame&)>& each = {}) {
+        int event = 0;
+        for (int n = 1; n <= count; ++n) {
+            Frame f{n, hand, {0, 0}, {0, 0}, x, y};
+            const size_t asked = mouse.requests.size();
+            while ((event + 1) / hz <= n / 50.0) {
+                const GraphicsPoint from = hand;
+                report(path(++event / hz));
+                f.moved.x += hand.x - from.x;
+                f.moved.y += hand.y - from.y;
+            }
+            frame();
+            f.hand = hand;
+            for (size_t i = asked; i < mouse.requests.size(); ++i) {
+                f.asked.x += mouse.requests[i].x;
+                f.asked.y += mouse.requests[i].y;
+            }
+            if (each) each(f);
+        }
+    }
+
+    // The hand goes straight to `to` at `speed` units a second and stays.
+    void stroke_to(GraphicsPoint to, double speed = 400, double hz = 60,
+                   const std::function<void(const Frame&)>& each = {}) {
+        const GraphicsPoint from = hand;
+        const double seconds = std::hypot(to.x - from.x, to.y - from.y) / speed;
+        follow([&](double t) {
+                   const double u = seconds > 0 ? std::min(t / seconds, 1.0) : 1.0;
+                   return GraphicsPoint{from.x + u * (to.x - from.x), from.y + u * (to.y - from.y)};
+               },
+               static_cast<int>(std::ceil(seconds * 50)) + 1, hz, each);
+    }
+
+    // The hand goes to `to` and circles it, as a person does, until the
+    // guest's pointer is within a count or so of it.
+    void come_to(GraphicsPoint to) {
+        stroke_to(to);
+        for (int i = 0; i < 8; ++i) {
+            const auto& at = follower.position();
+            if (at && std::abs(at->x - to.x) <= 4.5 && std::abs(at->y - to.y) <= 4.5) return;
+            follow([&](double t) {
+                       const double a = std::min(t, 1.0) * 2 * 3.14159265358979;
+                       return GraphicsPoint{to.x + 40 * std::sin(a), to.y + 40 * (1 - std::cos(a))};
+                   },
+                   52);
+        }
     }
 };
 
@@ -242,11 +311,12 @@ TEST_CASE("The library's coordinates are followed ahead of those a search found"
     guest.follower.know({{{"ram", 0xDA6, 4, 100, 1000}}, {{"ram", 0xDA8, 4, 100, 1000}}});
     guest.wander();
     REQUIRE(guest.follower.observed());
-    guest.follower.point_at({640, 512});
+    guest.stroke_to({640, 512});
     guest.frames(60);
     copy_x = 600;
     guest.frames(3);
-    CHECK(guest.follower.position()->x == 640);
+    CHECK(guest.x != 600);
+    CHECK(guest.follower.position()->x == guest.x);
 }
 
 TEST_CASE("Coordinates that stop following the mouse are dropped and looked for again",
@@ -275,24 +345,33 @@ TEST_CASE("Coordinates that stop following the mouse are dropped and looked for 
     guest.y_offset = 0x1236;
     guest.also = [&](int, int) { guest.ram.set_word(0xDA6, 2000); guest.ram.set_word(0xDA8, 2000); };
     guest.frames(5);
-    for (int i = 0; i < 10 && !(guest.ram.scans > 0 && guest.follower.observed()); ++i) {
-        guest.wander(60);
+    for (int i = 0; i < 600 && !(guest.ram.scans > 0 && guest.follower.observed()); ++i) {
+        guest.wander(1);
     }
     CHECK(guest.ram.scans > 0);
     REQUIRE(guest.follower.observed());
     CHECK(guest.follower.variables(guest.ram).x.at(0).address == 0x1234);
 }
 
-TEST_CASE("Counts the guest lost are asked for again", "[pointer]") {
+TEST_CASE("Counts the guest lost are made up as the hand next moves, and not before",
+          "[pointer]") {
     Guest guest;
     guest.wander();
     REQUIRE(guest.follower.observed());
-    guest.follower.point_at({1000, 200});
+    guest.stroke_to({1000, 200});
     guest.frames(10);
     guest.x -= 100;  // 25 counts' worth
+    const int x = guest.x + 100;
+    const size_t asked = guest.mouse.requests.size();
     guest.frames(60);
-    CHECK(guest.x == 1000);
-    CHECK(guest.y == 200);
+    CHECK(guest.mouse.requests.size() == asked);
+    CHECK(guest.x == x - 100);
+    // Away from the guest's pointer, then back.
+    guest.stroke_to({1200, 200});
+    guest.stroke_to({1000, 200});
+    guest.frames(10);
+    CHECK(std::abs(guest.x - 1000) <= 4);
+    CHECK(std::abs(guest.y - 200) <= 4);
     CHECK(guest.follower.converged());
     CHECK(guest.mouse.owing.x == 0);
 }
@@ -301,14 +380,16 @@ TEST_CASE("A word read half written is not believed", "[pointer]") {
     Guest guest;
     guest.wander();
     REQUIRE(guest.follower.observed());
-    guest.follower.point_at({640, 512});
+    guest.stroke_to({640, 512});
     guest.frames(60);
+    REQUIRE(guest.follower.converged());
+    const int x = guest.x;
     guest.also = [&](int, int) { guest.ram.set_word(0xDA6, guest.x + 256); };
-    guest.frame();
+    guest.stroke_to({644, 512});
     guest.also = nullptr;
     CHECK(guest.mouse.owing.x == 0);
     guest.frames(10);
-    CHECK(guest.x == 640);
+    CHECK(std::abs(guest.x - (x + 4)) <= 4);
     CHECK(guest.follower.converged());
 }
 
@@ -319,7 +400,7 @@ TEST_CASE("A pointer the guest is holding is reported and not pushed at", "[poin
     guest.lowest_x = 400;
     guest.highest_x = 800;
 
-    guest.follower.point_at({1200, 512});
+    guest.stroke_to({1200, 512});
     guest.frames(60);
     CHECK(guest.x == 800);
     CHECK(guest.follower.constrained());
@@ -333,10 +414,11 @@ TEST_CASE("A pointer the guest is holding is reported and not pushed at", "[poin
     }
     CHECK(always);
 
-    // Back inside, nothing has been saved up.
-    guest.follower.point_at({600, 512});
+    // Back inside, nothing has been saved up; the error is made up as the
+    // hand goes on moving.
+    guest.come_to({600, 512});
     guest.frames(30);
-    CHECK(guest.x == 600);
+    CHECK(std::abs(guest.x - 600) <= 4);
     CHECK(guest.follower.converged());
     CHECK_FALSE(guest.follower.constrained());
 }
@@ -344,15 +426,15 @@ TEST_CASE("A pointer the guest is holding is reported and not pushed at", "[poin
 TEST_CASE("The guest's pointer stays converged while the hand moves", "[pointer]") {
     Guest guest;
     guest.wander();
-    guest.frames(60);
+    guest.stroke_to({640, 512});
+    guest.frames(10);
     REQUIRE(guest.follower.converged());
     bool always = true;
     for (int i = 0; i < 300; ++i) {
         const double angle = i * 2 * 3.14159265 / 75;  // 840 units a second
-        guest.follower.point_at({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
+        guest.report({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
         guest.frame();
-        // The hand starts from wherever wandering left it.
-        if (i > 60) always = always && guest.follower.converged();
+        if (i > 10) always = always && guest.follower.converged();
     }
     CHECK(always);
 }
@@ -362,7 +444,7 @@ TEST_CASE("A pointer held within a character cell of the host's is converged", "
     guest.wander();
     REQUIRE(guest.follower.observed());
     guest.highest_x = 800;
-    guest.follower.point_at({824, 512});
+    guest.stroke_to({824, 512});
     guest.frames(100);
     CHECK(guest.x == 800);
     CHECK(guest.follower.converged());
@@ -372,16 +454,18 @@ TEST_CASE("A pointer held within a character cell of the host's is converged", "
 TEST_CASE("Converged changes only after holding for a tenth of a second", "[pointer]") {
     Guest guest;
     guest.wander();
-    guest.follower.point_at({640, 512});
+    guest.stroke_to({640, 512});
     guest.frames(60);
     REQUIRE(guest.follower.converged());
 
-    guest.follower.point_at({700, 512});  // there within three frames
+    guest.stroke_to({700, 512});
     for (int i = 0; i < 10; ++i) {
         guest.frame();
         CHECK(guest.follower.converged());
     }
-    guest.follower.point_at({100, 512});
+    // A guest that stops taking counts while the hand goes on.
+    guest.highest_x = guest.x;
+    guest.report({1000, 512});
     guest.frames(4);
     CHECK(guest.follower.converged());
     guest.frames(2);
@@ -417,8 +501,8 @@ TEST_CASE("Coordinates in a program's own units are followed on the display", "[
     CHECK(guest.ram.scans == 0);
 
     for (const GraphicsPoint target : {GraphicsPoint{1000, 900}, GraphicsPoint{50, 100}}) {
-        guest.follower.point_at(target);
-        guest.frames(100);
+        guest.come_to(target);
+        guest.frames(10);
         CHECK(std::abs(guest.x * x.scale - target.x) <= 4);
         CHECK(std::abs(y.origin + guest.y * y.scale - target.y) <= 5);
         CHECK(std::abs(guest.follower.position()->y - target.y) <= 5);
@@ -530,174 +614,340 @@ TEST_CASE("A known word that moves the wrong way for a batch is still followed a
     Guest guest;
     guest.follower.know({{KNOWN_X}, {{"ram", 0xDA8, 4, 0, 1020}}});
     REQUIRE(guest.wander() < 40);
-    guest.follower.point_at({640, 512});
-    guest.frames(30);
+    guest.come_to({640, 512});
+    guest.frames(10);
     REQUIRE(guest.follower.converged());
     guest.ram.scans = 0;
 
-    guest.follower.point_at({1000, 512});
     guest.x_units = -4;
     bool observed = true;
-    for (int i = 0; i < 10; ++i) {  // several batches of 16 counts
-        guest.frame();
+    const auto watch = [&](const Guest::Frame&) {
         observed = observed && guest.follower.observed();
-    }
+    };
+    guest.stroke_to({800, 512}, 800, 60, watch);  // several batches of 16 counts
     // It went the wrong way, and the follower saw where it went.
     CHECK(guest.x < 640);
     CHECK(guest.follower.position()->x == guest.x);
     guest.x_units = 4;
-    for (int i = 0; i < 60; ++i) {
-        guest.frame();
-        observed = observed && guest.follower.observed();
-    }
+    guest.stroke_to({1100, 512}, 400, 60, watch);
+    guest.stroke_to({700, 512}, 400, 60, watch);
+    guest.stroke_to({1000, 512}, 400, 60, watch);
+    guest.frames(10);
     CHECK(observed);
     CHECK(guest.ram.scans == 0);
-    CHECK(guest.x == 1000);
+    CHECK(std::abs(guest.x - 1000) <= 8);
     CHECK(guest.follower.converged());
 }
 
 namespace {
 
-// A guest settled with its pointer at `start`, the word a frame late or not.
+// A guest whose pointer has been followed to `start` and is converged there.
 Guest& settle(Guest& guest, GraphicsPoint start) {
     guest.wander();
     REQUIRE(guest.follower.observed());
-    guest.follower.point_at(start);
-    guest.frames(60);
+    guest.come_to(start);
+    guest.frames(10);
     REQUIRE(guest.follower.converged());
     guest.mouse.requests.clear();
     return guest;
 }
 
-int sign(double value) { return (value > 0) - (value < 0); }
+// A unit either way, as a host reports a hand: the same for the same report.
+double jitter_x(int k) { return k * 7 % 3 - 1; }
+double jitter_y(int k) { return k * 5 / 3 % 3 - 1; }
 
-// The furthest the guest's pointer is from a hand going round at 600 units a
-// second, in units: 17.8 measured, a frame of the hand's motion and a count.
-// It aims where the hand is, not a frame on, since a hand that stops is gone
-// past by as much as it is led; the host's pointer is hidden, so a guest's a
-// frame behind it is not seen to be.
-constexpr double TRAILING_BOUND = 20.0;
+constexpr double PI = 3.14159265358979;
 
 }  // namespace
 
-TEST_CASE("The guest's pointer goes to a diagonal target in a straight line, both axes together",
+TEST_CASE("A hand still on an axis moves nothing on it, and a moving hand no more than its motion "
+          "and a share of it",
           "[pointer][steering]") {
+    const int gain = GENERATE(4, 1);
+    const int lose_every = GENERATE(0, 8);
+    const double hz = GENERATE(60.0, 120.0);
+    INFO(gain << " units a count, a count in " << lose_every << " lost, reports at " << hz
+              << " Hz");
     Guest guest;
-    settle(guest, {400, 400});
-    const double x0 = guest.x, y0 = guest.y;
-    const GraphicsPoint target{x0 + 400, y0 + 200};
-    guest.follower.point_at(target);
-
-    int x_arrived = -1, y_arrived = -1;
-    double worst = 0.0;
-    for (int i = 0; i < 100; ++i) {
-        guest.frame();
-        // From the line through the start and the target, in units.
-        const double off = std::abs((guest.x - x0) * 200 - (guest.y - y0) * 400) /
-                           std::hypot(400.0, 200.0);
-        worst = std::max(worst, off);
-        if (x_arrived < 0 && std::abs(guest.x - target.x) <= 4) x_arrived = i;
-        if (y_arrived < 0 && std::abs(guest.y - target.y) <= 4) y_arrived = i;
-    }
-    CHECK(worst <= 4.0);  // a count
-    REQUIRE(x_arrived >= 0);
-    CHECK(x_arrived == y_arrived);
-    CHECK(std::none_of(guest.mouse.requests.begin(), guest.mouse.requests.end(),
-                       [](const PointerCounts& c) { return c.x < 0 || c.y < 0; }));
+    guest.x_units = guest.y_units = gain;
+    guest.follower.know({{{"ram", 0xDA6, gain, 0, 1276}},
+                         {{"ram", 0xDA8, gain, 0, 1020}}});
+    settle(guest, {400, 300});
+    guest.lose_every = lose_every;
+    // Round, still, along x alone, still, along y alone, still with one
+    // twitch, and slowly round.
+    const GraphicsPoint o = guest.hand;
+    const auto at = [&](double t) {
+        const int k = static_cast<int>(t * hz + 0.5);
+        if (t < 1.0) {
+            return GraphicsPoint{o.x + 150 * std::sin(2 * t * PI) + jitter_x(k),
+                                 o.y + 150 * (1 - std::cos(2 * t * PI)) + jitter_y(k)};
+        }
+        const GraphicsPoint p{o.x, o.y};
+        if (t < 1.5) return p;
+        if (t < 2.5) return GraphicsPoint{p.x + 200 * (t - 1.5), p.y};
+        if (t < 3.0) return GraphicsPoint{p.x + 200, p.y};
+        if (t < 4.0) return GraphicsPoint{p.x + 200, p.y + 200 * (t - 3.0)};
+        if (t < 4.5) return GraphicsPoint{p.x + 200 + (t > 4.2 ? 3 : 0), p.y + 200};
+        const double u = t - 4.5;
+        return GraphicsPoint{p.x + 203 + 100 * std::sin(u * PI / 1.5) + jitter_x(k),
+                             p.y + 200 + 100 * (1 - std::cos(u * PI / 1.5)) + jitter_y(k)};
+    };
+    int still_moved = 0;  // on an axis the hand did not move
+    int over = 0;         // by more than the hand's motion and a share of it
+    int frames_still = 0;
+    double worst_ratio = 0.0;
+    guest.follow(at, 300, hz, [&](const Guest::Frame& f) {
+        const bool near = std::abs(f.hand.x - guest.x) <= 48 && std::abs(f.hand.y - guest.y) <= 48;
+        for (const auto& [moved, asked] :
+             {std::pair{f.moved.x, f.asked.x}, std::pair{f.moved.y, f.asked.y}}) {
+            if (moved == 0) {
+                ++frames_still;
+                still_moved += asked != 0;
+                continue;
+            }
+            const double d = std::abs(moved) / gain;
+            over += std::abs(asked) > (near ? 1.25 : 2.0) * d + 2;
+            if (d >= 1) worst_ratio = std::max(worst_ratio, std::abs(asked) / d);
+        }
+    });
+    INFO(frames_still << " axis-frames still, worst ratio " << worst_ratio);
+    REQUIRE(frames_still > 100);
+    CHECK(still_moved == 0);
+    CHECK(over == 0);
 }
 
-TEST_CASE("The guest's pointer follows a hand going round at touchpad speed, close behind",
+TEST_CASE("A hand drawing a slow circle is drawn by the guest's pointer as the hand drew it",
           "[pointer][steering]") {
-    // 600 units a second on a circle of radius 200: 12 units a frame.
+    const double speed = GENERATE(100.0, 200.0);  // units a second
+    const double hz = GENERATE(60.0, 120.0);
+    INFO(speed << " units a second, reports at " << hz << " Hz, jittered by a unit");
     Guest guest;
-    const auto at = [](int i) {
-        const double angle = i * 0.06;
-        return GraphicsPoint{640 + 200 * std::sin(angle), 512 - 200 * std::cos(angle)};
+    const double radius = 160;
+    const GraphicsPoint centre{450, 560};
+    const double omega = speed / radius;
+    const auto at = [&](double t) {
+        const int k = static_cast<int>(t * hz + 0.5);
+        return GraphicsPoint{centre.x + radius * std::sin(omega * t) + jitter_x(k),
+                             centre.y - radius * std::cos(omega * t) + jitter_y(k)};
     };
     settle(guest, at(0));
-
-    double trailing = 0.0;
-    int overshoots = 0;
-    int x_flips = 0, y_flips = 0;
-    int x_last = 0, y_last = 0;
-    for (int i = 1; i < 1 + 2 * 105; ++i) {  // twice round
-        const GraphicsPoint target = at(i);
-        const GraphicsPoint velocity{target.x - at(i - 1).x, target.y - at(i - 1).y};
-        guest.follower.point_at(target);
-        const size_t asked = guest.mouse.requests.size();
-        guest.frame();
-        PointerCounts request{0, 0};
-        for (size_t k = asked; k < guest.mouse.requests.size(); ++k) {
-            request.x += guest.mouse.requests[k].x;
-            request.y += guest.mouse.requests[k].y;
+    double apart = 0.0;  // the guest's travel from the hand's, in counts
+    int stalls = 0;      // the hand moved two counts or more, the guest not at all
+    double worst = 0.0;
+    std::vector<GraphicsPoint> recent;
+    int still = 0;
+    double travelled_still = 0.0;
+    guest.follow(at, static_cast<int>(2 * PI / omega * 50), hz, [&](const Guest::Frame& f) {
+        if (f.n <= 25) return;  // the pointer settled within a count of the hand
+        apart = std::max(
+            {apart, std::abs(f.hand.x - guest.x) / 4, std::abs(f.hand.y - guest.y) / 4});
+        if (guest.x == f.x && guest.y == f.y) {
+            ++still;
+            travelled_still += std::hypot(f.moved.x, f.moved.y) / 4;
+            stalls += still >= 2 && travelled_still >= 2.0;
+        } else {
+            still = 0;
+            travelled_still = 0.0;
         }
-        if (i < 10) continue;  // under way
-        // What the guest showed against where the hand was when it was asked.
-        trailing = std::max(trailing, std::hypot(target.x - guest.x, target.y - guest.y));
-        if (sign(target.x - guest.x) == -sign(velocity.x) && std::abs(target.x - guest.x) > 4) {
-            ++overshoots;
-        }
-        if (sign(target.y - guest.y) == -sign(velocity.y) && std::abs(target.y - guest.y) > 4) {
-            ++overshoots;
-        }
-        if (request.x != 0) {
-            x_flips += x_last != 0 && sign(request.x) != x_last;
-            x_last = sign(request.x);
-        }
-        if (request.y != 0) {
-            y_flips += y_last != 0 && sign(request.y) != y_last;
-            y_last = sign(request.y);
-        }
-    }
-    INFO("trailing " << trailing);
-    // Each component of the hand's velocity changes sign twice a time round.
-    CHECK(x_flips <= 4);
-    CHECK(y_flips <= 4);
-    CHECK(overshoots == 0);
-    CHECK(trailing <= TRAILING_BOUND);
+        worst = std::max(worst,
+                         std::abs(std::hypot(guest.x - centre.x, guest.y - centre.y) - radius));
+    });
+    INFO(stalls << " stalls, " << apart << " counts apart at most, " << worst
+                << " units from the circle at most");
+    // Measured: 0.9 and 1.0 counts apart, and 3.9 and 3.8 units off the
+    // circle, at 100 and 200 units a second.
+    CHECK(stalls == 0);
+    CHECK(apart <= 1.0);
+    CHECK(worst <= 4.0 + std::sqrt(2.0));  // within a count, and the reports' unit either way
 }
 
-TEST_CASE("A hand that turns back is followed back within two frames", "[pointer][steering]") {
-    Guest guest;
-    settle(guest, {300, 512});
-    const int r = guest.counts_a_frame;  // the counts an axis emits in a frame
-    bool bounded = true;
-    guest.follower.point_at({1200, 512});
-    for (int i = 0; i < 5; ++i) {
-        guest.frame();
-        bounded = bounded && std::abs(guest.mouse.owing.x) <= r * 3 / 2;
-    }
-    const int turned_at = guest.x;
-    guest.follower.point_at({300, 512});
-    int furthest = turned_at;
-    std::vector<int> xs;
-    for (int i = 0; i < 40; ++i) {
-        guest.frame();
-        bounded = bounded && std::abs(guest.mouse.owing.x) <= r * 3 / 2;
-        furthest = std::max(furthest, guest.x);
-        xs.push_back(guest.x);
-    }
-    CHECK(bounded);
-    CHECK(xs.at(2) < xs.at(1));  // going back by the second frame
-    CHECK(furthest <= turned_at + 2 * r * guest.x_units);
-    CHECK(std::abs(xs.back() - 300) <= 4);
-}
-
-TEST_CASE("A hand that jumps back beside the guest's pointer is not overshot",
+TEST_CASE("Counts a guest loses while the hand draws are made up as it draws",
           "[pointer][steering]") {
-    // A jump is not a speed to keep up with.
+    const double hz = GENERATE(60.0, 120.0);
+    INFO("reports at " << hz << " Hz");
+    Guest guest;
+    const double radius = 160;
+    const GraphicsPoint centre{450, 560};
+    const double omega = 200 / radius;
+    const auto at = [&](double t) {
+        const int k = static_cast<int>(t * hz + 0.5);
+        return GraphicsPoint{centre.x + radius * std::sin(omega * t) + jitter_x(k),
+                             centre.y - radius * std::cos(omega * t) + jitter_y(k)};
+    };
+    settle(guest, at(0));
+    guest.lose_every = 8;
+    double worst = 0.0, last = 0.0;
+    guest.follow(at, static_cast<int>(3 * 2 * PI / omega * 50), hz, [&](const Guest::Frame& f) {
+        last = std::hypot(f.hand.x - guest.x, f.hand.y - guest.y);
+        worst = std::max(worst, last);
+    });
+    INFO("apart " << worst << " units at most, " << last << " at the end");
+    CHECK(worst <= 16.0);
+    CHECK(last <= 16.0);
+}
+
+TEST_CASE("A hand arriving away from the guest's pointer has it under the host's within a short "
+          "movement, and moves nothing when still",
+          "[pointer][steering]") {
+    const double degrees = GENERATE(0.0, 45.0);
+    INFO("arriving 400 units right of the guest's pointer, moving at " << degrees << " degrees");
+    Guest guest;
+    settle(guest, {100, 300});
+    guest.follower.leave();
+    const GraphicsPoint arrival{guest.x + 400.0, static_cast<double>(guest.y)};
+    guest.hand = arrival;
+    const double angle = degrees * PI / 180;
+    const double seconds = 2.5;
+    const auto at = [&](double t) {
+        const double u = 300 * std::min(t, seconds);
+        return GraphicsPoint{arrival.x + u * std::cos(angle), arrival.y + u * std::sin(angle)};
+    };
+    guest.follower.point_at(arrival);
+    double converged_after = -1;  // units of travel
+    int still_moved = 0;
+    guest.follow(at, 175, 60, [&](const Guest::Frame& f) {
+        if (converged_after < 0 && std::abs(f.hand.x - guest.x) <= 32 &&
+            std::abs(f.hand.y - guest.y) <= 32) {
+            converged_after = 300 * f.n / 50.0;
+        }
+        if (f.moved.x == 0 && f.asked.x != 0) ++still_moved;
+        if (f.moved.y == 0 && f.asked.y != 0) ++still_moved;
+    });
+    INFO("converged after " << converged_after << " units of travel");
+    // Hastened by as much again as the hand's motion until within two cells,
+    // and by a quarter of it from there to one: 400 - 64 + 4 * 32 units.
+    CHECK(still_moved == 0);
+    CHECK(converged_after >= 0);
+    CHECK(converged_after * std::cos(angle) <= 480);
+}
+
+TEST_CASE("A hand that goes on past where the guest keeps its pointer moves it at once on "
+          "coming back",
+          "[pointer][steering]") {
     Guest guest;
     settle(guest, {640, 512});
-    guest.follower.point_at({900, 512});  // for a frame
-    guest.frame();
-    guest.follower.point_at({650, 512});
-    int least = 2000;
-    for (int i = 0; i < 20; ++i) {
-        guest.frame();
-        least = std::min(least, guest.x);
+    guest.lowest_x = 400;
+    guest.highest_x = 800;
+    int most_owed = 0;
+    guest.stroke_to({1100, 512}, 400, 60, [&](const Guest::Frame&) {
+        most_owed = std::max(most_owed, std::abs(guest.mouse.owing.x));
+    });
+    guest.frames(20);
+    CHECK(guest.x == 800);
+    CHECK(most_owed <= 2 * guest.counts_a_frame);
+    CHECK(guest.mouse.owing.x == 0);  // nothing banked
+    std::vector<int> xs;
+    guest.stroke_to({600, 512}, 400, 60, [&](const Guest::Frame&) { xs.push_back(guest.x); });
+    REQUIRE(xs.size() > 2);
+    CHECK(xs.at(0) < 800);
+}
+
+TEST_CASE("A long fast move that stops comes to rest when the hand does", "[pointer][steering]") {
+    const bool jitter = GENERATE(false, true);
+    const int lose_every = GENERATE(0, 8);
+    const double degrees = GENERATE(0.0, 35.0);
+    const double hz = GENERATE(60.0, 120.0);
+    INFO((jitter ? "jittered" : "steady") << " reports at " << hz << " Hz, a count in "
+                                           << lose_every << " lost, at " << degrees << " degrees");
+    Guest guest;
+    const GraphicsPoint start{150, 200};
+    settle(guest, start);
+    guest.lose_every = lose_every;
+    const double angle = degrees * PI / 180;
+    const auto at = [&](double t) {
+        const double u = 800 * std::min(t, 0.8);
+        GraphicsPoint p{start.x + u * std::cos(angle), start.y + u * std::sin(angle)};
+        if (jitter && t > 0.8) {
+            const int k = static_cast<int>(t * hz);
+            p.x += k % 3 - 1;
+            p.y += (k / 3) % 3 - 1;
+        }
+        return p;
+    };
+    const GraphicsPoint stop = at(0.8);
+    int moves = 0, away = 0, last_move = 0;
+    guest.follow(at, 115, hz, [&](const Guest::Frame& f) {
+        if (f.n <= 40 || (guest.x == f.x && guest.y == f.y)) return;
+        // Within a count of the hand, a jittering hand may move it.
+        ++moves;
+        last_move = f.n - 40;
+        away += std::hypot(stop.x - guest.x, stop.y - guest.y) >
+                std::max(std::hypot(stop.x - f.x, stop.y - f.y), 4 * std::sqrt(2.0) + 2);
+    });
+    INFO(moves << " moves after the stop, the last at stop+" << last_move << ", " << away
+               << " away");
+    // What the last frame of motion asked is shown in the next. A hand
+    // reported a unit either way is moving, so counts the guest lost are
+    // made up while it does, a count at a time towards it.
+    CHECK(away == 0);
+    if (!jitter) CHECK(moves <= 1);
+    if (!jitter) CHECK(last_move <= 1);
+    if (lose_every == 0) CHECK(moves <= 2);
+}
+
+TEST_CASE("A steady hand reported at a host's event rate moves the guest's pointer as it moves",
+          "[pointer][steering]") {
+    // Positions arrive at 60 or 120 a second against 50 frames, so a frame
+    // sees one or two of them at 60; the guest's pointer moves in each frame
+    // by what the hand did in it, to within a count, and stays on the hand's
+    // line.
+    const double hz = GENERATE(60.0, 120.0);
+    const double speed = GENERATE(150.0, 450.0);  // units a second, at 15 degrees
+    INFO(hz << " Hz, " << speed << " units a second");
+    Guest guest;
+    const GraphicsPoint start{200, 300};
+    settle(guest, start);
+    const double angle = 15 * PI / 180;
+    const auto at = [&](double t) {
+        return GraphicsPoint{start.x + speed * t * std::cos(angle),
+                             start.y + speed * t * std::sin(angle)};
+    };
+    double worst_step = 0.0;
+    double worst = 0.0;
+    const int frames = static_cast<int>(900.0 / (speed * std::cos(angle)) * 50);  // on the screen
+    guest.follow(at, frames, hz, [&](const Guest::Frame& f) {
+        worst_step = std::max({worst_step, std::abs((guest.x - f.x) - f.moved.x) / 4,
+                               std::abs((guest.y - f.y) - f.moved.y) / 4});
+        worst = std::max(worst, std::abs(-(guest.x - start.x) * std::sin(angle) +
+                                         (guest.y - start.y) * std::cos(angle)));
+    });
+    INFO("steps off the hand's motion by " << worst_step << " counts at most, " << worst
+                                            << " units off its line");
+    CHECK(worst_step <= 1.25);  // 1.03 measured
+    CHECK(worst <= 4.0);        // a count
+}
+
+TEST_CASE("A still hand that twitches moves the guest's pointer by the twitch",
+          "[pointer][steering]") {
+    const int counts = GENERATE(1, 2, 4, 8);
+    INFO("a twitch of " << counts << " counts");
+    Guest guest;
+    settle(guest, {400, 400});
+    for (int twitch = 1; twitch <= 4; ++twitch) {
+        const int before = guest.x;
+        guest.report({guest.hand.x + counts * 4.0, guest.hand.y});
+        guest.frames(15);
+        CHECK(std::abs(guest.x - before - counts * 4) <= 4);
     }
-    CHECK(least >= 650 - 4);
-    CHECK(std::abs(guest.x - 650) <= 4);
+}
+
+TEST_CASE("A hand that turns back takes the guest's pointer back in the frame it turns",
+          "[pointer][steering]") {
+    Guest guest;
+    settle(guest, {300, 512});
+    std::vector<int> xs;
+    // Right at 800 units a second for 0.4 seconds, then back.
+    const auto at = [](double t) {
+        return GraphicsPoint{300 + 800 * std::min(t, 0.4) - 800 * std::max(t - 0.4, 0.0), 512};
+    };
+    int turned = -1;
+    guest.follow(at, 40, 60, [&](const Guest::Frame& f) {
+        xs.push_back(guest.x);
+        if (turned < 0 && f.moved.x < 0) turned = f.n - 1;
+    });
+    REQUIRE(turned > 0);
+    CHECK(xs.at(turned) < xs.at(turned - 1));
 }
 
 TEST_CASE("A coordinate the library says is a byte is read as one, followed and steered from",
@@ -716,209 +966,9 @@ TEST_CASE("A coordinate the library says is a byte is read as one, followed and 
     CHECK(guest.wander() < 100);
     CHECK(guest.ram.scans == 0);
 
-    guest.follower.point_at({1000, 600});
-    guest.frames(100);
-    CHECK(std::abs(guest.x * x.scale - 1000) <= x.scale);
+    guest.come_to({1000, 600});
+    guest.frames(10);
+    CHECK(std::abs(guest.x * x.scale - 1000) <= 2 * x.scale);
     CHECK(guest.follower.converged());
     CHECK(guest.ram.bytes[0xDA7] == 0xA5);
-}
-
-TEST_CASE("A steady hand reported at a host's event rate moves the guest's pointer evenly",
-          "[pointer][steering]") {
-    // Positions arrive at 60 or 120 a second against 50 frames, so a frame
-    // sees one or two of them at 60; the guest's pointer, at four units a
-    // count, should still move by the hand's speed a frame to within a count.
-    const double hz = GENERATE(60.0, 120.0);
-    const double speed = GENERATE(150.0, 450.0);  // units a second, at 15 degrees
-    INFO(hz << " Hz, " << speed << " units a second");
-    Guest guest;
-    const GraphicsPoint start{200, 300};
-    settle(guest, start);
-    const double angle = 15 * 3.14159265358979 / 180;
-    const auto at = [&](double t) {
-        return GraphicsPoint{start.x + speed * t * std::cos(angle),
-                             start.y + speed * t * std::sin(angle)};
-    };
-    const double x_counts = speed * std::cos(angle) / 50 / 4;  // a frame
-    const double y_counts = speed * std::sin(angle) / 50 / 4;
-    int event = 0;
-    int last_x = guest.x, last_y = guest.y;
-    int uneven = 0;
-    double worst = 0.0;
-    const int frames = static_cast<int>(900.0 / (speed * std::cos(angle)) * 50);  // on the screen
-    for (int n = 1; n <= frames; ++n) {
-        while ((event + 1) / hz <= n / 50.0) guest.follower.point_at(at(++event / hz));
-        guest.frame();
-        if (n > 25) {
-            const double x_step = (guest.x - last_x) / 4.0;
-            const double y_step = (guest.y - last_y) / 4.0;
-            uneven += x_step < std::floor(x_counts) || x_step > std::ceil(x_counts);
-            uneven += y_step < std::floor(y_counts) || y_step > std::ceil(y_counts);
-            worst = std::max(worst, std::abs(-(guest.x - start.x) * std::sin(angle) +
-                                             (guest.y - start.y) * std::cos(angle)));
-        }
-        last_x = guest.x;
-        last_y = guest.y;
-    }
-    CHECK(uneven == 0);
-    CHECK(worst <= 4.0);  // within a count of the hand's line
-}
-
-TEST_CASE("A steady hand that stops is run past by no more than a frame of its motion",
-          "[pointer][steering]") {
-    // The step for the frame in which the hand stops was planned for it going
-    // on; from the next frame on, a hand that has not moved is taken to be at
-    // rest. Measured: 4 and 12 units at 60 a second, 8 and 16 at 120, for 450
-    // and 900 units a second; none at 150.
-    const double hz = GENERATE(60.0, 120.0);
-    const double speed = GENERATE(150.0, 450.0, 900.0);  // units a second, along x
-    INFO(hz << " Hz, " << speed << " units a second");
-    Guest guest;
-    settle(guest, {200, 512});
-    const double stop_at = 1000;
-    int event = 0;
-    int furthest = 0;
-    for (int n = 1; n <= 300; ++n) {
-        while ((event + 1) / hz <= n / 50.0) {
-            ++event;
-            guest.follower.point_at({std::min(200 + speed * event / hz, stop_at), 512});
-        }
-        guest.frame();
-        furthest = std::max(furthest, guest.x);
-    }
-    CHECK(furthest <= stop_at + speed / 50 + 4);
-    CHECK(std::abs(guest.x - stop_at) <= 4);
-}
-
-TEST_CASE("A still hand that twitches is followed without passing it and coming back",
-          "[pointer][steering]") {
-    // One host position a few counts on from a hand at rest is not a speed to
-    // run on at: taken for one, the guest's pointer went the twitch twice
-    // over and came back, a jiggle the size of the twitch.
-    const int counts = GENERATE(1, 2, 4, 8);
-    INFO("a twitch of " << counts << " counts");
-    Guest guest;
-    settle(guest, {400, 400});
-    for (int twitch = 1; twitch <= 4; ++twitch) {
-        const double target = 400 + twitch * counts * 4.0;
-        guest.follower.point_at({target, 400});
-        int furthest = guest.x;
-        for (int n = 0; n < 15; ++n) {
-            guest.frame();
-            furthest = std::max(furthest, guest.x);
-        }
-        CHECK(furthest <= target);
-        CHECK(std::abs(guest.x - target) <= 4);
-    }
-}
-
-TEST_CASE("A long fast move that stops comes to rest without coming back", "[pointer][steering]") {
-    // After a long move the host goes on reporting the hand where it stopped,
-    // or within a unit of it, as a trackpad does; and software busy drawing,
-    // as AMX Art is, misses counts while the pointer moves. Neither is a
-    // reason for the guest's pointer to go past the hand and come back.
-    const bool jitter = GENERATE(false, true);
-    const int lose_every = GENERATE(0, 8);
-    const double degrees = GENERATE(0.0, 35.0);
-    const double hz = GENERATE(60.0, 120.0);
-    INFO((jitter ? "jittered" : "steady") << " reports at " << hz << " Hz, a count in "
-                                           << lose_every << " lost, at " << degrees << " degrees");
-    Guest guest;
-    const GraphicsPoint start{150, 200};
-    settle(guest, start);
-    guest.lose_every = lose_every;
-    const double angle = degrees * 3.14159265358979 / 180;
-    const auto at = [&](double t) {
-        const double u = 800 * std::min(t, 0.8);
-        GraphicsPoint p{start.x + u * std::cos(angle), start.y + u * std::sin(angle)};
-        if (jitter && t > 0.8) {
-            const int k = static_cast<int>(t * hz);
-            p.x += k % 3 - 1;
-            p.y += (k / 3) % 3 - 1;
-        }
-        return p;
-    };
-    int event = 0;
-    const auto report = [&](int n) {
-        while ((event + 1) / hz <= n / 50.0) guest.follower.point_at(at(++event / hz));
-    };
-    for (int n = 1; n <= 40; ++n) {
-        report(n);
-        guest.frame();
-    }
-    // The hand stopped in frame 40: from here the guest's pointer may go on
-    // towards it, but never away, and is still within three frames.
-    int moves = 0;
-    int last_move = 0;
-    for (int n = 41; n <= 115; ++n) {
-        report(n);
-        const int x = guest.x, y = guest.y;
-        guest.frame();
-        if (guest.x == x && guest.y == y) continue;
-        const GraphicsPoint stop = at(0.8);
-        INFO("frame " << n << ": " << x << "," << y << " to " << guest.x << "," << guest.y);
-        CHECK(std::hypot(stop.x - guest.x, stop.y - guest.y) < std::hypot(stop.x - x, stop.y - y));
-        ++moves;
-        last_move = n - 40;
-        UNSCOPED_INFO("move at stop+" << n - 40 << ": " << x << "," << y << " to " << guest.x << ","
-                                      << guest.y << " for " << at(n / 50.0).x << "," << at(n / 50.0).y);
-    }
-    CHECK(moves <= 2);
-    CHECK(last_move <= 3);
-}
-
-TEST_CASE("A hand drawing a slow circle is followed round it without stalling and cutting across",
-          "[pointer][steering]") {
-    // A slow hand, a count a frame or less, still moves: a frame with less in
-    // it than the last is no stop. Taken for one, the guest's pointer waited
-    // for a count and a half and then went straight at the hand, cutting
-    // across the curve.
-    const double speed = GENERATE(100.0, 200.0, 400.0);  // units a second
-    const double hz = GENERATE(60.0, 120.0);
-    INFO(speed << " units a second, reports at " << hz << " Hz, jittered by a unit");
-    Guest guest;
-    const double radius = 160;
-    const GraphicsPoint centre{450, 560};
-    const double omega = speed / radius;
-    const auto at = [&](double t) {
-        const int k = static_cast<int>(t * hz + 0.5);
-        return GraphicsPoint{centre.x + radius * std::sin(omega * t) + (k * 7 % 3) - 1,
-                             centre.y - radius * std::cos(omega * t) + (k * 5 / 3 % 3) - 1};
-    };
-    settle(guest, at(0));
-    const double counts_a_frame = speed / 50 / 4;
-    const int frames = static_cast<int>(2 * 3.14159265358979 / omega * 50);
-    int event = 0;
-    int still = 0;   // frames running with no step
-    int stalls = 0;  // two or more of them, then a step of two counts or more
-    int cuts = 0;    // one, then a step of two counts or more
-    double worst = 0.0;
-    for (int n = 1; n <= frames; ++n) {
-        while ((event + 1) / hz <= n / 50.0) guest.follower.point_at(at(++event / hz));
-        const size_t asked = guest.mouse.requests.size();
-        guest.frame();
-        int step = 0;
-        for (size_t i = asked; i < guest.mouse.requests.size(); ++i) {
-            step = std::max({step, std::abs(guest.mouse.requests[i].x),
-                             std::abs(guest.mouse.requests[i].y)});
-        }
-        if (n > 25) {
-            if (step >= 2 && counts_a_frame < 1.5) {
-                stalls += still >= 2;
-                cuts += still == 1;
-            }
-            worst = std::max(worst, std::abs(std::hypot(guest.x - centre.x, guest.y - centre.y) -
-                                             radius));
-        }
-        still = step == 0 ? still + 1 : 0;
-    }
-    INFO(stalls << " stalls, " << cuts << " single frames of none then two, " << worst
-                << " units from the circle at most");
-    // A pointer that truncates its steps short of the hand, behind a hand
-    // going a count a frame, now and then finds it just under a count away
-    // and waits a frame: 3 and 4 a circle measured at 200 units a second, 5
-    // and 7 before, with 1 and 3 stalls; at 100, 9 and 11 stalls before.
-    CHECK(stalls == 0);
-    CHECK(cuts <= 4);
-    CHECK(worst <= 4.0 + std::sqrt(2.0));  // within a count, and the reports' unit either way
 }

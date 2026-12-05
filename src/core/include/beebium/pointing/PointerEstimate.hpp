@@ -23,10 +23,9 @@
 
 namespace beebium {
 
-// Where the guest's pointer is thought to be, and the counts that take it to
-// where the host's is. While nothing observes the guest, the two pointers are
-// taken to coincide when the host's arrives over the display, and the estimate
-// moves by the counts asked for since.
+// Where the guest's pointer is thought to be. While nothing observes the
+// guest, the two pointers are taken to coincide when the host's arrives over
+// the display, and the estimate moves by the counts asked for since.
 class PointerEstimate {
 public:
     // Where the guest's pointer is thought to be; nothing before the first
@@ -45,37 +44,16 @@ public:
         in_contact_ = in_contact;
     }
 
-    // The counts that take the guest's pointer to `target`, to the nearest
-    // whole count short of it; the fraction is left in the estimate.
-    PointerCounts move_to(GraphicsPoint target) {
-        if (!in_contact_) {
-            position_ = target;
-            in_contact_ = true;
-            return {0, 0};
-        }
-        const PointerCounts counts{whole((target.x - position_->x) / x_units_per_count_),
-                                   whole((target.y - position_->y) / y_units_per_count_)};
-        advance(counts);
-        return counts;
+    // The host's pointer arrived here: the guest's is taken to be under it.
+    void arrive(GraphicsPoint target) {
+        if (in_contact_) return;
+        position_ = target;
+        in_contact_ = true;
     }
-
-    // The counts for a motion of this many graphics units, carrying the
-    // fraction to the next.
-    PointerCounts move_by(double dx, double dy) {
-        carried_x_ += dx / x_units_per_count_;
-        carried_y_ += dy / y_units_per_count_;
-        const PointerCounts counts{whole(carried_x_), whole(carried_y_)};
-        carried_x_ -= std::trunc(carried_x_);
-        carried_y_ -= std::trunc(carried_y_);
-        advance(counts);
-        return counts;
-    }
-
-private:
-    static int32_t whole(double counts) {
-        return static_cast<int32_t>(std::clamp(counts, -1.0e6, 1.0e6));
-    }
-
+    bool in_contact() const { return in_contact_; }
+    // The units a count moves the guest's pointer by, on each axis.
+    double x_units_per_count() const { return x_units_per_count_; }
+    double y_units_per_count() const { return y_units_per_count_; }
     // The guest's software keeps its pointer on the screen.
     void advance(PointerCounts counts) {
         if (!position_) return;
@@ -83,13 +61,12 @@ private:
                                        position_->y + counts.y * y_units_per_count_});
     }
 
+private:
     // The AMX ROM's default, *SENSITIVITY 2.
     double x_units_per_count_ = 4.0;
     double y_units_per_count_ = 4.0;
     std::optional<GraphicsPoint> position_;
     bool in_contact_ = false;
-    double carried_x_ = 0.0;
-    double carried_y_ = 0.0;
 };
 
 }  // namespace beebium

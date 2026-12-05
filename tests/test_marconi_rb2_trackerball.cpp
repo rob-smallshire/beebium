@@ -269,16 +269,44 @@ TEST_CASE("A pointer in a program's own units is kept under the host's",
         rig.machine.run(40'000);
         follower.frame(ram);
     };
+    GraphicsPoint hand{640, 512};
+    const auto report = [&](GraphicsPoint at) {
+        hand = at;
+        follower.point_at(at);
+    };
     for (int i = 0; i < 100 && !follower.observed(); ++i) {
         const double angle = i * 2 * 3.14159265 / 75;
-        follower.point_at({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
+        report({640 + 200 * std::sin(angle), 512 + 200 * (1 - std::cos(angle))});
         frame();
     }
     REQUIRE(follower.observed());
+    // The hand goes to the target at 400 units a second, then circles it on
+    // the screen's side until the ball's pointer is under it.
+    const auto come_to = [&](GraphicsPoint to) {
+        const GraphicsPoint from = hand;
+        const int frames =
+            std::max(1, static_cast<int>(std::ceil(std::hypot(to.x - from.x, to.y - from.y) / 8)));
+        for (int i = 1; i <= frames; ++i) {
+            const double u = static_cast<double>(i) / frames;
+            report({from.x + u * (to.x - from.x), from.y + u * (to.y - from.y)});
+            frame();
+        }
+        const double sx = to.x > 640 ? -1 : 1;
+        const double sy = to.y > 512 ? -1 : 1;
+        for (int i = 0; i < 8; ++i) {
+            const auto& at = follower.position();
+            if (at && std::abs(at->x - to.x) <= 4.5 && std::abs(at->y - to.y) <= 4.5) return;
+            for (int k = 1; k <= 50; ++k) {
+                const double a = k * 2 * 3.14159265358979 / 50;
+                report({to.x + sx * 40 * std::sin(a), to.y + sy * 40 * (1 - std::cos(a))});
+                frame();
+            }
+        }
+    };
     for (const GraphicsPoint target : {GraphicsPoint{100, 900}, GraphicsPoint{1279, 1023},
                                        GraphicsPoint{0, 0}, GraphicsPoint{640, 512}}) {
-        follower.point_at(target);
-        for (int i = 0; i < 80; ++i) frame();
+        come_to(target);
+        for (int i = 0; i < 10; ++i) frame();
         CHECK(std::abs(rig.x() * x.scale - target.x) <= 4);
         CHECK(std::abs(rig.y() * y.scale - target.y) <= 4);
         CHECK(follower.converged());
