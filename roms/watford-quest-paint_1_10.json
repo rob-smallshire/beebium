@@ -25,5 +25,17 @@
       { "mask": "&3FE0", "match": "&1340", "bank": 0 }
     ]
   },
+  "pointers": [
+    {
+      "program": "PAINT",
+      "x": { "address": "&0D92", "width": 2 },
+      "y": { "address": "&0D94", "width": 2 },
+      "gain": 2,
+      "units": "pixels",
+      "ranges": { "x": [0, 319], "y": [255, 0] },
+      "address_space": "main",
+      "notes": "The ROM's own driver's, from its code: it takes IRQ1V through a stub at &0650 and, on every edge of either pulse wave (CB1 for X, CB2 for Y, the PCR edge flipped each time), steps these words by one, X within 0 to 319 and Y within the limits at &0D99 and &0D9B, 0 to 255 under *PAINT, counting upwards, so two a count. *PAINT draws the pointer's tip at the word's pixel in its 320 by 256 screen. The program keeps several copies of the position elsewhere, among them &005C, about twice X rounded to a step of 8; these are the driver's. The server's search finds and places these words unaided, from where they stop at the screen's edges; this entry has them followed from the first batch, before the pointer has been to an edge."
+    }
+  ],
   "notes": "Watford Quest carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26 and the AMX Mouse fitted: *PAINT shows its pointer, the carrier visiting all four banks, and a mouse button changes the pointer."
 }
