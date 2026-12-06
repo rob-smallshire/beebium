@@ -34,7 +34,7 @@ set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # discs; no preset carries them.
 set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4 acorn-master-128-welcome-rel3
     marconi-rb2-softball amx-art amx-super-art amx-paintpot amx-desk amx-database
-    amx-super-art-master)
+    amx-super-art-master amx-pagemaker-plus amx-pagemaker-plus-fonts)
 
 # A preset's own library (#321): discs/preset-libraries/<preset id>/, a
 # directory in the built-in library's form (each <id>.json beside its

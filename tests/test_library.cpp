@@ -497,6 +497,8 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
                                           "amx-art",
                                           "amx-database",
                                           "amx-desk",
+                                          "amx-pagemaker-plus",
+                                          "amx-pagemaker-plus-fonts",
                                           "amx-paintpot",
                                           "amx-super-art",
                                           "amx-super-art-master",
