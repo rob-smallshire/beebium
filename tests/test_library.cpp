@@ -494,6 +494,12 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
     for (const auto& item : items) ids.push_back(item.id);
     std::sort(ids.begin(), ids.end());
     CHECK(ids == std::vector<std::string>{"acorn-master-128-welcome-rel3",
+                                          "amx-art",
+                                          "amx-database",
+                                          "amx-desk",
+                                          "amx-paintpot",
+                                          "amx-super-art",
+                                          "amx-super-art-master",
                                           "hybrid-music-5000-system-4",
                                           "marconi-rb2-softball"});
     for (const auto& item : items) {
