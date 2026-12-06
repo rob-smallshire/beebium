@@ -104,9 +104,9 @@ take is noted so the addition is small.
 
 | Representation | Example | Today | When needed |
 |---|---|---|---|
-| 16-bit, graphics units 0-1279 by 0-1023, origin bottom left | the AMX Super ROM's OSWORD 64 pair at &0DA6/&0DA8 | `units: graphics`, `width: 2`, `ranges` = the clamps; also found unaided | |
-| 16-bit, the program's own pixel grid, either axis ascending or descending | Paintball's &0903/&0905, 0-635 by 507-0 | `units: pixels`, `ranges` = values at the display's edges | |
-| 8-bit, one byte per axis | a MODE 2 game's sprite position | `width: 1`, read as a byte, with `pixels` ranges | |
+| 16-bit, graphics units 0-1279 by 0-1023, origin bottom left | the AMX Super ROM's OSWORD 64 pair at &0DA6/&0DA8; AMX Design's &0708/&070A | `units: graphics`, `width: 2`, `ranges` = the clamps; also found unaided and placed at once | |
+| 16-bit, the program's own pixel grid, either axis ascending or descending | Paintball's &0903/&0905, 0-635 by 507-0; Quest Paint's &0D92/&0D94, 0-319 by 255-0 | `units: pixels`, `ranges` = values at the display's edges; also found unaided and placed from its stops at the screen's edges, when they are the mode's pixels, twice them, or graphics units, or once both ends have been reached | |
+| 8-bit, one byte per axis | MAX Desktop's Y at &570E | `width: 1`, read as a byte, with `pixels` ranges; found unaided as a word whose high byte stays 0 | |
 | In shadow or sideways RAM | a Master or B+ program | `address_space: shadow` or `sideways:<slot>` | |
 | Text cell coordinates | `*POINTER K`, menus moved by cursor keys | not handled; such software usually keeps no position (the Softball menus) | `units: cells`, mapped through the frame's per-region character geometry, which the server already publishes |
 | Split tables, low bytes and high bytes at unrelated addresses | sprite games with X.lo and X.hi arrays | not handled | `x: { "low": "&...", "high": "&..." }` beside `address`, same width rules |
@@ -413,6 +413,24 @@ and places Quest Paint's &0D92 and &0D94 unaided, and MAX Desktop's &570C
 and &570E with its sidecar's descriptor removed (Y a byte counting down the
 screen, read as a word whose high byte stays 0).
 
+Three more cases from the library's ROMs, each found unaided and then given
+a sidecar entry so the next machine is immediate. The Wapping Editor runs
+Quest Paint's driver and words on a 640-pixel screen, and is placed on 0 to
+639. ConQuest's font editor keeps its pointer in zero page in two-pixel
+units on a MODE 0 screen, 0 to 319 across 640 pixels, which no hypothesis
+names; it is placed by the two-stops rule once both side edges have been
+visited. A hypothesis for half the mode's width would place it after one,
+and was left out on purpose: every added extreme is another way a drawing
+area's own edge could be misnamed as the screen's. AMX Design drives the
+mouse itself (a handler at &0A00 on IRQ1V, one User VIA interrupt a count)
+and keeps graphics units at &0708 and &070A with different gains per axis,
+2 and 4 a count by default; starting at 640 by 512, its words rule out
+every other grid and are placed at once, so Design has no entry. Two
+limits remain. A coordinate first found after the hand's last visit to its
+edges stays unplaced until the next visit. A program that clamps short of
+the screen, at a drawing area's edge, is mapped by two stops onto the whole
+screen, and only a sidecar entry can say otherwise.
+
 A `pixels` descriptor from a sidecar is followed too, its `ranges` giving
 the word's values at the display's left, right, top and bottom edges (either
 pair may descend, as Paintball's Y does), mapped linearly onto the frame. A
@@ -638,7 +656,14 @@ ROM sidecar's entry already covers it; Paintpot's own clamped copy has an
 entry of its own. The images are the ROM Library's known-good ones where it
 has them, which each sidecar's `source` cites. AMX Design 1.00, a 32K
 PALPROM whose halves switch on reads of &BFxx, came in with the PALPROM
-carrier (#335), needing nothing fitted but the carrier itself.
+carrier (#335). It needs no AMX ROM: it has a mouse driver of its own,
+reading the User VIA through its own interrupt handler, and its sidecar
+requires only the mouse (the driver can also read a joystick through OSBYTE
+&80, but no way to choose that was found in the program). The Watford
+mouse software that came in with the carrier, Quest Paint, the Wapping
+Editor and ConQuest's font editor, likewise drives the mouse itself and
+needs no AMX ROM; each has a `pointers` entry, established as the observer
+section records.
 
 ## Trying it by hand
 
