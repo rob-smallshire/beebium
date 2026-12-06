@@ -27,7 +27,9 @@ a dot and the part numbers 1, 2, ... in order, and each part exists and
 hashes; the required fields are present and non-empty; `models` holds only known model ids, is never an empty list,
 and is present for a ROM; no key is one the schema does not have;
 `requires` and `provides` hold only the keys and values the kind takes;
-`source` and `licence` name no private path or host. A payload without a
+a ROM's `palprom` block holds a window, triggers the image's banks can
+meet and an image of whole banks; `source` and `licence` name no private
+path or host. A payload without a
 sidecar is not a fault: the count of them in each directory is printed, as is
 the matrix of models against the ROMs each is offered. With
 --require-rom-sidecars, a ROM in roms/ or a plugin's roms/ without a sidecar
@@ -64,7 +66,7 @@ EXTENSIONS = {
 # Every key a sidecar may have (docs/library-manifest.md, "Fields").
 KEYS = {"schema", "kind", "filename", "sha1", "parts", "title", "publisher", "version", "date",
         "description", "keywords", "source", "licence", "requires", "provides", "models", "notes",
-        "pointers"}
+        "pointers", "palprom"}
 REQUIRED_FIELDS = ("kind", "filename", "sha1", "title", "publisher", "description",
                    "source", "licence")
 # The fields a ROM set's `parts` stand in for.
@@ -86,6 +88,12 @@ POINTER_KEYS = {"x", "y", "gain", "units", "ranges", "address_space", "notes", "
 POINTER_UNITS = {"graphics", "pixels"}
 ADDRESS_SPACES = {"main", "shadow"} | {f"sideways:{slot}" for slot in range(16)}
 PROVIDES = {"filing_system": {"dfs", "adfs"}}
+# A PALPROM's block (docs/library-manifest.md, "PALPROM ROMs"): each window's
+# bank size, and the keys a block and a trigger take.
+PALPROM_WINDOWS = {"16k": 16384, "upper-8k": 8192}
+PALPROM_KEYS = {"window", "triggers"}
+PALPROM_TRIGGER_KEYS = {"mask", "match", "bank", "when_bank"}
+PALPROM_MAX_SIZE = 128 * 1024
 
 # A private location: a home directory, a Windows user profile, a file URL, or
 # a host on a local network.
@@ -265,6 +273,83 @@ def check_pointer(sidecar: Sidecar, root: Path, report: Report, pointer, name: s
         fault(f"{name}.address_space is {space!r}, not main, shadow or sideways:<slot>")
 
 
+def palprom_offset(text) -> int | None:
+    """An offset in the window, '&' and up to four hex digits within
+    &0000-&3FFF, or None."""
+    if not isinstance(text, str) or not re.fullmatch(r"&[0-9A-Fa-f]{1,4}", text):
+        return None
+    value = int(text[1:], 16)
+    return value if value <= 0x3FFF else None
+
+
+def check_palprom(sidecar: Sidecar, root: Path, report: Report) -> None:
+    """The server's rules, in LibraryLoader.hpp and PalpromCarrier.hpp: a
+    ROM's `palprom` block, against its single image's size."""
+    if "palprom" not in sidecar.data:
+        return
+    path, data = sidecar.path, sidecar.data
+
+    def fault(message: str) -> None:
+        report.fault(path, root, message)
+
+    if sidecar.kind != ROM:
+        fault("'palprom' is given, which only a rom takes")
+        return
+    if "parts" in data:
+        fault("'palprom' is given alongside 'parts', which a set does not take")
+        return
+    block = data["palprom"]
+    if not isinstance(block, dict) or "window" not in block or "triggers" not in block:
+        fault("'palprom' is not an object with a 'window' and 'triggers'")
+        return
+    for key in block:
+        if key not in PALPROM_KEYS:
+            fault(f"palprom.{key} is not a key a palprom block takes")
+    window = block["window"]
+    if window not in PALPROM_WINDOWS:
+        fault(f"palprom.window is {window!r}, not one of " + ", ".join(sorted(PALPROM_WINDOWS)))
+        return
+    bank_size = PALPROM_WINDOWS[window]
+    filename = data.get("filename")
+    payload_path = path.parent / filename if isinstance(filename, str) else None
+    if payload_path is None or not payload_path.is_file():
+        return  # the payload's own fault is reported
+    size = payload_path.stat().st_size
+    if size % bank_size or size // bank_size < 2 or size > PALPROM_MAX_SIZE:
+        fault(f"its payload is {size} bytes, not two or more {bank_size // 1024}K banks, "
+              f"at most 128K, for the {window!r} window")
+        return
+    banks = size // bank_size
+    triggers = block["triggers"]
+    if not isinstance(triggers, list) or not triggers:
+        fault("palprom.triggers is not a list of one or more triggers")
+        return
+    for index, trigger in enumerate(triggers):
+        name = f"palprom.triggers[{index}]"
+        if not isinstance(trigger, dict):
+            fault(f"{name} is not an object")
+            continue
+        for key in trigger:
+            if key not in PALPROM_TRIGGER_KEYS:
+                fault(f"{name}.{key} is not a key a trigger takes")
+        offsets = {}
+        for key in ("mask", "match"):
+            offsets[key] = palprom_offset(trigger.get(key))
+            if offsets[key] is None:
+                fault(f"{name}.{key} is not an offset like '&3FE0' within &0000-&3FFF")
+        if None not in offsets.values() and offsets["match"] & offsets["mask"] != offsets["match"]:
+            fault(f"{name}.match has bits its mask does not test")
+        bank = trigger.get("bank")
+        bits = re.fullmatch(r"address-bits:([0-9]+)", bank) if isinstance(bank, str) else None
+        if not ((is_whole(bank) and 0 <= bank < banks) or
+                (bits and int(bits.group(1)) >= 1 and 2 ** int(bits.group(1)) <= banks)):
+            fault(f"{name}.bank is not a bank below {banks} or 'address-bits:N' for {banks} banks")
+        if "when_bank" in trigger:
+            when = trigger["when_bank"]
+            if not (is_whole(when) and 0 <= when < banks):
+                fault(f"{name}.when_bank is not a bank below {banks}")
+
+
 def check_payload(path: Path, filename: str, sha1, found: dict[str, bytes | None], root: Path,
                   report: Report, what: str) -> None:
     """That the payload `filename` is there and `sha1` is its hash; `what`
@@ -371,6 +456,7 @@ def check_sidecar(path: Path, directory: Directory, found: dict[str, bytes | Non
     check_requires(sidecar, root, report)
     check_provides(sidecar, root, report)
     check_pointers(sidecar, root, report)
+    check_palprom(sidecar, root, report)
     for name in ("source", "licence"):
         value = data.get(name)
         if isinstance(value, str) and PRIVATE_PATTERN.search(value):

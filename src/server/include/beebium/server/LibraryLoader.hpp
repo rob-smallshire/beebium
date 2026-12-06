@@ -248,6 +248,88 @@ inline bool is_address_space(const std::string& text) {
     return false;
 }
 
+// An offset in a PALPROM's window as a sidecar writes one, "&3FE0".
+inline std::optional<uint16_t> parse_palprom_offset(const nlohmann::json& value) {
+    const auto text = value.is_string() ? value.get<std::string>() : std::string();
+    if (text.size() < 2 || text.size() > 5 || text[0] != '&' ||
+        text.find_first_not_of("0123456789ABCDEFabcdef", 1) != std::string::npos) {
+        return std::nullopt;
+    }
+    return static_cast<uint16_t>(std::stoul(text.substr(1), nullptr, 16));
+}
+
+// A ROM's "palprom" block (#335), as written: the ranges against the image
+// are compile_palprom's, when the image is known.
+inline PalpromSpec parse_palprom(const nlohmann::json& j) {
+    if (!j.is_object() || !j.contains("window") || !j.contains("triggers")) {
+        throw std::runtime_error("its 'palprom' is not an object with a 'window' and 'triggers'");
+    }
+    for (const auto& [key, value] : j.items()) {
+        if (key != "window" && key != "triggers") {
+            throw std::runtime_error("its palprom has the key '" + key +
+                                     "', which a palprom block does not take");
+        }
+    }
+    PalpromSpec spec;
+    const auto& window = j.at("window");
+    if (window == "16k") {
+        spec.window = PalpromWindow::Full16K;
+    } else if (window == "upper-8k") {
+        spec.window = PalpromWindow::Upper8K;
+    } else {
+        throw std::runtime_error("its palprom.window is not one of '16k', 'upper-8k'");
+    }
+    const auto& triggers = j.at("triggers");
+    if (!triggers.is_array() || triggers.empty()) {
+        throw std::runtime_error("its palprom.triggers is not a list of one or more triggers");
+    }
+    for (const auto& t : triggers) {
+        const std::string which = "its palprom trigger " + std::to_string(spec.triggers.size() + 1);
+        if (!t.is_object()) throw std::runtime_error(which + " is not an object");
+        for (const auto& [key, value] : t.items()) {
+            if (key != "mask" && key != "match" && key != "bank" && key != "when_bank") {
+                throw std::runtime_error(which + " has the key '" + key +
+                                         "', which a trigger does not take");
+            }
+        }
+        PalpromTrigger trigger;
+        for (const char* key : {"mask", "match"}) {
+            const auto offset = t.contains(key) ? parse_palprom_offset(t.at(key)) : std::nullopt;
+            if (!offset) {
+                throw std::runtime_error(which + "'s " + key + " is not an offset like '&3FE0'");
+            }
+            (std::string_view(key) == "mask" ? trigger.mask : trigger.match) = *offset;
+        }
+        const auto bank = t.find("bank");
+        const auto bank_error = [&] {
+            return std::runtime_error(which + "'s bank is not a bank number or 'address-bits:N'");
+        };
+        if (bank == t.end()) throw bank_error();
+        if (bank->is_number_unsigned() && bank->get<unsigned>() < 256) {
+            trigger.bank = static_cast<uint8_t>(bank->get<unsigned>());
+        } else if (bank->is_string()) {
+            static constexpr std::string_view PREFIX = "address-bits:";
+            const auto text = bank->get<std::string>();
+            const auto digits = text.substr(std::min(text.size(), PREFIX.size()));
+            if (!text.starts_with(PREFIX) || digits.empty() || digits.size() > 1 ||
+                digits.find_first_not_of("0123456789") != std::string::npos) {
+                throw bank_error();
+            }
+            trigger.address_bits = static_cast<uint8_t>(std::stoul(digits));
+        } else {
+            throw bank_error();
+        }
+        if (const auto when = t.find("when_bank"); when != t.end()) {
+            if (!when->is_number_unsigned() || when->get<unsigned>() >= 256) {
+                throw std::runtime_error(which + "'s when_bank is not a bank number");
+            }
+            trigger.when_bank = static_cast<uint8_t>(when->get<unsigned>());
+        }
+        spec.triggers.push_back(trigger);
+    }
+    return spec;
+}
+
 inline library::PointerDescriptor parse_pointer(const nlohmann::json& j) {
     if (!j.is_object()) throw std::runtime_error("its 'pointers' has an entry that is not an object");
     static constexpr std::string_view KEYS[] = {"x",      "y",             "gain",  "units",
@@ -343,7 +425,7 @@ inline library::Item library_item_from_sidecar(const nlohmann::json& j, const st
     static constexpr std::string_view KEYS[] = {
         "schema",  "kind",     "filename", "sha1",     "parts",  "title",  "publisher",
         "version", "date",     "description", "keywords", "source", "licence",
-        "requires", "provides", "models",   "notes",    "pointers"};
+        "requires", "provides", "models",   "notes",    "pointers", "palprom"};
     for (const auto& [key, value] : j.items()) {
         if (std::find(std::begin(KEYS), std::end(KEYS), key) == std::end(KEYS)) {
             throw std::runtime_error("it has the key '" + key + "', which a sidecar does not take");
@@ -455,6 +537,15 @@ inline library::Item library_item_from_sidecar(const nlohmann::json& j, const st
         }
         for (const auto& pointer : *pointers) item.pointers.push_back(parse_pointer(pointer));
     }
+    if (const auto palprom = j.find("palprom"); palprom != j.end()) {
+        if (kind != library::Kind::Rom) {
+            throw std::runtime_error("it has a 'palprom' block, which only a rom takes");
+        }
+        if (item.is_set()) {
+            throw std::runtime_error("it has 'palprom' and 'parts', which a set does not take");
+        }
+        item.palprom = parse_palprom(*palprom);
+    }
     if (!item.is_set()) item.payload_filepath = dirpath / item.filename;
     if (!check_payloads) return item;
     std::error_code ec;
@@ -472,8 +563,16 @@ inline library::Item library_item_from_sidecar(const nlohmann::json& j, const st
         if (!std::filesystem::is_regular_file(item.payload_filepath, ec)) {
             throw std::runtime_error("its payload " + item.filename + " is not there");
         }
-        if (beebium::sha1_hex(read_bytes(item.payload_filepath)) != item.sha1) {
+        const auto payload = read_bytes(item.payload_filepath);
+        if (beebium::sha1_hex(payload) != item.sha1) {
             throw std::runtime_error("its sha1 is not its payload's");
+        }
+        if (item.palprom) {
+            try {
+                compile_palprom(*item.palprom, payload.size());
+            } catch (const std::invalid_argument& e) {
+                throw std::runtime_error(e.what());
+            }
         }
     }
     switch (kind) {

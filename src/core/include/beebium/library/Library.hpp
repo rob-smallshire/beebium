@@ -18,6 +18,8 @@
 #ifndef BEEBIUM_LIBRARY_LIBRARY_HPP
 #define BEEBIUM_LIBRARY_LIBRARY_HPP
 
+#include "beebium/devices/PalpromCarrier.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -136,6 +138,10 @@ struct Item {
     // Where its software keeps the mouse pointer, one entry for each
     // program that keeps one its own way.
     std::vector<PointerDescriptor> pointers;
+    // How a PALPROM's carrier switches its banks (its "palprom" block): a
+    // ROM fitted from the library with one is a carrier in one sideways
+    // socket, its image 32K to 128K (#335). Empty for any other item.
+    std::optional<PalpromSpec> palprom;
     std::filesystem::path payload_filepath;  // the read-only master; empty for a set
     // Whether the guest may write it, so that borrowing it gives a working
     // copy, as the loader judges the payload: a floppy disc yes, a ROM no, a

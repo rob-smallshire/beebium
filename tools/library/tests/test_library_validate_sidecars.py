@@ -338,3 +338,87 @@ def test_the_shipped_pointer_lists_have_no_faults(root: Path, relpath: str) -> N
     target.write_text(source.read_text())
     (target.parent / data["filename"]).write_bytes((source.parent / data["filename"]).read_bytes())
     assert faults(root) == []
+
+
+INTER_WORD = {
+    "window": "16k",
+    "triggers": [
+        {"mask": "&3FE0", "match": "&0060", "bank": 0},
+        {"mask": "&3FE0", "match": "&3FC0", "bank": 0},
+        {"mask": "&3FE0", "match": "&0040", "bank": 1},
+        {"mask": "&3FE0", "match": "&3FA0", "bank": 1},
+        {"mask": "&3FE0", "match": "&3FE0", "bank": 1},
+    ],
+}
+
+
+def add_palprom(root: Path, palprom, size: int = 32768, **fields) -> None:
+    add(root, "roms", "pal", "rom", ".rom", payload=bytes(size), models=["model-b"],
+        requires={"socket": "sideways"}, palprom=palprom, **fields)
+
+
+def test_a_palprom_block_describes_how_a_rom_switches_banks(root: Path) -> None:
+    add_palprom(root, INTER_WORD)
+    assert faults(root) == []
+
+
+def test_a_palprom_block_may_take_the_bank_from_address_bits_or_need_a_bank(root: Path) -> None:
+    add_palprom(root, {"window": "16k", "triggers": [
+        {"mask": "&3FFF", "match": "&3FE0", "bank": 0},
+        {"mask": "&3FE0", "match": "&3FC0", "bank": 1, "when_bank": 0},
+        {"mask": "&3FF8", "match": "&3FF8", "bank": "address-bits:2"}]}, size=65536)
+    assert faults(root) == []
+
+
+def test_an_upper_8k_window_counts_8k_banks(root: Path) -> None:
+    add_palprom(root, {"window": "upper-8k", "triggers": [
+        {"mask": "&3FE0", "match": "&1FE0", "bank": 3}]})
+    assert faults(root) == []
+
+
+def trigger(**change) -> dict:
+    return {"window": "16k", "triggers": [{"mask": "&3FE0", "match": "&3FE0", "bank": 1, **change}]}
+
+
+@pytest.mark.parametrize("palprom, size, expected", [
+    ([], 32768, "'palprom' is not an object with a 'window' and 'triggers'"),
+    ({"window": "16k", "triggers": INTER_WORD["triggers"], "banks": 2}, 32768,
+     "palprom.banks is not a key a palprom block takes"),
+    ({"window": "8k", "triggers": INTER_WORD["triggers"]}, 32768,
+     "palprom.window is '8k', not one of 16k, upper-8k"),
+    (INTER_WORD, 16384,
+     "its payload is 16384 bytes, not two or more 16K banks, at most 128K, for the '16k' window"),
+    (INTER_WORD, 40000,
+     "its payload is 40000 bytes, not two or more 16K banks, at most 128K, for the '16k' window"),
+    (INTER_WORD, 262144,
+     "its payload is 262144 bytes, not two or more 16K banks, at most 128K, for the '16k' window"),
+    ({"window": "16k", "triggers": []}, 32768,
+     "palprom.triggers is not a list of one or more triggers"),
+    ({"window": "16k", "triggers": ["&3FE0"]}, 32768, "palprom.triggers[0] is not an object"),
+    (trigger(write=True), 32768, "palprom.triggers[0].write is not a key a trigger takes"),
+    (trigger(mask="3FE0"), 32768,
+     "palprom.triggers[0].mask is not an offset like '&3FE0' within &0000-&3FFF"),
+    (trigger(match="&4000"), 32768,
+     "palprom.triggers[0].match is not an offset like '&3FE0' within &0000-&3FFF"),
+    (trigger(match="&3FE1"), 32768,
+     "palprom.triggers[0].match has bits its mask does not test"),
+    (trigger(bank=2), 32768,
+     "palprom.triggers[0].bank is not a bank below 2 or 'address-bits:N' for 2 banks"),
+    (trigger(bank="address-bits:2"), 32768,
+     "palprom.triggers[0].bank is not a bank below 2 or 'address-bits:N' for 2 banks"),
+    (trigger(bank=True), 32768,
+     "palprom.triggers[0].bank is not a bank below 2 or 'address-bits:N' for 2 banks"),
+    (trigger(when_bank=2), 32768, "palprom.triggers[0].when_bank is not a bank below 2"),
+])
+def test_a_faulty_palprom_block_is_reported(root: Path, palprom, size: int, expected: str) -> None:
+    add_palprom(root, palprom, size=size)
+    assert faults(root) == [f"roms/pal.json: {expected}"]
+
+
+def test_a_palprom_block_is_for_a_single_rom_image(root: Path) -> None:
+    add_set(root, "logo", [b"first half", b"second half"], palprom=INTER_WORD)
+    assert faults(root) == ["roms/logo.json: 'palprom' is given alongside 'parts', "
+                            "which a set does not take"]
+    (root / "roms/logo.json").unlink()
+    add(root, "discs/library", "disc", "floppy-disc", ".ssd", palprom=INTER_WORD)
+    assert faults(root) == ["discs/library/disc.json: 'palprom' is given, which only a rom takes"]

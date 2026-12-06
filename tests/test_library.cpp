@@ -1103,3 +1103,140 @@ TEST_CASE("Where a pointer was found is kept for the next machine with the same 
     write_text(filepath, "not JSON");
     CHECK(cache.load().x.empty());
 }
+
+namespace {
+
+constexpr const char* INTER_WORD_PALPROM =
+    "{\"window\": \"16k\", \"triggers\": ["
+    "{\"mask\": \"&3FE0\", \"match\": \"&0060\", \"bank\": 0}, "
+    "{\"mask\": \"&3FE0\", \"match\": \"&3FC0\", \"bank\": 0}, "
+    "{\"mask\": \"&3FE0\", \"match\": \"&0040\", \"bank\": 1}, "
+    "{\"mask\": \"&3FE0\", \"match\": \"&3FA0\", \"bank\": 1}, "
+    "{\"mask\": \"&3fe0\", \"match\": \"&3FE0\", \"bank\": 1}]}";
+
+// A PALPROM `id`.rom of `size` bytes in `dirpath`, its sidecar carrying
+// `palprom_json` as its palprom block.
+void add_palprom(const std::filesystem::path& dirpath, const std::string& id,
+                 std::size_t size, const std::string& palprom_json) {
+    add_rom(dirpath, id, 'p', "A PALPROM", R"({"socket": "sideways"})",
+            "  \"models\": [\"model-b\"],\n  \"palprom\": " + palprom_json + ",\n");
+    // add_rom writes 16K: write the image at its size, and its hash.
+    const std::vector<uint8_t> bytes(size, uint8_t('p'));
+    write_bytes(dirpath / (id + ".rom"), bytes);
+    const auto sidecar = read_bytes(dirpath / (id + ".json"));
+    std::string text(sidecar.begin(), sidecar.end());
+    const auto old_sha1 = beebium::sha1_hex(std::vector<uint8_t>(16384, uint8_t('p')));
+    text.replace(text.find(old_sha1), old_sha1.size(), beebium::sha1_hex(bytes));
+    write_text(dirpath / (id + ".json"), text);
+}
+
+}  // namespace
+
+TEST_CASE("A ROM sidecar may say how its PALPROM switches banks", "[library][rom][palprom]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_palprom(dir.path(), "iword", 32768, INTER_WORD_PALPROM);
+    add_palprom(dir.path(), "spell", 131072,
+                "{\"window\": \"16k\", \"triggers\": ["
+                "{\"mask\": \"&3FFF\", \"match\": \"&3FE0\", \"bank\": 0}, "
+                "{\"mask\": \"&3FE0\", \"match\": \"&3FC0\", \"bank\": 1, \"when_bank\": 0}]}");
+    add_palprom(dir.path(), "view", 65536,
+                "{\"window\": \"16k\", \"triggers\": ["
+                "{\"mask\": \"&3FF8\", \"match\": \"&3FF8\", \"bank\": \"address-bits:2\"}]}");
+    add_palprom(dir.path(), "ted", 32768,
+                "{\"window\": \"upper-8k\", \"triggers\": ["
+                "{\"mask\": \"&3FE0\", \"match\": \"&1FE0\", \"bank\": 3}]}");
+    std::ostringstream complaints;
+    const auto items = read_library_dirpath(dir.path(), Kind::Rom, complaints);
+    CHECK(complaints.str().empty());
+    REQUIRE(items.size() == 4);
+    auto find = [&](const std::string& id) {
+        return *std::find_if(items.begin(), items.end(), [&](const Item& i) { return i.id == id; });
+    };
+    using beebium::PalpromWindow;
+    const auto iword = find("iword");
+    REQUIRE(iword.palprom);
+    CHECK(iword.palprom->window == PalpromWindow::Full16K);
+    REQUIRE(iword.palprom->triggers.size() == 5);
+    CHECK(iword.palprom->triggers[0].mask == 0x3FE0);
+    CHECK(iword.palprom->triggers[0].match == 0x0060);
+    CHECK(iword.palprom->triggers[4].mask == 0x3FE0);
+    CHECK(iword.palprom->triggers[4].bank == 1);
+    CHECK_FALSE(iword.palprom->triggers[4].address_bits);
+    CHECK_FALSE(iword.palprom->triggers[4].when_bank);
+    const auto spell = find("spell");
+    CHECK(spell.palprom->triggers[1].when_bank == std::optional<uint8_t>(0));
+    const auto view = find("view");
+    CHECK(view.palprom->triggers[0].address_bits == std::optional<uint8_t>(2));
+    CHECK(find("ted").palprom->window == PalpromWindow::Upper8K);
+    // A ROM without a block is a plain ROM.
+    add_rom(dir.path(), "plain", 'q', "Plain", R"({"socket": "sideways"})");
+    const auto again = read_library_dirpath(dir.path(), Kind::Rom);
+    CHECK_FALSE(std::find_if(again.begin(), again.end(), [](const Item& i) {
+                    return i.id == "plain";
+                })->palprom);
+}
+
+TEST_CASE("A PALPROM sidecar that is not well formed is not listed, saying why",
+          "[library][rom][palprom]") {
+    const auto [size, palprom, expected] = GENERATE(table<std::size_t, std::string, std::string>({
+        {32768, "[]", "its 'palprom' is not an object with a 'window' and 'triggers'"},
+        {32768, "{\"window\": \"16k\", \"triggers\": [], \"banks\": 2}",
+         "its palprom has the key 'banks', which a palprom block does not take"},
+        {32768, "{\"window\": \"8k\", \"triggers\": []}",
+         "its palprom.window is not one of '16k', 'upper-8k'"},
+        {32768, "{\"window\": \"16k\", \"triggers\": []}",
+         "its palprom.triggers is not a list of one or more triggers"},
+        {32768, "{\"window\": \"16k\", \"triggers\": [7]}", "its palprom trigger 1 is not an object"},
+        {32768,
+         "{\"window\": \"16k\", \"triggers\": [{\"mask\": \"&3FE0\", \"match\": \"&3FE0\", "
+         "\"bank\": 1, \"write\": true}]}",
+         "its palprom trigger 1 has the key 'write', which a trigger does not take"},
+        {32768,
+         "{\"window\": \"16k\", \"triggers\": [{\"mask\": \"3FE0\", \"match\": \"&3FE0\", "
+         "\"bank\": 1}]}",
+         "its palprom trigger 1's mask is not an offset like '&3FE0'"},
+        {32768,
+         "{\"window\": \"16k\", \"triggers\": [{\"mask\": \"&3FE0\", \"match\": \"&3FE0\"}]}",
+         "its palprom trigger 1's bank is not a bank number or 'address-bits:N'"},
+        {32768,
+         "{\"window\": \"16k\", \"triggers\": [{\"mask\": \"&3FE0\", \"match\": \"&3FE0\", "
+         "\"bank\": \"address-bits:x\"}]}",
+         "its palprom trigger 1's bank is not a bank number or 'address-bits:N'"},
+        {32768,
+         "{\"window\": \"16k\", \"triggers\": [{\"mask\": \"&3FE0\", \"match\": \"&3FE0\", "
+         "\"bank\": 1, \"when_bank\": \"0\"}]}",
+         "its palprom trigger 1's when_bank is not a bank number"},
+        {32768,
+         "{\"window\": \"16k\", \"triggers\": [{\"mask\": \"&3FE0\", \"match\": \"&3FE0\", "
+         "\"bank\": 2}]}",
+         "its palprom trigger 1 selects bank 2, and the image has 2 banks"},
+        {16384, INTER_WORD_PALPROM,
+         "its image is 16384 bytes, which is not two or more 16K banks for the '16k' window"},
+    }));
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_palprom(dir.path(), "pal", size, palprom);
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::Rom, complaints).empty());
+    CHECK(complaints.str() ==
+          "Warning: the library item pal is not listed, because " + expected + ".\n");
+}
+
+TEST_CASE("A palprom block is for a single ROM image", "[library][rom][palprom]") {
+    beebium::test::ScopedTempDir dir("beebium_library_roms_");
+    add_rom_set(dir.path(), "logo", 'l', "Logo 1.0e");
+    auto bytes = read_bytes(dir.path() / "logo.json");
+    std::string text(bytes.begin(), bytes.end());
+    text.replace(text.find("\"parts\""), 0,
+                 "\"palprom\": " + std::string(INTER_WORD_PALPROM) + ",\n  ");
+    write_text(dir.path() / "logo.json", text);
+    add_floppy(dir.path(), "disc", 'a', "{}",
+               "  \"palprom\": " + std::string(INTER_WORD_PALPROM) + ",\n");
+    std::ostringstream complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::Rom, complaints).empty());
+    CHECK(complaints.str().find("it has 'palprom' and 'parts', which a set does not take") !=
+          std::string::npos);
+    std::ostringstream disc_complaints;
+    CHECK(read_library_dirpath(dir.path(), Kind::FloppyDisc, disc_complaints).empty());
+    CHECK(disc_complaints.str().find("it has a 'palprom' block, which only a rom takes") !=
+          std::string::npos);
+}

@@ -96,6 +96,7 @@ One JSON object per file. Field order is as below by convention.
 | `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is for: the machines a curator would offer it on, drawn from where it works and where it is useful. Not a compatibility claim in either direction; ADFS 1.30 would run on a Master and is listed for the B and B+ only, because the Master has its own. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says, and only when the machine does not already have it. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." |
 | `notes` | all | no | Curator's notes, not shown to users: why a model is excluded, what was tested, what is unknown. |
 | `pointers` | `rom`, `floppy-disc` | no | Where the software keeps its pointer position, for the pointing-device loop (`docs/pointing-devices.md`): a list of descriptors, one per program on the image that keeps a position, each a driver ROM's own pair (the AMX Super ROM's OSWORD 64 coordinates) or an application's copy. See "The pointer descriptors" below. Metadata, so that no address is baked into Beebium. |
+| `palprom` | `rom` | no | For a ROM on a PALPROM carrier: a 32K, 64K or 128K image in one sideways socket whose 16K window a PAL switches between banks on reads. The block says how: a `window` and an ordered list of `triggers`. The image is the single `filename`; a block and `parts` are never given together. See "PALPROM ROMs" below. |
 
 Model ids are the server's own: `model-b`, `model-b-plus`,
 `model-b-plus-128k`, `model-b-romram`, `model-b-atpl-sidewise`,
@@ -243,6 +244,85 @@ with only one half is offered the whole set, since half a language is no
 use. Fitting a set is the machine's business, in the configurator before
 the machine starts, as fitting any ROM is.
 
+### PALPROM ROMs
+
+A PALPROM is a larger EPROM in one sideways socket, with a PAL that
+watches the addresses the CPU reads in the ROM's window, &8000-&BFFF, and
+switches which part of the EPROM the window shows. Computer Concepts,
+Acornsoft, PRES, Watford Electronics and Beebug shipped software this way
+(#335). The carrier occupies one socket and one bank number, as on the real
+board, and `SidewaysService` reports it as a ROM, titled from the header in
+its bank 0.
+
+The `palprom` block is the PAL's equations as data. Nothing in Beebium
+knows a scheme by name: the block is compiled when the ROM is fitted into a
+table of what a read of each offset does, and every sidecar carries its own
+block, so two ROMs on the same carrier repeat the same few lines. A notes
+line names the carrier type for the reader ("CCI Inter-Word type carrier,
+as BeebEm and MAME model it"); nothing resolves the name.
+
+| Key | Meaning |
+|---|---|
+| `window` | `"16k"`: the whole window is the selected 16K bank. `"upper-8k"` (the Watford carriers): the lower 8K of the window is always the image's first 8K, and the upper 8K is the selected 8K bank, so bank 0's upper half shows the same bytes as the lower half. |
+| `triggers` | A list of one or more triggers, tried in order; the first that matches acts, and a read that matches none leaves the bank as it is. |
+
+A trigger:
+
+| Key | Meaning |
+|---|---|
+| `mask` | The offset bits it tests, `&`-prefixed hex within &0000-&3FFF. Offsets are in the window (address - &8000), what the PAL's address lines see. |
+| `match` | The value those bits must have; it may set no bit `mask` does not. |
+| `bank` | The bank selected: a number below the image's bank count, or `"address-bits:N"`, the low N bits of the offset read (2^N no more than the bank count). |
+| `when_bank` | Optional: the trigger acts only while this bank is selected. |
+
+All switching is on reads; a write to the window does nothing. The switch
+takes effect on the read that triggers it, and that read is served from
+the bank it selects. The bank count is the image's size over the window's
+bank size (16K, or 8K for `upper-8k`); an image must be two or more whole
+banks and at most 128K. The bank register is 0 at power-on and Break leaves
+it, because the PALs have no reset line; that is unverified against
+hardware. The equations are reconstructed from behaviour (by Nigel Barnes
+for MAME, followed by BeebEm's `PALRom.cpp`), not read from fuse maps.
+
+A PALPROM is fitted by its library id, on `--sideways
+slot=N:type=rom:image=<id>`, in a preset's `sideways_bank`, or from a
+client's ROM picker. An image larger than 16K fitted by its path is
+refused: "<name> is 32K; a PALPROM is fitted from the library, whose
+sidecar says how it switches banks." A user with a PALPROM of their own
+puts it in their own library's `roms/` with a sidecar carrying its block.
+
+The Inter-Word block, a worked example: reads at &BFC0-&BFDF or &8060-&807F
+select the lower 16K, and at &BFA0-&BFBF, &BFE0-&BFFF or &8040-&805F the
+upper.
+
+```json
+"palprom": {
+  "window": "16k",
+  "triggers": [
+    { "mask": "&3FE0", "match": "&0060", "bank": 0 },
+    { "mask": "&3FE0", "match": "&3FC0", "bank": 0 },
+    { "mask": "&3FE0", "match": "&0040", "bank": 1 },
+    { "mask": "&3FE0", "match": "&3FA0", "bank": 1 },
+    { "mask": "&3FE0", "match": "&3FE0", "bank": 1 }
+  ]
+}
+```
+
+The carriers BeebEm and MAME model, as blocks (mask &3FE0 unless stated):
+
+| Carrier | Window | Size | Triggers |
+|---|---|---|---|
+| CCI Inter-Word type (Inter-Word, AMX Design) | 16k | 32K | &0060->0, &3FC0->0, &0040->1, &3FA0->1, &3FE0->1 |
+| CCI Inter-Base | 16k | 64K | &3F80->0, &3FA0->1, &3FC0->2, &3FE0->3 |
+| CCI SpellMaster type (SpellMaster, Mega ROM) | 16k | 128K | mask &3FFF, &3FE0->0; then, `when_bank` 0: &3FC0->1, &3FA0->2, &3F80->3, &3F60->4, &3F40->5, &3F20->6, &3F00->7 |
+| Acornsoft View trilogy | 16k | 64K | mask &3FF8, &3FF8->`address-bits:2` |
+| PRES Advanced BASIC Editor | 16k | 32K | mask &3FFC, &3FF8->1, &3FFC->0 |
+| PRES Advanced BASIC Editor Plus | 16k | 32K | mask &3FFC, &3FF8->0, &3FFC->1 |
+| Watford Quest (Quest Paint, ConQuest) | upper-8k | 32K | &0820->2, &11E0->1, &12C0->3, &1340->0 |
+| Watford Wapping Editor | upper-8k | 64K | &1F00->0, &1F20->1, ... &1FE0->7 |
+| Watford TED | upper-8k | 32K | &1F80->0, &1FA0->1, &1FC0->2, &1FE0->3 |
+| Wordwise Plus II type (Wordwise Plus 2.04, Beebug Master ROM) | 16k | 32K | &3F80->0, &3FA0->1 |
+
 ## Examples
 
 A MOS ROM, converted from `OsRomManifest`:
@@ -370,7 +450,11 @@ non-empty; `models` holds only known model ids and, for a ROM, is
 non-empty; `requires`
 holds only the keys allowed for the kind, with
 allowed values, as does `provides`; no key outside the field table above
-is present (a misspelt or retired key is a fault, not ignored); `source`
+is present (a misspelt or retired key is a fault, not ignored); a ROM's
+`palprom` block has a known `window`, a single image of two or more whole
+banks of it up to 128K, and triggers whose offsets lie within &0000-&3FFF,
+whose match sets no bit outside the mask, and whose banks the image has;
+`source`
 and `licence` name no private host or path. A disc or tape without a manifest is not checked and not reported:
 the library is built out progressively, and a file that has no sidecar yet
 is simply not in it. CI does print the count of files in each library
