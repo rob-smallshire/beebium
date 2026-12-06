@@ -47,6 +47,15 @@ public:
 
     // The counts that take the guest's pointer to `target`, to the nearest
     // whole count short of it; the fraction is left in the estimate.
+    // What a count moves the guest's pointer, in graphics units, when its
+    // position is not yet known.
+    void set_units_per_count(double x_units_per_count, double y_units_per_count) {
+        if (x_units_per_count > 0) x_units_per_count_ = x_units_per_count;
+        if (y_units_per_count > 0) y_units_per_count_ = y_units_per_count;
+    }
+    double x_units_per_count() const { return x_units_per_count_; }
+    double y_units_per_count() const { return y_units_per_count_; }
+
     PointerCounts move_to(GraphicsPoint target) {
         if (!in_contact_) {
             position_ = target;

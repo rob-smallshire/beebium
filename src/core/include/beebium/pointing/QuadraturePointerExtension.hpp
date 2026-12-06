@@ -107,6 +107,9 @@ public:
                                     " has no button named " + std::string(button_id) + ".");
     }
     PointerCounts owed() const override { return {engine_.x().owed(), engine_.y().owed()}; }
+    PointerActivity activity() const override {
+        return {engine_.x().activity(), engine_.y().activity()};
+    }
 
 private:
     const QuadraturePointerModel& model_;

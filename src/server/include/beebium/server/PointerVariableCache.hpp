@@ -90,7 +90,10 @@ private:
                             {"address", v.address},
                             {"units_per_count", v.units_per_count},
                             {"lowest", v.lowest},
-                            {"highest", v.highest}});
+                            {"highest", v.highest},
+                            {"scale", v.scale},
+                            {"origin", v.origin},
+                            {"mapped", v.mapped}});
         }
         return list;
     }
@@ -98,9 +101,16 @@ private:
     static std::vector<PointerVariable> variables(const nlohmann::json& list) {
         std::vector<PointerVariable> variables;
         for (const auto& v : list) {
-            variables.push_back({v.at("region").get<std::string>(), v.at("address").get<uint32_t>(),
-                                 v.at("units_per_count").get<int>(), v.at("lowest").get<int>(),
-                                 v.at("highest").get<int>()});
+            PointerVariable variable{v.at("region").get<std::string>(),
+                                     v.at("address").get<uint32_t>(),
+                                     v.at("units_per_count").get<int>(), v.at("lowest").get<int>(),
+                                     v.at("highest").get<int>()};
+            // Before a search placed words in other units, every word it
+            // found was in graphics units.
+            variable.scale = v.value("scale", 1.0);
+            variable.origin = v.value("origin", 0.0);
+            variable.mapped = v.value("mapped", true);
+            variables.push_back(std::move(variable));
         }
         return variables;
     }

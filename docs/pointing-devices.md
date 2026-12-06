@@ -366,11 +366,56 @@ word must move by at least half the counts, since half of another word can
 step by one unit. What the search found since power-on keeps the two-miss
 rule but is likewise recalled before any scan. So a program started later
 (Paintball CHAINed from the Softball menu) is followed within a batch of its
-first move, measured at two batches after any still spell. Only 16-bit words in graphics units are found by the search; a `pixels`
-descriptor from a sidecar is followed too, its `ranges` giving the word's
-values at the display's left, right, top and bottom edges (either pair may
-descend, as Paintball's Y does), mapped linearly onto the frame. Software
-that keeps its pointer in other units and has no sidecar stays open loop. A
+first move, measured at two batches after any still spell.
+
+The search finds 16-bit words in any units, either way round, and learns
+their gain only from readings of a settled axis: no count half done and the
+pulse wave's last edge older than the guest's worst interrupt latency
+(`PointingDevice::activity()`, the follower's `SETTLE_TICKS`, 3,000 VIA
+ticks, above the 2.4 ms the AMX ROM takes at worst in *ART). Software that
+counts on both edges of the pulse wave, as Quest Paint's and ConQuest's
+drivers do, steps its word a unit an edge, two a count, so a word read
+between a count's two edges is odd. The scan used to reject odd moves
+outright, and the gain, learned from every reading, fell to one unit a
+count, after which the word seemed to move twice as far as the counts
+allowed and was dropped; so Quest Paint's pointer was never found. The gain
+is now the power of two, up to 16, that all but one in ten settled steps are
+multiples of (Quest Paint misses an edge now and then even settled),
+believed once two settled readings have been an odd number of counts apart,
+as a hand moving two counts a frame would otherwise double it; a known
+word keeps its sidecar's.
+
+Where a found word is on the screen is learned from where it stops. A word
+that stays put for two batches in a row the way the counts push it, while
+the host's pointer is at that edge of the screen or was within the last
+second (the guest's arrives later, by the counts still owed), has stopped
+there; a word still for one batch, or anywhere else, may be software busy.
+A stop within a count of an extreme names the grid: across, the displayed
+mode's pixels less one (319 in MODE 1, 159 in MODE 2, from the frame's
+regions), twice them, or 1279; down, 255 or 1023; the other end is 0. A
+stop at 0 fixes only the origin, and stops at both ends fix the map
+whatever it is. An extreme the word has been beyond by more than a count is
+ruled out (Quest Paint's driver steps to 256 and back within an interrupt),
+and if one is left it is the mapping, so a word starting at 512 down is in
+graphics units at once. There is no first-contact guess. Until both
+coordinates are placed the observer does not report the pointer found
+(PointerService's status is not MEMORY) and nothing converges; the follower
+moves an unplaced coordinate open loop at the likeliest grid's gain, steers
+a placed one closed loop on its own, and while the host's pointer is at an
+edge keeps two batches owed towards it, dropping what is left when it
+leaves, so that the guest's arrives and stops. A coordinate first found
+after the hand's last visit to its edges waits for the next. Of two words
+placed, the finer is followed: Quest Paint keeps &005C, about twice X
+rounded to a step of 8, beside its driver's &0D92. A mirrored copy is
+followed only after an upright one. The per-user cache keeps each word's
+scale, origin and whether it is placed. With these rules the search finds
+and places Quest Paint's &0D92 and &0D94 unaided, and MAX Desktop's &570C
+and &570E with its sidecar's descriptor removed (Y a byte counting down the
+screen, read as a word whose high byte stays 0).
+
+A `pixels` descriptor from a sidecar is followed too, its `ranges` giving
+the word's values at the display's left, right, top and bottom edges (either
+pair may descend, as Paintball's Y does), mapped linearly onto the frame. A
 sidecar may say a coordinate is a byte (`width` 1): it is recalled and read
 as one, mapped through the same `ranges`, and never found by the scan,
 which stays 16-bit; a byte is never torn, though the one-frame doubt that

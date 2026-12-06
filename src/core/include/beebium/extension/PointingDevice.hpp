@@ -38,6 +38,20 @@ struct PointerCounts {
 //
 // Every member is called on gRPC threads; the device keeps what they set in
 // atomics for its port seam (UserPortDevice) to read on the emulation thread.
+// What one axis is doing at the moment it is asked, on the emulation thread:
+// whether a count is half done, and how long since the pulse wave, which the
+// guest's software interrupts on, last changed. A coordinate the guest keeps
+// is a whole number of counts moved only when neither is recent (#211).
+struct PointerAxisActivity {
+    bool counting;
+    uint32_t ticks_since_edge;  // VIA ticks, saturating
+};
+
+struct PointerActivity {
+    PointerAxisActivity x;
+    PointerAxisActivity y;
+};
+
 struct BEEBIUM_EXT_API PointingDevice {
     virtual ~PointingDevice() = default;
 
@@ -57,6 +71,9 @@ struct BEEBIUM_EXT_API PointingDevice {
     virtual void set_button(std::string_view id, bool pressed) = 0;
 
     virtual PointerCounts owed() const = 0;
+
+    // On the emulation thread only.
+    virtual PointerActivity activity() const = 0;
 };
 
 }  // namespace beebium

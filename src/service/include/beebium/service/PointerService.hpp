@@ -91,8 +91,10 @@ public:
     void frame(const GuestRam& ram, uint64_t cycle = 0) {
         std::lock_guard<std::mutex> lock(mutex_);
         cycle_ = cycle;
+        const std::optional<FrameMetadata> display =
+            frame_ ? std::optional<FrameMetadata>(frame_()) : std::nullopt;
         for (auto& [device, state] : states_) {
-            state.follower.frame(ram);
+            state.follower.frame(ram, display);
             if (trace_) {
                 trace_->frame(cycle, std::string(device->device_id()), state.follower.last_frame());
             }

@@ -16,6 +16,7 @@
 #include "AmxMouseExtension.hpp"
 #include "test_temp_paths.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -33,6 +34,8 @@
 #include <beebium/extension/UserPort.hpp>
 #include <beebium/pointing/PointerFollower.hpp>
 #include <beebium/pointing/PointerTrace.hpp>
+#include <beebium/devices/PalpromCarrier.hpp>
+#include <beebium/server/LibraryLoader.hpp>
 #include <beebium/server/PointerTraceHeader.hpp>
 
 #include "pointer_trace_replay.hpp"
@@ -1151,4 +1154,116 @@ TEST_CASE("A hand recorded under the servo is followed in *ART without a misread
 TEST_CASE("A hand recorded under the motion law is followed in *ART without a misread",
           "[amx_mouse][rom][trace]") {
     follow_recorded_hand("art-hand-motion.txt");
+}
+
+namespace {
+
+// Watford's Quest Paint, a PALPROM, fitted as the library fits it, with
+// *PAINT running and the AMX Mouse in the user port. Its driver steps its own
+// words, &0D92 across and &0D94 up, a unit for each edge of either pulse wave,
+// so two a count, across a 320 by 256 screen. The follower knows nothing of
+// them.
+struct QuestPaintRig {
+    ModelB machine;
+    AmxMouseExtension mouse;
+    MachineRam<ModelB::Memory> ram{machine.memory()};
+    PointerFollower follower{mouse};
+    FrameMetadata display;
+    int into_frame = 0;  // cycles
+
+    QuestPaintRig() {
+        auto& memory = machine.memory();
+        const auto mos = load_rom("acorn-mos_1_20.rom");
+        const auto basic = load_rom("bbc-basic_2.rom");
+        const auto dfs = load_rom("acorn-dfs_2_26.rom");
+        const auto quest = load_rom("watford-quest-paint_1_10.rom");
+        std::ifstream sidecar(ROM_DIRPATH / "watford-quest-paint_1_10.json");
+        REQUIRE(sidecar);
+        const auto spec = beebium::server::library_detail::parse_palprom(
+            nlohmann::json::parse(sidecar).at("palprom"));
+        memory.load_mos(mos.data(), mos.size());
+        memory.load_basic(basic.data(), basic.size());
+        memory.load_sideways_rom(14, dfs.data(), dfs.size());
+        REQUIRE(memory.fit_sideways_carrier(13, std::make_shared<PalpromCarrier>(quest, spec),
+                                            "watford-quest-paint_1_10.rom"));
+        memory.install_acorn_1770();
+        ExtensionContext ctx(nullptr, &memory.user_port());
+        mouse.init(ctx);
+        machine.reset();
+        machine.run(4'000'000);
+        type("*PAINT\r");
+        machine.run(8'000'000);
+        display.width = 320;
+        display.height = 256;
+        display.regions = {{0, 256, 320}};
+    }
+
+    void type(const char* text) {
+        auto& keys = machine.memory().system_via_peripheral;
+        for (const char* p = text; *p; ++p) {
+            const auto ch = static_cast<uint8_t>(*p);
+            const bool shift = beebium::test::needs_shift(ch);
+            if (shift) keys.key_down(0, 0);
+            beebium::test::press_key(machine, ch);
+            machine.run(60'000);
+            beebium::test::release_key(machine, ch);
+            if (shift) keys.key_up(0, 0);
+            machine.run(60'000);
+        }
+    }
+
+    int word(uint16_t address) {
+        return machine.peek(address) | (machine.peek(static_cast<uint16_t>(address + 1)) << 8);
+    }
+
+    void run_to(double fraction) {
+        const int to = static_cast<int>(fraction * 40000);
+        if (to > into_frame) machine.run(to - into_frame);
+        into_frame = std::max(into_frame, to);
+    }
+    void frame() {
+        run_to(1.0);
+        into_frame = 0;
+        follower.frame(ram, display);
+    }
+    void press(const std::string& id, bool down) { mouse.set_button(id, down); }
+};
+
+}  // namespace
+
+// A hand recorded in the server on 2026-12-06 (README.md beside the traces):
+// to each edge of Quest Paint's screen and a moment there, circles, then six
+// points held still. Before the search learned the units of a count only from
+// readings with no count half done, it found nothing in Quest Paint, whose
+// words are odd half way through a count; and it took every word it found to
+// be in graphics units.
+TEST_CASE("Quest Paint's own pointer is found and placed on its screen and followed",
+          "[amx_mouse][rom][trace]") {
+    std::ifstream in(ASSETS_DIRPATH / "pointing" / "traces" / "quest-paint-sweep.txt");
+    REQUIRE(in);
+    const auto records = read_pointer_trace(in);
+    QuestPaintRig rig;
+    REQUIRE(rig.machine.memory().sideways.carrier_at(13));
+    REQUIRE(rig.word(0x0D92) == 160);  // *PAINT is running
+    beebium::test::replay_pointer_trace(records, rig);
+
+    CAPTURE(rig.follower.last_frame().x_stage, rig.follower.last_frame().y_stage);
+    REQUIRE(rig.follower.observed());
+    const auto found = rig.follower.variables(rig.ram);
+    REQUIRE_FALSE(found.x.empty());
+    REQUIRE_FALSE(found.y.empty());
+    CHECK(found.x[0].address == 0x0D92);
+    CHECK(found.x[0].units_per_count == 2);
+    CHECK(found.x[0].mapped);
+    CHECK(found.x[0].scale == Catch::Approx(1279.0 / 319));
+    CHECK(found.y[0].address == 0x0D94);
+    CHECK(found.y[0].units_per_count == 2);
+    CHECK(found.y[0].mapped);
+    CHECK(found.y[0].scale == Catch::Approx(1023.0 / 255));
+
+    // The hand ended still at (40, 23) in graphics units, Quest Paint's
+    // (10, 5) counting up; the pointer is within a character cell of it.
+    CHECK(rig.follower.converged());
+    CHECK(std::abs(rig.word(0x0D92) - 10) <= 8);
+    CHECK(std::abs(rig.word(0x0D94) - 5) <= 8);
 }

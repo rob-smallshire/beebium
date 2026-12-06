@@ -24,3 +24,15 @@ pointer left the display.
 
 Both were recorded before counts were paced, and show the ROM reading single
 counts the wrong way in the circles.
+
+# A scripted hand in Quest Paint
+
+`quest-paint-sweep.txt` (#211) was recorded by the server on 2026-12-06 with
+`BEEBIUM_POINTER_TRACE_FILEPATH`, the machine as its header says: a Model B
+with Watford's Quest Paint 1.10, a PALPROM, in slot 13, DFS 2.26 in slot 14,
+the Acorn 1770 and the AMX Mouse, with `*PAINT` typed and no sidecar
+descriptor for the ROM. The hand is a script driving PointerService: to each
+edge of the screen with a second and a half there, the centre, six seconds
+of circles, then six points held a second each. It is replayed in
+`tests/test_amx_mouse.cpp`, where the search must find and place Quest
+Paint's own words unaided.

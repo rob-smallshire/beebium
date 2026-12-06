@@ -14,6 +14,7 @@
 // block of RAM: what is taken for the guest's pointer, what is read to find and
 // follow it, and what is asked of the mouse. The AMX ROM is in test_amx_mouse.
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <beebium/extension/PointingDevice.hpp>
@@ -80,6 +81,10 @@ public:
     }
     void set_button(std::string_view, bool) override {}
     PointerCounts owed() const override { return owing; }
+    // The model passes a frame's counts all at its end, so a reading is
+    // settled unless a test says otherwise.
+    PointerActivity activity() const override { return activity_now; }
+    PointerActivity activity_now{{false, 100000}, {false, 100000}};
 };
 
 // Software that adds four units a count to a coordinate kept on the screen.
@@ -172,18 +177,175 @@ TEST_CASE("The guest's coordinates are found by what moves with the mouse", "[po
     guest.also = [&](int dx, int dy) {
         guest.ram.set_word(0x100, (tick += 4) % 1000);          // always counting
         guest.ram.set_word(0x200, both += 4 * (dx + dy));       // follows both axes
-        guest.ram.set_word(0x300, backwards -= 4 * dx);         // the wrong way
+        guest.ram.set_word(0x300, backwards -= 4 * dx);         // mirrored
         guest.ram.set_word(0x400, guest.x / 32);                // a text column
     };
     CHECK(guest.wander() < 100);
 
+    // A mirrored copy is found too, but followed only after the upright one.
     const auto found = guest.follower.variables(guest.ram);
-    REQUIRE(found.x.size() == 1);
+    REQUIRE(found.x.size() == 2);
     REQUIRE(found.y.size() == 1);
     CHECK(found.x[0].address == 0xDA6);
     CHECK(found.x[0].units_per_count == 4);
+    CHECK(found.x[0].scale > 0);
+    CHECK(found.x[1].address == 0x300);
+    CHECK(found.x[1].scale < 0);
     CHECK(found.y[0].address == 0xDA8);
     CHECK(found.y[0].units_per_count == 4);
+}
+
+namespace {
+
+// Software like Quest Paint's driver: a unit for each edge of either pulse
+// wave, so two a count, on a screen 320 pixels across and 256 lines down, its
+// coordinate held to the screen. Every third frame ends with a count half
+// done, and the device says so.
+struct PixelGuest {
+    FakeRam ram;
+    FakeMouse mouse;
+    PointerFollower follower{mouse};
+    size_t x_offset = 0x0D92;
+    size_t y_offset = 0x0D94;
+    int x = 160;
+    int y = 128;              // up the screen
+    bool y_down = false;      // the word counts down the screen instead
+    int counts_a_frame = 10;
+    int x_half = 0;           // the way a count half done is going, or 0
+    int y_half = 0;
+    int frames_run = 0;
+    FrameMetadata display;
+
+    PixelGuest() {
+        display.width = 320;
+        display.height = 256;
+        display.regions = {{0, 256, 320}};
+        store();
+    }
+
+    void store() {
+        ram.set_word(x_offset, x);
+        ram.set_word(y_offset, y_down ? 255 - y : y);
+    }
+
+    // One axis's edges for a frame: the second edge of a count half done,
+    // then whole counts, and perhaps the first edge of one more.
+    void pass(int& value, int& owing, int& half, int highest, bool split,
+              PointerAxisActivity& activity) {
+        const auto step = [&](int direction) { value = std::clamp(value + direction, 0, highest); };
+        if (half != 0) {
+            step(half);
+            owing -= half;
+            half = 0;
+        }
+        const int counts = std::clamp(owing, -counts_a_frame, counts_a_frame);
+        if (counts != 0) {
+            const int direction = counts > 0 ? 1 : -1;
+            int whole = std::abs(counts);
+            if (split) {
+                --whole;
+                half = direction;
+            }
+            for (int i = 0; i < whole; ++i) {
+                step(direction);
+                step(direction);
+            }
+            owing -= direction * whole;
+            if (half != 0) step(half);
+        }
+        activity = {half != 0, half != 0 ? 10u : 100000u};
+    }
+
+    void frame() {
+        const bool split = frames_run % 3 == 2;
+        pass(x, mouse.owing.x, x_half, 319, split, mouse.activity_now.x);
+        pass(y, mouse.owing.y, y_half, 255, split, mouse.activity_now.y);
+        store();
+        follower.frame(ram, display);
+        ++frames_run;
+    }
+    void frames(int count) {
+        for (int i = 0; i < count; ++i) frame();
+    }
+
+    // The hand goes round in circles.
+    void wander(int count) {
+        for (int i = 0; i < count; ++i) {
+            const double angle = i * 2 * 3.14159265 / 75;
+            follower.point_at(
+                {640 + 300 * std::sin(angle), 512 + 250 * (1 - std::cos(angle)) - 125});
+            frame();
+        }
+    }
+    // The hand goes to a point and rests there.
+    void rest_at(GraphicsPoint at, int count = 60) {
+        follower.point_at(at);
+        frames(count);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A coordinate in the screen's pixels is found and placed once pressed to an edge",
+          "[pointer]") {
+    PixelGuest guest;
+    guest.wander(300);
+
+    // Found, two units a count though a reading with a count half done is odd,
+    // but where it is on the screen not yet known.
+    auto found = guest.follower.variables(guest.ram);
+    REQUIRE_FALSE(found.x.empty());
+    REQUIRE_FALSE(found.y.empty());
+    CHECK(found.x[0].address == 0x0D92);
+    CHECK(found.x[0].units_per_count == 2);
+    CHECK(found.y[0].address == 0x0D94);
+    CHECK(found.y[0].units_per_count == 2);
+    CHECK_FALSE(found.x[0].mapped);
+    CHECK_FALSE(guest.follower.observed());
+
+    // The right edge and the top place it: where it stops names the screen.
+    guest.rest_at({1279, 512});
+    guest.rest_at({640, 1023});
+    REQUIRE(guest.follower.observed());
+    found = guest.follower.variables(guest.ram);
+    CHECK(found.x[0].mapped);
+    CHECK(found.x[0].scale == Catch::Approx(1279.0 / 319));
+    CHECK(found.y[0].mapped);
+    CHECK(found.y[0].scale == Catch::Approx(1023.0 / 255));
+
+    guest.rest_at({400, 300});
+    CHECK(std::abs(guest.x - 100) <= 2);
+    CHECK(std::abs(guest.y - 75) <= 2);
+    CHECK(guest.follower.converged());
+}
+
+TEST_CASE("A coordinate that counts down the screen is followed", "[pointer]") {
+    PixelGuest guest;
+    guest.y_down = true;
+    guest.store();
+    guest.wander(300);
+    guest.rest_at({1279, 1023});
+    guest.rest_at({0, 0});
+    REQUIRE(guest.follower.observed());
+    const auto found = guest.follower.variables(guest.ram);
+    CHECK(found.y[0].address == 0x0D94);
+    CHECK(found.y[0].scale == Catch::Approx(-1023.0 / 255));
+
+    guest.rest_at({400, 300});
+    CHECK(std::abs(guest.y - 75) <= 2);
+    CHECK(guest.follower.converged());
+}
+
+TEST_CASE("A coordinate found but not placed moves by its own units until it is", "[pointer]") {
+    PixelGuest guest;
+    guest.wander(300);
+    REQUIRE_FALSE(guest.follower.observed());
+    // From the centre of the screen, a hand a quarter of the way across takes
+    // the pointer about as far, at two units a count.
+    guest.rest_at({640, 512});
+    const int from = guest.x;
+    guest.rest_at({960, 512});
+    CHECK(std::abs(guest.x - from - 80) <= 16);
 }
 
 TEST_CASE("A pointer that meets the edge of the screen is still found", "[pointer]") {

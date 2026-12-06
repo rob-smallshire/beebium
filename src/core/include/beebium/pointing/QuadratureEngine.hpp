@@ -13,12 +13,15 @@
 #ifndef BEEBIUM_POINTING_QUADRATURE_ENGINE_HPP
 #define BEEBIUM_POINTING_QUADRATURE_ENGINE_HPP
 
+#include "../extension/PointingDevice.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 
 namespace beebium {
 
@@ -86,11 +89,18 @@ public:
 
     unsigned phase() const { return phase_; }
 
+    // Whether a count is half done, and the ticks since the pulse wave last
+    // changed.
+    PointerAxisActivity activity() const { return {direction_ != 0, ticks_since_pulse_edge_}; }
+
     uint32_t ticks_per_count() const { return ticks_per_count_; }
 
     // One VIA tick: at most one phase step. A count starting now is spread
     // with the others owed over `horizon_ticks`.
     void tick(uint32_t horizon_ticks) {
+        if (ticks_since_pulse_edge_ < std::numeric_limits<uint32_t>::max()) {
+            ++ticks_since_pulse_edge_;
+        }
         if (ticks_to_wait_ > 0) {
             --ticks_to_wait_;
             return;
@@ -109,6 +119,7 @@ public:
         // The pulse wave changes between phases 1 and 2 and between 3 and 0.
         const bool pulse_edge = ((direction_ > 0 ? from : phase_) & 1u) != 0;
         ticks_to_wait_ = (pulse_edge ? ticks_after_pulse_ : LEVEL_SETUP_TICKS) - 1;
+        if (pulse_edge) ticks_since_pulse_edge_ = 0;
         if (phase_ == 0) {
             add_owed(-direction_);
             direction_ = 0;
@@ -135,6 +146,7 @@ private:
     unsigned phase_ = 0;
     int direction_ = 0;  // of the count in progress, 0 between counts
     uint32_t ticks_to_wait_ = 0;
+    uint32_t ticks_since_pulse_edge_ = std::numeric_limits<uint32_t>::max();
 };
 
 // The moving parts of a mouse or a tracker ball: two quadrature axes and the

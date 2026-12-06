@@ -13,6 +13,7 @@
 // The library (#321): reading sidecar manifests, judging an item against a
 // machine, and a user's working copy of a borrowed disc.
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -1102,6 +1103,27 @@ TEST_CASE("Where a pointer was found is kept for the next machine with the same 
 
     write_text(filepath, "not JSON");
     CHECK(cache.load().x.empty());
+}
+
+TEST_CASE("A pointer found in other units is kept with where it is on the screen",
+          "[library][pointer]") {
+    beebium::test::ScopedTempDir dir("beebium_pointer_cache_");
+    const auto filepath = dir.path() / "user" / "pointer-variables.json";
+    using beebium::server::PointerVariableCache;
+    beebium::PointerVariable x{"main_ram", 0x0D92, 2, 0, 319};
+    x.scale = 1279.0 / 319;
+    beebium::PointerVariable y{"main_ram", 0x0D94, 2, 0, 255};
+    y.scale = -1;
+    y.mapped = false;
+    PointerVariableCache({"aa"}, filepath).save({{x}, {y}});
+
+    const auto found = PointerVariableCache({"aa"}, filepath).load();
+    REQUIRE(found.x.size() == 1);
+    CHECK(found.x[0].scale == Catch::Approx(1279.0 / 319));
+    CHECK(found.x[0].mapped);
+    REQUIRE(found.y.size() == 1);
+    CHECK(found.y[0].scale == -1);
+    CHECK_FALSE(found.y[0].mapped);
 }
 
 namespace {

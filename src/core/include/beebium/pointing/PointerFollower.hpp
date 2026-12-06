@@ -81,7 +81,12 @@ public:
     // The host's pointer is here.
     void point_at(GraphicsPoint target) {
         target_ = target;
-        if (!observed_) request(estimate_.move_to(target));
+        if (observed_) return;
+        // An axis whose coordinate is read is steered by it, in frame().
+        PointerCounts counts = estimate_.move_to(target);
+        if (x_.placed) counts.x = 0;
+        if (y_.placed) counts.y = 0;
+        request(counts);
     }
 
     // The host's pointer moved by this many graphics units.
@@ -101,17 +106,50 @@ public:
         }
     }
 
-    // Once a frame of emulated time, on the emulation thread.
-    void frame(const GuestRam& ram) {
+    // Once a frame of emulated time, on the emulation thread. `display` is
+    // the frame on the screen, whose pixels across and lines down are the
+    // likeliest units of a coordinate in the software's own; without it, a
+    // coordinate found is taken to be in graphics units.
+    void frame(const GuestRam& ram, const std::optional<FrameMetadata>& display = std::nullopt) {
         const auto owed = device_.owed();
+        const auto activity = device_.activity();
         const int64_t x_emitted = x_.requested - owed.x;
         const int64_t y_emitted = y_.requested - owed.y;
-        x_.search.frame(ram, x_.requested, x_emitted, y_emitted);
-        y_.search.frame(ram, y_.requested, y_emitted, x_emitted);
+        std::vector<int> x_grids;
+        std::vector<int> y_grids;
+        if (display) {
+            for (const auto& region : display->regions) {
+                if (region.pixel_width > 0) add_grid(x_grids, region.pixel_width);
+            }
+            if (x_grids.empty()) add_grid(x_grids, display->width);
+            if (display->height > 0) y_grids.push_back(static_cast<int>(display->height) - 1);
+        }
+        x_.note_edge(target_ ? edge_of(target_->x, GRAPHICS_WIDTH) : 0);
+        y_.note_edge(target_ ? edge_of(target_->y, GRAPHICS_HEIGHT) : 0);
+        x_.search.frame(ram, x_.requested, x_emitted, y_emitted, settled(activity.x), x_grids,
+                        x_.edge);
+        y_.search.frame(ram, y_.requested, y_emitted, x_emitted, settled(activity.y), y_grids,
+                        y_.edge);
 
         const auto x = x_.search.found();
         const auto y = y_.search.found();
-        observed_ = x && y;
+        // Moving it by the counts its units ask for, before it can be placed.
+        if (x || y) {
+            estimate_.set_units_per_count(x ? x->units_per_count : estimate_.x_units_per_count(),
+                                          y ? y->units_per_count : estimate_.y_units_per_count());
+        }
+        x_.placed = x && x->mapped;
+        y_.placed = y && y->mapped;
+        observed_ = x_.placed && y_.placed;
+        if (!observed_ && target_) {
+            press_at_edge(x_, target_->x, GRAPHICS_WIDTH, true);
+            press_at_edge(y_, target_->y, GRAPHICS_HEIGHT, false);
+            // One axis is read, the other not yet: the one read is steered
+            // by what is read, so that it does not drift while the other's
+            // mapping is learned.
+            if (x_.placed) request({x_.steer(*x, target_->x, x_emitted, owed.x), 0});
+            if (y_.placed) request({0, y_.steer(*y, target_->y, y_emitted, owed.y)});
+        }
         bool converged = false;
         bool constrained = false;
         if (observed_) {
@@ -165,6 +203,26 @@ public:
     }
 
 private:
+    // How long after the pulse wave's last edge a reading waits for the
+    // guest to have served it: the AMX ROM in *ART answers the interrupt up to
+    // 2.4 ms late (p99, measured when the engine's ceiling was set), and one
+    // read sooner may hold half a count.
+    static constexpr uint32_t SETTLE_TICKS = 3000;
+
+    static bool settled(const PointerAxisActivity& axis) {
+        return !axis.counting && axis.ticks_since_edge >= SETTLE_TICKS;
+    }
+
+    // A mode's pixels across, and twice them, as software may keep a
+    // coordinate in either.
+    static void add_grid(std::vector<int>& grids, uint32_t pixels) {
+        for (const int extreme : {static_cast<int>(pixels) - 1, 2 * static_cast<int>(pixels) - 1}) {
+            if (std::find(grids.begin(), grids.end(), extreme) == grids.end()) {
+                grids.push_back(extreme);
+            }
+        }
+    }
+
     // Counts the guest may ignore before it is taken to be holding its pointer.
     // A program polling OSWORD 64 without pause loses runs of them.
     static constexpr int64_t COUNTS_TO_BLOCK = 48;
@@ -186,6 +244,22 @@ private:
         int frames_blocked = 0;
         bool held = false;  // blocked, and not moved since
         bool within_cell = false;
+        int pressed = 0;  // the edge of the screen pressed against: -1, 1, or none
+        bool placed = false;  // its coordinate is read, and where it is on the screen known
+        // The edge the host's pointer was last at, the way counts go, for a
+        // while after it left: the guest's comes to it later, by the counts
+        // still owed.
+        int edge = 0;
+        int frames_from_edge = 0;
+
+        void note_edge(int now) {
+            if (now != 0) {
+                edge = now;
+                frames_from_edge = 0;
+            } else if (++frames_from_edge > EDGE_HELD_FRAMES) {
+                edge = 0;
+            }
+        }
 
         // The counts to ask for.
         int32_t steer(const PointerVariableSearch::Found& found, double target, int64_t emitted,
@@ -231,6 +305,45 @@ private:
 
     // Only what the device will take, so that what it owes tells what it has
     // emitted.
+    // How near the screen's edge the host's pointer counts as at it: a MODE 2
+    // pixel, the widest, whose last is 1272 across.
+    static constexpr double EDGE_UNITS = 8.0;
+    // How long after the host's pointer leaves an edge the guest's may still
+    // come to it: a second, the most counts owed at the pace a backlog runs.
+    static constexpr int EDGE_HELD_FRAMES = 50;
+    // Counts kept owed towards an edge pressed against: two batches.
+    static constexpr int32_t EDGE_PRESS_COUNTS = 32;
+    // The host's pointer is at the edge of the screen, so the guest's
+    // belongs at the edge too. Until a coordinate is found and its mapping
+    // known, the counts that took the estimate there may leave the guest
+    // short of it;
+    // pressing on while the host's pointer stays there takes it the rest of
+    // the way and holds it still where its software stops it, which is what
+    // tells the search where the edge is. A couple of batches are kept owed
+    // towards the edge, and whatever is left of them is dropped when the
+    // host's pointer leaves it, so that the guest's does not run on.
+    // Which edge of the screen a coordinate of the host's pointer is at, the
+    // way counts go: -1, 1, or 0 for neither.
+    static int edge_of(double target, double extent) {
+        return target <= EDGE_UNITS ? -1 : target >= extent - 1 - EDGE_UNITS ? 1 : 0;
+    }
+
+    void press_at_edge(Axis& axis, double target, double extent, bool is_x) {
+        const int edge = edge_of(target, extent);
+        const auto owed_now = device_.owed();
+        const int32_t owed = is_x ? owed_now.x : owed_now.y;
+        const auto ask = [&](int32_t counts) {
+            request(is_x ? PointerCounts{counts, 0} : PointerCounts{0, counts});
+        };
+        if (axis.pressed != 0 && edge != axis.pressed) {
+            if (owed * axis.pressed > 0) ask(-owed);
+            axis.pressed = 0;
+        }
+        if (edge == 0 || axis.placed) return;
+        axis.pressed = edge;
+        if (owed * edge < EDGE_PRESS_COUNTS) ask(edge * EDGE_PRESS_COUNTS - owed);
+    }
+
     void request(PointerCounts counts) {
         const auto owed = device_.owed();
         const int32_t most = QuadratureConfig{}.max_owed;
