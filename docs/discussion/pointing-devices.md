@@ -599,9 +599,10 @@ later rounds. Whether any of it enters the library is a curation decision.
    wiring is confirmed. Capture, if milestone 3 showed a need.
 6. **Library**: the AMX presets and whatever curation admits. Built
    2026-12-06: M3.61 in the library for the Master only, 3.41 re-keyed to
-   the B family and B+, and the two presets `model-b-disc-amx-mouse` and
-   `master-128-amx-mouse`, each carrying the release made for its machine
-   (the Master's in bank 8, keeping banks 4 to 7 as sideways RAM). Then
+   the B family and B+, and the preset `model-b-disc-amx-mouse`. A Master
+   AMX preset with M3.61 in bank 8 was built and dropped the same day: the
+   Super Art Master disc expects no AMX ROM and loads its own, so no one
+   Master configuration carries value. Then
    the discs (Art, Super Art, Paintpot, Desk, Database, Super Art Master,
    Pagemaker Plus utilities and fonts), the Pagemaker Plus 1.7 ROM set and
    MAX Desktop 1.2, each keyed to the mouse where it needs one; AMX Design

@@ -239,9 +239,9 @@ attached to `user-port`, implementing `UserPortDevice` (driving CB1 and CB2
 from the wiring on every tick and answering port B reads with the level
 bits and buttons, unused pins 1, DDR honoured) and `PointingDevice`. The
 port holds one device, so a pointing device and the real-time clock exclude
-each other, as on the real connector. Two stock presets attach the mouse,
-`model-b-disc-amx-mouse` and `master-128-amx-mouse` (below); otherwise a
-user adds a device in New Machine or on the command line.
+each other, as on the real connector. One stock preset attaches the mouse,
+`model-b-disc-amx-mouse` (below); otherwise a user adds a device in New
+Machine or on the command line.
 
 `amx-mouse` ("AMX Mouse", `--amx-mouse`, `src/extensions/amx-mouse/`): the
 AMX wiring, buttons `execute`, `move` and `cancel`, 2,048 ticks a count.
@@ -559,12 +559,17 @@ the pointer in the same words, &0DA6 and &0DA8, four units a count at the
 default sensitivity, clamped to 0-1276 by 0-1020; the sidecars carry that,
 so the server finds the pointer from the sidecar as soon as the hand moves.
 
-Two system presets carry the mouse with the release made for the machine:
-`model-b-disc-amx-mouse` ("Model B (Disc), AMX Mouse"), a 1770 DFS Model B
-with 3.41 in slot 13 below the DFS, and `master-128-amx-mouse` ("Master
-128, AMX Mouse") with M3.61 in bank 8, the Master's spare ROM socket, which
-leaves banks 4 to 7 as sideways RAM for the Super Art Master disc to
-`*SRLOAD` its application ROMs into.
+One system preset carries the mouse: `model-b-disc-amx-mouse` ("Model B
+(Disc), AMX Mouse"), a 1770 DFS Model B with 3.41 in slot 13 below the DFS.
+The Master has none, by decision (2026-12-06). A Master AMX preset with
+M3.61 fitted was tried and dropped: the Super Art Master disc's boot file
+tests OSWORD 64 first and, finding a driver, skips loading its own driver
+and the Super Art ROMs into sideways RAM, so the disc then gives the ROM's
+plain `*ART` with the menu's Super Art entries dead and the fill tool a
+question mark; a Master preset without the ROM has no `*ART` without a
+disc. Neither configuration serves both uses, so on the Master a user adds
+the mouse to a plain Master 128 for the disc, or fits M3.61 from the ROM
+picker for `*ART` from ROM.
 
 The AMX software is in the library too, keyed to the hardware (2026-12-06).
 The Model B discs AMX Art, Super Art, Paintpot, Desk and Database each
@@ -592,9 +597,10 @@ does not model.
 
 ## Trying it by hand
 
-Either AMX preset is enough, since the ROM carries a painting program of
-its own; so is a Model B with the DFS, the AMX Super ROM 3.41 in a high
-sideways slot and the `amx-mouse` extension. At the prompt, `*POINTER ON`,
+The AMX preset is enough, since the ROM carries a painting program of its
+own; so is a Model B with the DFS, the AMX Super ROM 3.41 in a high
+sideways slot and the `amx-mouse` extension, or a Master 128 with M3.61
+fitted and the mouse attached. At the prompt, `*POINTER ON`,
 Ctrl-Break, then `*ART` starts it (the full Super Art disc adds what the ROM
 leaves out; basic painting works without it); on the Master the Ctrl-Break
 is what starts the driver. With an AMX disc in drive 0, Shift-Break boots
