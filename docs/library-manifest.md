@@ -308,7 +308,13 @@ upper.
 }
 ```
 
-The carriers BeebEm and MAME model, as blocks (mask &3FE0 unless stated):
+The carriers BeebEm and MAME model, as blocks (mask &3FE0 unless stated).
+The table is for the reader: each sidecar carries its own block, and a new
+carrier is a new block in a sidecar, not a new row in Beebium. Not every
+32K image is a PALPROM: the Beebug Master ROM 1.05, for one, is two
+independent 16K ROMs for a pair of the Master's sockets, each with its own
+header, paging through ROMSEL, and belongs in the library as a set, not on
+a carrier.
 
 | Carrier | Window | Size | Triggers |
 |---|---|---|---|
@@ -321,7 +327,7 @@ The carriers BeebEm and MAME model, as blocks (mask &3FE0 unless stated):
 | Watford Quest (Quest Paint, ConQuest) | upper-8k | 32K | &0820->2, &11E0->1, &12C0->3, &1340->0 |
 | Watford Wapping Editor | upper-8k | 64K | &1F00->0, &1F20->1, ... &1FE0->7 |
 | Watford TED | upper-8k | 32K | &1F80->0, &1FA0->1, &1FC0->2, &1FE0->3 |
-| Wordwise Plus II type (Wordwise Plus 2.04, Beebug Master ROM) | 16k | 32K | &3F80->0, &3FA0->1 |
+| Wordwise Plus II type (Wordwise Plus 2.04) | 16k | 32K | &3F80->0, &3FA0->1 |
 
 ## Examples
 

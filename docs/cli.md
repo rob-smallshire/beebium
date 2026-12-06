@@ -223,6 +223,12 @@ itself contains a colon, e.g. `image="C:\roms\a.rom"`.
 The former positional `SLOT:TYPE[:IMAGE]` form is no longer accepted; the
 server rejects it with a message pointing at the key=value grammar.
 
+A library ROM whose sidecar carries a `palprom` block (a bank-switched
+32K, 64K or 128K ROM such as Inter-Word or SpellMaster) is fitted by its
+id as `type=rom` and becomes a PALPROM carrier in that slot; an image over
+16K given by path is refused, since the sidecar is what says how it
+switches (see [sideways-slots.md](sideways-slots.md), "PALPROM carriers").
+
 `--sideways` arguments are validated against each machine variant's
 slot topology at startup. The server refuses to start when an argument
 references a slot that does not exist on the chosen machine, requests

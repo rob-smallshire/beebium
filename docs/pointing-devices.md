@@ -591,9 +591,9 @@ y counting down the screen), which its sidecar gives. Where a program keeps
 only the driver's position (Art, Super Art, Desk, Database, Pagemaker) the
 ROM sidecar's entry already covers it; Paintpot's own clamped copy has an
 entry of its own. The images are the ROM Library's known-good ones where it
-has them, which each sidecar's `source` cites. AMX Design 1.00 stays out:
-it is a 32K PALPROM whose halves switch on reads of &BFxx, a device Beebium
-does not model.
+has them, which each sidecar's `source` cites. AMX Design 1.00, a 32K
+PALPROM whose halves switch on reads of &BFxx, came in with the PALPROM
+carrier (#335), needing nothing fitted but the carrier itself.
 
 ## Trying it by hand
 

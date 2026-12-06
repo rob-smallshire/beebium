@@ -606,7 +606,7 @@ later rounds. Whether any of it enters the library is a curation decision.
    the discs (Art, Super Art, Paintpot, Desk, Database, Super Art Master,
    Pagemaker Plus utilities and fonts), the Pagemaker Plus 1.7 ROM set and
    MAX Desktop 1.2, each keyed to the mouse where it needs one; AMX Design
-   waits on a PALPROM device.
+   followed with the PALPROM carrier (#335).
 
 ## 9. Open points
 

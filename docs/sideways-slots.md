@@ -78,6 +78,25 @@ Write-protect and hide switches are not socket capabilities: they are
 reported as protection groups (see [gRPC API](#grpc-api)), since one
 board switch can cover a single slot, a pair of slots or the whole board.
 
+### PALPROM carriers
+
+A socket that `supports_rom` can also take a PALPROM carrier (#335): a
+32K, 64K or 128K EPROM behind a PAL that watches the addresses the CPU
+reads in the ROM window and switches which bank the window shows. The
+carrier occupies one socket and one ROMSEL value, as the real board does.
+`PalpromCarrier` holds the image, a bank register (0 at power-on; Break
+leaves it, since the PALs have no reset line) and a table compiled when the
+ROM is fitted from the trigger list in its library sidecar's `palprom`
+block, so a read costs one lookup: the slot's reads go through the carrier,
+which switches first and then serves the byte from the bank it selected;
+writes do nothing; the debugger's peek and `SidewaysService`'s slot data
+read the window without switching. The equations, their schema and the ten
+carriers known so far are in [library-manifest.md](library-manifest.md),
+"PALPROM ROMs". A carrier is fitted only by library id (the sidecar is where
+the equations live), so an image over 16K given by path is refused with a
+sentence; the B+'s BASIC sockets, which hold a ROM of the board's own,
+refuse a carrier too; cartridge banks are unchanged.
+
 **Every present socket supports the ROM/RAM/empty trifecta.** Third-party
 sideways-RAM modules that plugged into a ROM socket (with a flying lead for
 the R/W line) were commonplace, so Beebium lets any socket hold a ROM, be
