@@ -57,6 +57,10 @@ struct Connected {
         discs.start(channel_to(server));
         REQUIRE(wait_until([&] { return discs.loaded(); }));
         REQUIRE(wait_until([&] { return server.disc.subscriptions == 1; }));
+        // Connected once the library has answered too: a test that starts
+        // again to have a changed library listed would otherwise drop this
+        // listing while it is still queued, and the server would see one.
+        REQUIRE(wait_until([&] { return !discs.library_discs().empty(); }));
     }
     ~Connected() { discs.stop(); }
     DriveInfo::State state(int number) const { return discs.drive(number)->state; }

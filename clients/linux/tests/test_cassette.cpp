@@ -399,6 +399,10 @@ struct Deck {
         REQUIRE(dir.isValid());
         cassette.start(channel_to(server));
         REQUIRE(wait_until([&] { return cassette.deck().known; }));
+        // Connected once the library has answered too: a test that starts
+        // again to have a changed library listed would otherwise drop this
+        // listing while it is still queued, and the server would see one.
+        REQUIRE(wait_until([&] { return !cassette.library_tapes().empty(); }));
     }
     ~Deck() { cassette.stop(); }
     // A tape as a preset puts it in the deck, stopped at the start.
