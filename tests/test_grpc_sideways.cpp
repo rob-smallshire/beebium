@@ -403,6 +403,59 @@ TEST_CASE("SidewaysService GetSlotStatus reports parsed ROM header for BASIC",
     CHECK_FALSE(response.sockets(0).has_rom_header());
 }
 
+namespace {
+
+// A 32K image whose two 16K banks each carry a ROM header titled `first`
+// and `second`.
+std::vector<uint8_t> two_titled_banks(const std::string& first, const std::string& second) {
+    std::vector<uint8_t> image(32768, 0xEA);
+    auto header = [&](std::size_t base, const std::string& title) {
+        image[base + 3] = 0x4C;  // a service entry
+        image[base + 6] = 0x82;
+        image[base + 8] = 1;
+        std::size_t at = base + 9;
+        for (char c : title) image[at++] = static_cast<uint8_t>(c);
+        image[base + 7] = static_cast<uint8_t>(at - base);
+        image[at++] = 0;
+        for (char c : std::string("(C)Test")) image[at++] = static_cast<uint8_t>(c);
+        image[at] = 0;
+    };
+    header(0, first);
+    header(16384, second);
+    return image;
+}
+
+}  // namespace
+
+TEST_CASE("SidewaysService reports a PALPROM as a ROM titled from its bank 0",
+          "[grpc][sideways][palprom]") {
+    ModelBSidewaysFixture fixture;
+    auto& memory = fixture.machine().state().memory;
+    const beebium::PalpromSpec spec{
+        beebium::PalpromWindow::Full16K,
+        {beebium::PalpromTrigger{0x3FE0, 0x3FC0, 0, std::nullopt, std::nullopt},
+         beebium::PalpromTrigger{0x3FE0, 0x3FE0, 1, std::nullopt, std::nullopt}}};
+    memory.fit_sideways_carrier(
+        0, std::make_shared<beebium::PalpromCarrier>(two_titled_banks("LOWER", "UPPER"), spec),
+        "/roms/pal.rom");
+    // The window now shows bank 1.
+    REQUIRE(memory.sideways.read_bank(0, 0x3FE0) == 0xEA);
+    REQUIRE(memory.sideways.carrier_at(0)->bank() == 1);
+
+    grpc::ClientContext context;
+    beebium::GetSlotStatusRequest request;
+    beebium::GetSlotStatusResponse response;
+    REQUIRE(fixture.sideways().GetSlotStatus(&context, request, &response).ok());
+    const auto& socket0 = response.sockets(0);
+    CHECK(socket0.type() == beebium::SIDEWAYS_SLOT_TYPE_ROM);
+    CHECK(socket0.populated());
+    CHECK(socket0.image_name() == "/roms/pal.rom");
+    REQUIRE(socket0.has_rom_header());
+    CHECK(socket0.rom_header().title() == "LOWER");
+    // Asking switched nothing.
+    CHECK(memory.sideways.carrier_at(0)->bank() == 1);
+}
+
 TEST_CASE("SidewaysService ConfigureSlot with invalid slot returns error", "[grpc][sideways]") {
     ModelBSidewaysFixture fixture;
 

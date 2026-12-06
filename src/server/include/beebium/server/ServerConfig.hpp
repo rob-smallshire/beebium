@@ -18,6 +18,7 @@
 // need none of the server's service and machine-running code.
 
 #include "beebium/SlotProtection.hpp"
+#include "beebium/devices/PalpromCarrier.hpp"
 #include "beebium/econet/StationSelection.hpp"
 #include "beebium/extension/ExtensionManifest.hpp"
 #include "beebium/extension/ExtensionResolver.hpp"
@@ -78,6 +79,11 @@ struct MachineDescription {
     // set (the Master's banks 9-15 no preset or --sideways named), which
     // resolve-preset marks "source": "mos".
     std::set<uint8_t> mos_rom_set_slots;
+    // The slots of rom_slots holding a PALPROM (#335), and how each switches:
+    // its library sidecar's palprom block, found by fit_rom_library_ids when
+    // the ROM is named by its library id. Derived, never written: a document
+    // records the ROM as it records any other.
+    std::map<uint8_t, beebium::PalpromSpec> palprom_slots;
     // Sideways slot configuration (type, image, and the RAM write-protect
     // switch's power-on position). The switch is also runtime-toggleable via
     // SidewaysService.SetSlotProtection (its slot-N write group); write_protected

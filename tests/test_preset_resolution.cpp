@@ -192,6 +192,52 @@ TEST_CASE("A ROM set named by its id puts part 2 in the bank below when it is fr
 
 namespace {
 
+// A 32K PALPROM `pal` with its sidecar's palprom block, in `dirpath`.
+void write_palprom_library(const std::filesystem::path& dirpath) {
+    std::vector<uint8_t> bytes(32768, uint8_t('a'));
+    std::fill(bytes.begin() + 16384, bytes.end(), uint8_t('b'));
+    std::ofstream(dirpath / "pal.rom", std::ios::binary)
+        .write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    std::ofstream(dirpath / "pal.json")
+        << R"({"schema": 1, "kind": "rom", "filename": "pal.rom", "sha1": ")"
+        << beebium::sha1_hex(bytes)
+        << R"(", "title": "P", "publisher": "Computer Concepts", "description": "D.",
+           "source": "S.", "licence": "L.", "models": ["model-b"],
+           "requires": {"socket": "sideways"},
+           "palprom": {"window": "16k", "triggers": [
+               {"mask": "&3FE0", "match": "&3FC0", "bank": 0},
+               {"mask": "&3FE0", "match": "&3FE0", "bank": 1}]}})";
+}
+
+}  // namespace
+
+TEST_CASE("A PALPROM named by its library id, or by its file, is fitted as its carrier",
+          "[preset-resolution][library][palprom]") {
+    beebium::test::ScopedTempDir dir("beebium-palproms-");
+    write_rom_library(dir.path());
+    write_palprom_library(dir.path());
+    Config config;
+    config.launch.rom_dirpath = dir.path().string();
+    config.machine.sideways_configs = {rom_at(13, "pal"), rom_at(15, "basic"),
+                                       rom_at(10, "other.rom")};
+    CHECK_FALSE(fit_rom_library_ids(config).has_value());
+    CHECK(config.machine.rom_slots.at(13) == "pal.rom");
+    REQUIRE(config.machine.palprom_slots.count(13) == 1);
+    CHECK(config.machine.palprom_slots.at(13).triggers.size() == 2);
+    CHECK(config.machine.palprom_slots.at(13).triggers[1].bank == 1);
+    CHECK(config.machine.palprom_slots.size() == 1);
+
+    // A document records the fitted ROM by its file: that is still the
+    // library's PALPROM.
+    Config again;
+    again.launch.rom_dirpath = dir.path().string();
+    again.machine.sideways_configs = {rom_at(4, "pal.rom")};
+    CHECK_FALSE(fit_rom_library_ids(again).has_value());
+    CHECK(again.machine.palprom_slots.count(4) == 1);
+}
+
+namespace {
+
 // A machine with sixteen independent sockets, where every bank is its own.
 using RomRamConfig = ServerConfig<beebium::ModelBRomRamBoard>;
 

@@ -146,6 +146,13 @@ public:
         return 0xFF;
     }
 
+    // The PALPROM carrier answering on a bank, or nullptr (a provider's bank
+    // has none).
+    const PalpromCarrier* carrier_at(uint8_t bank) const {
+        if (bank >= num_banks || provided(bank)) return nullptr;
+        return slots_[bank].carrier().get();
+    }
+
     // Direct bank access - normal read
     uint8_t read_bank(uint8_t bank, uint16_t offset) {
         if (const auto* p = provided(bank)) return p->provider->read_bank(p->bank, offset);

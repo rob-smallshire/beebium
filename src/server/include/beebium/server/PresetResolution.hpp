@@ -790,6 +790,20 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
                    ? (container->dirpath() / PRESET_LIBRARY_DIRNAME / filename).string()
                    : filename;
     };
+    // The palprom block of the library ROM whose file `reference` names
+    // ("<id>.rom", bare), or nullopt.
+    auto library_palprom_named_by_file =
+        [&](const std::string& reference) -> std::optional<beebium::PalpromSpec> {
+        const std::filesystem::path path(reference);
+        if (!is_bare_reference(reference) || path.extension() != ".rom") return std::nullopt;
+        try {
+            auto item = named_item(path.stem().string());
+            if (item && !item->is_set() && item->filename == reference) return item->palprom;
+        } catch (const std::exception&) {
+        }
+        return std::nullopt;
+    };
+    config.machine.palprom_slots.clear();
     try {
         if (auto mos = named_item(config.machine.mos_filepath)) {
             if (mos->requires_.socket != "mos") {
@@ -837,7 +851,14 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
         library::Item item;
         try {
             auto named = named_item(c.image_filepath);
-            if (!named) continue;
+            if (!named) {
+                // A PALPROM named by its file in the library, as a document
+                // records it once fitted, is still the library's carrier.
+                if (auto by_file = library_palprom_named_by_file(c.image_filepath)) {
+                    config.machine.palprom_slots[c.slot] = *by_file;
+                }
+                continue;
+            }
             item = std::move(*named);
         } catch (const std::exception& e) {
             return "The ROM " + c.image_filepath + " in sideways bank " + std::to_string(c.slot) +
@@ -846,6 +867,7 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
         if (!item.is_set()) {
             c.image_filepath = reference_of(item, item.filename);
             config.machine.rom_slots[c.slot] = c.image_filepath;
+            if (item.palprom) config.machine.palprom_slots[c.slot] = *item.palprom;
             continue;
         }
         const int top = c.slot;

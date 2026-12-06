@@ -14,6 +14,7 @@
 
 #include "../BankBinding.hpp"
 #include "EmptySlot.hpp"
+#include "PalpromCarrier.hpp"
 #include <array>
 #include <cstdint>
 #include <tuple>
@@ -54,16 +55,30 @@ class BankedMemory {
     // Function pointer types for dispatch
     using ReadFn = uint8_t (*)(const void*, uint16_t);
     using WriteFn = void (*)(void*, uint16_t, uint8_t);
+    using CarrierFn = const PalpromCarrier* (*)(const void*);
 
     // Dispatch tables and device pointers for all 16 banks
     std::array<ReadFn, 16> read_table_{};
     std::array<ReadFn, 16> peek_table_{};
     std::array<WriteFn, 16> write_table_{};
+    std::array<CarrierFn, 16> carrier_table_{};
     std::array<void*, 16> device_ptrs_{};
 
     // Empty slot handlers
     static uint8_t empty_read(const void*, uint16_t) { return 0xFF; }
     static void empty_write(void*, uint16_t, uint8_t) {}
+    static const PalpromCarrier* no_carrier(const void*) { return nullptr; }
+
+    // A device's PALPROM carrier, where it is a slot that can hold one.
+    template<typename DeviceType>
+    static const PalpromCarrier* device_carrier(const void* ptr) {
+        const auto* device = static_cast<const DeviceType*>(ptr);
+        if constexpr (requires { device->carrier().get(); }) {
+            return device->carrier().get();
+        } else {
+            return nullptr;
+        }
+    }
 
     // A device's read for inspection: its peek where it has one (a slot
     // holding a PALPROM carrier switches on read, not on peek), else read.
@@ -88,6 +103,7 @@ public:
         for (size_t i = 0; i < 16; ++i) {
             read_table_[i] = empty_read;
             peek_table_[i] = empty_read;
+            carrier_table_[i] = no_carrier;
             write_table_[i] = empty_write;
             device_ptrs_[i] = nullptr;
         }
@@ -140,6 +156,7 @@ public:
         if (bank < 16) {
             read_table_[bank] = empty_read;
             peek_table_[bank] = empty_read;
+            carrier_table_[bank] = no_carrier;
             write_table_[bank] = empty_write;
             device_ptrs_[bank] = nullptr;
         }
@@ -164,6 +181,7 @@ public:
             return static_cast<const DeviceType*>(ptr)->read(offset);
         };
         peek_table_[bank] = &device_peek<DeviceType>;
+        carrier_table_[bank] = &device_carrier<DeviceType>;
         write_table_[bank] = [](void* ptr, uint16_t offset, uint8_t value) {
             static_cast<DeviceType*>(ptr)->write(offset, value);
         };
@@ -173,6 +191,12 @@ public:
     uint8_t peek_bank(uint8_t bank, uint16_t offset) const {
         if (bank >= 16 || device_ptrs_[bank] == nullptr) return 0xFF;
         return peek_table_[bank](device_ptrs_[bank], offset);
+    }
+
+    // The PALPROM carrier answering on a bank, or nullptr.
+    const PalpromCarrier* carrier_at(uint8_t bank) const {
+        if (bank >= 16 || device_ptrs_[bank] == nullptr) return nullptr;
+        return carrier_table_[bank](device_ptrs_[bank]);
     }
 
     // Direct bank access - normal read (may have side effects for exotic devices)
@@ -206,6 +230,7 @@ private:
             return static_cast<const DeviceType*>(ptr)->read(offset);
         };
         peek_table_[bank_idx] = &device_peek<DeviceType>;
+        carrier_table_[bank_idx] = &device_carrier<DeviceType>;
 
         write_table_[bank_idx] = [](void* ptr, uint16_t offset, uint8_t value) {
             static_cast<DeviceType*>(ptr)->write(offset, value);

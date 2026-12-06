@@ -242,10 +242,16 @@ public:
                         // Copy the 16 KiB bank with the emulation thread parked
                         // (as the header scanner does); the CPU may be writing
                         // this RAM bank. Parse the private copy outside the pause.
+                        // A PALPROM's header is its bank 0's, whichever bank
+                        // the window shows now (#335).
                         std::vector<uint8_t> bytes(16384);
                         machine_.with_emulation_paused([&] {
+                            const beebium::PalpromCarrier* carrier = nullptr;
+                            if constexpr (requires { sw.carrier_at(probe); }) {
+                                carrier = sw.carrier_at(probe);
+                            }
                             for (uint16_t i = 0; i < 16384; ++i) {
-                                bytes[i] = sw.peek_bank(probe, i);
+                                bytes[i] = carrier ? carrier->image()[i] : sw.peek_bank(probe, i);
                             }
                         });
                         parsed = beebium::parse_sideways_rom_header(bytes);

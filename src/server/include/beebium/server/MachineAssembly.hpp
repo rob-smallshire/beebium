@@ -98,6 +98,16 @@ beebium::TubeSocket* internal_tube_socket_of(MachineType& machine) {
     }
 }
 
+// The refusal of a sideways ROM image larger than 16K fitted by its path:
+// only a PALPROM is, and the library's sidecar says how it switches (#335).
+inline std::string palprom_by_path_refusal(const std::filesystem::path& rom_path,
+                                           std::size_t size) {
+    const auto size_text = size % 1024 == 0 ? std::to_string(size / 1024) + "K"
+                                            : std::to_string(size) + " bytes";
+    return rom_path.filename().string() + " is " + size_text +
+           "; a PALPROM is fitted from the library, whose sidecar says how it switches banks.";
+}
+
 // Load MOS ROM and sideways ROMs into machine memory, and return what the
 // MOS is (for SidewaysService.GetOsRom). The SHA-1 of every ROM image fitted,
 // the MOS, the sideways ROMs and the cartridges', goes into
@@ -191,12 +201,40 @@ OsRom load_roms(MachineType& machine, ServerConfig<MachineType>& config,
         auto [rom_path, rom_data] = RomPaths::load_rom(marker_or_filepath, container);
         std::cout << "Loading ROM into slot " << static_cast<int>(slot) << ": " << rom_path << "\n";
 
-        if (rom_data.empty() || rom_data.size() > 16384
-            || !std::has_single_bit(rom_data.size())) {
+        note_fitted(rom_data);
+        // A PALPROM (#335): the library's sidecar said how its carrier
+        // switches, so the whole image goes to one socket as a carrier.
+        if (const auto palprom = config.machine.palprom_slots.find(slot);
+            palprom != config.machine.palprom_slots.end()) {
+            std::shared_ptr<beebium::PalpromCarrier> carrier;
+            try {
+                carrier = std::make_shared<beebium::PalpromCarrier>(rom_data, palprom->second);
+            } catch (const std::invalid_argument& e) {
+                throw std::runtime_error("The ROM " + rom_path.filename().string() +
+                                         " in sideways bank " + std::to_string(slot) +
+                                         " cannot be fitted, because " + e.what() + ".");
+            }
+            bool fitted = false;
+            if constexpr (requires(typename MachineType::Memory& m) {
+                              m.fit_sideways_carrier(uint8_t{0}, carrier, std::string_view{});
+                          }) {
+                fitted = machine.state().memory.fit_sideways_carrier(slot, carrier,
+                                                                     rom_path.string());
+            }
+            if (!fitted) {
+                throw std::runtime_error("Sideways bank " + std::to_string(slot) +
+                                         " cannot take " + rom_path.filename().string() +
+                                         ", a PALPROM, which needs a ROM socket of its own.");
+            }
+            continue;
+        }
+        if (rom_data.size() > 16384) {
+            throw std::runtime_error(palprom_by_path_refusal(rom_path, rom_data.size()));
+        }
+        if (rom_data.empty() || !std::has_single_bit(rom_data.size())) {
             std::cerr << "Warning: ROM is " << rom_data.size()
                       << " bytes, expected a power-of-two size up to 16384\n";
         }
-        note_fitted(rom_data);
         if (const DfsRom* dfs = find_dfs_rom(rom_data)) {
             using Memory = typename std::remove_cvref_t<decltype(machine.state().memory)>;
             if (auto complaint = dfs_controller_mismatch(

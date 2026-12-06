@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -511,6 +511,65 @@ TEST_CASE("load_roms: does not override user-specified language slot", "[server_
 
     // Should not have been overwritten with default
     REQUIRE(config.machine.rom_slots[Memory::DEFAULT_LANGUAGE_SLOT] == "acorn-mos_1_20.rom");
+}
+
+namespace {
+
+// A 32K image whose halves hold 'a' and 'b', written to `filepath`.
+void write_two_bank_image(const std::filesystem::path& filepath) {
+    std::vector<uint8_t> bytes(32768, uint8_t('a'));
+    std::fill(bytes.begin() + 16384, bytes.end(), uint8_t('b'));
+    std::ofstream(filepath, std::ios::binary)
+        .write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+}
+
+}  // namespace
+
+TEST_CASE("load_roms: a PALPROM is fitted as a carrier in one socket",
+          "[server_main][load_roms][palprom]") {
+    RomPaths::set_rom_directory(BEEBIUM_ROM_DIR);
+    beebium::test::ScopedTempDir dir("beebium-palprom-load-");
+    const auto image_filepath = dir.path() / "pal.rom";
+    write_two_bank_image(image_filepath);
+
+    MachineType machine;
+    ServerConfig<MachineType> config;
+    setup_test_config(config);
+    config.machine.rom_slots[13] = image_filepath.string();
+    config.machine.palprom_slots[13] = beebium::PalpromSpec{
+        beebium::PalpromWindow::Full16K,
+        {beebium::PalpromTrigger{0x3FE0, 0x3FC0, 0, std::nullopt, std::nullopt},
+         beebium::PalpromTrigger{0x3FE0, 0x3FE0, 1, std::nullopt, std::nullopt}}};
+    load_roms(machine, config);
+
+    auto& sideways = machine.state().memory.sideways;
+    REQUIRE(sideways.socket(beebium::AliasedBankedMemory::slot_to_socket(13)).carrier());
+    CHECK(sideways.slot_info(13).type == beebium::SlotType::Rom);
+    CHECK(sideways.peek_bank(13, 0x3FE0) == 'a');
+    CHECK(sideways.read_bank(13, 0x3FE0) == 'b');
+    CHECK(sideways.read_bank(13, 0x0000) == 'b');
+    CHECK(sideways.read_bank(13, 0x3FC0) == 'a');
+}
+
+TEST_CASE("load_roms: a ROM image larger than 16K fitted by its path is refused",
+          "[server_main][load_roms][palprom]") {
+    RomPaths::set_rom_directory(BEEBIUM_ROM_DIR);
+    beebium::test::ScopedTempDir dir("beebium-palprom-load-");
+    const auto image_filepath = dir.path() / "inter-word.rom";
+    write_two_bank_image(image_filepath);
+
+    MachineType machine;
+    ServerConfig<MachineType> config;
+    setup_test_config(config);
+    config.machine.rom_slots[13] = image_filepath.string();
+    try {
+        load_roms(machine, config);
+        FAIL("a 32K image by path was fitted");
+    } catch (const std::runtime_error& e) {
+        CHECK(std::string(e.what()) ==
+              "inter-word.rom is 32K; a PALPROM is fitted from the library, whose sidecar says "
+              "how it switches banks.");
+    }
 }
 
 TEST_CASE("load_roms: handles empty slot marker", "[server_main][load_roms]") {

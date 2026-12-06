@@ -165,6 +165,11 @@ public:
         return sockets_[slot_to_socket(bank)].peek(offset);
     }
 
+    // The PALPROM carrier answering on a bank, or nullptr.
+    const PalpromCarrier* carrier_at(uint8_t bank) const {
+        return sockets_[slot_to_socket(bank)].carrier().get();
+    }
+
     // Direct bank access - normal read
     uint8_t read_bank(uint8_t bank, uint16_t offset) {
         return sockets_[slot_to_socket(bank)].read(offset);
