@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amx-pagemaker-plus.ssd",
+  "sha1": "242610929854c37bb01b5adf3162170bede2b6ba",
+  "title": "AMX Pagemaker Plus Utilities",
+  "publisher": "Advanced Memory Systems",
+  "date": "1986",
+  "description": "This is not the program: AMX Pagemaker Plus itself is the two-ROM set amx-pagemaker-plus_1_7 (version 1.7), and this disc, which does nothing without that set fitted, holds its utilities, the printer-driver selection, the character definer, the mode converter, the disc initialiser and a font, under their own version number, 1.4, unrelated to the ROMs'. Shift-Break shows the title and credits, then Pagemaker's main menu.",
+  "keywords": ["AMX", "Pagemaker", "desktop publishing", "Tecnation", "mouse"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "amx-mouse",
+    "rom": "amx-pagemaker-plus_1_7"
+  },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "Two images of this disc were offered. This one (the 2009 image from Rob's pagemaker folder) is release 1.4+: TITLES says (C) 1984,85,86 and was modified 17:2:86, its 40-to-80-track converter offers a Master Series ROM file disc, and it carries two printer drivers the other lacks (D.MICROL, D.CPA-80). The other, AMXPagemaker.ssd (sha1 c4bede1c...), is the 1.2+/1.4+ mix of December 1985, with GO! and PROCESS as files, two ZZZZZZ marker files, and a boot file whose name has its top bit set. Tested with the set fitted on a Model B (ROM/RAM board, 1770 DFS 2.26), with and without Super ROM 3.41, booted with Shift-Break. The title waits for a held key or a mouse button and the credits for a held key; the menu came up and the mouse chose Preview (Execute, then Move), which asked for page discs, and Define, whose character definer read the amx-pagemaker-plus-fonts disc and loaded its LARGE font. Its file names are cut to six letters, so BUBBLES cannot be loaded by name. Process and Set Up were not tried. The mouse is required as the brief asked, though the cursor keys and f0 work the menu too. The converter, 4080, issues 8271 commands (OSWORD &7F) and was not tried."
+}

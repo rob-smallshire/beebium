@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amx-pagemaker-plus-fonts.ssd",
+  "sha1": "0cd4c9870eb8a7091090c7e5f81dd0a505f799bc",
+  "title": "AMX Pagemaker Plus Fonts",
+  "publisher": "Advanced Memory Systems",
+  "date": "1986",
+  "description": "This is not the program: AMX Pagemaker Plus itself is the two-ROM set amx-pagemaker-plus_1_7 (version 1.7), and this disc, which does nothing without that set fitted, holds eighteen of its fonts, among them the AMX Art patterns, with a sample page. The character definer on the amx-pagemaker-plus disc lists and loads them when asked for the FONT disc.",
+  "keywords": ["AMX", "Pagemaker", "fonts", "Tecnation"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "amx-mouse",
+    "rom": "amx-pagemaker-plus_1_7"
+  },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "Two images of this disc were offered. This one (the 2009 image, Pagemaker Fonts.ssd) is the later: its page is \"Newer AMX Times 9th Feb 1986\", 70SERIF is dated 21st Feb 1986 and BUBBLES 11th April 1986, where AMXPagemaker_FontDisc.ssd (sha1 e320df4c...) has the December 1985 versions; the file list is otherwise the same. Each font file begins FONT, its title and its date, which the character definer checks. Tested with the set fitted: the definer's CAT listed the fonts and it loaded LARGE (Large text, 15th Oct 1985). The other files (S.GUNSHIP, C.PM-LOGO, the page) were not tried."
+}
