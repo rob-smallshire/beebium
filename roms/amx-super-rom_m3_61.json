@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "amx-super-rom_m3_61.rom",
+  "sha1": "680c205711810bb6a359509e58f89be509f29c0a",
+  "title": "AMX Super ROM M3.61",
+  "publisher": "Advanced Memory Systems",
+  "version": "M3.61",
+  "date": "1986",
+  "description": "The Master 128 release of the driver ROM for the AMX Mouse, with its icon-driven desktop and the support calls AMX software uses. It also carries a painting program: *POINTER ON, Ctrl-Break, then *ART; the Super Art disc adds what the ROM leaves out.",
+  "keywords": ["AMX", "mouse", "desktop"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": ["master-128"],
+  "pointers": [
+    {
+      "x": { "address": "&0DA6", "width": 2 },
+      "y": { "address": "&0DA8", "width": 2 },
+      "gain": 4,
+      "units": "graphics",
+      "ranges": { "x": [0, 1276], "y": [0, 1020] },
+      "address_space": "main",
+      "notes": "The same words as 3.41's. Found by the server's search on a Master 128 and confirmed in the M3.61 code, which adds to and subtracts from these words at &9024 to &906C. Gain is for the default *SENSITIVITY 2."
+    }
+  ],
+  "notes": "The Master release, extracted from the RomI file on the AMX Super Art Master disc; its header reads (C)86 Elliot Software. It is 65C02 code, so it needs the Master's CPU. *MOUSE ON takes effect at the next Ctrl-Break, when the ROM claims a page of hidden RAM and a page of main memory, raising PAGE to &F00."
+}

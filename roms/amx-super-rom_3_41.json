@@ -14,7 +14,7 @@
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",
     "model-b-watford-rom-ram", "model-b-integra-b",
-    "model-b-plus", "model-b-plus-128k", "master-128"
+    "model-b-plus", "model-b-plus-128k"
   ],
   "pointers": [
     {
@@ -27,5 +27,5 @@
       "notes": "Found by the server's search on a Model B and a Master 128 and confirmed in the 3.41 code, which adds to and subtracts from these words at &903E to &9089. Gain is for the default *SENSITIVITY 2."
     }
   ],
-  "notes": "For every model; needs nothing in particular."
+  "notes": "For the Model B family and the B+. The Master has its own release, M3.61; 3.41 runs on an emulated Master, but each machine is offered the release made for it."
 }

@@ -46,6 +46,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -155,7 +156,8 @@ void load_machine_roms(Master128& machine) {
     auto& memory = machine.memory();
     const auto mos = load_rom(Master128Hardware::DEFAULT_MOS_ROM);
     const auto basic = load_rom(Master128Hardware::DEFAULT_LANGUAGE_ROM);
-    const auto amx = load_rom("amx-super-rom_3_41.rom");
+    // The Master's own release of the driver, in 65C02 code.
+    const auto amx = load_rom("amx-super-rom_m3_61.rom");
     memory.load_mos(mos.data(), mos.size());
     memory.load_sideways_rom(Master128Hardware::DEFAULT_LANGUAGE_SLOT, basic.data(), basic.size());
     for (const auto& rom : Master128Hardware::DEFAULT_SIDEWAYS_ROMS) {
@@ -184,14 +186,31 @@ struct RomRig {
         auto disc = load_disc_from_url_or_filepath(ssd_filepath.string());
         REQUIRE(disc.success());
         machine.memory().disc_drive(0)->insert(std::move(disc.disc));
-        // SHIFT held through the reset boots the disc.
-        machine.memory().system_via_peripheral.key_down(0, 0);
-        machine.reset();
-        machine.run(2'000'000);
-        machine.memory().system_via_peripheral.key_up(0, 0);
-        for (int i = 0; i < 600 && machine.peek(0x70) != 0xFF; ++i) machine.run(40'000);
+        boot(false);
+        // The Master's release, M3.61, takes up *MOUSE ON only at the next
+        // CTRL-BREAK, when it claims its workspace and the interrupt.
+        if constexpr (std::is_same_v<MachineType, Master128>) boot(true);
         std::error_code ec;
         std::filesystem::remove(ssd_filepath, ec);
+    }
+
+    // SHIFT held through a reset boots the disc; CTRL as well makes the
+    // reset a hard one.
+    void boot(bool hard) {
+        auto& keys = machine.memory().system_via_peripheral;
+        machine.write(0x70, 0x00);
+        keys.key_down(0, 0);
+        if (hard) {
+            keys.key_down(0, 1);
+            machine.soft_reset();
+        } else {
+            machine.reset();
+        }
+        machine.run(1'000'000);
+        keys.key_up(0, 1);
+        machine.run(1'000'000);
+        keys.key_up(0, 0);
+        for (int i = 0; i < 600 && machine.peek(0x70) != 0xFF; ++i) machine.run(40'000);
         REQUIRE(machine.peek(0x70) == 0xFF);
     }
 
