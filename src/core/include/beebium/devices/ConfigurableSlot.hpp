@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -13,10 +13,12 @@
 #pragma once
 
 #include "../MemoryRegion.hpp"
+#include "PalpromCarrier.hpp"
 
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <span>
 #include <string>
 
@@ -73,11 +75,17 @@ inline MemoryRegionDescriptor sideways_bank_region(std::string_view name, const 
 //   Rom:   read() returns data, write() is ignored
 //   Ram:   read() returns data, write() updates data
 //
+// A ROM slot may instead hold a PALPROM carrier (#335), a socket whose
+// larger EPROM a PAL switches through the window on reads: reads then go
+// through the carrier, and peek() serves the same bytes without switching.
+// The slot's own bytes keep the image's first 16K, for whatever reads the
+// slot's data directly (a ROM header, a dump).
 class ConfigurableSlot {
     std::array<uint8_t, 16384> data_{};
     SlotType type_ = SlotType::Empty;
     std::string image_name_;  // Source filename/identifier if loaded
     bool write_protected_ = false;  // When true, a Ram slot inhibits writes
+    std::shared_ptr<PalpromCarrier> carrier_;
 
 public:
     static constexpr size_t size = 16384;
@@ -97,8 +105,10 @@ public:
         data_.fill(blank_byte(type_));
     }
 
-    // Read from slot - behavior depends on type
+    // Read from slot - behavior depends on type. A carrier's bank register is
+    // not the slot's own state, so a read through it is const here.
     uint8_t read(uint16_t offset) const {
+        if (carrier_) [[unlikely]] return carrier_->read(offset);
         switch (type_) {
             case SlotType::Empty:
                 return 0xFF;
@@ -107,6 +117,12 @@ public:
                 return data_[offset % size];
         }
         return 0xFF;
+    }
+
+    // The byte a read would return, without side effects: for the debugger.
+    uint8_t peek(uint16_t offset) const {
+        if (carrier_) [[unlikely]] return carrier_->peek(offset);
+        return read(offset);
     }
 
     // Write to slot - only affects Ram type, and only when not write-protected
@@ -122,8 +138,20 @@ public:
 
     void set_type(SlotType type) {
         type_ = type;
+        carrier_.reset();
         data_.fill(blank_byte(type_));
     }
+
+    // Fit a PALPROM carrier: the slot becomes a ROM whose reads go through it.
+    void fit_carrier(std::shared_ptr<PalpromCarrier> carrier, std::string_view image_name) {
+        set_type(SlotType::Rom);
+        if (carrier) load(carrier->image().first(std::min(carrier->image().size(), size)));
+        carrier_ = std::move(carrier);
+        image_name_ = std::string(image_name);
+    }
+
+    // The carrier fitted, or nullptr.
+    const std::shared_ptr<PalpromCarrier>& carrier() const { return carrier_; }
 
     // Whether the slot holds content: a ROM image, or RAM that has been
     // loaded or written since it was fitted. An empty socket, an unloaded ROM
@@ -178,6 +206,7 @@ public:
 
     // Clear slot contents to the type's blank value (see blank_byte)
     void clear() {
+        carrier_.reset();
         data_.fill(blank_byte(type_));
     }
 

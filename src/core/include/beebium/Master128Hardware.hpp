@@ -897,6 +897,13 @@ public:
                            std::string_view image_name = "") {
         sideways.load_sideways_rom(slot, data, len, image_name);
     }
+    // Fit a PALPROM carrier (#335) in a slot's socket. Returns whether the
+    // slot takes one.
+    bool fit_sideways_carrier(uint8_t slot, std::shared_ptr<PalpromCarrier> carrier,
+                              std::string_view image_name) {
+        return sideways.fit_sideways_carrier(slot, std::move(carrier), image_name);
+    }
+
 
     void load_sideways_data(uint8_t slot, const uint8_t* data, size_t len,
                             std::string_view image_name = "") {

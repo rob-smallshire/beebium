@@ -17,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -91,6 +92,15 @@ public:
         dst->set_type(SlotType::Rom);
         dst->load(data, copy_len);
         if (!image_name.empty()) dst->set_image_name(image_name);
+        return true;
+    }
+
+    // Fit a PALPROM carrier (#335) in a socket half.
+    bool fit_carrier(uint8_t slot, std::shared_ptr<PalpromCarrier> carrier,
+                     std::string_view image_name) {
+        auto* dst = slot_for(slot);
+        if (!dst) return false;
+        dst->fit_carrier(std::move(carrier), image_name);
         return true;
     }
 

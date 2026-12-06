@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -60,6 +60,9 @@ public:
         if (const auto* p = provided(selected_bank_)) return p->provider->read_bank(p->bank, offset);
         return slots_[selected_bank_].read(offset);
     }
+
+    // A read for inspection, switching nothing (MemoryMap's peek).
+    uint8_t peek(uint16_t offset) const { return peek_bank(selected_bank_, offset); }
 
     void write(uint16_t offset, uint8_t value) {
         if (const auto* p = provided(selected_bank_)) {
@@ -138,7 +141,7 @@ public:
     uint8_t peek_bank(uint8_t bank, uint16_t offset) const {
         if (const auto* p = provided(bank)) return p->provider->peek_bank(p->bank, offset);
         if (bank < num_banks) {
-            return slots_[bank].read(offset);
+            return slots_[bank].peek(offset);
         }
         return 0xFF;
     }
@@ -207,6 +210,15 @@ public:
         if (!image_name.empty() && slot < num_banks) {
             slots_[slot].set_image_name(image_name);
         }
+    }
+
+    // Fit a PALPROM carrier (#335) in a slot. Returns whether the slot takes
+    // one: every slot does.
+    bool fit_sideways_carrier(uint8_t slot, std::shared_ptr<PalpromCarrier> carrier,
+                              std::string_view image_name) {
+        if (slot >= num_banks) return false;
+        slots_[slot].fit_carrier(std::move(carrier), image_name);
+        return true;
     }
 
     // Load data into a slot WITHOUT changing slot type.

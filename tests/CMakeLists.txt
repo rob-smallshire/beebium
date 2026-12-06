@@ -48,6 +48,10 @@ add_executable(test_configurable_slot test_configurable_slot.cpp)
 target_link_libraries(test_configurable_slot PRIVATE beebium_core Catch2::Catch2WithMain)
 catch_discover_tests(test_configurable_slot)
 
+add_executable(test_palprom_carrier test_palprom_carrier.cpp)
+target_link_libraries(test_palprom_carrier PRIVATE beebium_core Catch2::Catch2WithMain)
+catch_discover_tests(test_palprom_carrier)
+
 # Aliased banked memory tests (Model B 4-socket ROM configuration)
 add_executable(test_aliased_banked_memory test_aliased_banked_memory.cpp)
 target_link_libraries(test_aliased_banked_memory PRIVATE beebium_core Catch2::Catch2WithMain)

@@ -917,6 +917,14 @@ public:
         }
         // Slots 12, 13 plus the S13-inactive pair: quietly dropped.
     }
+    // Fit a PALPROM carrier (#335) in a slot's socket. Returns whether the
+    // slot takes one.
+    // Only the user sockets (IC35 to IC68) take one; IC71 is BASIC's.
+    bool fit_sideways_carrier(uint8_t slot, std::shared_ptr<PalpromCarrier> carrier,
+                              std::string_view image_name) {
+        return user_sockets_.fit_carrier(slot, std::move(carrier), image_name);
+    }
+
 
     // Load data into a slot WITHOUT changing slot type. Used for RAM
     // preload images (and on the 128K specifically for the integral

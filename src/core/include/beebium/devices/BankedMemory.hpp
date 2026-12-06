@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -57,12 +57,25 @@ class BankedMemory {
 
     // Dispatch tables and device pointers for all 16 banks
     std::array<ReadFn, 16> read_table_{};
+    std::array<ReadFn, 16> peek_table_{};
     std::array<WriteFn, 16> write_table_{};
     std::array<void*, 16> device_ptrs_{};
 
     // Empty slot handlers
     static uint8_t empty_read(const void*, uint16_t) { return 0xFF; }
     static void empty_write(void*, uint16_t, uint8_t) {}
+
+    // A device's read for inspection: its peek where it has one (a slot
+    // holding a PALPROM carrier switches on read, not on peek), else read.
+    template<typename DeviceType>
+    static uint8_t device_peek(const void* ptr, uint16_t offset) {
+        const auto* device = static_cast<const DeviceType*>(ptr);
+        if constexpr (requires { device->peek(offset); }) {
+            return device->peek(offset);
+        } else {
+            return device->read(offset);
+        }
+    }
 
 public:
     static constexpr size_t num_banks = 16;
@@ -74,6 +87,7 @@ public:
         // Initialize all 16 banks to empty
         for (size_t i = 0; i < 16; ++i) {
             read_table_[i] = empty_read;
+            peek_table_[i] = empty_read;
             write_table_[i] = empty_write;
             device_ptrs_[i] = nullptr;
         }
@@ -85,6 +99,11 @@ public:
     // MemoryMappedDevice interface
     uint8_t read(uint16_t offset) const {
         return read_table_[selected_bank_](device_ptrs_[selected_bank_], offset);
+    }
+
+    // A read for inspection, switching nothing (MemoryMap's peek).
+    uint8_t peek(uint16_t offset) const {
+        return peek_table_[selected_bank_](device_ptrs_[selected_bank_], offset);
     }
 
     void write(uint16_t offset, uint8_t value) {
@@ -120,6 +139,7 @@ public:
     void unbind_bank(uint8_t bank) {
         if (bank < 16) {
             read_table_[bank] = empty_read;
+            peek_table_[bank] = empty_read;
             write_table_[bank] = empty_write;
             device_ptrs_[bank] = nullptr;
         }
@@ -143,6 +163,7 @@ public:
         read_table_[bank] = [](const void* ptr, uint16_t offset) -> uint8_t {
             return static_cast<const DeviceType*>(ptr)->read(offset);
         };
+        peek_table_[bank] = &device_peek<DeviceType>;
         write_table_[bank] = [](void* ptr, uint16_t offset, uint8_t value) {
             static_cast<DeviceType*>(ptr)->write(offset, value);
         };
@@ -151,7 +172,7 @@ public:
     // Direct bank access for debugger - side-effect free read
     uint8_t peek_bank(uint8_t bank, uint16_t offset) const {
         if (bank >= 16 || device_ptrs_[bank] == nullptr) return 0xFF;
-        return read_table_[bank](device_ptrs_[bank], offset);
+        return peek_table_[bank](device_ptrs_[bank], offset);
     }
 
     // Direct bank access - normal read (may have side effects for exotic devices)
@@ -184,6 +205,7 @@ private:
         read_table_[bank_idx] = [](const void* ptr, uint16_t offset) -> uint8_t {
             return static_cast<const DeviceType*>(ptr)->read(offset);
         };
+        peek_table_[bank_idx] = &device_peek<DeviceType>;
 
         write_table_[bank_idx] = [](void* ptr, uint16_t offset, uint8_t value) {
             static_cast<DeviceType*>(ptr)->write(offset, value);
