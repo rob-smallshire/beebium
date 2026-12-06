@@ -11,7 +11,7 @@
   "keywords": ["AMX", "CAD", "design", "drawing", "mouse"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"AMX Design v1.00 [32k]\", marked known good there.",
   "licence": "To be written during curation.",
-  "requires": { "socket": "sideways" },
+  "requires": { "socket": "sideways", "extension": "amx-mouse" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
     "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
@@ -26,5 +26,5 @@
       { "mask": "&3FE0", "match": "&3FE0", "bank": 1 }
     ]
   },
-  "notes": "CCI Inter-Word type carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *DESIGN draws its page and menu bar, whose Line Style menu is in bank 1 only."
+  "notes": "CCI Inter-Word type carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *DESIGN draws its page and menu bar, whose Line Style menu is in bank 1 only. Design drives the mouse itself and needs no AMX Super ROM: bank 1 installs an interrupt handler at &0A00 on IRQ1V, taking one User VIA interrupt a count on CB1 and CB2. It keeps the pointer at &0708 across, 0 to 1279, and &070A up, 0 to 1023, in graphics units, stepping X by 2 and Y by 4 a count by default, from the nibbles of &0700 through a table of powers of two at &07AB. The server's search finds and places these words unaided, at once, so the sidecar has no pointers entry. &0701 chooses the device: 0 is the AMX Mouse, and &80 reads the analogue port through OSBYTE &80, a joystick, but no way to choose it was found in the program, so the mouse is required."
 }
