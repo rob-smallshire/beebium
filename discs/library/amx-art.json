@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amx-art.ssd",
+  "sha1": "634299f5b43a9a81fd12a22d6e51cbaf33954612",
+  "title": "AMX Art",
+  "publisher": "Advanced Memory Systems",
+  "date": "1984",
+  "description": "The painting disc for the AMX Mouse: Shift-Break switches the pointer on and breaks to a menu of icons, from which the mouse starts the painting program AMX-ART, the character designer Design, or two demonstrations.",
+  "keywords": ["AMX", "mouse", "drawing", "painting", "Design"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "amx-mouse",
+    "rom": "amx-super-rom_3_41"
+  },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "Tested on the model-b-disc-amx-mouse preset (a Model B with the 1770 DFS and Super ROM 3.41) through the Python client, booted with Shift-Break; the B+ and the other B boards are untested. The menu came up and the mouse chose AMX-ART, which painted with the brush held. The disc's !BOOT sets key 10 to CHAIN \"!MENU\", issues *POINTER ON and the Super ROM's *BREAK, so it fails without the ROM. The menu says Version 21/10/1984, as does Design (V1.1). AMX-ART is the disc's own program, not the ROM's *ART. It reads the position by OSWORD 64 and keeps pixel copies at &3AC2/&3AC4 and &3ACA/&3ACC, each the ROM's word divided by four with the ROM's own limits, so the ROM's entry follows it and the disc has none. Design and the demonstrations were not tried."
+}

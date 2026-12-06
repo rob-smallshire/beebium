@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amx-paintpot.ssd",
+  "sha1": "8281403eeb5f3a3b471bbccd78bf6256e064ecfa",
+  "title": "AMX Paintpot",
+  "publisher": "Advanced Memory Systems",
+  "date": "1985",
+  "description": "Stroke of Genius Software's colouring program for the AMX Mouse: Shift-Break switches the pointer on and breaks to a menu of Paintpot, which fills AMX Art pictures with colour, and Picture-Show; six pictures to colour are on the disc.",
+  "keywords": ["AMX", "mouse", "drawing", "colouring", "Picture-Show"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "amx-mouse",
+    "rom": "amx-super-rom_3_41"
+  },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "pointers": [
+    {
+      "program": "PAINT",
+      "x": { "address": "&2C80", "width": 2 },
+      "y": { "address": "&2C8B", "width": 2 },
+      "gain": 4,
+      "units": "graphics",
+      "ranges": { "x": [0, 1250], "y": [68, 1019] },
+      "address_space": "main",
+      "notes": "Paintpot's Xval% and Yval%, from its listing: PAINT forces PAGE to &1700 and makes Xval% its first variable after DIM log%(2), so these are fixed. It reads the ROM's position by OSWORD 64 into them each pass and clamps them to these ranges, tighter than the ROM's, then draws its cross there. Found by searching memory in Paintpot and confirmed at the screen's edges."
+    }
+  ],
+  "notes": "Tested on the model-b-disc-amx-mouse preset (a Model B with the 1770 DFS and Super ROM 3.41) through the Python client, booted with Shift-Break; the B+ and the other B boards are untested. The menu came up and the mouse chose Paintpot, which asks from the keyboard for the directory the pictures are in ($), then loaded BEACH by LOAD-A (typed name and drive, as it asks) and filled a region in the colour chosen from its palette. (C) 1985 Stroke of Genius Software, by Steve Banks and Dave Keel, on the menu and in PAINT. Picture-Show was not tried."
+}

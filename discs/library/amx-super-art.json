@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amx-super-art.ssd",
+  "sha1": "f1d789d212779a9f1a58aa824e23136241fc1b07",
+  "title": "AMX Super Art",
+  "publisher": "Advanced Memory Systems",
+  "date": "1985",
+  "description": "David and Peter Elliot's Super Art package for the AMX Mouse: Shift-Break switches the pointer on and breaks to an icon menu of Art, a character Design program, Create, Trans, Combine, a picture Library, Mode1-4 and Display; Art is the Super ROM's own painting program, in four colours.",
+  "keywords": ["AMX", "mouse", "drawing", "painting", "Super Art"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "amx-mouse",
+    "rom": "amx-super-rom_3_41"
+  },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "Tested on the model-b-disc-amx-mouse preset (a Model B with the 1770 DFS and Super ROM 3.41) through the Python client, booted with Shift-Break; the B+ and the other B boards are untested. The menu came up and the mouse chose Art, which painted, and its Goodies menu opened. The menu puts a TAB into the keyboard buffer (*FX138,0,9) before *ART, and the ROM's ART takes it as a command and shows \"Error:Bad command\" once; Execute dismisses it and ART carries on. A bare *ART shows no error, and with TAB queued and no disc ART reports a disc fault instead, so the disc is behaving as written; what the TAB was meant to start is unknown. The menu says Version 17/9/1985 and XHELP (c) 1985 Elliot Software. The menu's commands and Art all keep the position in the ROM's words, which the ROM's entry covers, so the disc has none. Design, Create, Trans, Combine, Library, Mode1-4 and Display were not tried. Super Art 3.61 on this disc is known not to work well on a real Master; the Master has its own disc, amx-super-art-master."
+}

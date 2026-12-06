@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amx-database.ssd",
+  "sha1": "047a4101ae48580dedc2edf3ac57e32f9717e532",
+  "title": "AMX Database",
+  "publisher": "Advanced Memory Systems",
+  "date": "1985",
+  "description": "Unlimited Software's card-index database for the AMX Mouse, by Brian Naylor and David Boyce: Shift-Break switches the pointer on and starts the database, worked from its File, Edit and Process menus.",
+  "keywords": ["AMX", "mouse", "database", "card index"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "amx-mouse",
+    "rom": "amx-super-rom_3_41"
+  },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "Tested on the model-b-disc-amx-mouse preset (a Model B with the 1770 DFS and Super ROM 3.41) through the Python client, booted with Shift-Break; the B+ and the other B boards are untested. The database came up and the mouse opened its File menu and chose Help, which shows the instructions. Its programs say Version 1.2 Nov/1985 and INSTRUC Copyright Unlimited Software 1985. A menu item was highlighted two text rows below the pointer; whether a real machine does the same is unknown. It keeps the position only in the ROM's words, which the ROM's entry covers. No database was defined or searched."
+}

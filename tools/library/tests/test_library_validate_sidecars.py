@@ -327,7 +327,8 @@ def test_this_repository_has_no_faults() -> None:
 
 
 @pytest.mark.parametrize("relpath", ["roms/amx-super-rom_3_41.json",
-                                     "discs/library/marconi-rb2-softball.json"])
+                                     "discs/library/marconi-rb2-softball.json",
+                                     "discs/library/amx-paintpot.json"])
 def test_the_shipped_pointer_lists_have_no_faults(root: Path, relpath: str) -> None:
     source = REPO_ROOT / relpath
     data = json.loads(source.read_text())

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "amx-desk.ssd",
+  "sha1": "81ee0463f43cfd0f3e545829fc8b946879f75a95",
+  "title": "AMX Desk",
+  "publisher": "Advanced Memory Systems",
+  "date": "1985",
+  "description": "David Elliot's desktop for the AMX Mouse: Shift-Break switches the pointer on, asks the date and time, and opens a desktop with an icon for each drive, from which the mouse opens a drive's window and starts the Memo, Tele, Diary and other desk programs.",
+  "keywords": ["AMX", "mouse", "desktop", "diary", "memo"],
+  "source": "To be written during curation.",
+  "licence": "To be written during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "amx-mouse",
+    "rom": "amx-super-rom_3_41"
+  },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "Tested on the model-b-disc-amx-mouse preset (a Model B with the 1770 DFS and Super ROM 3.41) through the Python client, booted with Shift-Break; the B+ and the other B boards are untested. After the date and time were typed, as it asks, the desktop came up and the mouse opened drive 0's window. Its title screen says AMX Desk V1.00, (c) Elliot Software Ltd for Advanced Memory Systems; SetUp, GEN, Convert and Boot say (c) 1985. The desktop keeps the position only in the ROM's words, which the ROM's entry covers. The desk programs themselves were not tried."
+}
