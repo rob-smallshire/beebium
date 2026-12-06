@@ -793,6 +793,7 @@ struct ReplayRig : RomRig<ModelB> {
 
 TEST_CASE("A trace of a hand replayed into the AMX ROM has its pointer follow",
           "[amx_mouse][rom][trace]") {
+    if (!beebasm_available()) SKIP("beebasm is needed to build the test disc");
     std::stringstream trace;
     beebium::test::write_hand_trace(
         trace,
