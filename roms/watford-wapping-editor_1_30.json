@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "watford-wapping-editor_1_30.rom",
+  "sha1": "2bb36ec8f22ab1858ffd4da343d131140b29a46d",
+  "title": "Wapping Editor 1.30",
+  "publisher": "Watford Electronics",
+  "version": "1.30",
+  "date": "1988",
+  "description": "Watford Electronics' desktop publishing program, 64K on a PALPROM: pages of text and pictures, fonts and printer drivers. Start it with *WEDIT.",
+  "keywords": ["desktop publishing", "DTP", "Wapping"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Wapping Editor v1.30\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "upper-8k",
+    "triggers": [
+      { "mask": "&3FE0", "match": "&1F00", "bank": 0 },
+      { "mask": "&3FE0", "match": "&1F20", "bank": 1 },
+      { "mask": "&3FE0", "match": "&1F40", "bank": 2 },
+      { "mask": "&3FE0", "match": "&1F60", "bank": 3 },
+      { "mask": "&3FE0", "match": "&1F80", "bank": 4 },
+      { "mask": "&3FE0", "match": "&1FA0", "bank": 5 },
+      { "mask": "&3FE0", "match": "&1FC0", "bank": 6 },
+      { "mask": "&3FE0", "match": "&1FE0", "bank": 7 }
+    ]
+  },
+  "notes": "Watford Wapping Editor carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *WEDIT shows its menus, the carrier visiting banks 3, 7 and 1."
+}

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "computer-concepts-inter-word_1_02.rom",
+  "sha1": "ab478e09e57775daac74b25aeabaf11139b05868",
+  "title": "Inter-Word 1.02",
+  "publisher": "Computer Concepts",
+  "version": "1.02",
+  "date": "1986",
+  "description": "Computer Concepts' word processor, 32K on a PALPROM: text formatted on screen as it will print, with printer drivers, preview and spooling. Start it with *IWORD.",
+  "keywords": ["word processor", "Inter-Word", "InterWord"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Computer Concepts InterWord v1.02 [32k]\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "16k",
+    "triggers": [
+      { "mask": "&3FE0", "match": "&0060", "bank": 0 },
+      { "mask": "&3FE0", "match": "&3FC0", "bank": 0 },
+      { "mask": "&3FE0", "match": "&0040", "bank": 1 },
+      { "mask": "&3FE0", "match": "&3FA0", "bank": 1 },
+      { "mask": "&3FE0", "match": "&3FE0", "bank": 1 }
+    ]
+  },
+  "notes": "CCI Inter-Word type carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26, and on a B+ in a user socket: *IWORD reaches its menu, the carrier passing from bank 0 to bank 1 and back."
+}

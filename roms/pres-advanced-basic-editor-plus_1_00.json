@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "pres-advanced-basic-editor-plus_1_00.rom",
+  "sha1": "27e299a9f265415f347c028d14d8fb434c636d03",
+  "title": "Advanced BASIC Editor Plus 1.00",
+  "publisher": "PRES",
+  "version": "1.00",
+  "date": "1988",
+  "description": "PRES's toolkit for BBC BASIC, 32K on a PALPROM, the editor and utilities of the Advanced BASIC Editor with the banks the other way round. *BE starts the editor; *HELP BE lists the utilities.",
+  "keywords": ["BASIC", "editor", "ABE"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Advanced BASIC Editor Plus v1.00\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "16k",
+    "triggers": [
+      { "mask": "&3FFC", "match": "&3FF8", "bank": 0 },
+      { "mask": "&3FFC", "match": "&3FFC", "bank": 1 }
+    ]
+  },
+  "notes": "PRES Advanced BASIC Editor Plus carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *BE starts the editor in bank 0, and *ROMID, a utility in bank 1, lists the machine's ROMs."
+}

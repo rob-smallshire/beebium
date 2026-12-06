@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "computer-concepts-mega-rom_1_00.rom",
+  "sha1": "560112e40794ca2d0e519ff1985472d37c01a394",
+  "title": "Mega ROM 1.00",
+  "publisher": "Computer Concepts",
+  "version": "1.00",
+  "description": "Computer Concepts' office suite, 128K on a PALPROM: Inter-Word, Inter-Sheet and Inter-Chart in one ROM. Start them with *IWORD, *ISHEET and *ICHART.",
+  "keywords": ["MegaROM", "word processor", "spreadsheet", "chart"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Mega ROM v1.00\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "16k",
+    "triggers": [
+      { "mask": "&3FFF", "match": "&3FE0", "bank": 0 },
+      { "mask": "&3FE0", "match": "&3FC0", "bank": 1, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3FA0", "bank": 2, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F80", "bank": 3, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F60", "bank": 4, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F40", "bank": 5, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F20", "bank": 6, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F00", "bank": 7, "when_bank": 0 }
+    ]
+  },
+  "notes": "CCI SpellMaster type carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *HELP lists INTER-SHEET M1.06c, SHEET M1.06, INTER-WORD M1.03 and INTER-CHART M1.04 from bank 3, and *IWORD, *ISHEET and *ICHART each reach their menus. The ROM's header gives no date."
+}

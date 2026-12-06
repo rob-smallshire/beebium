@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "watford-conquest_1_00.rom",
+  "sha1": "d2785df6a617089dc72069baa0e1abb1f6e01b27",
+  "title": "ConQuest 1.00",
+  "publisher": "Watford Electronics",
+  "version": "1.00",
+  "date": "1987",
+  "description": "Watford Electronics' Quest painting program with a font editor, 32K on a PALPROM. *FONTEDIT starts the font editor.",
+  "keywords": ["Quest", "ConQuest", "font editor", "painting"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"ConQuest v1.00\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "upper-8k",
+    "triggers": [
+      { "mask": "&3FE0", "match": "&0820", "bank": 2 },
+      { "mask": "&3FE0", "match": "&11E0", "bank": 1 },
+      { "mask": "&3FE0", "match": "&12C0", "bank": 3 },
+      { "mask": "&3FE0", "match": "&1340", "bank": 0 }
+    ]
+  },
+  "notes": "Watford Quest carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *FONTEDIT shows its FONT OPERATIONS menu from bank 3."
+}

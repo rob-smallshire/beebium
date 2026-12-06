@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acornsoft-view-trilogy_0_9.rom",
+  "sha1": "726a091ad1b3e64e9ebff6e405d508288c2bc78b",
+  "title": "View Trilogy 0.9",
+  "publisher": "Acornsoft",
+  "version": "0.9",
+  "date": "1985",
+  "description": "Acornsoft's View family on one 64K PALPROM: VIEW, ViewSheet, ViewStore and ViewSpell, one to a bank. Start them with *WORD, *SHEET, *STORE and *SPELL.",
+  "keywords": ["View", "ViewSheet", "ViewStore", "ViewSpell", "word processor", "spreadsheet", "database"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Acornsoft View Trilogy v0.9 [64K]\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "16k",
+    "triggers": [
+      { "mask": "&3FF8", "match": "&3FF8", "bank": "address-bits:2" }
+    ]
+  },
+  "notes": "Acornsoft trilogy carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: each of the four commands starts its program, the carrier moving to that program's bank. *HELP shows nothing for it, as its bank 0 answers no *HELP."
+}

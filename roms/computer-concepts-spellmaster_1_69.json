@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "computer-concepts-spellmaster_1_69.rom",
+  "sha1": "deb5e62b18caf75b24ab48dd565f77e200371f67",
+  "title": "SpellMaster 1.69",
+  "publisher": "Computer Concepts",
+  "version": "1.69",
+  "description": "Computer Concepts' spelling checker, 128K on a PALPROM, its dictionary in the ROM: it checks text in a word processor's memory, and from the command line finds anagrams, crossword answers and near misses. *SPELL starts it; *HELP SPELLMASTER lists its commands.",
+  "keywords": ["spelling checker", "SpellMaster", "dictionary"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Spellmaster (128k) v1.69\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "16k",
+    "triggers": [
+      { "mask": "&3FFF", "match": "&3FE0", "bank": 0 },
+      { "mask": "&3FE0", "match": "&3FC0", "bank": 1, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3FA0", "bank": 2, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F80", "bank": 3, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F60", "bank": 4, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F40", "bank": 5, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F20", "bank": 6, "when_bank": 0 },
+      { "mask": "&3FE0", "match": "&3F00", "bank": 7, "when_bank": 0 }
+    ]
+  },
+  "notes": "CCI SpellMaster type carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *FUZZY ELEPHAMT offers ELEPHANT and ELEVENTH, the carrier visiting banks 2 and 3 of the dictionary. Bank 0's header reads 1.69 and the other banks' 0.10. The ROM's header gives no date."
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "computer-concepts-wordwise-plus_2_04.rom",
+  "sha1": "2ab8fcf340b0c66ab39871a96d8b93cfb54ee41d",
+  "title": "Wordwise Plus II 2.04",
+  "publisher": "Computer Concepts",
+  "version": "2.04",
+  "date": "1987",
+  "description": "Computer Concepts' Wordwise Plus II word processor, 32K on a PALPROM, with segments of text that its programming language runs. Start it with *W.",
+  "keywords": ["word processor", "Wordwise"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Wordwise Plus v2.04\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "16k",
+    "triggers": [
+      { "mask": "&3FE0", "match": "&3F80", "bank": 0 },
+      { "mask": "&3FE0", "match": "&3FA0", "bank": 1 }
+    ]
+  },
+  "notes": "Wordwise Plus II type carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *W. reaches its menu, the carrier passing from bank 0 to bank 1 and back."
+}

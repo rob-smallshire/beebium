@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "computer-concepts-inter-base_2_0a.rom",
+  "sha1": "1308d8dfaa95d1e0160acc4af9bbc89cb53f6b14",
+  "title": "Inter-Base 2.0A",
+  "publisher": "Computer Concepts",
+  "version": "2.0A",
+  "date": "1987",
+  "description": "Computer Concepts' programmable database, 64K on a PALPROM: records, indexes, conditions and printed reports, with a programming language of its own for menus and applications. Start it with *IBASE.",
+  "keywords": ["database", "Inter-Base", "InterBase", "IBPL"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Computer Concepts InterBase v2.0A [64k]\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "16k",
+    "triggers": [
+      { "mask": "&3FE0", "match": "&3F80", "bank": 0 },
+      { "mask": "&3FE0", "match": "&3FA0", "bank": 1 },
+      { "mask": "&3FE0", "match": "&3FC0", "bank": 2 },
+      { "mask": "&3FE0", "match": "&3FE0", "bank": 3 }
+    ]
+  },
+  "notes": "CCI Inter-Base carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *IBASE reaches its menu, the carrier visiting banks 3 and 1 on the way."
+}

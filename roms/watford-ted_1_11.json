@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "watford-ted_1_11.rom",
+  "sha1": "62d6ac9044c0e12f6841257a498df26545f5942e",
+  "title": "TED 32K 1.11",
+  "publisher": "Watford Electronics",
+  "version": "1.11",
+  "date": "1987",
+  "description": "Watford Electronics' Mode 7 teletext editor, 32K on a PALPROM, with shows and scrolls built from its frames. Start it with *TED.",
+  "keywords": ["teletext", "editor", "Mode 7", "TED"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"TED 32K v1.11\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "palprom": {
+    "window": "upper-8k",
+    "triggers": [
+      { "mask": "&3FE0", "match": "&1F80", "bank": 0 },
+      { "mask": "&3FE0", "match": "&1FA0", "bank": 1 },
+      { "mask": "&3FE0", "match": "&1FC0", "bank": 2 },
+      { "mask": "&3FE0", "match": "&1FE0", "bank": 3 }
+    ]
+  },
+  "notes": "Watford TED carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *TED starts the editor, its status line from bank 1, and *SHOWBUILD answers No SHOW present from bank 3."
+}
