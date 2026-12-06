@@ -239,8 +239,9 @@ attached to `user-port`, implementing `UserPortDevice` (driving CB1 and CB2
 from the wiring on every tick and answering port B reads with the level
 bits and buttons, unused pins 1, DDR honoured) and `PointingDevice`. The
 port holds one device, so a pointing device and the real-time clock exclude
-each other, as on the real connector. No stock preset attaches either; a
-user adds one in New Machine or on the command line.
+each other, as on the real connector. Two stock presets attach the mouse,
+`model-b-disc-amx-mouse` and `master-128-amx-mouse` (below); otherwise a
+user adds a device in New Machine or on the command line.
 
 `amx-mouse` ("AMX Mouse", `--amx-mouse`, `src/extensions/amx-mouse/`): the
 AMX wiring, buttons `execute`, `move` and `cancel`, 2,048 ticks a count.
@@ -539,13 +540,42 @@ hardware too, though it has not been measured there. Software that polls
 hard therefore undercounts, which is one reason the design closes a loop on
 the guest's own pointer rather than trusting the counts to arrive.
 
+## The AMX ROMs and the presets
+
+The AMX driver ROM exists in two releases, both headed "AMX Mouse Support"
+and both in the library: the Super ROM 3.41 for the Model B family and the
+B+ (`roms/amx-super-rom_3_41`), and M3.61, the Master 128 release
+(`roms/amx-super-rom_m3_61`, extracted from the RomI file on the AMX Super
+Art Master disc). Each sidecar's `models` offers it on the machines it was
+made for, so the Master's ROM picker shows M3.61 and not 3.41, though 3.41
+runs on an emulated Master. M3.61 differs in two ways. It is 65C02 code, so
+it needs the Master's CPU. And `*MOUSE ON` (and `*POINTER ON`) only mark
+the ROM's workspace byte: the driver starts at the next Ctrl-Break, when the
+ROM claims a page of hidden RAM and a page of main memory for an IRQ1V
+trampoline, raising PAGE to &F00, through the Master's service calls; 3.41
+enables the VIA at once. A program that turns the mouse on and reads OSWORD
+64 straight away sees no movement on M3.61 until that Ctrl-Break. Both keep
+the pointer in the same words, &0DA6 and &0DA8, four units a count at the
+default sensitivity, clamped to 0-1276 by 0-1020; the sidecars carry that,
+so the server finds the pointer from the sidecar as soon as the hand moves.
+
+Two system presets carry the mouse with the release made for the machine:
+`model-b-disc-amx-mouse` ("Model B (Disc), AMX Mouse"), a 1770 DFS Model B
+with 3.41 in slot 13 below the DFS, and `master-128-amx-mouse` ("Master
+128, AMX Mouse") with M3.61 in bank 8, the Master's spare ROM socket, which
+leaves banks 4 to 7 as sideways RAM for the Super Art Master disc to
+`*SRLOAD` its application ROMs into. The Super Art application ROMs on that
+disc are not in the library.
+
 ## Trying it by hand
 
-A Model B with the DFS, the AMX Super ROM 3.41 in a high sideways slot and
-the `amx-mouse` extension is enough: the ROM carries a painting program of
-its own. At the prompt, `*POINTER ON`, Ctrl-Break, then `*ART` starts it (the
-full Super Art disc adds what the ROM leaves out; basic painting works
-without it). With an AMX disc in drive 0, Shift-Break boots its menu. The
+Either AMX preset is enough, since the ROM carries a painting program of
+its own; so is a Model B with the DFS, the AMX Super ROM 3.41 in a high
+sideways slot and the `amx-mouse` extension. At the prompt, `*POINTER ON`,
+Ctrl-Break, then `*ART` starts it (the full Super Art disc adds what the ROM
+leaves out; basic painting works without it); on the Master the Ctrl-Break
+is what starts the driver. With an AMX disc in drive 0, Shift-Break boots
+its menu. The
 host cursor is visible until the arrow has converged within a character
 cell, then hidden over the display, and back when the software holds its
 pointer or the pointer leaves the display. Confirmed by hand on macOS and
@@ -559,10 +589,11 @@ count raises one interrupt flag whichever edge the PCR selects, on a real
 bound, including across a reversal within a count; the level wave's hold
 after each pulse edge; a reversal part way through a count loses no edge;
 unused pins and active-low buttons; the registry listing; the port refusing
-the mouse and the clock together; and, on a Model B under MOS 1.20 and a
-Master 128 under MOS 3.20 with the AMX Super ROM 3.41, the ROM's OSWORD 64
-coordinates following requested counts at four units each in both
-directions on both axes, and the three buttons. The ROM test runs
+the mouse and the clock together; and, on a Model B under MOS 1.20 with the
+AMX Super ROM 3.41 and a Master 128 under MOS 3.20 with M3.61 (given the
+Ctrl-Break its driver waits for), the ROM's OSWORD 64 coordinates following
+requested counts at four units each in both directions on both axes, and
+the three buttons. The ROM test runs
 `tests/assets/pointing/read_mouse.asm` from a beebasm disc; it reads the
 mouse only when the test asks, for the reason above.
 

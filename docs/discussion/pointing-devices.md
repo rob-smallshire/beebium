@@ -597,7 +597,12 @@ later rounds. Whether any of it enters the library is a curation decision.
 5. **The RB2 tracker ball** (built 2026-12-04), then the 512 mouse: the RB2 pin map, their
    extensions, the RB2's ceiling; the Watford mouse and others as their
    wiring is confirmed. Capture, if milestone 3 showed a need.
-6. **Library**: the AMX presets and whatever curation admits.
+6. **Library**: the AMX presets and whatever curation admits. Built
+   2026-12-06: M3.61 in the library for the Master only, 3.41 re-keyed to
+   the B family and B+, and the two presets `model-b-disc-amx-mouse` and
+   `master-128-amx-mouse`, each carrying the release made for its machine
+   (the Master's in bank 8, keeping banks 4 to 7 as sideways RAM). The
+   Super Art application ROMs stay out pending curation.
 
 ## 9. Open points
 
