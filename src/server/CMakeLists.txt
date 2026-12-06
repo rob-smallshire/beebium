@@ -732,6 +732,30 @@ if(TARGET beebium_ext_hybrid_music_5000_plugin)
         --hybrid-music-5000)
 endif()
 
+# AMX Mouse presets: each machine with the mouse in its user port and the
+# release of the AMX Super ROM made for it, so *POINTER ON, Ctrl-Break and *ART
+# draw at once. The Model B is a disc machine with 3.41 in slot 13, below DFS.
+# The Master takes M3.61, its own release in 65C02 code, in bank 8, its spare
+# ROM socket, which leaves banks 4 to 7 as sideways RAM for the Super Art
+# Master disc to *SRLOAD into. The plugin target exists only when the servers
+# are built.
+if(TARGET beebium_ext_amx_mouse_plugin)
+    add_plugin_preset(model-b beebium_ext_amx_mouse_plugin
+        "model-b-disc-amx-mouse"
+        "Model B (Disc), AMX Mouse" "1985"
+        DESCRIPTION "32K Model B, 1770 DFS, AMX Mouse with Super ROM 3.41"
+        --fdc acorn-1770
+        --sideways slot=14:type=rom:image=acorn-dfs_2_26.rom
+        --sideways slot=13:type=rom:image=amx-super-rom_3_41.rom
+        --amx-mouse)
+    add_plugin_preset(master-128 beebium_ext_amx_mouse_plugin
+        "master-128-amx-mouse"
+        "Master 128, AMX Mouse" "1986"
+        DESCRIPTION "BBC Master 128, AMX Mouse with Super ROM M3.61"
+        --sideways slot=8:type=rom:image=amx-super-rom_m3_61.rom
+        --amx-mouse)
+endif()
+
 # Econet-over-Piconet preset. Piconet is a plugin, so this uses add_plugin_preset
 # (depends on the plugin so it is deployed before create-preset resolves
 # --piconet). No device_path is baked in: the extension discovers the connected
