@@ -29,5 +29,17 @@
       { "mask": "&3FE0", "match": "&1FE0", "bank": 7 }
     ]
   },
+  "pointers": [
+    {
+      "program": "WEDIT",
+      "x": { "address": "&0D92", "width": 2 },
+      "y": { "address": "&0D94", "width": 2 },
+      "gain": 2,
+      "units": "pixels",
+      "ranges": { "x": [0, 639], "y": [255, 0] },
+      "address_space": "main",
+      "notes": "The driver Quest Paint has, at the same addresses: it steps these words by one on every edge of either pulse wave, two a count, counting upwards, Y within the limits at &0D99 and &0D9B, 0 to 255. *WEDIT's screen is 640 pixels by 256 lines, and X runs 0 to 639 across it, measured at the edges. The server's search finds and places these words unaided, from where they stop at the screen's edges; this entry has them followed from the first batch, before the pointer has been to an edge."
+    }
+  ],
   "notes": "Watford Wapping Editor carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *WEDIT shows its menus, the carrier visiting banks 3, 7 and 1."
 }
