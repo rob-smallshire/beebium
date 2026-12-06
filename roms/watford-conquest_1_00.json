@@ -25,5 +25,17 @@
       { "mask": "&3FE0", "match": "&1340", "bank": 0 }
     ]
   },
+  "pointers": [
+    {
+      "program": "FONTEDIT",
+      "x": { "address": "&0000", "width": 2 },
+      "y": { "address": "&0002", "width": 2 },
+      "gain": 2,
+      "units": "pixels",
+      "ranges": { "x": [0, 319], "y": [255, 0] },
+      "address_space": "main",
+      "notes": "The font editor's own driver, Quest Paint's algorithm in this ROM: it steps these zero-page words by one on every edge of either pulse wave, two a count, counting upwards, X within 0 to 319 and Y within the limits at &0004 and &0006, 0 to 255. *FONTEDIT runs in MODE 0, 640 pixels by 256 lines, so X is in units of two pixels. Its PAINT button runs *WPAINT from ConQuest's own disc, which is not in the library. The server's search finds and places these words unaided, from where they stop at both side edges, as 319 is not an extreme it takes for a 640-pixel screen; this entry has them followed from the first batch, before the pointer has been to an edge."
+    }
+  ],
   "notes": "Watford Quest carrier, as BeebEm and MAME model it. Tried on a Model B with MOS 1.20 and DFS 2.26: *FONTEDIT shows its FONT OPERATIONS menu from bank 3."
 }
