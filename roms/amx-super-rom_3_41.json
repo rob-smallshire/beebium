@@ -8,7 +8,7 @@
   "version": "3.41",
   "description": "The driver ROM for the AMX Mouse, with its icon-driven desktop and the support calls AMX software uses. It also carries a painting program: *POINTER ON, Ctrl-Break, then *ART; the Super Art disc adds what the ROM leaves out.",
   "keywords": ["AMX", "mouse", "desktop"],
-  "source": "To be written during curation.",
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"AMX Super ROM + AMX Mouse Support v3.41\", marked known good there; the SHA-1 matches.",
   "licence": "To be written during curation.",
   "requires": { "socket": "sideways" },
   "models": [

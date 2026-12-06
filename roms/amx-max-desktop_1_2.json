@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "amx-max-desktop_1_2.rom",
+  "sha1": "55a6a518106891d13e2bc26efd132c550f76bbb1",
+  "title": "MAX Desktop 1.2",
+  "publisher": "Advanced Memory Systems",
+  "version": "1.2",
+  "date": "1986",
+  "description": "Peter Elliot's WIMP desktop for the BBC Micro, a language ROM started with *MAX: windows, icons and menus over the filing system, with a picture viewer, worked with an AMX Mouse or from the cursor keys.",
+  "keywords": ["AMX", "MAX", "desktop", "WIMP", "mouse"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"MAX Desktop v1.2 [variant 2]\", marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "pointers": [
+    {
+      "x": { "address": "&570C", "width": 2 },
+      "y": { "address": "&570E", "width": 1 },
+      "gain": 1,
+      "units": "pixels",
+      "ranges": { "x": [0, 319], "y": [0, 255] },
+      "address_space": "main",
+      "notes": "MAX's own driver, not the Super ROM's: its CB1/CB2 interrupt handler at &B514 steps &570C/&570D by one for each count, held to 0..319, and &570E by one, held to 0..255, counting down the screen. &5709 and &570B are copies its main loop takes. Found by searching memory with MAX running and confirmed in the code."
+    }
+  ],
+  "notes": "*HELP gives \"MAX Version 1.2 / By Peter Elliot\"; the header says (C)1986 Elliot Software Ltd. Tried on a Model B (ROM/RAM board, 1770 DFS 2.26) with *MAX: with the AMX Mouse and Super ROM 3.41, with the mouse alone, and with neither. The desktop comes up in all three; MAX drives the mouse through its own interrupt handler (User VIA IER &98 without the Super ROM, and &0DA6 untouched with it), and moves the pointer from the cursor keys too, so it needs neither the mouse nor the Super ROM. The B+ is untested."
+}

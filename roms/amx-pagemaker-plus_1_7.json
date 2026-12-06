@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "parts": [
+    {
+      "filename": "amx-pagemaker-plus_1_7.1.rom",
+      "sha1": "fbc00ec9c2b04637118c41771171646805ccc3af"
+    },
+    {
+      "filename": "amx-pagemaker-plus_1_7.2.rom",
+      "sha1": "ae3f5a7b065bbb97cf9b28aa459cc3630d9a9412"
+    }
+  ],
+  "title": "AMX Pagemaker Plus 1.7",
+  "publisher": "Advanced Memory Systems",
+  "version": "1.7",
+  "date": "1986",
+  "description": "Tecnation's desktop publishing program for the AMX Mouse, published by Advanced Memory Systems: a pair of sideways ROMs, the program and its support ROM, fitted together and run from the Pagemaker Plus utilities disc.",
+  "keywords": ["AMX", "Pagemaker", "desktop publishing", "Tecnation", "mouse"],
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), images \"AMX Pagemaker Plus v1.7 [ROM 1 of 2] [variant 1]\" and \"AMX Pagemaker Plus v1.7 [ROM 2 of 2] Support ROM v1.7\", both marked known good there.",
+  "licence": "To be written during curation.",
+  "requires": { "socket": "sideways" },
+  "models": [
+    "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",
+    "model-b-integra-b", "model-b-plus", "model-b-plus-128k"
+  ],
+  "notes": "Written by Tecnation (Alex Blok and Neil Lee, by the disc's credits). *HELP gives \"AMX Pagemaker-Plus 1.7 / (C) Tecnation 1984,85,86\"; the support ROM answers nothing to *HELP, and both headers say (C) Tecnation 1984,85,86. The library's year column says 1984. Tried on a Model B (ROM/RAM board, 1770 DFS 2.26) with the amx-pagemaker-plus disc: with the AMX Mouse and Super ROM 3.41, with the mouse alone, and with neither. The main menu came up in all three. The mouse drove it to the Previewer and the character definer with or without the Super ROM: *pMOUSE installs the support ROM's own CB1/CB2 handler on IRQ1V, ahead of the Super ROM's, so the Super ROM is not needed. With no mouse, the cursor keys move the pointer and f0 acts as a button, and the disc offers a joystick, so the mouse is not required either. The handler keeps the position in the Super ROM's words, &0DA6/&0DA8, but steps them by 2 to the power of the *pSE setting (4 in the menu, 2 in the page editor), four times faster with Shift held, and clamps x at &4E0 in MODE 4 and &4F0 otherwise. No one gain fits, so there is no pointers entry; the server's search found the words in the menu and in the Previewer. Two sockets for the set, plus DFS and BASIC, fill a plain Model B; adding the Super ROM needs a ROM board. The B+ is untested."
+}
