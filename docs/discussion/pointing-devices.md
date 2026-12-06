@@ -601,8 +601,11 @@ later rounds. Whether any of it enters the library is a curation decision.
    2026-12-06: M3.61 in the library for the Master only, 3.41 re-keyed to
    the B family and B+, and the two presets `model-b-disc-amx-mouse` and
    `master-128-amx-mouse`, each carrying the release made for its machine
-   (the Master's in bank 8, keeping banks 4 to 7 as sideways RAM). The
-   Super Art application ROMs stay out pending curation.
+   (the Master's in bank 8, keeping banks 4 to 7 as sideways RAM). Then
+   the discs (Art, Super Art, Paintpot, Desk, Database, Super Art Master,
+   Pagemaker Plus utilities and fonts), the Pagemaker Plus 1.7 ROM set and
+   MAX Desktop 1.2, each keyed to the mouse where it needs one; AMX Design
+   waits on a PALPROM device.
 
 ## 9. Open points
 

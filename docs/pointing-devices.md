@@ -564,8 +564,31 @@ Two system presets carry the mouse with the release made for the machine:
 with 3.41 in slot 13 below the DFS, and `master-128-amx-mouse` ("Master
 128, AMX Mouse") with M3.61 in bank 8, the Master's spare ROM socket, which
 leaves banks 4 to 7 as sideways RAM for the Super Art Master disc to
-`*SRLOAD` its application ROMs into. The Super Art application ROMs on that
-disc are not in the library.
+`*SRLOAD` its application ROMs into.
+
+The AMX software is in the library too, keyed to the hardware (2026-12-06).
+The Model B discs AMX Art, Super Art, Paintpot, Desk and Database each
+require the mouse and the Super ROM 3.41, and are offered on the B family
+and B+; the library's reasons read "Needs the AMX Mouse fitted" and "Needs
+the AMX Super ROM 3.41 ROM" when either is missing. AMX Super Art (Master)
+requires only the mouse: its boot file `*SRLOAD`s its own driver and the
+Super Art ROMs into banks W to Z, so on a Master with the AMX ROM already
+fitted the boot file skips that load and the disc gives the ROM's plain
+`*ART` without Super Art's options. Pagemaker Plus is a two-ROM set,
+`amx-pagemaker-plus_1_7`, the program and its support ROM, which puts its
+own handler on IRQ1V and so needs neither the Super ROM nor, strictly, the
+mouse (the cursor keys and f0 work it); its utilities and fonts discs are
+library items that require the set and the mouse, and their descriptions
+say that the disc is not the program. MAX Desktop 1.2 is a language ROM
+with its own CB1/CB2 handler, needing neither the mouse nor the Super ROM,
+and keeps its pointer in its own words (x two bytes, y one byte, in pixels,
+y counting down the screen), which its sidecar gives. Where a program keeps
+only the driver's position (Art, Super Art, Desk, Database, Pagemaker) the
+ROM sidecar's entry already covers it; Paintpot's own clamped copy has an
+entry of its own. The images are the ROM Library's known-good ones where it
+has them, which each sidecar's `source` cites. AMX Design 1.00 stays out:
+it is a 32K PALPROM whose halves switch on reads of &BFxx, a device Beebium
+does not model.
 
 ## Trying it by hand
 
