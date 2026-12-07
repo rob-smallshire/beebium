@@ -116,11 +116,12 @@ final class KeyboardClient: ObservableObject, Disconnectable {
 
     /// The deliberate-press hold on the host Break key: the key must stay down
     /// this long before the machine's Break line is asserted, so a brush of
-    /// Option+F12 does not reset the machine. Read once from
-    /// BEEBIUM_BREAK_HOLD_MS (default 250; 0 fires at once, as before) and
+    /// Option+F12 does not reset the machine. Off by default (0: Break fires at
+    /// the press, as it always had); set BEEBIUM_BREAK_HOLD_MS to a value in
+    /// milliseconds to try the hold. Unset or malformed means 0. Read once and
     /// logged so a run records the value it used.
     static let breakHoldMilliseconds: UInt64 = {
-        let defaultMs: UInt64 = 250
+        let defaultMs: UInt64 = 0
         let raw = ProcessInfo.processInfo.environment["BEEBIUM_BREAK_HOLD_MS"]
         let ms = raw.flatMap(UInt64.init) ?? defaultMs
         Logger(subsystem: "com.beebium", category: "keyboard")
