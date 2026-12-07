@@ -190,10 +190,11 @@ On Linux the Alt had to go (#339): Ctrl+Break was Ctrl+Alt+F12, the
 virtual-terminal switch on X11 and most Wayland compositors, which drops the
 user out of the desktop, and on the Pi 400's keyboard F12 is already the Fn
 chord. One entry covers the Pi and a standard keyboard alike, so the keyboard
-view shows one Break row. The Linux client's guard against a stray press is
-not a chord but a hold: Break fires only once F12 has been held a short
-time (250 ms by default while this is under trial, `BEEBIUM_BREAK_HOLD_MS`
-to vary it, 0 for none), and a shorter press does nothing. The `keyboard`
+view shows one Break row. In place of the chord both clients can guard
+against a stray press with a hold: Break fires only once its key has been
+held a short time, and a shorter press does nothing. The hold is off by
+default (0 ms) while it is on trial; `BEEBIUM_BREAK_HOLD_MS` sets it in
+milliseconds. The `keyboard`
 predicate's class table above still decides what the keyboard view shows and
 what the Pi-only entries of other mappings apply to. The predicates of this
 table are the ones every client implements; the paragraph below is about
