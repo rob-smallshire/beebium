@@ -112,6 +112,34 @@ final class KeyboardClient: ObservableObject, Disconnectable {
     /// short-lived watch in `waitUntilTypingComplete`.)
     private var typingStatusCall: ServerStreamingCall<Beebium_WatchTypingStatusRequest, Beebium_TypingStatus>?
 
+    // MARK: - Break hold
+
+    /// The deliberate-press hold on the host Break key: the key must stay down
+    /// this long before the machine's Break line is asserted, so a brush of
+    /// Option+F12 does not reset the machine. Read once from
+    /// BEEBIUM_BREAK_HOLD_MS (default 250; 0 fires at once, as before) and
+    /// logged so a run records the value it used.
+    static let breakHoldMilliseconds: UInt64 = {
+        let defaultMs: UInt64 = 250
+        let raw = ProcessInfo.processInfo.environment["BEEBIUM_BREAK_HOLD_MS"]
+        let ms = raw.flatMap(UInt64.init) ?? defaultMs
+        Logger(subsystem: "com.beebium", category: "keyboard")
+            .notice("Break hold = \(ms, privacy: .public) ms\(ms == 0 ? " (fire at once)" : "", privacy: .public)")
+        return ms
+    }()
+
+    /// The timing decision for the host Break key. See `BreakHold`.
+    private var breakHold = BreakHold(fireImmediately: KeyboardClient.breakHoldMilliseconds == 0)
+
+    /// The host key code currently driving the Break hold, so its key-up is
+    /// recognised. The host Break key bypasses `pressedKeys`: the hold owns its
+    /// whole lifecycle.
+    private var breakHoldKeyCode: UInt16?
+
+    /// The pending hold timer: a `.armHold` schedules it, an up or a disconnect
+    /// cancels it. Cancelled so a late fire never asserts Break after release.
+    private var breakHoldTask: Task<Void, Never>?
+
     // MARK: - Caps Lock Sync
 
     /// Connect to the keyboard service using an existing channel
@@ -123,6 +151,9 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         bbcShiftIsDown = false
         bbcCtrlIsDown = false
         sendTail = nil
+        cancelBreakHoldTimer()
+        breakHold = BreakHold(fireImmediately: Self.breakHoldMilliseconds == 0)
+        breakHoldKeyCode = nil
 
         // Initialize disabled key sound (Funk)
         if disabledKeySoundID == 0 {
@@ -140,6 +171,10 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         // reconnecting to an already-ready machine syncs at once.
         startWatchingTypingStatus()
 
+        // Force the one-time read and log of the Break hold now, so a run
+        // records the hold it is using before the first Break.
+        _ = Self.breakHoldMilliseconds
+
         print("[KeyboardClient] Connected to keyboard service")
     }
 
@@ -155,6 +190,13 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         typingStatusCall = nil
         readiness.reset()
         guestReady = false
+
+        // Drop any Break hold in flight. Ending the stream releases every
+        // server-side button, so no Break-up need go on the wire here; just
+        // cancel the timer and clear the local state.
+        cancelBreakHoldTimer()
+        breakHold = BreakHold(fireImmediately: Self.breakHoldMilliseconds == 0)
+        breakHoldKeyCode = nil
 
         // Clean up disabled key sound
         if disabledKeySoundID != 0 {
@@ -179,7 +221,7 @@ final class KeyboardClient: ObservableObject, Disconnectable {
     /// about -- once the window is no longer key, it must be false, or whatever
     /// is still down stays down on the BBC.
     var hasKeysHeld: Bool {
-        !pressedKeys.isEmpty || bbcShiftIsDown || bbcCtrlIsDown
+        !pressedKeys.isEmpty || bbcShiftIsDown || bbcCtrlIsDown || breakHold.isActive
     }
 
     /// Release every key and modifier currently held on the emulated keyboard,
@@ -198,6 +240,9 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         pressedKeys.removeAll()
         bbcShiftIsDown = false
         bbcCtrlIsDown = false
+        // A host Break in flight ends too: a pending hold is cancelled (nothing
+        // was sent), an asserted Break is released.
+        endHostBreak()
     }
 
     /// Reconcile the held host modifier keys to the host's current modifier
@@ -338,6 +383,14 @@ final class KeyboardClient: ObservableObject, Disconnectable {
                   + " bbcShift=\(resolved.bbcShift) bbcCtrl=\(resolved.bbcCtrl)"
                   + " fromCharMap=\(resolved.fromCharacterMapping)"
                   + " (mapping=\(mapping.name))")
+            // The host Break key (Option+F12) goes through the deliberate-press
+            // hold, not the matrix machinery: it bypasses pressedKeys and asserts
+            // Break only after the hold. The Touch Bar and programmatic Break
+            // paths are unaffected (they do not reach here).
+            if resolved.isBreak, input.source == .physicalKeyboard {
+                hostBreakDown(keyCode: input.keyCode)
+                return
+            }
             press(
                 id: .host(input.keyCode),
                 ikNumber: resolved.ikNumber,
@@ -363,7 +416,73 @@ final class KeyboardClient: ObservableObject, Disconnectable {
     /// Handle a key up event
     /// - Parameter input: The key input event
     func keyUp(input: KeyInput) {
+        // The host Break key is owned by the hold, not pressedKeys.
+        if input.keyCode == breakHoldKeyCode {
+            hostBreakUp()
+            return
+        }
         release(id: .host(input.keyCode))
+    }
+
+    // MARK: - Break hold
+
+    /// The host Break key went down: remember which key it is and start (or, at
+    /// a zero hold, skip) the hold. Nothing reaches the machine until the hold
+    /// elapses, so a brush of the key resets nothing.
+    private func hostBreakDown(keyCode: UInt16) {
+        breakHoldKeyCode = keyCode
+        performBreak(breakHold.receive(.down))
+    }
+
+    /// The host Break key came up: cancel any pending hold and release Break if
+    /// it was asserted. A key-up inside the hold sends nothing.
+    private func hostBreakUp() {
+        breakHoldKeyCode = nil
+        cancelBreakHoldTimer()
+        performBreak(breakHold.receive(.up))
+    }
+
+    /// End a host Break in flight because focus was lost or the client is
+    /// disconnecting: cancel a pending hold, release Break if it was asserted,
+    /// and forget the key. Mirrors `releaseAllKeys` for the matrix keys (R4).
+    private func endHostBreak() {
+        guard breakHold.isActive else { return }
+        breakHoldKeyCode = nil
+        cancelBreakHoldTimer()
+        performBreak(breakHold.receive(.up))
+    }
+
+    /// Carry a hold decision out to the wire (or the timer).
+    private func performBreak(_ output: BreakHold.Output) {
+        switch output {
+        case .armHold:
+            startBreakHoldTimer()
+        case .assert:
+            print("[KBD][break] assert (hold elapsed or zero)")
+            enqueueSend { [weak self] in await self?.sendBreakDown() }
+        case .release:
+            print("[KBD][break] release")
+            enqueueSend { [weak self] in await self?.sendBreakUp() }
+        case .nothing:
+            break
+        }
+    }
+
+    private func startBreakHoldTimer() {
+        cancelBreakHoldTimer()
+        let nanos = Self.breakHoldMilliseconds * 1_000_000
+        print("[KBD][break] arm hold \(Self.breakHoldMilliseconds) ms")
+        breakHoldTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: nanos)
+            guard !Task.isCancelled else { return }
+            guard let self = self else { return }
+            self.performBreak(self.breakHold.receive(.holdElapsed))
+        }
+    }
+
+    private func cancelBreakHoldTimer() {
+        breakHoldTask?.cancel()
+        breakHoldTask = nil
     }
 
     // MARK: - Press / release core
