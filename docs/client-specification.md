@@ -1547,6 +1547,18 @@ input after a reset, so it is exact at any emulation speed and covers a reset
 the client did not initiate. A client must not substitute a wall-clock settle
 delay for it (the macOS client still does, and migrates; see #232).
 
+Between a reset and that edge the client must not drive the guest's Caps Lock
+at all: a connection, a focus change or a lock LED changing while the guest
+is not ready defers the sync to the edge, and never sends a tap. The MOS hands
+a key held during its reset to the filing-system selection, so a Caps Lock
+tap that lands there leaves the machine with no filing system, which is what
+a real machine does with a key held at Break. The scan comes early on a bare
+machine and a second or more after Run with a Tube coprocessor, whose
+parasite initialises first, so the window is wider than it looks (#338, the
+Linux client; the same fault net-booted the L3FS Model B from the macOS
+client in 2026-09). A lock LED changing is not a sync point: the LEDs are for
+reflecting the latches, Shift Lock above all, never for deciding to drive one.
+
 Which locks are host-driven is deliberately per-platform. macOS drives Caps from
 the host and leaves Shift Lock guest-only; a client on a host with a real Shift
 Lock could drive both.
@@ -1561,7 +1573,8 @@ Conformance:
   from the keyboard service, not the filtered LED, for sync and automation; the
   machine is authoritative and the client adopts rather than fights on reset; tap
   only on disagreement; sync after boot or reset on the `guest_ready` edge, not
-  on a wall-clock delay.
+  on a wall-clock delay; send no tap between a reset and that edge, whatever
+  else happens meanwhile; a lock LED changing is not a sync point.
 - LATITUDE: which locks are host-driven (per platform); the toggle timing.
 - MACOS-ONLY: Caps host-driven and Shift guest-only; detecting the host Caps
   toggle; the known limits (a client cannot read the host Caps state while
