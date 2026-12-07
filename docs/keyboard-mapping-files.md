@@ -178,24 +178,26 @@ host with a Pi 400 keyboard and an external keyboard has both classes
 attached, so entries for either apply, and the keyboard view shows both.
 
 ```json
-{ "code": "F12", "with": ["Alt"], "when": { "keyboard": "standard" },
+{ "code": "F12", "with": ["Alt"], "when": { "platform": ["macOS", "windows"] },
                  "bbc": { "key": "Break", "action": "Break" } },
-{ "code": "F12", "when": { "keyboard": "pi-internal" },
+{ "code": "F12", "when": { "platform": "linux" },
                  "bbc": { "key": "Break", "action": "Break" } }
 ```
 
-This is Break in every built-in: guarded by Alt on a standard keyboard, so a
-stray F12 does not reset the machine, and on plain F12 on the Pi keyboard,
-where the Fn chord is already the guard and the Alt would put Ctrl+Break on
-the virtual-terminal switch. The predicates of this table are the ones every
-client implements; the paragraph below is about predicates not yet listed.
-
-Until the macOS client implements `keyboard` (#281), the built-ins carry the
-Alt+F12 entry without a `when`, and only the plain F12 entry is conditional
-on `pi-internal`. A client that does not know the predicate then keeps
-Alt+F12 Break, and a Pi 400's keyboard view shows Break twice, on F12 and on
-Alt+F12, both true. When every client knows the predicate, the built-ins
-take the two-entry form above and the view shows one Break row.
+This is Break in every built-in: Alt+F12 on macOS and Windows, where the
+Alt guards against a stray F12, and plain F12 on Linux on every keyboard.
+On Linux the Alt had to go (#339): Ctrl+Break was Ctrl+Alt+F12, the
+virtual-terminal switch on X11 and most Wayland compositors, which drops the
+user out of the desktop, and on the Pi 400's keyboard F12 is already the Fn
+chord. One entry covers the Pi and a standard keyboard alike, so the keyboard
+view shows one Break row. The Linux client's guard against a stray press is
+not a chord but a hold: Break fires only once F12 has been held a short
+time (250 ms by default while this is under trial, `BEEBIUM_BREAK_HOLD_MS`
+to vary it, 0 for none), and a shorter press does nothing. The `keyboard`
+predicate's class table above still decides what the keyboard view shows and
+what the Pi-only entries of other mappings apply to. The predicates of this
+table are the ones every client implements; the paragraph below is about
+predicates not yet listed.
 
 A predicate the client does not know (a name this document does not list,
 or a value of a shape it does not describe) does not hold. So an entry with
@@ -296,7 +298,7 @@ user's stored choice carries across clients:
 
 | `id` (last group) | Name | What it is |
 |-------------------|------|------------|
-| `...0001` | Logical | The positional map of a modern keyboard onto the BBC keyboard, character mapping on, Caps Lock synchronisation on. This is the mapping every client treats as the default and active one, so its id must not change. The physical entries cover the keys whose position matters (cursor keys, function keys, Escape, Shift, Ctrl, Delete, Copy on F11, Break on Alt+F12); everything else comes through character mapping so that any host layout types correctly. |
+| `...0001` | Logical | The positional map of a modern keyboard onto the BBC keyboard, character mapping on, Caps Lock synchronisation on. This is the mapping every client treats as the default and active one, so its id must not change. The physical entries cover the keys whose position matters (cursor keys, function keys, Escape, Shift, Ctrl, Delete, Copy on F11, Break on Alt+F12 on macOS and Windows and on plain F12 on Linux); everything else comes through character mapping so that any host layout types correctly. |
 | `...0002` | Thrust | Game mapping |
 | `...0003` | Snapper | Game mapping |
 | `...0004` | Arcadians | Game mapping |
@@ -307,9 +309,9 @@ The ids are UUIDs of the form `00000000-0000-0000-0000-00000000000N`. The
 game mappings keep the ids they ship with today, converted to version 2. User
 mappings are copies with fresh ids.
 
-Break is on Alt+F12 (Option+F12 on macOS) in every built-in on a standard
-keyboard, and on plain F12 (Fn+F2) on the Raspberry Pi 400 keyboard,
-by the two `when.keyboard` entries of 3.5. F11 is the BBC Copy key in the
+Break is on Option+F12 on macOS and Alt+F12 on Windows, and on plain F12 on
+Linux on every keyboard, the Raspberry Pi 400's (Fn+F2) included, by the two
+`when.platform` entries of 3.5 (#339). F11 is the BBC Copy key in the
 Logical mapping and is the desktop full-screen key under the KDE conventions
 the Linux client follows, so it is not Break anywhere.
 
