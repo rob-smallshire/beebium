@@ -23,7 +23,8 @@ void TubeUla::reset()
 {
     control_flags_ = 0;
     host_bus_latch_ = 0;
-    coprocessor_bus_latch_ = 0;
+    // The parasite's bus latch survives HRST: a reset that finds R3 P-to-H
+    // empty fills it from this latch (#329, see soft_reset()).
     counters_.reset();
     soft_reset();
 }
@@ -55,16 +56,16 @@ void TubeUla::soft_reset()
     r3_h2p_.count = 0;
     r3_h2p_.pending = false;
 
-    // R3 P-to-H keeps its two data latches through the reset (issue #329): on
-    // the real chip the host's first read after a reset returns the byte the
-    // parasite last wrote. Only the count is forced to one, with the head at
-    // the slot the parasite wrote last (tail ^ 1), so that newest byte is read
-    // first; the one byte also prevents a spurious PNMI on reset, as before.
-    // The bytes are zero only from construction -- real power-on contents are
-    // indeterminate. The slot is this one line: point the head at r3_p2h_.tail
-    // for the oldest byte, or seed it from coprocessor_bus_latch_ for the
-    // parasite's bus latch, if #329's open questions settle either way.
-    r3_p2h_.head = r3_p2h_.tail ^ 1;
+    // R3 P-to-H is left holding exactly one byte after a reset, as measured on
+    // a real ARM Evaluation System (issue #329): if the register holds data,
+    // the oldest byte is kept and the rest dropped; if it is empty, it takes
+    // the last byte the parasite put on the Tube through any register, its
+    // bus latch. The byte also prevents a spurious PNMI on reset, as before.
+    // The latch is zero only from construction -- real power-on contents are
+    // indeterminate.
+    if (r3_p2h_.count == 0)
+        r3_p2h_.data[r3_p2h_.head] = coprocessor_bus_latch_;
+    r3_p2h_.tail = r3_p2h_.head ^ 1;
     r3_p2h_.count = 1;
     r3_p2h_.pending = true;
 

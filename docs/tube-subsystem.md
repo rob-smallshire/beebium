@@ -148,12 +148,15 @@ Interrupts clear by removing the cause.
 
 HRST clears all control flags, purges every register, and asserts PRST.
 Register 3 coprocessor-to-host is left holding one valid byte so that PNMI
-does not fire immediately. That byte is not insignificant: the register's
-two data latches survive the reset, only the count is forced to one, and the
-host's first read returns the byte the coprocessor last wrote to register 3
-(#329, measured twice on a real ARM Evaluation System with a Master 128 host:
-`&88` after the host had drained an `&88`, `&33` with one byte waiting, `&44`
-with `&33` then `&44` waiting, `&0D` in two-byte mode). Only a freshly
+does not fire immediately. That byte is not insignificant. If the register
+holds data at the reset, the oldest byte is kept and the rest dropped; if it
+is empty, it takes the last byte the coprocessor put on the Tube through any
+register, its data bus latch, which the reset leaves alone (#329, measured by
+James Sargent on a real ARM Evaluation System with a Master 128 host: `&33`
+with one byte waiting; `&44` with `&44` then `&55` waiting, and the register
+empty after it; `&88` and `&0D` with the register drained, those being the
+last bytes the coprocessor wrote to register 2, OSBYTE's A and the CR ending
+`*CODE 0`, where the last register 3 byte was `&BB`). Only a freshly
 constructed ULA reads `&00` there; the real latch's power-on contents are
 indeterminate. The T flag performs the same purge but preserves P, V, M, J,
 I and Q. The host's reset line propagates
