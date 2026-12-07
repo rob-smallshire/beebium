@@ -62,14 +62,14 @@ Qt::KeyboardModifiers live_modifiers(const QKeyEvent& event) {
 }
 
 bool starts_selection(HostModifiers held) {
-    return (held & MODIFIER_ALT) != 0;
+    return (held & (MODIFIER_ALT | MODIFIER_META)) != 0;
 }
 
 Interpretation interpretation_for(HostModifiers held) {
     if (held & MODIFIER_SHIFT) {
         return Interpretation::anywhere;
     }
-    if (held & MODIFIER_META) {
+    if ((held & MODIFIER_ALT) && (held & MODIFIER_META)) {
         return Interpretation::columns;
     }
     return Interpretation::rows;

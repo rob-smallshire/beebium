@@ -78,7 +78,7 @@ bool DisplayWidget::event(QEvent* event) {
     // shortcut uses it: on a BBC Micro, CTRL with a letter is typing.
     if (event->type() == QEvent::ShortcutOverride) {
         const auto& key = *static_cast<QKeyEvent*>(event);
-        // Alt is the selection modifier here, not the menu bar's: a lone
+        // Alt is a selection modifier here, not the menu bar's: a lone
         // Alt or Meta, overridden, never arms the menu bar's keyboard
         // mode, which would take focus at its release. Alt with a
         // mnemonic letter still opens that menu.
@@ -163,7 +163,7 @@ bool DisplayWidget::report_mouse(const QMouseEvent& event, bool selections) {
     sample.buttons = (down.testFlag(Qt::LeftButton) ? HOST_BUTTON_LEFT : 0U) |
                      (down.testFlag(Qt::MiddleButton) ? HOST_BUTTON_MIDDLE : 0U) |
                      (down.testFlag(Qt::RightButton) ? HOST_BUTTON_RIGHT : 0U);
-    // Alt is the selection's modifier even where no selection starts; and
+    // Alt and Meta are the selection's even where no selection starts; and
     // while there is one the picture is held still.
     sample.clients = selections || (selection_ && selection_->selecting()) ||
                      (event.type() != QEvent::MouseMove &&

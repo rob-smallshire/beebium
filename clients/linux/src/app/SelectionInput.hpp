@@ -28,11 +28,12 @@ namespace beebium::linux_client {
 class KeyboardInput;
 
 // The display's mouse and keys as a screen text selection reads them
-// (client specification 6.5). A plain drag is the machine's (a future BBC
-// mouse), and a Meta drag the desktop's (it moves the window), so a
-// selection starts on a drag with Alt held. The other modifiers held
-// qualify the interpretation, Shift for anywhere and Meta for columns,
-// Shift winning; Alt and Ctrl qualify nothing. They are read afresh from
+// (client specification 6.5). A plain drag is the machine's (a pointing
+// device), so a selection starts on a drag with Alt or Meta held. Desktops
+// differ over which of the two drags moves the window, and the window never
+// sees the one its desktop takes, so either is the base (#343). Shift
+// qualifies anywhere, Alt and Meta together columns, Shift winning; Ctrl
+// qualifies nothing. The modifiers are read afresh from
 // each event, never remembered from presses and releases, so a release
 // that went elsewhere cannot leave a qualifier behind. Once the drag has
 // begun the modifiers are the selection's and never reach the machine.

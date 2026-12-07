@@ -144,7 +144,7 @@ TEST_CASE("A plain drag is the machine's", "[pointer][window]") {
     live.mouse(QEvent::MouseMove);
     SECTION("plain") { live.drag(Qt::NoModifier); }
     SECTION("Shift") { live.drag(Qt::ShiftModifier); }
-    SECTION("Meta") { live.drag(Qt::MetaModifier); }
+    SECTION("Ctrl") { live.drag(Qt::ControlModifier); }
     const auto events = live.received();
     REQUIRE(events.size() == 4);
     CHECK(events[0].has_position());
@@ -155,10 +155,11 @@ TEST_CASE("A plain drag is the machine's", "[pointer][window]") {
     CHECK(live.server.pointers.streams_finished == 1);
 }
 
-TEST_CASE("An Alt drag is the selection's, and so is the click that ends it",
+TEST_CASE("An Alt or Meta drag is the selection's, and so is the click that ends it",
           "[pointer][window][selection]") {
     PointerWindow live;
-    live.drag(Qt::AltModifier);
+    SECTION("Alt") { live.drag(Qt::AltModifier); }
+    SECTION("Meta") { live.drag(Qt::MetaModifier); }
     REQUIRE(live.display().frozen());
     live.mouse(QEvent::MouseMove);  // the picture is held still
     live.drag(Qt::NoModifier);

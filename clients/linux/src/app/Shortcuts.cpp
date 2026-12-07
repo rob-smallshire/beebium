@@ -56,6 +56,21 @@ bool raspberry_pi_desktop_session() {
             QFileInfo::exists(QStringLiteral("/usr/share/xsessions/rpd-x.desktop")));
 }
 
+bool selection_meta_first(const QString& xdg_current_desktop) {
+    for (const QString& name : xdg_current_desktop.split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
+        for (const char* alt_drags : {"X-Cinnamon", "XFCE", "MATE"}) {
+            if (name.compare(QLatin1String(alt_drags), Qt::CaseInsensitive) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool selection_meta_first() {
+    return selection_meta_first(environment("XDG_CURRENT_DESKTOP"));
+}
+
 QList<QKeySequence> session_shortcuts(const QKeySequence& meta_form,
                                       const QKeySequence& other_form, bool meta_first) {
     return meta_first ? QList<QKeySequence>{meta_form, other_form}

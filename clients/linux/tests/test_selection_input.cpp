@@ -80,25 +80,29 @@ constexpr quint32 XKB_LEFT_META = 125 + 8;
 
 }  // namespace
 
-TEST_CASE("Alt starts a selection, whatever else is held; nothing else does",
+TEST_CASE("Alt or Meta starts a selection, whatever else is held; nothing else does",
           "[selection][input]") {
     CHECK(starts_selection(MODIFIER_ALT));
+    CHECK(starts_selection(MODIFIER_META));
     CHECK(starts_selection(MODIFIER_ALT | MODIFIER_META));
     CHECK(starts_selection(MODIFIER_ALT | MODIFIER_SHIFT));
+    CHECK(starts_selection(MODIFIER_SHIFT | MODIFIER_META));
     CHECK_FALSE(starts_selection(0));
-    CHECK_FALSE(starts_selection(MODIFIER_META));
     CHECK_FALSE(starts_selection(MODIFIER_CONTROL));
-    CHECK_FALSE(starts_selection(MODIFIER_SHIFT | MODIFIER_META));
+    CHECK_FALSE(starts_selection(MODIFIER_SHIFT));
+    CHECK_FALSE(starts_selection(MODIFIER_CONTROL | MODIFIER_SHIFT));
 }
 
-TEST_CASE("Shift qualifies anywhere, Meta columns, Shift winning; Alt and Ctrl nothing",
+TEST_CASE("Shift qualifies anywhere, Alt and Meta together columns, Shift winning",
           "[selection][input]") {
     CHECK(interpretation_for(0) == Interpretation::rows);
     CHECK(interpretation_for(MODIFIER_ALT) == Interpretation::rows);
+    CHECK(interpretation_for(MODIFIER_META) == Interpretation::rows);
     CHECK(interpretation_for(MODIFIER_CONTROL) == Interpretation::rows);
-    CHECK(interpretation_for(MODIFIER_META) == Interpretation::columns);
     CHECK(interpretation_for(MODIFIER_ALT | MODIFIER_META) == Interpretation::columns);
     CHECK(interpretation_for(MODIFIER_SHIFT) == Interpretation::anywhere);
+    CHECK(interpretation_for(MODIFIER_ALT | MODIFIER_SHIFT) == Interpretation::anywhere);
+    CHECK(interpretation_for(MODIFIER_META | MODIFIER_SHIFT) == Interpretation::anywhere);
     CHECK(interpretation_for(MODIFIER_ALT | MODIFIER_SHIFT | MODIFIER_META) ==
           Interpretation::anywhere);
 }
@@ -121,12 +125,33 @@ TEST_CASE("A modifier key's own event counts it down on press and up on release"
           Qt::AltModifier);
 }
 
-TEST_CASE("A plain drag is the machine's, and so is a Meta drag", "[selection][input]") {
+TEST_CASE("A plain drag is the machine's, and so is a Ctrl or Shift drag", "[selection][input]") {
     Rig rig;
-    CHECK_FALSE(rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.5, 0.5), Qt::NoModifier)));
-    CHECK_FALSE(rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.5, 0.5), Qt::MetaModifier)));
+    for (const Qt::KeyboardModifiers modifiers :
+         {Qt::KeyboardModifiers(Qt::NoModifier), Qt::KeyboardModifiers(Qt::ControlModifier),
+          Qt::KeyboardModifiers(Qt::ShiftModifier)}) {
+        CHECK_FALSE(rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.5, 0.5), modifiers)));
+    }
     CHECK_FALSE(rig.coordinator->selecting());
     CHECK_FALSE(rig.input->mouse_move(mouse(QEvent::MouseMove, at(0.6, 0.6), Qt::NoModifier)));
+}
+
+TEST_CASE("A Meta drag selects as an Alt drag does, where the desktop leaves it free (#343)",
+          "[selection][input]") {
+    Rig rig;
+    CHECK(rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.2, 0.2), Qt::MetaModifier)));
+    CHECK(rig.coordinator->selecting());
+    CHECK(rig.coordinator->interpretation() == Interpretation::rows);
+    CHECK(rig.input->mouse_move(
+        mouse(QEvent::MouseMove, at(0.5, 0.5), Qt::MetaModifier | Qt::ShiftModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::anywhere);
+    CHECK(rig.input->mouse_move(
+        mouse(QEvent::MouseMove, at(0.6, 0.6), Qt::MetaModifier | Qt::AltModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::columns);
+    CHECK(rig.input->mouse_release(mouse(QEvent::MouseButtonRelease, at(0.6, 0.6), Qt::MetaModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::rows);
+    // Nothing reached the machine.
+    CHECK(rig.wire.events.empty());
 }
 
 TEST_CASE("An Alt drag selects rows; Meta beside it columns, Shift anywhere, as held now",
@@ -184,14 +209,20 @@ TEST_CASE("After release the qualifiers held now preview the reading, Alt none",
 
     CHECK(rig.input->key_release(key(QEvent::KeyRelease, Qt::Key_Alt, XKB_LEFT_ALT, Qt::AltModifier)));
     CHECK(rig.coordinator->interpretation() == Interpretation::rows);
+    // Meta alone is the base, as Alt is: rows.
     CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Meta, XKB_LEFT_META, Qt::MetaModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::rows);
+    CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Alt, XKB_LEFT_ALT, Qt::MetaModifier)));
     CHECK(rig.coordinator->interpretation() == Interpretation::columns);
     CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Shift, XKB_LEFT_SHIFT,
-                                   Qt::MetaModifier | Qt::ShiftModifier)));
+                                   Qt::MetaModifier | Qt::AltModifier | Qt::ShiftModifier)));
     CHECK(rig.coordinator->interpretation() == Interpretation::anywhere);
     CHECK(rig.input->key_release(key(QEvent::KeyRelease, Qt::Key_Shift, XKB_LEFT_SHIFT,
-                                     Qt::MetaModifier | Qt::ShiftModifier)));
+                                     Qt::MetaModifier | Qt::AltModifier | Qt::ShiftModifier)));
     CHECK(rig.coordinator->interpretation() == Interpretation::columns);
+    CHECK(rig.input->key_release(key(QEvent::KeyRelease, Qt::Key_Alt, XKB_LEFT_ALT,
+                                     Qt::MetaModifier | Qt::AltModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::rows);
     CHECK(rig.input->key_release(key(QEvent::KeyRelease, Qt::Key_Meta, XKB_LEFT_META, Qt::MetaModifier)));
     CHECK(rig.coordinator->interpretation() == Interpretation::rows);
     // Alt tapped: still rows, both ways.
@@ -208,9 +239,11 @@ TEST_CASE("A qualifier whose release went elsewhere ends with the next event",
     Rig rig;
     rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.2, 0.2), Qt::AltModifier));
     rig.input->mouse_release(mouse(QEvent::MouseButtonRelease, at(0.6, 0.6), Qt::AltModifier));
-    CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Meta, XKB_LEFT_META, Qt::MetaModifier)));
+    CHECK(rig.input->key_press(
+        key(QEvent::KeyPress, Qt::Key_Meta, XKB_LEFT_META, Qt::AltModifier | Qt::MetaModifier)));
     REQUIRE(rig.coordinator->interpretation() == Interpretation::columns);
-    // Meta's release was never seen; the next key's flags say it is up.
+    // Alt's and Meta's releases were never seen; the next key's flags say
+    // they are up.
     CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier)));
     CHECK(rig.coordinator->interpretation() == Interpretation::anywhere);
     CHECK(rig.input->key_release(key(QEvent::KeyRelease, Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier)));

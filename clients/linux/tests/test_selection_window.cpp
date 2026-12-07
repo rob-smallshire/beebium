@@ -178,9 +178,12 @@ TEST_CASE("The copies sit directly beneath Paste, then the Mode 7 choice",
     REQUIRE(copy);
     REQUIRE(columns);
     REQUIRE(graphics);
-    CHECK(copy->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+C"))});
+    CHECK(copy->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+C")),
+                                                   QKeySequence(QStringLiteral("Meta+C"))});
     CHECK(columns->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+Meta+C"))});
-    CHECK(graphics->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+Shift+C"))});
+    CHECK(graphics->shortcuts() ==
+          QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+Shift+C")),
+                              QKeySequence(QStringLiteral("Meta+Shift+C"))});
     // Labels only.
     for (const QAction* action : {copy, columns, graphics}) {
         CHECK(action->statusTip().isEmpty());

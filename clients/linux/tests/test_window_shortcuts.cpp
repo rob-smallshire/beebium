@@ -361,7 +361,8 @@ TEST_CASE("A lone Alt tap leaves the keys in the display; Alt with a mnemonic op
     live.window.menuBar()->setStyle(nullptr);
 }
 
-TEST_CASE("Alt+C, Alt+Meta+C and Alt+Shift+C copy from the display and type nothing",
+TEST_CASE("Alt+C or Meta+C, Alt+Meta+C, and Alt+Shift+C or Meta+Shift+C copy from the display "
+          "and type nothing",
           "[shortcuts][window][selection]") {
     LiveWindow live;
     QAction* copy = live.window.findChild<QAction*>(QStringLiteral("copy"));
@@ -370,10 +371,15 @@ TEST_CASE("Alt+C, Alt+Meta+C and Alt+Shift+C copy from the display and type noth
     REQUIRE(copy);
     REQUIRE(columns);
     REQUIRE(graphics);
-    // One binding each, the same on every desktop.
-    CHECK(copy->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+C"))});
+    // The selection's base is Alt or Meta, so are the copies': both forms,
+    // the same on every desktop, Alt shown first away from Cinnamon, Xfce
+    // and MATE (#343).
+    CHECK(copy->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+C")),
+                                                   QKeySequence(QStringLiteral("Meta+C"))});
     CHECK(columns->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+Meta+C"))});
-    CHECK(graphics->shortcuts() == QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+Shift+C"))});
+    CHECK(graphics->shortcuts() ==
+          QList<QKeySequence>{QKeySequence(QStringLiteral("Alt+Shift+C")),
+                              QKeySequence(QStringLiteral("Meta+Shift+C"))});
     // The menu reads the third as Alt+C with Shift.
     CHECK(graphics->text().endsWith(QStringLiteral("\tShift+Alt+C")));
     CHECK_FALSE(copy->text().contains(QLatin1Char('\t')));
@@ -405,6 +411,15 @@ TEST_CASE("Alt+C, Alt+Meta+C and Alt+Shift+C copy from the display and type noth
     press_chord(handle, alt_shift, Qt::Key_C, XKB_C, QStringLiteral("C"));
     CHECK(graphics_copies == 1);
     CHECK(copies == 1);
+    CHECK(column_copies == 1);
+    // The Meta forms.
+    live.window.display().setFocus();
+    press_chord(handle, META, Qt::Key_C, XKB_C, QStringLiteral("c"));
+    CHECK(copies == 2);
+    live.window.display().setFocus();
+    press_chord(handle, META_SHIFT, Qt::Key_C, XKB_C, QStringLiteral("C"));
+    CHECK(graphics_copies == 2);
+    CHECK(copies == 2);
     CHECK(column_copies == 1);
 
     // Give any stray key time to arrive: only the H typed after is there,

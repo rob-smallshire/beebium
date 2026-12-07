@@ -46,6 +46,15 @@ bool raspberry_pi_desktop_session(const QString& desktop_session,
 // The same, from this process's environment and the installed sessions.
 bool raspberry_pi_desktop_session();
 
+// Whether the copies of the screen's text show their Meta form first (#343):
+// on the desktops whose window manager moves a window on an Alt drag,
+// Cinnamon, Xfce and MATE, named in XDG_CURRENT_DESKTOP (a colon-separated
+// list: X-Cinnamon, XFCE, MATE), where the Meta drag is the one that reaches
+// the window; elsewhere Alt. Both forms are bound everywhere.
+bool selection_meta_first(const QString& xdg_current_desktop);
+// The same, from this process's environment.
+bool selection_meta_first();
+
 // An action's forms, the one the menu shows first.
 QList<QKeySequence> session_shortcuts(const QKeySequence& meta_form,
                                       const QKeySequence& other_form, bool meta_first);

@@ -588,11 +588,12 @@ void MainWindow::build_menus() {
             [paste_action](bool pasting) { paste_action->setEnabled(!pasting); });
     // Directly beneath Paste, the three copies of the screen's text (6.5),
     // as the macOS client's: each copies the selection in its reading, or
-    // with none the whole screen. Alt is the selection modifier, so the
-    // copies carry it with the selection's own qualifiers: Alt+C, Alt+Meta+C
-    // for columns (Option+Command+C on macOS), Alt+Shift+C for anywhere,
-    // one binding each on every desktop. They work in immersive
-    // presentation too, the menu bar hidden.
+    // with none the whole screen. Alt or Meta is the selection's base, so
+    // the copies carry it with the selection's own qualifiers: Alt+C or
+    // Meta+C, Alt+Meta+C for columns (Option+Command+C on macOS), Alt+Shift+C
+    // or Meta+Shift+C for anywhere, every form on every desktop, the menu
+    // showing the base the desktop leaves free (#343). They work in
+    // immersive presentation too, the menu bar hidden.
     const auto add_copy = [this, edit](const QString& text, Interpretation interpretation,
                                        const QString& object_name) {
         QAction* action = edit->addAction(text);
@@ -614,15 +615,20 @@ void MainWindow::build_menus() {
     };
     QAction* copy_action = add_copy(tr("&Copy"), Interpretation::rows, QStringLiteral("copy"));
     copy_action->setIcon(QIcon::fromTheme(QStringLiteral("edit-copy")));
-    copy_action->setShortcut(QKeySequence(QStringLiteral("Alt+C")));
+    static const bool meta_first = selection_meta_first();
+    copy_action->setShortcuts(session_shortcuts(QKeySequence(QStringLiteral("Meta+C")),
+                                                 QKeySequence(QStringLiteral("Alt+C")), meta_first));
     QAction* columns_action =
         add_copy(tr("Copy as Co&lumns"), Interpretation::columns, QStringLiteral("copyAsColumns"));
     columns_action->setShortcut(QKeySequence(QStringLiteral("Alt+Meta+C")));
     QAction* graphics_action = add_copy(tr("Copy Text from &Graphics"), Interpretation::anywhere,
                                         QStringLiteral("copyTextFromGraphics"));
-    graphics_action->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+C")));
-    // Read as Alt+C with Shift, the copy it varies.
-    show_shortcut_as(graphics_action, QStringLiteral("Shift+Alt+C"));
+    graphics_action->setShortcuts(
+        session_shortcuts(QKeySequence(QStringLiteral("Meta+Shift+C")),
+                          QKeySequence(QStringLiteral("Alt+Shift+C")), meta_first));
+    // Read as Copy's shortcut with Shift, the copy it varies.
+    show_shortcut_as(graphics_action,
+                     meta_first ? QStringLiteral("Shift+Meta+C") : QStringLiteral("Shift+Alt+C"));
     // How the copies read a Mode 7 byte: a setting they obey, not a fourth
     // copy. Shared by every window, so shown afresh as the menu opens.
     edit->addSeparator();

@@ -61,6 +61,19 @@ TEST_CASE("A shortcut shown as written replaces Qt's rendering and keeps the bin
     CHECK(action.text() == QStringLiteral("Copy Text from &Graphics\tShift+Alt+C"));
 }
 
+TEST_CASE("The copies show Meta first where the desktop takes Alt-drag, Alt first elsewhere (#343)",
+          "[shortcuts]") {
+    for (const char* desktop : {"X-Cinnamon", "XFCE", "MATE", "x-cinnamon", "ubuntu:X-Cinnamon"}) {
+        INFO(desktop);
+        CHECK(selection_meta_first(QString::fromLatin1(desktop)));
+    }
+    for (const char* desktop : {"", "GNOME", "ubuntu:GNOME", "KDE", "labwc:wlroots", "ULTIMATE",
+                                "Cinnamonish"}) {
+        INFO(desktop);
+        CHECK_FALSE(selection_meta_first(QString::fromLatin1(desktop)));
+    }
+}
+
 TEST_CASE("An action's Meta form comes first on the Raspberry Pi Desktop, last elsewhere",
           "[shortcuts]") {
     const QKeySequence meta(QStringLiteral("Meta+K"));
