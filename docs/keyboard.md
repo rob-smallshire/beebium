@@ -161,8 +161,10 @@ Beebium implements synchronization at five points:
 1. **User Keypress** - When `flagsChanged` detects Mac Caps Lock toggle, send a simulated key press to the BBC
 2. **Window Focus** - When window becomes key, compare states and sync if different
 3. **Frontend Connection** - After gRPC connect, sync immediately (core may already be running)
-4. **MOS Boot** - On first "caps-lock-led" indicator update, sync states
+4. **Guest Ready** - On the rising edge of `guest_ready` from `KeyboardService.WatchTypingStatus`, which fires after any boot or reset (including Ctrl-Break and a reset the client did not initiate). This replaces the earlier wall-clock settle delay and the LED-triggered boot sync (#232)
 5. **Sync Enabled** - When user enables sync via sidebar checkbox, sync immediately
+
+Between a reset and that `guest_ready` edge the client drives nothing: points 1-3 and 5 all defer to the edge while the guest is not ready, and no tap is sent. The MOS hands a key held during its reset to the filing-system selection, so a Caps Lock tap landing there would leave the machine with no filing system -- the window is wide with a Tube coprocessor, whose parasite initialises before the MOS scans (spec 7.3, #232/#338). A lock LED changing is not a sync point: the LEDs only reflect the latches (Shift Lock above all).
 
 ### Implementation Details
 

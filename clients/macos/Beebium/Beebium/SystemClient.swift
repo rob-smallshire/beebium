@@ -115,8 +115,10 @@ final class SystemClient: ObservableObject, Disconnectable {
     @Published private(set) var liveness: Liveness = .active
 
     /// Bumped each time the server reports a machine reset (Break, Ctrl-Break,
-    /// Reset RPC, power-on). Observed as the trigger to resync the locks after a
-    /// reset (issue #73). `lastResetKind` carries whether it was soft or hard.
+    /// Reset RPC, power-on). `lastResetKind` carries whether it was soft or hard.
+    /// It no longer drives the Caps Lock resync: that follows the rising edge of
+    /// guest readiness in KeyboardClient (#232), which covers every reset. Kept
+    /// as a reset signal for other observers.
     @Published private(set) var machineResetToken: Int = 0
     @Published private(set) var lastResetKind: Beebium_ResetKind = .unspecified
 

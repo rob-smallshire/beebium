@@ -1545,7 +1545,8 @@ The "guest ready" sync point is the `guest_ready` edge of
 `KeyboardService.WatchTypingStatus`: it rises when the MOS first asks for
 input after a reset, so it is exact at any emulation speed and covers a reset
 the client did not initiate. A client must not substitute a wall-clock settle
-delay for it (the macOS client still does, and migrates; see #232).
+delay for it (both the macOS and Linux clients drive Caps Lock on this edge;
+#232, #338).
 
 Between a reset and that edge the client must not drive the guest's Caps Lock
 at all: a connection, a focus change or a lock LED changing while the guest

@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -96,6 +96,22 @@ final class KeyboardClient: ObservableObject, Disconnectable {
     /// Cached SystemSoundID for disabled key sound
     private var disabledKeySoundID: SystemSoundID = 0
 
+    /// Whether the guest has asked the MOS for input since its last reset
+    /// (`TypingStatus.guest_ready`). Published so the window can gate its own
+    /// sync points on it. Caps Lock is driven host -> guest only at this
+    /// value's rising edge and never while it is false (#232); the edge is
+    /// itself the sync point after any boot or reset.
+    @Published private(set) var guestReady: Bool = false
+
+    /// Folds the typing stream's `guest_ready` into the published state and
+    /// reports the rising edge. See `GuestReadinessTracker`.
+    private var readiness = GuestReadinessTracker()
+
+    /// The persistent `WatchTypingStatus` subscription that feeds `guestReady`.
+    /// Opened on connect, cancelled on disconnect. (The paste path opens its own
+    /// short-lived watch in `waitUntilTypingComplete`.)
+    private var typingStatusCall: ServerStreamingCall<Beebium_WatchTypingStatusRequest, Beebium_TypingStatus>?
+
     // MARK: - Caps Lock Sync
 
     /// Connect to the keyboard service using an existing channel
@@ -118,6 +134,12 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         // any observer's re-triggered work sees a usable client.
         isConnected = true
 
+        // Watch the guest's input readiness so Caps Lock is synced on its
+        // rising edge (boot, and every reset) rather than after a wall-clock
+        // settle (#232). A fresh stream reports the current readiness first, so
+        // reconnecting to an already-ready machine syncs at once.
+        startWatchingTypingStatus()
+
         print("[KeyboardClient] Connected to keyboard service")
     }
 
@@ -126,6 +148,13 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         // Drain everything through the same serialised send queue so the
         // wire sees the releases in a coherent order.
         enqueueReleaseOfEverythingHeld()
+
+        // Stop watching readiness and lower it, so a reconnect re-arms the
+        // edge and syncs Caps Lock afresh for the new session.
+        typingStatusCall?.cancel(promise: nil)
+        typingStatusCall = nil
+        readiness.reset()
+        guestReady = false
 
         // Clean up disabled key sound
         if disabledKeySoundID != 0 {
@@ -534,14 +563,52 @@ final class KeyboardClient: ObservableObject, Disconnectable {
 
     // MARK: - Caps Lock Synchronization
 
+    /// Subscribe to `WatchTypingStatus` for the life of the connection, folding
+    /// its `guest_ready` into `guestReady` and syncing Caps Lock on each rising
+    /// edge (#232). The server pushes when readiness changes and reports the
+    /// current value first, so a boot, every reset, and a reconnect to an
+    /// already-ready machine each produce the edge the sync needs.
+    private func startWatchingTypingStatus() {
+        guard let client = client else { return }
+        readiness.reset()
+        guestReady = false
+        typingStatusCall = client.watchTypingStatus(Beebium_WatchTypingStatusRequest()) { [weak self] status in
+            // The handler runs off the main actor; hop back before touching
+            // state. Statuses are delivered in order on the stream, and the
+            // main actor is serial, so the folds stay ordered.
+            Task { @MainActor [weak self] in
+                self?.applyTypingStatus(status)
+            }
+        }
+    }
+
+    /// Fold one typing status into the readiness state, syncing Caps Lock when
+    /// the guest has just become ready. `guestReady` is updated before the sync
+    /// so the sync's own readiness gate lets it through.
+    private func applyTypingStatus(_ status: Beebium_TypingStatus) {
+        let rose = readiness.update(guestReady: status.guestReady)
+        guestReady = readiness.ready
+        guard rose else { return }
+        print("[KBD][capsLock.sync] guest became ready -> syncing Caps Lock host->guest")
+        syncCapsLockState(macCapsLockIsOn: NSEvent.modifierFlags.contains(.capsLock))
+    }
+
     /// Handle user pressing Mac Caps Lock key (from flagsChanged event)
     func handleCapsLockToggle() {
         let enabled = mappingManager?.isCapsLockSyncEnabled == true
-        print("[KBD][capsLock.toggle] syncEnabled=\(enabled) connected=\(isConnected)")
+        print("[KBD][capsLock.toggle] syncEnabled=\(enabled) connected=\(isConnected)"
+              + " guestReady=\(guestReady)")
         guard enabled else { return }
         guard isConnected else {
             // No client to send to; the per-channel connect() will publish
             // isConnected=true and ContentView re-runs the sync.
+            return
+        }
+        guard guestReady else {
+            // Between a reset and readiness the guest takes a held key for its
+            // filing-system selection (#232); do nothing now and let the
+            // readiness edge sync Caps Lock to the host's then-current state.
+            print("[KBD][capsLock.toggle] guest not ready, deferring to readiness edge")
             return
         }
         pressCapsLock()
@@ -593,6 +660,15 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         // connected.
         guard isConnected else {
             print("[KBD][capsLock.sync] not connected, deferring")
+            return
+        }
+
+        guard guestReady else {
+            // The guest is not yet asking the MOS for input: a key driven now
+            // would be read at its reset as a filing-system selection (#232).
+            // Drive nothing -- not even the latch read -- and let the readiness
+            // edge sync Caps Lock to the host's then-current state.
+            print("[KBD][capsLock.sync] guest not ready, deferring to readiness edge")
             return
         }
 

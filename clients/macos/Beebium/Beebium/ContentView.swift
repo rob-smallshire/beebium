@@ -213,19 +213,6 @@ struct ContentView: View {
     /// Initial sidebar visibility (e.g. from a beebium://…&sidebar=closed launch);
     /// nil leaves the default. Applied once in onAppear.
     let initialShowSidebar: Bool?
-    /// Settle delay before the lock resync runs, measured from a reset trigger
-    /// (connect/boot or a MACHINE_RESET event). The reset event fires before the
-    /// MOS finishes re-initialising the locks, so the caps push waits this long
-    /// to be the last word and not be overwritten. Biased late for the same
-    /// reason the L3FS caps work chose it; overridable via BEEBIUM_CAPS_SYNC_DELAY_MS.
-    static var lockResyncSettleNanos: UInt64 {
-        let defaultMs: UInt64 = 1500
-        if let raw = ProcessInfo.processInfo.environment["BEEBIUM_CAPS_SYNC_DELAY_MS"],
-           let ms = UInt64(raw) {
-            return ms * 1_000_000
-        }
-        return defaultMs * 1_000_000
-    }
     /// Whether this window needs to call Run() after connection (for cores launched with --wait=api).
     /// Initialised from initialNeedsRun in onAppear; reset to false after Run() succeeds.
     @State private var needsRun: Bool = false
@@ -610,10 +597,13 @@ struct ContentView: View {
             audioMixerState.audioClient = audioClient
 
             // Lock handling (issue #73), two distinct concerns:
-            //  - Caps Lock is host -> guest: one resync routine (resyncLocks)
-            //    pushes the host caps into the guest after a settle delay,
-            //    fired by connect (boot) and each MACHINE_RESET event. Boot is
-            //    just the power-on instance of a reset, so both share the path.
+            //  - Caps Lock is host -> guest: KeyboardClient pushes the host caps
+            //    into the guest on the rising edge of guest readiness (its
+            //    WatchTypingStatus subscription), which fires on boot and on
+            //    every reset. Between a reset and that edge no sync drives the
+            //    latch -- a key held then is taken for the filing-system
+            //    selection (#232). The window's own sync points (focus, the
+            //    sync-enabled toggle, the host Caps key) are gated on readiness.
             //  - Shift Lock is guest-only on macOS: the app reflects the guest
             //    shift latch from the lock-LED change signal into lockReconciler
             //    (see the lockLedChangeToken observer). LEDs always show guest.
@@ -794,11 +784,12 @@ struct ContentView: View {
                     await keyboardClient.loadKeyMappings()
                 }
 
-                // Boot is the power-on instance of a reset: resync the locks
-                // (caps host->guest, after the settle) on connect, the same
-                // routine the MACHINE_RESET event fires. The guest shift latch
-                // is reflected continuously via the lockLedChangeToken observer.
-                resyncLocks()
+                // Caps Lock is synced host->guest by KeyboardClient on the
+                // rising edge of guest readiness (its WatchTypingStatus
+                // subscription), which fires on this boot and on every later
+                // reset -- so there is nothing to trigger here (#232). The guest
+                // shift latch is reflected continuously via the
+                // lockLedChangeToken observer.
             } else {
                 // Handle unexpected disconnection (server dropped connection).
                 // IndicatorClient re-arms its lock-LED change detection inside
@@ -830,23 +821,20 @@ struct ContentView: View {
             // A lock LED changed (boot, reset, or another client): re-read the
             // exact guest latch and reflect it into the app's mirror. This is the
             // guest-only Shift Lock reflection (issue #73); caps is displayed the
-            // same way but driven host->guest separately (resyncLocks).
+            // same way but driven host->guest separately, on the readiness edge
+            // (#232). A lock LED change is not a caps sync point (spec 7.3): the
+            // guest's own change of its latch is followed here, not fought.
             Task {
                 if let state = await keyboardClient.currentLockState() {
                     lockReconciler.adoptEmulated(state)
                 }
             }
         }
-        .onChange(of: systemClient.machineResetToken) { _ in
-            // The machine reset (Break etc.): re-align caps host->guest after the
-            // settle, exactly as on connect. The shift reflection follows from
-            // the lock-LED change above.
-            resyncLocks()
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             // The host Caps Lock may have changed while we were unfocused; realign
-            // the guest to it. Immediate (no settle): the machine is already past
-            // boot. syncCapsLockState no-ops if not yet connected or already aligned.
+            // the guest to it. syncCapsLockState no-ops if not yet connected, if
+            // the guest is not ready (the readiness edge syncs then, #232), or if
+            // host and guest already agree.
             keyboardClient.syncCapsLockState(macCapsLockIsOn: NSEvent.modifierFlags.contains(.capsLock))
         }
         .onChange(of: keyboardMappingManager.isCapsLockSyncEnabled) { isEnabled in
@@ -886,20 +874,6 @@ struct ContentView: View {
         let uuid = systemClient.machineUUID
         guard !uuid.isEmpty else { return }
         videoSettingsCache.save(videoSettings.makeSnapshot(), forMachineUUID: uuid)
-    }
-
-    /// The one lock-resync routine, fired by both connect (boot) and a
-    /// MACHINE_RESET event (issue #73). After the settle delay -- so the MOS has
-    /// finished re-initialising the locks and won't overwrite us -- push the
-    /// host Caps Lock into the guest (host->guest; no-op unless enabled and they
-    /// differ). Shift Lock is guest-only on macOS and needs no push here; it is
-    /// reflected from the lock-LED signal. The delay is wall-clock, so a machine
-    /// running well below 1x could want a larger BEEBIUM_CAPS_SYNC_DELAY_MS.
-    private func resyncLocks() {
-        Task {
-            try? await Task.sleep(nanoseconds: Self.lockResyncSettleNanos)
-            keyboardClient.syncCapsLockState(macCapsLockIsOn: NSEvent.modifierFlags.contains(.capsLock))
-        }
     }
 
     /// Toggle the deferred unlink request for this window's machine
