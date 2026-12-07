@@ -1134,9 +1134,10 @@
     },
     {
       "id": "R33",
-      "name": "5: Logical puts Break on Alt+F12",
+      "name": "5: on macOS Logical puts Break on Option+F12",
       "mapping": "Logical.json",
       "event": {
+        "platform": "macOS",
         "code": "F12",
         "modifiers": [
           "Alt"
@@ -1408,7 +1409,7 @@
     },
     {
       "id": "R54",
-      "name": "3.5, 5: on the Pi keyboard Logical puts Break on plain F12",
+      "name": "3.5, 5: on Linux, on the Pi keyboard, Logical puts Break on plain F12",
       "mapping": "Logical.json",
       "event": {
         "platform": "linux",
@@ -1423,7 +1424,7 @@
     },
     {
       "id": "R55",
-      "name": "3.5, 5: on a standard keyboard plain F12 is not Break",
+      "name": "3.5, 5: on Linux, on a standard keyboard, Logical puts Break on plain F12",
       "mapping": "Logical.json",
       "event": {
         "platform": "linux",
@@ -1433,12 +1434,12 @@
         ]
       },
       "expect": {
-        "ignored": true
+        "break": true
       }
     },
     {
       "id": "R56",
-      "name": "3.5, 5: on the Pi keyboard Alt+F12 is still Break while the built-ins keep it unconditional",
+      "name": "4, 5: on Linux Alt+F12 resolves through the plain F12 entry, Alt being a held modifier no entry asks for",
       "mapping": "Logical.json",
       "event": {
         "platform": "linux",
@@ -1530,6 +1531,18 @@
         "ik": 58,
         "shift": false,
         "ctrl": false
+      }
+    },
+    {
+      "id": "R62",
+      "name": "3.5, 5: on macOS plain F12 is not Break",
+      "mapping": "Logical.json",
+      "event": {
+        "platform": "macOS",
+        "code": "F12"
+      },
+      "expect": {
+        "ignored": true
       }
     }
   ]

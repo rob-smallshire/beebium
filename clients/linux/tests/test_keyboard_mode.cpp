@@ -113,11 +113,11 @@ TEST_CASE("Logical labels its five keys with no host namesake, Shift Lock on Alt
         rows << row.host_key + QStringLiteral(" = ") + row.action;
     }
     CHECK(rows == QStringList{QStringLiteral("F10 = f0"), QStringLiteral("F11 = Copy"),
-                              QStringLiteral("Alt+F12 = Break"), QStringLiteral("Alt+F11 = Shift Lock"),
+                              QStringLiteral("F12 = Break"), QStringLiteral("Alt+F11 = Shift Lock"),
                               QStringLiteral("Backspace = Delete")});
 }
 
-TEST_CASE("On the Pi keyboard Logical labels Break on F12 as well", "[keyboard][mode]") {
+TEST_CASE("On the Pi keyboard Logical labels Break on F12 once", "[keyboard][mode]") {
     set_host_keyboard_classes({"pi-internal"});
     const auto mapping = built_in_mapping(QStringLiteral("Logical"));
     set_host_keyboard_classes({"standard"});
@@ -126,11 +126,9 @@ TEST_CASE("On the Pi keyboard Logical labels Break on F12 as well", "[keyboard][
     for (const auto& row : mapping_reference(*mapping)) {
         rows << row.host_key + QStringLiteral(" = ") + row.action;
     }
-    // Alt+F12 stays while every client does not yet know the keyboard
-    // condition (docs/keyboard-mapping-files.md 3.5).
+    // Break is plain F12 on every Linux keyboard: one row, as on a standard one.
     CHECK(rows == QStringList{QStringLiteral("F10 = f0"), QStringLiteral("F11 = Copy"),
-                              QStringLiteral("Alt+F12 = Break"), QStringLiteral("F12 = Break"),
-                              QStringLiteral("Alt+F11 = Shift Lock"),
+                              QStringLiteral("F12 = Break"), QStringLiteral("Alt+F11 = Shift Lock"),
                               QStringLiteral("Backspace = Delete")});
 }
 

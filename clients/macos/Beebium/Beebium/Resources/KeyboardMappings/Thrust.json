@@ -86,6 +86,12 @@
       "with": [
         "Alt"
       ],
+      "when": {
+        "platform": [
+          "macOS",
+          "windows"
+        ]
+      },
       "bbc": {
         "key": "Break",
         "disabled": false
@@ -94,7 +100,7 @@
     {
       "code": "F12",
       "when": {
-        "keyboard": "pi-internal"
+        "platform": "linux"
       },
       "bbc": {
         "key": "Break",

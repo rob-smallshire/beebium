@@ -21,6 +21,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <tuple>
 
 using namespace beebium::linux_client;
 using beebium::linux_client::testing::sample_key_table;
@@ -32,6 +33,7 @@ constexpr quint32 XKB_A = 30 + 8;
 constexpr quint32 XKB_M = 50 + 8;
 constexpr quint32 XKB_LEFT_SHIFT = 42 + 8;
 constexpr quint32 XKB_LEFT_ALT = 56 + 8;
+constexpr quint32 XKB_F11 = 87 + 8;
 constexpr quint32 XKB_F12 = 88 + 8;
 constexpr quint32 XKB_CAPS_LOCK = 58 + 8;
 constexpr quint32 XKB_H = 35 + 8;
@@ -108,19 +110,21 @@ TEST_CASE("Host modifiers come from the keys tracked as down, not the event's fl
     KeyboardInput input;
     input.attach(sample_key_table(), wire.sender());
 
-    // Alt+F12 is Break under Logical. The F12 event's own flags claim nothing.
+    // Alt+F11 is Shift Lock under Logical on Linux. The F11 event's own
+    // flags claim nothing.
     input.key_press(press(Qt::Key_Alt, XKB_LEFT_ALT));
     CHECK(input.held_modifiers() == MODIFIER_ALT);
-    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12)));
-    CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_down, 0}});
-    input.key_release(release(Qt::Key_F12, XKB_F12));
+    CHECK(input.key_press(press(Qt::Key_F11, XKB_F11)));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::key_down, 0x50}});
+    input.key_release(release(Qt::Key_F11, XKB_F11));
     input.key_release(release(Qt::Key_Alt, XKB_LEFT_ALT));
     CHECK(input.held_modifiers() == 0);
 
-    // And flags claiming Alt with no Alt key down are not believed.
+    // And flags claiming Ctrl with no Ctrl key down are not believed: F12 is
+    // plain Break, with no CTRL.
     wire.events.clear();
-    CHECK_FALSE(input.key_press(press(Qt::Key_F12, XKB_F12, {}, Qt::AltModifier)));
-    CHECK(wire.events.empty());
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12, {}, Qt::ControlModifier)));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_down, 0}});
 }
 
 TEST_CASE("A Ctrl+Alt chord is the window's, and the machine is left holding nothing",
@@ -220,11 +224,15 @@ TEST_CASE("An Alt chord the mapping binds stays the machine's", "[keyboard][qt]"
     Wire wire;
     KeyboardInput input;
     input.attach(sample_key_table(), wire.sender());
-    // Alt+F12 is Break under Logical.
+    // Alt+F11 is Shift Lock under Logical on Linux.
     input.key_press(press(Qt::Key_Alt, XKB_LEFT_ALT));
+    CHECK_FALSE(input.window_chord(press(Qt::Key_F11, XKB_F11, {}, Qt::AltModifier)));
+    // Alt+F12 is not bound on Linux, where Break is plain F12: the window's.
     const QKeyEvent f12 = press(Qt::Key_F12, XKB_F12, {}, Qt::AltModifier);
-    CHECK_FALSE(input.window_chord(f12));
-    CHECK(input.takes(f12));
+    CHECK(input.window_chord(f12));
+    CHECK_FALSE(input.takes(f12));
+    CHECK_FALSE(input.key_press(f12));
+    CHECK(wire.events.empty());
 }
 
 TEST_CASE("With Alt held, Shift and Ctrl are the host's and never reach the machine",
@@ -246,11 +254,11 @@ TEST_CASE("With Alt held, Shift and Ctrl are the host's and never reach the mach
     CHECK_FALSE(input.key_release(release(Qt::Key_Control, XKB_LEFT_CONTROL, {}, Qt::AltModifier)));
     CHECK_FALSE(input.key_release(release(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::AltModifier)));
     CHECK(wire.events.empty());
-    // A key the mapping binds with Alt is still the machine's: Alt+F12 is
-    // Break under Logical.
-    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12, {}, Qt::AltModifier)));
-    CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_down, 0}});
-    input.key_release(release(Qt::Key_F12, XKB_F12, {}, Qt::AltModifier));
+    // A key the mapping binds with Alt is still the machine's: Alt+F11 is
+    // Shift Lock under Logical on Linux.
+    CHECK(input.key_press(press(Qt::Key_F11, XKB_F11, {}, Qt::AltModifier)));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::key_down, 0x50}});
+    input.key_release(release(Qt::Key_F11, XKB_F11, {}, Qt::AltModifier));
     input.key_release(release(Qt::Key_Alt, XKB_LEFT_ALT));
     // Alt up, Shift is the machine's again.
     wire.events.clear();
@@ -258,54 +266,56 @@ TEST_CASE("With Alt held, Shift and Ctrl are the host's and never reach the mach
     CHECK_FALSE(wire.events.empty());
 }
 
-TEST_CASE("Shift+Alt+F12 is Shift+Break, Shift pressed before Alt or after",
-          "[keyboard][qt][break]") {
+TEST_CASE("Shift+F12 is Shift+Break and Ctrl+F12 Ctrl+Break", "[keyboard][qt][break]") {
     // The machine must have SHIFT down when Break comes, or a disc does not
-    // boot; Alt guards Break and is no reason to lose the Shift.
-    const auto shift_held_at_break = [](const std::vector<WireEvent>& events) {
-        bool shift = false;
+    // boot; CTRL with Break is the machine's hard reset.
+    const auto held_at_break = [](const std::vector<WireEvent>& events, std::uint32_t ik) {
+        bool held = false;
         for (const WireEvent& event : events) {
-            if (event.action == WireAction::key_down && event.ik_number == 0) {
-                shift = true;
-            } else if (event.action == WireAction::key_up && event.ik_number == 0) {
-                shift = false;
+            if (event.action == WireAction::key_down && event.ik_number == ik) {
+                held = true;
+            } else if (event.action == WireAction::key_up && event.ik_number == ik) {
+                held = false;
             } else if (event.action == WireAction::break_down) {
-                return shift;
+                return held;
             }
         }
         return false;
     };
-    SECTION("Shift, then Alt") {
+    for (const auto& [key, scan_code, modifier, ik] :
+         {std::tuple{Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier, 0U},
+          std::tuple{Qt::Key_Control, XKB_LEFT_CONTROL, Qt::ControlModifier, 1U}}) {
         Wire wire;
         KeyboardInput input;
         input.attach(sample_key_table(), wire.sender());
-        input.key_press(press(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::NoModifier));
-        input.key_press(press(Qt::Key_Alt, XKB_LEFT_ALT, {}, Qt::ShiftModifier));
-        CHECK(input.key_press(
-            press(Qt::Key_F12, XKB_F12, {}, Qt::ShiftModifier | Qt::AltModifier)));
+        input.key_press(press(key, scan_code));
+        CHECK(input.key_press(press(Qt::Key_F12, XKB_F12, {}, modifier)));
         INFO(wire.events.size() << " events");
-        CHECK(shift_held_at_break(wire.events));
-    }
-    SECTION("Alt, then Shift") {
-        Wire wire;
-        KeyboardInput input;
-        input.attach(sample_key_table(), wire.sender());
-        input.key_press(press(Qt::Key_Alt, XKB_LEFT_ALT, {}, Qt::NoModifier));
-        input.key_press(press(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::AltModifier));
-        // Held back while it might be the selection's.
-        CHECK(wire.events.empty());
-        CHECK(input.key_press(
-            press(Qt::Key_F12, XKB_F12, {}, Qt::ShiftModifier | Qt::AltModifier)));
-        INFO(wire.events.size() << " events");
-        CHECK(shift_held_at_break(wire.events));
-        // And let go on the machine with the key.
+        CHECK(held_at_break(wire.events, ik));
         wire.events.clear();
-        input.key_release(release(Qt::Key_F12, XKB_F12, {}, Qt::ShiftModifier | Qt::AltModifier));
-        input.key_release(release(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::AltModifier));
-        CHECK(std::count(wire.events.begin(), wire.events.end(),
-                         WireEvent{WireAction::key_up, 0}) == 1);
-        CHECK(input.held_keys().empty());
+        input.key_release(release(Qt::Key_F12, XKB_F12, {}, modifier));
+        CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_up, 0}});
     }
+}
+
+TEST_CASE("A Shift held back under Alt goes down with a key the mapping binds with Alt",
+          "[keyboard][qt]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.key_press(press(Qt::Key_Alt, XKB_LEFT_ALT, {}, Qt::NoModifier));
+    input.key_press(press(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::AltModifier));
+    // Held back while it might be the selection's.
+    CHECK(wire.events.empty());
+    CHECK(input.key_press(press(Qt::Key_F11, XKB_F11, {}, Qt::ShiftModifier | Qt::AltModifier)));
+    CHECK(wire.events.front() == WireEvent{WireAction::key_down, 0});
+    CHECK(wire.events.back() == WireEvent{WireAction::key_down, 0x50});
+    // And let go on the machine with the key.
+    wire.events.clear();
+    input.key_release(release(Qt::Key_F11, XKB_F11, {}, Qt::ShiftModifier | Qt::AltModifier));
+    input.key_release(release(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::AltModifier));
+    CHECK(std::count(wire.events.begin(), wire.events.end(), WireEvent{WireAction::key_up, 0}) == 1);
+    CHECK(input.held_keys().empty());
 }
 
 TEST_CASE("Ctrl and Shift chords without Alt or Meta are the machine's", "[keyboard][qt]") {
@@ -341,7 +351,7 @@ TEST_CASE("Only the user's own presses count as reaching for the machine", "[key
     input.release_named_key("caps-lock-sync", "Caps Lock");
     CHECK(presses == 2);
     // Nor is a key the machine does not take.
-    input.key_press(press(Qt::Key_F12, XKB_F12));
+    input.key_press(press(Qt::Key_F12, XKB_F12, {}, Qt::AltModifier));
     CHECK(presses == 2);
 }
 

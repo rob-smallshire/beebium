@@ -85,9 +85,12 @@ TEST_CASE("Under the Logical mapping Ctrl shortcuts are the machine's, Ctrl+Tab 
 
     CHECK_FALSE(input.takes(key(QEvent::ShortcutOverride, Qt::Key_F11, XKB_F11)));
     input.key_press(key(QEvent::KeyPress, Qt::Key_Alt, XKB_LEFT_ALT, Qt::AltModifier));
-    // Alt with a menu letter is the application's; Alt+F12 is BREAK.
+    // Alt with a menu letter is the application's, and so is Alt+F12, Break
+    // being plain F12 on Linux.
     CHECK_FALSE(input.takes(key(QEvent::ShortcutOverride, Qt::Key_F, XKB_F, Qt::AltModifier)));
-    CHECK(input.takes(key(QEvent::ShortcutOverride, Qt::Key_F12, XKB_F12, Qt::AltModifier)));
+    CHECK_FALSE(input.takes(key(QEvent::ShortcutOverride, Qt::Key_F12, XKB_F12, Qt::AltModifier)));
+    input.release_all();
+    CHECK(input.takes(key(QEvent::ShortcutOverride, Qt::Key_F12, XKB_F12)));
 }
 
 TEST_CASE("Nothing is the machine's while no machine is attached", "[focus][shortcuts]") {

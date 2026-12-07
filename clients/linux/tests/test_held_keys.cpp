@@ -128,11 +128,11 @@ TEST_CASE("A second press of a held key sends nothing", "[keyboard][held]") {
 
 TEST_CASE("Break goes to the reset line, not the matrix", "[keyboard][held]") {
     HeldKeys held;
-    const auto alt_f12 = resolve("F12", {}, MODIFIER_ALT);
-    CHECK(held.press("evdev:88", alt_f12) == Events{{WireAction::break_down, 0}});
+    const auto f12 = resolve("F12");
+    CHECK(held.press("evdev:88", f12) == Events{{WireAction::break_down, 0}});
     CHECK(held.release("evdev:88") == Events{{WireAction::break_up, 0}});
 
-    held.press("evdev:88", alt_f12);
+    held.press("evdev:88", f12);
     CHECK(held.release_all() == Events{{WireAction::break_up, 0}});
 }
 
