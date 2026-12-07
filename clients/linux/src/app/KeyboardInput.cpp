@@ -81,7 +81,7 @@ std::optional<MappingFile> built_in_mapping(const QString& name) {
 }
 
 std::chrono::milliseconds break_hold_from(const char* value) {
-    constexpr std::chrono::milliseconds fallback{250};
+    constexpr std::chrono::milliseconds fallback{0};
     if (value == nullptr || *value == '\0') {
         return fallback;
     }

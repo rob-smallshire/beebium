@@ -44,7 +44,8 @@ std::optional<MappingFile> built_in_mapping(const QString& name);
 
 // How long Break's host key must be held before the machine's Break line
 // goes down (#339), from a BEEBIUM_BREAK_HOLD_MS value: whole milliseconds,
-// 0 to fire at the press; 250 ms when unset or not understood.
+// 0 to fire at the press. Under trial and off by default: none when unset or
+// not understood.
 std::chrono::milliseconds break_hold_from(const char* value);
 // The hold this run uses: read from the environment once, and told on stderr.
 std::chrono::milliseconds break_hold_from_environment();

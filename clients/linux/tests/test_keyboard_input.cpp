@@ -675,13 +675,13 @@ TEST_CASE("With no hold Break goes down at the press, as before", "[keyboard][qt
           std::vector<WireEvent>{{WireAction::break_down, 0}, {WireAction::break_up, 0}});
 }
 
-TEST_CASE("The hold comes from BEEBIUM_BREAK_HOLD_MS, 250 ms without it or past understanding",
+TEST_CASE("The hold comes from BEEBIUM_BREAK_HOLD_MS, none without it or past understanding",
           "[keyboard][break][hold]") {
-    CHECK(break_hold_from(nullptr) == 250ms);
+    CHECK(break_hold_from(nullptr) == 0ms);
     CHECK(break_hold_from("0") == 0ms);
     CHECK(break_hold_from("400") == 400ms);
-    CHECK(break_hold_from("") == 250ms);
-    CHECK(break_hold_from("soon") == 250ms);
-    CHECK(break_hold_from("-5") == 250ms);
-    CHECK(break_hold_from("100ms") == 250ms);
+    CHECK(break_hold_from("") == 0ms);
+    CHECK(break_hold_from("soon") == 0ms);
+    CHECK(break_hold_from("-5") == 0ms);
+    CHECK(break_hold_from("100ms") == 0ms);
 }
