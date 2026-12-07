@@ -260,12 +260,12 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
         display_->setFocus();
     });
     // The machine owns its lock latches and re-inits them on every reset;
-    // the client reads them exactly at each moment they may have changed
-    // (7.3): the guest's readiness after a boot or reset, from the typing
-    // stream rather than any settle time, and a lock LED changing.
+    // the client drives Caps Lock only at the sync points (7.3), never while
+    // the guest is not ready, and syncs on its readiness after a boot or
+    // reset, from the typing stream rather than any settle time. A lock LED
+    // changing is the guest's own doing, followed and not fought.
+    display_->keyboard().set_guest_ready([this] { return session_->typing().guest_ready(); });
     connect(&session_->typing(), &SessionTyping::guest_ready_rose, this,
-            [this] { display_->keyboard().sync_caps_lock(); });
-    connect(&session_->indicators(), &SessionIndicators::lock_led_changed, this,
             [this] { display_->keyboard().sync_caps_lock(); });
     connect(display_, &DisplayWidget::graphics_ready, this,
             [](const QString& description, bool software) {

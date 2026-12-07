@@ -142,7 +142,7 @@ void KeyboardInput::set_caps_lock_sync_override(std::optional<bool> on) {
 }
 
 void KeyboardInput::sync_caps_lock() {
-    if (!send_ || !caps_lock_sync_enabled() || !host_caps_lock_) {
+    if (!send_ || !caps_lock_sync_enabled() || !host_caps_lock_ || (guest_ready_ && !guest_ready_())) {
         return;
     }
     if (const auto host_on = host_caps_lock_()) {

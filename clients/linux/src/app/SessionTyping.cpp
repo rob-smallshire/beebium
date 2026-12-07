@@ -75,12 +75,14 @@ void SessionTyping::on_status(unsigned generation, const beebium::TypingStatus& 
         return;
     }
     pending_ = status.pending_characters();
-    // The rising edge, or a guest already ready when the stream begins.
-    if (status.guest_ready() && guest_ready_ != true) {
+    // The rising edge, or a guest already ready when the stream begins;
+    // told once the guest is ready, for whoever asks then.
+    const bool rose = status.guest_ready() && guest_ready_ != true;
+    guest_ready_ = status.guest_ready();
+    if (rose) {
         std::fprintf(stderr, "beebium: the guest is ready for input\n");
         Q_EMIT guest_ready_rose();
     }
-    guest_ready_ = status.guest_ready();
     if (!pasting_) {
         return;
     }

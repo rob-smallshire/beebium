@@ -126,6 +126,11 @@ public:
     using HostCapsLock = std::function<std::optional<bool>()>;
     void set_host_caps_lock(HostCapsLock host_caps_lock) { host_caps_lock_ = std::move(host_caps_lock); }
     void set_caps_lock_pressed(std::function<void()> pressed) { caps_lock_pressed_ = std::move(pressed); }
+    // Whether the guest is ready for input. Between a reset and its
+    // readiness no sync drives the guest's latch: the MOS takes a key held
+    // then for the filing system selection (#338), and the readiness that
+    // follows is itself a sync point. Ready always when not given.
+    void set_guest_ready(std::function<bool()> ready) { guest_ready_ = std::move(ready); }
     // The user pressed a key the machine takes, or Break: called before it
     // is sent. Not for what the client sends of its own accord (lock
     // syncs, paste, releases).
@@ -151,8 +156,8 @@ public:
     }
 
     // Align the guest's Caps Lock to the host's, if the mapping synchronises
-    // it, the host state is known and the machine is attached. The guest is
-    // tapped only if it differs.
+    // it, the host state is known, the machine is attached and the guest is
+    // ready. The guest is tapped only if it differs.
     void sync_caps_lock();
 
     const HeldKeys& held_keys() const { return held_; }
@@ -174,6 +179,7 @@ private:
     // is Shift+Break), and dropped if none does.
     std::map<std::string, ResolvedKey> withheld_modifiers_;
     HostCapsLock host_caps_lock_;
+    std::function<bool()> guest_ready_;
     std::optional<bool> caps_lock_sync_override_;
     KeySwitches switches_;
     std::function<void()> switched_off_pressed_;

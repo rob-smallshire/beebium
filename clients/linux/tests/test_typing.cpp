@@ -190,37 +190,64 @@ TEST_CASE("A server heard from again has the keyboard again, on the same connect
 
 // --- the lock latches in a machine window -------------------------------------------
 
-TEST_CASE("A machine window reads the latches on a lock LED change and on guest readiness, "
-          "tapping only on disagreement",
+TEST_CASE("A machine window drives Caps Lock only when the guest is ready, tapping only on "
+          "disagreement",
           "[typing][locks][window]") {
     FakeServer server;
     MainWindow window(QRhiWidget::Api::OpenGL);
     // The host's Caps Lock, as the windowing system would report it.
     bool host_caps = true;
-    window.display().keyboard().set_host_caps_lock([&] { return std::optional<bool>(host_caps); });
+    KeyboardInput& keyboard = window.display().keyboard();
+    keyboard.set_host_caps_lock([&] { return std::optional<bool>(host_caps); });
     window.show();
     window.connect_to(server.endpoint());
     REQUIRE(wait_until([&] { return window.session().connected(); }));
-    REQUIRE(wait_until([&] { return window.display().keyboard().attached(); }));
+    REQUIRE(wait_until([&] { return keyboard.attached(); }));
     REQUIRE(wait_until([&] { return server.indicators.subscriptions == 1; }));
     REQUIRE(wait_until([&] { return server.keyboard.typing_watchers == 1; }));
-    // Attaching synced already: host on, machine off, one tap.
-    REQUIRE(wait_until([&] { return server.keyboard.caps_taps == 1; }));
-    const int reads = server.keyboard.lock_reads;
+    const auto settle = [] { wait_until([] { return false; }, 150ms); };
 
-    // A reset re-inits the latches: the lock LED changes, and later the guest
-    // is ready again. Each is a read; neither taps, since they now agree.
-    server.indicators.push(std::vector<std::pair<std::string, std::uint32_t>>{{"caps-lock-led", 255}});
-    REQUIRE(wait_until([&] { return server.keyboard.lock_reads == reads + 1; }));
+    // Connected to a machine still booting: the connection's sync waits for
+    // the guest, which reads the keys at its reset.
+    settle();
+    CHECK(server.keyboard.lock_reads == 0);
+    CHECK(server.keyboard.caps_taps == 0);
+    // Ready: host on, machine off, one tap.
     server.keyboard.push_typing(typing_status(true, 0));
-    REQUIRE(wait_until([&] { return server.keyboard.lock_reads == reads + 2; }));
+    REQUIRE(wait_until([&] { return server.keyboard.caps_taps == 1; }));
+    CHECK(server.keyboard.caps_lock_on);
+
+    // A reset: the guest is not ready, and its lock LEDs flicker as the MOS
+    // re-inits the latches. A key held now would be taken for the reset's
+    // filing system selection (#338), so neither the LEDs nor a sync point
+    // such as focus drive the latch.
+    server.keyboard.push_typing(typing_status(false, 0));
+    REQUIRE(wait_until([&] { return !window.session().typing().guest_ready(); }));
+    const int reads = server.keyboard.lock_reads;
+    server.keyboard.caps_lock_on = false;
+    for (const std::uint32_t value : {255U, 0U, 255U, 0U}) {
+        server.indicators.push(std::vector<std::pair<std::string, std::uint32_t>>{{"caps-lock-led", value}});
+    }
+    keyboard.sync_caps_lock();
+    settle();
+    CHECK(server.keyboard.lock_reads == reads);
     CHECK(server.keyboard.caps_taps == 1);
 
-    // The machine's own latch changed under it (a reset turned Caps Lock
-    // off): the next sync point brings it back to the host's.
+    // Ready again: the latches read once, the one tap they disagree by.
+    server.keyboard.push_typing(typing_status(true, 0));
+    REQUIRE(wait_until([&] { return server.keyboard.caps_taps == 2; }));
+    settle();
+    CHECK(server.keyboard.caps_taps == 2);
+    CHECK(server.keyboard.caps_lock_on);
+
+    // The guest's own change of its latch, seen on its LED, is followed, not
+    // fought; the next sync point brings it back to the host's.
     server.keyboard.caps_lock_on = false;
     server.indicators.push(std::vector<std::pair<std::string, std::uint32_t>>{{"caps-lock-led", 0}});
-    REQUIRE(wait_until([&] { return server.keyboard.caps_taps == 2; }));
+    settle();
+    CHECK(server.keyboard.caps_taps == 2);
+    keyboard.sync_caps_lock();
+    REQUIRE(wait_until([&] { return server.keyboard.caps_taps == 3; }));
     CHECK(server.keyboard.caps_lock_on);
     window.set_quitting(true);
     window.close();
