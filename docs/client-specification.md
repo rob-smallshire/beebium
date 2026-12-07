@@ -1348,6 +1348,29 @@ server for the character grid and the recognised runs and maps them to the
 picture geometry (the exact inverse of the display geometry, so highlights stay
 registered through a resize).
 
+The gesture's modifier is the client's choice, with one constraint the desktops
+impose and one rule of Rob's. On Linux the window manager grabs a modified drag
+to move the window, and the desktops split on which: Mutter, KDE Plasma and
+labwc take Super (Meta), Cinnamon, Xfce, MATE and older KDE take Alt, and the
+grab happens before the application sees anything, so a client cannot detect
+it. A Linux client therefore accepts either Alt or Meta as the base qualifier
+(rows), with Shift added for anywhere and both held for columns; whichever the
+compositor grabs never arrives and the other works, and no table of desktops is
+kept. The rule: a copy command carries the same modifiers as the selection
+that made it, so Copy answers to the same keys as the drag (Alt+C and Meta+C
+on Linux), Copy as Columns to the columns chord, Copy Text from Graphics to the
+anywhere chord; a user never changes fingers between selecting and copying.
+The menu shows one form, the one the current desktop is likely to let through.
+
+A client also offers a selection mode, Select Screen Text in the Edit menu, a
+checkable state per window and not persisted: while it is on a plain drag
+selects rows, Shift anywhere, Alt or Meta columns, the cursor is the text
+cursor, no key reaches the machine, and Copy leaves the mode on so several
+pieces can be copied; Escape ends it and cancels the selection, the command
+again ends it and keeps the selection to copy. It is the way in on a desktop,
+or for a user, that has bound both chords to the window manager, and for the
+user who does not know the chords (#343).
+
 Rests on: `video.proto VideoService.HoldScreen` (hold id, grid bands, and the
 captured still), `ReleaseScreen`, `GetScreenGeometry` (the character grid), and
 `GetScreenText` (a request carrying the search mode, layout, character mode, an
@@ -1362,8 +1385,10 @@ Conformance (within this profile):
   honest; region coordinates in frame pixels matching the server's; the three
   interpretations; the Mode 7 code-versus-displayed distinction; plain-text output
   and whole-screen aligned copy.
-- LATITUDE: the drag gesture and modifier mapping, overlay colours, the shortcuts,
-  menu placement, where the Mode 7 preference is stored.
+- LATITUDE: the drag gesture and modifier mapping (within the rule that selection
+  and copy share their modifiers, and on Linux the Alt-or-Meta base), overlay
+  colours, the shortcuts, menu placement, where the Mode 7 preference is stored,
+  where the selection mode is shown as on.
 - MACOS-ONLY: the pasteboard, the mouse handling, the overlay drawing.
 
 Scenarios: drag across a Mode 7 page -> the picture freezes, the highlight tracks
