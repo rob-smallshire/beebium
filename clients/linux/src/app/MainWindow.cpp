@@ -360,6 +360,11 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
     cancel_paste->hide();
     strip_layout->addWidget(pasting_label);
     strip_layout->addWidget(cancel_paste);
+    // Edit > Select Screen Text is on (#343): the keys are nobody's.
+    selecting_text_label_ = new QLabel(tr("Selecting Screen Text"), status_strip_);
+    selecting_text_label_->setObjectName(QStringLiteral("selectingScreenText"));
+    selecting_text_label_->hide();
+    strip_layout->addWidget(selecting_text_label_);
     connect(cancel_paste, &QToolButton::clicked, &session_->typing(), &SessionTyping::cancel_paste);
     connect(&session_->typing(), &SessionTyping::pasting_changed, this,
             [pasting_label, cancel_paste](bool pasting) {
@@ -629,6 +634,35 @@ void MainWindow::build_menus() {
     // Read as Copy's shortcut with Shift, the copy it varies.
     show_shortcut_as(graphics_action,
                      meta_first ? QStringLiteral("Shift+Meta+C") : QStringLiteral("Shift+Alt+C"));
+    // Select Screen Text (#343), for a desktop that takes both the Alt and
+    // the Meta drag: a state of this window, never remembered. While on, a
+    // plain drag selects, the qualifiers read as the copies' do, and no key
+    // or button is the machine's; Escape or the command again ends it, and a
+    // copy leaves it on for the next piece.
+    QAction* select_text_action = edit->addAction(tr("Select Screen &Text"));
+    select_text_action->setObjectName(QStringLiteral("selectScreenText"));
+    select_text_action->setCheckable(true);
+    set_session_shortcuts(select_text_action, QKeySequence(QStringLiteral("Meta+T")),
+                          QKeySequence(QStringLiteral("Ctrl+Alt+T")));
+    select_text_action->setShortcutContext(Qt::WindowShortcut);
+    addAction(select_text_action);
+    select_text_action->setEnabled(false);
+    connect(select_text_action, &QAction::toggled, this, [this](bool on) {
+        display_->set_text_mode(on);
+        cursor_.set_text_cursor(on);
+        selecting_text_label_->setVisible(on);
+    });
+    connect(display_, &DisplayWidget::text_mode_ended, select_text_action,
+            [select_text_action] { select_text_action->setChecked(false); });
+    connect(session_, &MachineSession::connected_to_server, select_text_action,
+            [select_text_action] { select_text_action->setEnabled(true); });
+    connect(recovery_, &ConnectionRecovery::verdict_changed, select_text_action,
+            [select_text_action](ConnectionVerdict verdict) {
+                if (!is_live(verdict)) {
+                    select_text_action->setChecked(false);
+                    select_text_action->setEnabled(false);
+                }
+            });
     // How the copies read a Mode 7 byte: a setting they obey, not a fourth
     // copy. Shared by every window, so shown afresh as the menu opens.
     edit->addSeparator();

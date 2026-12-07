@@ -65,6 +65,11 @@ public:
     // this coordinator's selection before the machine. The window owns it
     // and detaches it before it goes.
     void attach_selection(SelectionCoordinator* coordinator);
+    // Edit > Select Screen Text (#343): a plain drag selects and no key or
+    // mouse button is the machine's. Kept across a new selection
+    // coordinator; text_mode_ended says Escape ended it.
+    void set_text_mode(bool on);
+    bool text_mode() const { return text_mode_; }
     // What a selection lays its geometry out by: the frame showing now, and
     // this widget's size and settings.
     std::optional<ScreenContent> live_content() const;
@@ -97,6 +102,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void graphics_ready(const QString& description, bool software_renderer);
     void keys_go_to_changed(beebium::linux_client::KeysGoTo destination);
+    void text_mode_ended();
 
 protected:
     void initialize(QRhiCommandBuffer* command_buffer) override;
@@ -135,6 +141,7 @@ private:
     std::unique_ptr<SelectionInput> selection_input_;
     PointerController* pointer_ = nullptr;
     bool frozen_ = false;
+    bool text_mode_ = false;
 };
 
 // A one-line description of the device a QRhi drives, and whether it is a

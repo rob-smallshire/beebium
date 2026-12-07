@@ -25,21 +25,39 @@ namespace {
 class SystemHostPointer final : public HostPointer {
 public:
     explicit SystemHostPointer(QWidget& display) : display_(&display) {}
-    ~SystemHostPointer() override { set_hidden(false); }
+    ~SystemHostPointer() override {
+        hidden_ = false;
+        text_ = false;
+        apply();
+    }
 
     void set_hidden(bool hidden) override {
+        hidden_ = hidden;
+        apply();
+    }
+
+    void set_text_cursor(bool on) override {
+        text_ = on;
+        apply();
+    }
+
+private:
+    void apply() {
         if (!display_) {
             return;
         }
-        if (hidden) {
+        if (hidden_) {
             display_->setCursor(Qt::BlankCursor);
+        } else if (text_) {
+            display_->setCursor(Qt::IBeamCursor);
         } else {
             display_->unsetCursor();
         }
     }
 
-private:
     QPointer<QWidget> display_;
+    bool hidden_ = false;
+    bool text_ = false;
 };
 
 }  // namespace

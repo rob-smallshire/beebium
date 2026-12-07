@@ -165,7 +165,7 @@ bool DisplayWidget::report_mouse(const QMouseEvent& event, bool selections) {
                      (down.testFlag(Qt::RightButton) ? HOST_BUTTON_RIGHT : 0U);
     // Alt and Meta are the selection's even where no selection starts; and
     // while there is one the picture is held still.
-    sample.clients = selections || (selection_ && selection_->selecting()) ||
+    sample.clients = selections || text_mode_ || (selection_ && selection_->selecting()) ||
                      (event.type() != QEvent::MouseMove &&
                       event.type() != QEvent::MouseButtonRelease &&
                       starts_selection(host_modifiers(event.modifiers())));
@@ -217,6 +217,18 @@ void DisplayWidget::attach_selection(SelectionCoordinator* coordinator) {
     if (coordinator) {
         selection_input_ = std::make_unique<SelectionInput>(*coordinator, keyboard_,
                                                             [this] { return presentation(); });
+        selection_input_->set_text_mode(text_mode_);
+        selection_input_->on_text_mode_ended([this] {
+            text_mode_ = false;
+            Q_EMIT text_mode_ended();
+        });
+    }
+}
+
+void DisplayWidget::set_text_mode(bool on) {
+    text_mode_ = on;
+    if (selection_input_) {
+        selection_input_->set_text_mode(on);
     }
 }
 

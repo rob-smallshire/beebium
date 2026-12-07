@@ -21,12 +21,14 @@
 #include "app/MainWindow.hpp"
 
 #include "FakeBeebiumServer.hpp"
+#include "FakeHostPointer.hpp"
 #include "WaitUntil.hpp"
 
 #include <QAction>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
@@ -167,11 +169,12 @@ TEST_CASE("The copies sit directly beneath Paste, then the Mode 7 choice",
     QMenu* edit = edit_menu(window);
     REQUIRE(edit);
     const QStringList items = titles(edit);
-    REQUIRE(items.size() >= 6);
-    CHECK(items.mid(0, 6) == QStringList({QStringLiteral("Paste"), QStringLiteral("Copy"),
+    REQUIRE(items.size() >= 7);
+    CHECK(items.mid(0, 7) == QStringList({QStringLiteral("Paste"), QStringLiteral("Copy"),
                                           QStringLiteral("Copy as Columns"),
                                           QStringLiteral("Copy Text from Graphics"),
-                                          QStringLiteral("-"), QStringLiteral("Mode 7 Copies As")}));
+                                          QStringLiteral("Select Screen Text"), QStringLiteral("-"),
+                                          QStringLiteral("Mode 7 Copies As")}));
     const auto* copy = window.findChild<QAction*>(QStringLiteral("copy"));
     const auto* columns = window.findChild<QAction*>(QStringLiteral("copyAsColumns"));
     const auto* graphics = window.findChild<QAction*>(QStringLiteral("copyTextFromGraphics"));
@@ -259,4 +262,96 @@ TEST_CASE("The Mode 7 choice is kept, shared by windows, and read at each copy",
     }));
     std::lock_guard lock(server.video.screen_mutex);
     CHECK(server.video.text_requests.back().characters() == beebium::SCREEN_TEXT_CHARACTERS_CODES);
+}
+
+// --- Edit > Select Screen Text (#343) -------------------------------------------------
+
+namespace {
+
+void send_key(QWidget* widget, QEvent::Type type, int key, quint32 scan_code, const QString& text = {}) {
+    QKeyEvent event(type, key, Qt::NoModifier, scan_code, 0, 0, text);
+    QCoreApplication::sendEvent(widget, &event);
+}
+
+}  // namespace
+
+TEST_CASE("Select Screen Text: a plain drag selects, no key reaches the machine, a copy leaves it "
+          "on and Escape ends it",
+          "[selection][window][mode]") {
+    FakeServer server;
+    MainWindow window(QRhiWidget::Api::OpenGL);
+    HostPointerLog cursor;
+    window.set_host_pointer(cursor.host_pointer());
+    connect_window(window, server);
+    REQUIRE(wait_until([&] { return window.display().keyboard().attached(); }));
+    DisplayWidget& display = window.display();
+    auto* mode = window.findChild<QAction*>(QStringLiteral("selectScreenText"));
+    REQUIRE(mode);
+    CHECK(mode->isCheckable());
+    CHECK_FALSE(mode->isChecked());
+    REQUIRE(wait_until([&] { return mode->isEnabled(); }));
+    auto* label = window.findChild<QLabel*>(QStringLiteral("selectingScreenText"));
+    REQUIRE(label);
+    CHECK_FALSE(label->isVisibleTo(&window));
+
+    mode->trigger();
+    CHECK(mode->isChecked());
+    CHECK(label->isVisibleTo(&window));
+    REQUIRE_FALSE(cursor.text.empty());
+    CHECK(cursor.text.back());
+
+    display.show_still(picture(640));
+    const QPointF centre(display.width() / 2.0, display.height() / 2.0);
+    send_mouse(&display, QEvent::MouseButtonPress, centre, Qt::NoModifier);
+    CHECK(display.frozen());
+    REQUIRE(wait_until([&] { return server.video.holds == 1; }));
+    send_mouse(&display, QEvent::MouseMove, centre + QPointF(40, 20), Qt::NoModifier);
+    send_mouse(&display, QEvent::MouseButtonRelease, centre + QPointF(40, 20), Qt::NoModifier);
+    CHECK(display.frozen());
+
+    // A key typed in the mode is nobody's.
+    send_key(&display, QEvent::KeyPress, Qt::Key_H, 35 + 8, QStringLiteral("h"));
+    send_key(&display, QEvent::KeyRelease, Qt::Key_H, 35 + 8, QStringLiteral("h"));
+    wait_until([] { return false; }, 150ms);
+    {
+        std::lock_guard lock(server.keyboard.keys_mutex);
+        CHECK(server.keyboard.keys_down.empty());
+    }
+
+    // A copy leaves it on, for the next piece.
+    window.findChild<QAction*>(QStringLiteral("copy"))->trigger();
+    CHECK(mode->isChecked());
+
+    send_key(&display, QEvent::KeyPress, Qt::Key_Escape, 1 + 8);
+    CHECK_FALSE(mode->isChecked());
+    CHECK_FALSE(display.frozen());
+    CHECK_FALSE(label->isVisibleTo(&window));
+    CHECK_FALSE(cursor.text.back());
+    // A plain drag is the machine's again: nothing is held.
+    send_mouse(&display, QEvent::MouseButtonPress, centre, Qt::NoModifier);
+    CHECK_FALSE(display.frozen());
+    send_mouse(&display, QEvent::MouseButtonRelease, centre, Qt::NoModifier);
+}
+
+TEST_CASE("Select Screen Text is ended by its command again, and is not remembered",
+          "[selection][window][mode]") {
+    QTemporaryDir directory;
+    FakeServer server;
+    {
+        MainWindow window(QRhiWidget::Api::OpenGL);
+        connect_window(window, server);
+        auto* mode = window.findChild<QAction*>(QStringLiteral("selectScreenText"));
+        REQUIRE(mode);
+        REQUIRE(wait_until([&] { return mode->isEnabled(); }));
+        mode->trigger();
+        CHECK(mode->isChecked());
+        mode->trigger();
+        CHECK_FALSE(mode->isChecked());
+        mode->trigger();
+        REQUIRE(mode->isChecked());
+    }
+    MainWindow again(QRhiWidget::Api::OpenGL);
+    auto* mode = again.findChild<QAction*>(QStringLiteral("selectScreenText"));
+    REQUIRE(mode);
+    CHECK_FALSE(mode->isChecked());
 }

@@ -35,6 +35,9 @@ public:
 
     bool hidden() const { return resting_ || guests_; }
 
+    // Select Screen Text is on (#343): the I-beam, wherever it shows.
+    void set_text_cursor(bool on);
+
 private:
     void apply();
 
@@ -42,6 +45,7 @@ private:
     bool resting_ = false;
     bool guests_ = false;
     bool applied_ = false;
+    bool text_ = false;
 };
 
 }  // namespace beebium::linux_client

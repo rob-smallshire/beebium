@@ -75,12 +75,42 @@ Interpretation interpretation_for(HostModifiers held) {
     return Interpretation::rows;
 }
 
+Interpretation text_mode_interpretation_for(HostModifiers held) {
+    if (held & MODIFIER_SHIFT) {
+        return Interpretation::anywhere;
+    }
+    if (held & (MODIFIER_ALT | MODIFIER_META)) {
+        return Interpretation::columns;
+    }
+    return Interpretation::rows;
+}
+
 SelectionInput::SelectionInput(SelectionCoordinator& coordinator, KeyboardInput& keyboard,
                                Presentation presentation)
     : coordinator_(coordinator), keyboard_(keyboard), presentation_(std::move(presentation)) {}
 
+void SelectionInput::set_text_mode(bool on) {
+    if (on && !text_mode_) {
+        keyboard_.yield_to_window();
+    }
+    text_mode_ = on;
+}
+
+Interpretation SelectionInput::interpretation(HostModifiers held) const {
+    return text_mode_ ? text_mode_interpretation_for(held) : interpretation_for(held);
+}
+
 bool SelectionInput::mouse_press(const QMouseEvent& event) {
     const HostModifiers held = host_modifiers(event.modifiers());
+    if (text_mode_) {
+        // Every press is the mode's; a left one starts a selection afresh.
+        if (event.button() == Qt::LeftButton) {
+            const QPointF point = event.position();
+            dragging_ = coordinator_.begin({point.x(), point.y()}, interpretation(held),
+                                           presentation_());
+        }
+        return true;
+    }
     if (event.button() == Qt::LeftButton && starts_selection(held)) {
         const QPointF point = event.position();
         if (coordinator_.begin({point.x(), point.y()}, interpretation_for(held), presentation_())) {
@@ -100,7 +130,7 @@ bool SelectionInput::mouse_press(const QMouseEvent& event) {
 
 bool SelectionInput::mouse_move(const QMouseEvent& event) {
     if (!dragging_) {
-        return false;
+        return text_mode_;
     }
     requalify(event.modifiers());
     const QPointF point = event.position();
@@ -110,7 +140,7 @@ bool SelectionInput::mouse_move(const QMouseEvent& event) {
 
 bool SelectionInput::mouse_release(const QMouseEvent& event) {
     if (!dragging_ || event.button() != Qt::LeftButton) {
-        return dragging_;
+        return dragging_ || text_mode_;
     }
     // The selection stays, to be requalified and copied.
     requalify(event.modifiers());
@@ -119,6 +149,25 @@ bool SelectionInput::mouse_release(const QMouseEvent& event) {
 }
 
 bool SelectionInput::key_press(const QKeyEvent& event) {
+    if (text_mode_) {
+        if (event.key() == Qt::Key_Escape) {
+            if (!event.isAutoRepeat()) {
+                coordinator_.cancel();
+                dragging_ = false;
+                text_mode_ = false;
+                if (text_mode_ended_) {
+                    text_mode_ended_();
+                }
+            }
+            return true;
+        }
+        // No key is the machine's in the mode; a modifier still qualifies.
+        if (coordinator_.selecting()) {
+            requalify(live_modifiers(event));
+        }
+        keyboard_.track_host_modifier(event);
+        return true;
+    }
     if (!coordinator_.selecting()) {
         return false;
     }
@@ -136,6 +185,13 @@ bool SelectionInput::key_press(const QKeyEvent& event) {
 }
 
 bool SelectionInput::key_release(const QKeyEvent& event) {
+    if (text_mode_) {
+        if (coordinator_.selecting()) {
+            requalify(live_modifiers(event));
+        }
+        keyboard_.track_host_modifier(event);
+        return true;
+    }
     if (!coordinator_.selecting()) {
         return false;
     }
@@ -144,7 +200,7 @@ bool SelectionInput::key_release(const QKeyEvent& event) {
 }
 
 void SelectionInput::requalify(Qt::KeyboardModifiers held) {
-    coordinator_.set_interpretation(interpretation_for(host_modifiers(held)));
+    coordinator_.set_interpretation(interpretation(host_modifiers(held)));
 }
 
 }  // namespace beebium::linux_client

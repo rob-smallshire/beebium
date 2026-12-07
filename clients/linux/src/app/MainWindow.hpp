@@ -196,6 +196,7 @@ private:
     QAction* switch_mapping_action_ = nullptr;
     static constexpr int TAP_HOLD_MS = 50;
     QLabel* mapping_label_ = nullptr;
+    QLabel* selecting_text_label_ = nullptr;
     QLabel* model_label_ = nullptr;
     ClientSettings* settings_ = nullptr;
     DisplayFrame* frame_ = nullptr;

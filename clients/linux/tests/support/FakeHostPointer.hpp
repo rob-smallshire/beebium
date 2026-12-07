@@ -25,6 +25,7 @@ namespace beebium::linux_client::testing {
 // What every fake made from it was asked, outliving them.
 struct HostPointerLog {
     std::vector<bool> hidden;
+    std::vector<bool> text;  // the I-beam of Select Screen Text, on or off
 
     bool shown() const { return hidden.empty() || !hidden.back(); }
 
@@ -32,6 +33,7 @@ struct HostPointerLog {
         struct Fake final : HostPointer {
             explicit Fake(HostPointerLog& log) : log(log) {}
             void set_hidden(bool hide) override { log.hidden.push_back(hide); }
+            void set_text_cursor(bool on) override { log.text.push_back(on); }
             HostPointerLog& log;
         };
         return std::make_unique<Fake>(*this);

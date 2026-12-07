@@ -51,6 +51,11 @@ bool starts_selection(HostModifiers held);
 
 Interpretation interpretation_for(HostModifiers held);
 
+// In Select Screen Text (#343) a plain drag selects, so the qualifiers
+// shift by one: none for rows, Shift for anywhere, Alt or Meta for columns,
+// Shift winning, as the copies' own modifiers read.
+Interpretation text_mode_interpretation_for(HostModifiers held);
+
 class SelectionInput {
 public:
     using Presentation = std::function<ScreenPresentation()>;
@@ -67,13 +72,25 @@ public:
 
     bool dragging() const { return dragging_; }
 
+    // Edit > Select Screen Text (#343): while on, every left drag over the
+    // display selects, any other button and every key are nobody's, and
+    // Escape ends the mode with its selection. Entering it lets go of the
+    // keys the machine holds. Switched off, a selection stays to be copied.
+    void set_text_mode(bool on);
+    bool text_mode() const { return text_mode_; }
+    // The mode ended of its own accord (Escape), not by set_text_mode.
+    void on_text_mode_ended(std::function<void()> ended) { text_mode_ended_ = std::move(ended); }
+
 private:
     void requalify(Qt::KeyboardModifiers held);
+    Interpretation interpretation(HostModifiers held) const;
 
     SelectionCoordinator& coordinator_;
     KeyboardInput& keyboard_;
     Presentation presentation_;
     bool dragging_ = false;
+    bool text_mode_ = false;
+    std::function<void()> text_mode_ended_;
 };
 
 }  // namespace beebium::linux_client

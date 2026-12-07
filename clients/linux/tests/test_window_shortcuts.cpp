@@ -165,6 +165,8 @@ TEST_CASE("Each machine-window action answers to a Meta form and a Ctrl+Alt form
         {QStringLiteral("Close Window"), {QStringLiteral("Meta+W"), QStringLiteral("Ctrl+Alt+W")}},
         {QStringLiteral("Quit"), {QStringLiteral("Meta+Q"), QStringLiteral("Ctrl+Alt+Q")}},
         {QStringLiteral("Paste"), {QStringLiteral("Meta+Alt+V"), QStringLiteral("Ctrl+Alt+V")}},
+        {QStringLiteral("Select Screen Text"),
+         {QStringLiteral("Meta+T"), QStringLiteral("Ctrl+Alt+T")}},
         {QStringLiteral("Show Status Bar"),
          {QStringLiteral("Meta+/"), QStringLiteral("Ctrl+Alt+/")}},
         {QStringLiteral("Show Sidebar"),

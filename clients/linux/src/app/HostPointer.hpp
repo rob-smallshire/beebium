@@ -26,6 +26,9 @@ public:
     // Hidden or shown over the display alone; everywhere else it is always
     // the desktop's.
     virtual void set_hidden(bool hidden) = 0;
+    // The text I-beam over the display while Select Screen Text is on
+    // (#343), wherever it is shown; hidden wins.
+    virtual void set_text_cursor(bool on) = 0;
 };
 
 }  // namespace beebium::linux_client

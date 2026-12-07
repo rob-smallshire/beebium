@@ -20,6 +20,19 @@ void DisplayCursor::set_host_pointer(std::unique_ptr<HostPointer> host_pointer) 
     host_pointer_ = std::move(host_pointer);
     applied_ = false;
     apply();
+    if (host_pointer_ && text_) {
+        host_pointer_->set_text_cursor(true);
+    }
+}
+
+void DisplayCursor::set_text_cursor(bool on) {
+    if (on == text_) {
+        return;
+    }
+    text_ = on;
+    if (host_pointer_) {
+        host_pointer_->set_text_cursor(on);
+    }
 }
 
 void DisplayCursor::hide_for_rest(bool hide) {

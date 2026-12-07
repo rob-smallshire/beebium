@@ -289,3 +289,93 @@ TEST_CASE("A second Alt drag starts afresh", "[selection][input]") {
     CHECK(rig.fakes.released == std::vector<std::uint64_t>{42});
     CHECK(rig.coordinator->hold_id() == std::uint64_t{43});
 }
+
+// --- Edit > Select Screen Text (#343) -------------------------------------------------
+
+TEST_CASE("In Select Screen Text no qualifier is needed: Shift anywhere, Alt or Meta columns",
+          "[selection][input][mode]") {
+    CHECK(text_mode_interpretation_for(0) == Interpretation::rows);
+    CHECK(text_mode_interpretation_for(MODIFIER_CONTROL) == Interpretation::rows);
+    CHECK(text_mode_interpretation_for(MODIFIER_SHIFT) == Interpretation::anywhere);
+    CHECK(text_mode_interpretation_for(MODIFIER_ALT) == Interpretation::columns);
+    CHECK(text_mode_interpretation_for(MODIFIER_META) == Interpretation::columns);
+    CHECK(text_mode_interpretation_for(MODIFIER_ALT | MODIFIER_META) == Interpretation::columns);
+    CHECK(text_mode_interpretation_for(MODIFIER_META | MODIFIER_SHIFT) == Interpretation::anywhere);
+}
+
+TEST_CASE("In Select Screen Text a plain drag selects, and the qualifiers read as the mode's",
+          "[selection][input][mode]") {
+    Rig rig;
+    rig.input->set_text_mode(true);
+    CHECK(rig.input->text_mode());
+    CHECK(rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.2, 0.2), Qt::NoModifier)));
+    CHECK(rig.coordinator->selecting());
+    CHECK(rig.coordinator->interpretation() == Interpretation::rows);
+    CHECK(rig.input->mouse_move(mouse(QEvent::MouseMove, at(0.5, 0.5), Qt::AltModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::columns);
+    CHECK(rig.input->mouse_move(mouse(QEvent::MouseMove, at(0.6, 0.6), Qt::ShiftModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::anywhere);
+    CHECK(rig.input->mouse_release(mouse(QEvent::MouseButtonRelease, at(0.6, 0.6), Qt::NoModifier)));
+    CHECK(rig.coordinator->interpretation() == Interpretation::rows);
+    CHECK(rig.coordinator->selecting());
+    // A plain press starts afresh rather than giving the machine back.
+    rig.fakes.drain();
+    rig.fakes.next_hold = 43;
+    CHECK(rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.7, 0.7), Qt::NoModifier)));
+    CHECK(rig.coordinator->selecting());
+    // Any other button is not the machine's either.
+    CHECK(rig.input->mouse_press(
+        mouse(QEvent::MouseButtonPress, at(0.7, 0.7), Qt::NoModifier, Qt::RightButton)));
+    CHECK(rig.wire.events.empty());
+}
+
+TEST_CASE("In Select Screen Text no key reaches the machine", "[selection][input][mode]") {
+    Rig rig;
+    rig.keyboard.key_press(key(QEvent::KeyPress, Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier));
+    REQUIRE_FALSE(rig.keyboard.held_keys().empty());
+    // Entering it lets go of what the machine was holding.
+    rig.input->set_text_mode(true);
+    CHECK(rig.keyboard.held_keys().empty());
+    rig.wire.events.clear();
+    CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_A, XKB_A)));
+    CHECK(rig.input->key_release(key(QEvent::KeyRelease, Qt::Key_A, XKB_A)));
+    CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier)));
+    CHECK(rig.input->key_release(key(QEvent::KeyRelease, Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier)));
+    CHECK(rig.wire.events.empty());
+    // Left, keys are the machine's again.
+    rig.input->set_text_mode(false);
+    CHECK_FALSE(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_A, XKB_A)));
+}
+
+TEST_CASE("Escape ends Select Screen Text and its selection, and is not the machine's",
+          "[selection][input][mode]") {
+    Rig rig;
+    int ended = 0;
+    rig.input->on_text_mode_ended([&] { ++ended; });
+    rig.input->set_text_mode(true);
+    rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.2, 0.2), Qt::NoModifier));
+    rig.input->mouse_release(mouse(QEvent::MouseButtonRelease, at(0.4, 0.4), Qt::NoModifier));
+    rig.fakes.drain();
+    CHECK(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Escape, XKB_ESCAPE)));
+    CHECK(ended == 1);
+    CHECK_FALSE(rig.input->text_mode());
+    CHECK_FALSE(rig.coordinator->selecting());
+    CHECK(rig.wire.events.empty());
+    // With no selection and no mode, Escape is the machine's again.
+    CHECK_FALSE(rig.input->key_press(key(QEvent::KeyPress, Qt::Key_Escape, XKB_ESCAPE)));
+}
+
+TEST_CASE("Select Screen Text switched off leaves its selection to copy", "[selection][input][mode]") {
+    Rig rig;
+    int ended = 0;
+    rig.input->on_text_mode_ended([&] { ++ended; });
+    rig.input->set_text_mode(true);
+    rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.2, 0.2), Qt::NoModifier));
+    rig.input->mouse_release(mouse(QEvent::MouseButtonRelease, at(0.4, 0.4), Qt::NoModifier));
+    rig.input->set_text_mode(false);
+    CHECK(ended == 0);  // told only of an end it made itself
+    CHECK(rig.coordinator->selecting());
+    // A plain click then gives the machine back, as after any selection.
+    CHECK(rig.input->mouse_press(mouse(QEvent::MouseButtonPress, at(0.5, 0.5), Qt::NoModifier)));
+    CHECK_FALSE(rig.coordinator->selecting());
+}
