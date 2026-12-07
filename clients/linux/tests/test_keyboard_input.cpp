@@ -17,6 +17,7 @@
 #include "app/KeyboardInput.hpp"
 
 #include "SampleKeyTable.hpp"
+#include "WaitUntil.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -25,6 +26,8 @@
 
 using namespace beebium::linux_client;
 using beebium::linux_client::testing::sample_key_table;
+using beebium::linux_client::testing::wait_until;
+using namespace std::chrono_literals;
 
 namespace {
 
@@ -541,4 +544,144 @@ TEST_CASE("Another mapping starts the switches again from its own defaults", "[k
           std::vector<std::pair<std::string, bool>>{{"Break", false}, {"Escape", false}});
     input.set_mapping(*built_in_mapping(QStringLiteral("Planetoid")));
     CHECK(input.switchable_keys() == std::vector<std::pair<std::string, bool>>{{"Break", false}});
+}
+
+// --- Break's hold (#339) ------------------------------------------------------------
+
+namespace {
+
+std::size_t count_of(const std::vector<WireEvent>& events, WireAction action) {
+    return static_cast<std::size_t>(std::count_if(
+        events.begin(), events.end(), [action](const WireEvent& event) { return event.action == action; }));
+}
+
+void settle(std::chrono::milliseconds time) {
+    wait_until([] { return false; }, time);
+}
+
+}  // namespace
+
+TEST_CASE("Break's key let go inside the hold sends nothing", "[keyboard][qt][break][hold]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.set_break_hold(200ms);
+    int presses = 0;
+    input.on_user_press([&] { ++presses; });
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12)));
+    CHECK(input.key_release(release(Qt::Key_F12, XKB_F12)));
+    settle(300ms);
+    CHECK(wire.events.empty());
+    CHECK(presses == 0);
+    CHECK(input.held_keys().empty());
+}
+
+TEST_CASE("Break's key held past the hold asserts Break once, released with the key",
+          "[keyboard][qt][break][hold]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.set_break_hold(50ms);
+    int presses = 0;
+    input.on_user_press([&] { ++presses; });
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12)));
+    CHECK(wire.events.empty());
+    REQUIRE(wait_until([&] { return !wire.events.empty(); }, 1000ms));
+    // The host key's auto-repeat changes nothing.
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12, {}, Qt::NoModifier, true)));
+    settle(150ms);
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_down, 0}});
+    CHECK(presses == 1);
+    CHECK(input.key_release(release(Qt::Key_F12, XKB_F12)));
+    CHECK(wire.events ==
+          std::vector<WireEvent>{{WireAction::break_down, 0}, {WireAction::break_up, 0}});
+}
+
+TEST_CASE("A repeat of Break's key inside the hold neither fires nor restarts it",
+          "[keyboard][qt][break][hold]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.set_break_hold(150ms);
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12)));
+    settle(50ms);
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12, {}, Qt::NoModifier, true)));
+    CHECK(wire.events.empty());
+    // Fired at the hold from the first press, not from the repeat.
+    REQUIRE(wait_until([&] { return !wire.events.empty(); }, 1000ms));
+    CHECK(count_of(wire.events, WireAction::break_down) == 1);
+    input.key_release(release(Qt::Key_F12, XKB_F12));
+    CHECK(count_of(wire.events, WireAction::break_up) == 1);
+}
+
+TEST_CASE("Ctrl held when the hold elapses gives Ctrl-Break, pressed before F12 or during the hold",
+          "[keyboard][qt][break][hold]") {
+    const auto ctrl_held_at_break = [](const std::vector<WireEvent>& events) {
+        bool ctrl = false;
+        for (const WireEvent& event : events) {
+            if (event.action == WireAction::key_down && event.ik_number == 1) {
+                ctrl = true;
+            } else if (event.action == WireAction::key_up && event.ik_number == 1) {
+                ctrl = false;
+            } else if (event.action == WireAction::break_down) {
+                return ctrl;
+            }
+        }
+        return false;
+    };
+    for (const bool ctrl_first : {true, false}) {
+        INFO("Ctrl first: " << ctrl_first);
+        Wire wire;
+        KeyboardInput input;
+        input.attach(sample_key_table(), wire.sender());
+        input.set_break_hold(100ms);
+        if (ctrl_first) {
+            input.key_press(press(Qt::Key_Control, XKB_LEFT_CONTROL));
+            CHECK(input.key_press(press(Qt::Key_F12, XKB_F12, {}, Qt::ControlModifier)));
+        } else {
+            CHECK(input.key_press(press(Qt::Key_F12, XKB_F12)));
+            input.key_press(press(Qt::Key_Control, XKB_LEFT_CONTROL));
+        }
+        REQUIRE(wait_until([&] { return count_of(wire.events, WireAction::break_down) == 1; }, 1000ms));
+        CHECK(ctrl_held_at_break(wire.events));
+        input.key_release(release(Qt::Key_F12, XKB_F12));
+        CHECK(count_of(wire.events, WireAction::break_up) == 1);
+    }
+}
+
+TEST_CASE("Focus lost inside the hold sends no Break", "[keyboard][qt][break][hold]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.set_break_hold(100ms);
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12)));
+    input.release_all();
+    settle(200ms);
+    CHECK(wire.events.empty());
+    // Its release, wherever it goes, sends nothing either.
+    input.key_release(release(Qt::Key_F12, XKB_F12));
+    CHECK(wire.events.empty());
+}
+
+TEST_CASE("With no hold Break goes down at the press, as before", "[keyboard][qt][break][hold]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.set_break_hold(0ms);
+    CHECK(input.key_press(press(Qt::Key_F12, XKB_F12)));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_down, 0}});
+    input.key_release(release(Qt::Key_F12, XKB_F12));
+    CHECK(wire.events ==
+          std::vector<WireEvent>{{WireAction::break_down, 0}, {WireAction::break_up, 0}});
+}
+
+TEST_CASE("The hold comes from BEEBIUM_BREAK_HOLD_MS, 250 ms without it or past understanding",
+          "[keyboard][break][hold]") {
+    CHECK(break_hold_from(nullptr) == 250ms);
+    CHECK(break_hold_from("0") == 0ms);
+    CHECK(break_hold_from("400") == 400ms);
+    CHECK(break_hold_from("") == 250ms);
+    CHECK(break_hold_from("soon") == 250ms);
+    CHECK(break_hold_from("-5") == 250ms);
+    CHECK(break_hold_from("100ms") == 250ms);
 }

@@ -20,7 +20,9 @@
 
 #include <QKeyEvent>
 #include <QString>
+#include <QTimer>
 
+#include <chrono>
 #include <functional>
 #include <string_view>
 #include <map>
@@ -39,6 +41,13 @@ std::optional<HostKey> host_key_from_event(const QKeyEvent& event, HostModifiers
 // the conformance corpus compiled into the client: "Logical", or a game's
 // name. Nullopt for an unknown name.
 std::optional<MappingFile> built_in_mapping(const QString& name);
+
+// How long Break's host key must be held before the machine's Break line
+// goes down (#339), from a BEEBIUM_BREAK_HOLD_MS value: whole milliseconds,
+// 0 to fire at the press; 250 ms when unset or not understood.
+std::chrono::milliseconds break_hold_from(const char* value);
+// The hold this run uses: read from the environment once, and told on stderr.
+std::chrono::milliseconds break_hold_from_environment();
 
 // Where the keyboard's keys go now: to the machine while the display has
 // focus and a machine is attached, else to the application (client
@@ -108,6 +117,13 @@ public:
     // machine. False, and nothing tracked, for any other key.
     bool track_host_modifier(const QKeyEvent& event);
 
+    // How long Break's host key must be held before the machine's Break
+    // line goes down: a shorter press sends nothing, a stray touch of the key
+    // no reset. When it elapses, Break goes down with the machine's SHIFT and
+    // CTRL as they are then, and comes up with the key. Zero, the default,
+    // asserts Break at the press.
+    void set_break_hold(std::chrono::milliseconds hold) { break_hold_ = hold; }
+
     // Return true if the event was the machine's.
     bool key_press(const QKeyEvent& event);
     bool key_release(const QKeyEvent& event);
@@ -164,8 +180,10 @@ public:
 
 private:
     // Release the keys held on the machine, keeping track of the host's
-    // modifiers, which are still down.
+    // modifiers, which are still down. A Break still in its hold is dropped.
     void release_machine_keys();
+    // Break's host key has been held for the hold: the machine's now.
+    void fire_break();
     MappingFile mapping_;
     BbcKeyTable table_;
     Sender send_;
@@ -179,6 +197,11 @@ private:
     // none does.
     std::map<std::string, ResolvedKey> withheld_modifiers_;
     HostCapsLock host_caps_lock_;
+    std::chrono::milliseconds break_hold_{0};
+    // Break's host key, down and not yet held for the hold: its identity and
+    // what it resolved to.
+    std::optional<std::pair<HeldKeys::KeyId, ResolvedKey>> pending_break_;
+    QTimer break_timer_;
     std::function<bool()> guest_ready_;
     std::optional<bool> caps_lock_sync_override_;
     KeySwitches switches_;

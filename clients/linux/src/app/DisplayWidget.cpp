@@ -52,6 +52,7 @@ DisplayWidget::DisplayWidget(FrameMailbox& mailbox, QWidget* parent)
     // Caps Lock synchronisation (client specification 7.3).
     host_locks_ = HostLockState::create(this);
     keyboard_.set_host_caps_lock([this] { return host_locks_->caps_lock(); });
+    keyboard_.set_break_hold(break_hold_from_environment());
     // After a host Caps Lock press the windowing system applies the toggle
     // after delivering the press, so read the new state a moment later. On
     // Wayland the compositor's report of the change syncs as well; a sync

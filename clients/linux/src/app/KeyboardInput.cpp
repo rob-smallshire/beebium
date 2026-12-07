@@ -20,6 +20,9 @@
 #include <QFile>
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 namespace beebium::linux_client {
@@ -77,7 +80,35 @@ std::optional<MappingFile> built_in_mapping(const QString& name) {
     return std::nullopt;
 }
 
+std::chrono::milliseconds break_hold_from(const char* value) {
+    constexpr std::chrono::milliseconds fallback{250};
+    if (value == nullptr || *value == '\0') {
+        return fallback;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const long long parsed = std::strtoll(value, &end, 10);
+    if (errno != 0 || *end != '\0' || parsed < 0) {
+        return fallback;
+    }
+    return std::chrono::milliseconds(parsed);
+}
+
+std::chrono::milliseconds break_hold_from_environment() {
+    static const std::chrono::milliseconds hold = [] {
+        const char* value = std::getenv("BEEBIUM_BREAK_HOLD_MS");
+        const auto chosen = break_hold_from(value);
+        std::fprintf(stderr, "beebium: Break fires after %lld ms held%s\n",
+                     static_cast<long long>(chosen.count()),
+                     value ? " (BEEBIUM_BREAK_HOLD_MS)" : "");
+        return chosen;
+    }();
+    return hold;
+}
+
 KeyboardInput::KeyboardInput() : switched_off_pressed_([] { QApplication::beep(); }) {
+    break_timer_.setSingleShot(true);
+    QObject::connect(&break_timer_, &QTimer::timeout, [this] { fire_break(); });
     if (auto mapping = built_in_mapping(QStringLiteral("Logical"))) {
         mapping_ = std::move(*mapping);
     }
@@ -300,6 +331,13 @@ bool KeyboardInput::key_press(const QKeyEvent& event) {
         }
         return true;
     }
+    if (resolved->role == KeyRole::break_key && break_hold_.count() > 0) {
+        // The machine's key, but not the machine's Break until it has been
+        // held for the hold (#339).
+        pending_break_.emplace(key_id(event), *resolved);
+        break_timer_.start(break_hold_);
+        return true;
+    }
     if (user_pressed_) {
         user_pressed_();
     }
@@ -318,6 +356,12 @@ bool KeyboardInput::key_release(const QKeyEvent& event) {
     }
     host_modifiers_down_.erase(key_id(event));
     withheld_modifiers_.erase(key_id(event));
+    if (pending_break_ && pending_break_->first == key_id(event)) {
+        // Let go inside the hold: nothing was sent, and nothing is.
+        break_timer_.stop();
+        pending_break_.reset();
+        return true;
+    }
     // By identity alone: what the key resolved to was decided at its press,
     // and a release of a key never pressed sends nothing (R8).
     const auto events = held_.release(key_id(event));
@@ -350,7 +394,28 @@ void KeyboardInput::yield_to_window() {
     release_machine_keys();
 }
 
+void KeyboardInput::fire_break() {
+    if (!pending_break_) {
+        return;
+    }
+    const auto [id, key] = *std::exchange(pending_break_, std::nullopt);
+    if (!send_) {
+        return;
+    }
+    if (user_pressed_) {
+        user_pressed_();
+    }
+    for (const auto& [withheld_id, withheld] : std::exchange(withheld_modifiers_, {})) {
+        send_(held_.press(withheld_id, withheld));
+    }
+    // SHIFT and CTRL as the machine has them now: a Ctrl pressed during
+    // the hold makes it Ctrl-Break.
+    send_(held_.press(id, key));
+}
+
 void KeyboardInput::release_machine_keys() {
+    break_timer_.stop();
+    pending_break_.reset();
     const auto events = held_.release_all();
     if (send_) {
         send_(events);

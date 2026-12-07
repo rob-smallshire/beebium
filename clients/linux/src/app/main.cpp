@@ -57,6 +57,8 @@ int main(int argc, char* argv[]) {
     // The keyboards attached now, which mapping entries are decided against;
     // read once, and logged.
     host_keyboard_classes();
+    // Break's hold, under trial (#339): read once, and logged.
+    break_hold_from_environment();
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Beebium BBC Micro emulator client"));
