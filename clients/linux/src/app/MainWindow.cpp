@@ -642,8 +642,8 @@ void MainWindow::build_menus() {
     QAction* select_text_action = edit->addAction(tr("Select Screen &Text"));
     select_text_action->setObjectName(QStringLiteral("selectScreenText"));
     select_text_action->setCheckable(true);
-    set_session_shortcuts(select_text_action, QKeySequence(QStringLiteral("Meta+T")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+T")));
+    set_session_shortcuts(select_text_action, QKeySequence(QStringLiteral("Meta+E")),
+                          QKeySequence(QStringLiteral("Ctrl+Alt+E")));
     select_text_action->setShortcutContext(Qt::WindowShortcut);
     addAction(select_text_action);
     select_text_action->setEnabled(false);
