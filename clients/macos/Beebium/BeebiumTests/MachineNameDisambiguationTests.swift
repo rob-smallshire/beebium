@@ -19,7 +19,7 @@ import XCTest
 /// under the home folder.
 final class MachineNameDisambiguationTests: XCTestCase {
 
-    private let home = "/Users/rjs"
+    private let home = "/Users/me"
 
     private func machine(_ relativeOrAbsolute: String) -> String {
         relativeOrAbsolute
@@ -28,14 +28,14 @@ final class MachineNameDisambiguationTests: XCTestCase {
     // MARK: - folderSuffixes (a clashing group in, a suffix per path out)
 
     func testLonePathHasNoSuffix() {
-        let only = "/Users/rjs/BBC/Elite.beebium-machine"
+        let only = "/Users/me/BBC/Elite.beebium-machine"
         XCTAssertEqual(MachineNameDisambiguation.folderSuffixes(forDirpaths: [only], home: home),
                        [only: ""])
     }
 
     func testDistinctParentsShowTheParentFolder() {
-        let a = "/Users/rjs/BBC/Games/Elite.beebium-machine"
-        let b = "/Users/rjs/Work/Elite.beebium-machine"
+        let a = "/Users/me/BBC/Games/Elite.beebium-machine"
+        let b = "/Users/me/Work/Elite.beebium-machine"
         let suffixes = MachineNameDisambiguation.folderSuffixes(forDirpaths: [a, b], home: home)
         XCTAssertEqual(suffixes[a], "Games")
         XCTAssertEqual(suffixes[b], "Work")
@@ -43,8 +43,8 @@ final class MachineNameDisambiguationTests: XCTestCase {
 
     func testSharedParentNameGrowsToTheGrandparent() {
         // Both parents are "Games"; the grandparent is what tells them apart.
-        let a = "/Users/rjs/BBC/Games/Elite.beebium-machine"
-        let b = "/Users/rjs/Other/Games/Elite.beebium-machine"
+        let a = "/Users/me/BBC/Games/Elite.beebium-machine"
+        let b = "/Users/me/Other/Games/Elite.beebium-machine"
         let suffixes = MachineNameDisambiguation.folderSuffixes(forDirpaths: [a, b], home: home)
         XCTAssertEqual(suffixes[a], "BBC/Games")
         XCTAssertEqual(suffixes[b], "Other/Games")
@@ -54,8 +54,8 @@ final class MachineNameDisambiguationTests: XCTestCase {
         // One machine sits directly in the home folder, the other a level down:
         // the home folder is "~" and the other its own folder (also the
         // one-path-a-prefix-of-another case -- home is an ancestor of Sub).
-        let a = "/Users/rjs/Elite.beebium-machine"
-        let b = "/Users/rjs/Sub/Elite.beebium-machine"
+        let a = "/Users/me/Elite.beebium-machine"
+        let b = "/Users/me/Sub/Elite.beebium-machine"
         let suffixes = MachineNameDisambiguation.folderSuffixes(forDirpaths: [a, b], home: home)
         XCTAssertEqual(suffixes[a], "~")
         XCTAssertEqual(suffixes[b], "Sub")
@@ -64,8 +64,8 @@ final class MachineNameDisambiguationTests: XCTestCase {
     func testChildOfHomeShownUnderTilde() {
         // Two machines each a level under home, same parent name "Games": the
         // trailing path grows to include "~".
-        let a = "/Users/rjs/Games/Elite.beebium-machine"
-        let b = "/Users/rjs/BBC/Games/Elite.beebium-machine"
+        let a = "/Users/me/Games/Elite.beebium-machine"
+        let b = "/Users/me/BBC/Games/Elite.beebium-machine"
         let suffixes = MachineNameDisambiguation.folderSuffixes(forDirpaths: [a, b], home: home)
         XCTAssertEqual(suffixes[a], "~/Games")
         XCTAssertEqual(suffixes[b], "BBC/Games")
@@ -73,16 +73,16 @@ final class MachineNameDisambiguationTests: XCTestCase {
 
     func testPathsOutsideHomeKeepTheirOwnFolders() {
         let a = "/Volumes/Disk/Elite.beebium-machine"
-        let b = "/Users/rjs/Elite.beebium-machine"
+        let b = "/Users/me/Elite.beebium-machine"
         let suffixes = MachineNameDisambiguation.folderSuffixes(forDirpaths: [a, b], home: home)
         XCTAssertEqual(suffixes[a], "Disk")
         XCTAssertEqual(suffixes[b], "~")
     }
 
     func testThreeWayClashEachResolvesToTheShortestUniqueSuffix() {
-        let a = "/Users/rjs/BBC/Games/Elite.beebium-machine"
-        let b = "/Users/rjs/Other/Games/Elite.beebium-machine"
-        let c = "/Users/rjs/Work/Elite.beebium-machine"
+        let a = "/Users/me/BBC/Games/Elite.beebium-machine"
+        let b = "/Users/me/Other/Games/Elite.beebium-machine"
+        let c = "/Users/me/Work/Elite.beebium-machine"
         let suffixes = MachineNameDisambiguation.folderSuffixes(forDirpaths: [a, b, c], home: home)
         XCTAssertEqual(suffixes[a], "BBC/Games")
         XCTAssertEqual(suffixes[b], "Other/Games")
@@ -94,11 +94,11 @@ final class MachineNameDisambiguationTests: XCTestCase {
     func testUniqueNamesGetNoSuffixAndClashingOnesDo() {
         let items = [
             MachineNameDisambiguation.Item(id: 1, name: "Elite",
-                                           dirpath: "/Users/rjs/A/Elite.beebium-machine"),
+                                           dirpath: "/Users/me/A/Elite.beebium-machine"),
             MachineNameDisambiguation.Item(id: 2, name: "Elite",
-                                           dirpath: "/Users/rjs/B/Elite.beebium-machine"),
+                                           dirpath: "/Users/me/B/Elite.beebium-machine"),
             MachineNameDisambiguation.Item(id: 3, name: "Snapper",
-                                           dirpath: "/Users/rjs/A/Snapper.beebium-machine"),
+                                           dirpath: "/Users/me/A/Snapper.beebium-machine"),
         ]
         let byID = MachineNameDisambiguation.suffixesByID(items, home: home)
         XCTAssertEqual(byID[1], "A")
