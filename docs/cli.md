@@ -1259,7 +1259,10 @@ beebium-model-b describe-machine <dirpath|document> [--format pretty|tsv|jsonl]
 
 Describes a saved machine of any model: `machine_dirpath`, `name` (its
 document's name: the directory's name without `.beebium-machine`),
-`description` (a template; absent when it has none), `uuid`, `model`, `preset` (absent when unknown), `created`,
+`description` (a template; absent when it has none), `uuid`, `model` (the
+model id), `model_name` (the model's display name, such as "BBC Master 128",
+which the clients show on a saved machine's card; absent for a model this
+server does not know), `preset` (absent when unknown), `created`,
 `last_used` (absent until it has run), `thumbnail_filepath` (absent until it
 has one) and `locked_by_pid` (absent when no process is running it). Times are
 ISO 8601 UTC. `--format` may also be given before the subcommand. Exits
@@ -1268,7 +1271,7 @@ its `machine.json` cannot be read.
 
 ```
 $ beebium-model-b describe-machine "File Server.beebium-machine" --format jsonl
-{"machine_dirpath":"/Users/me/File Server.beebium-machine","name":"File Server","description":"L3 File Server, station {econet-station}","uuid":"f146a756-...","model":"model-b","preset":"model-b-l3fs-aun","created":"2026-10-17T15:28:56Z","thumbnail_filepath":"/Users/me/File Server.beebium-machine/thumbnail.png"}
+{"machine_dirpath":"/Users/me/File Server.beebium-machine","name":"File Server","description":"L3 File Server, station {econet-station}","uuid":"f146a756-...","model":"model-b","model_name":"BBC Model B","preset":"model-b-l3fs-aun","created":"2026-10-17T15:28:56Z","thumbnail_filepath":"/Users/me/File Server.beebium-machine/thumbnail.png"}
 ```
 
 #### reset-battery

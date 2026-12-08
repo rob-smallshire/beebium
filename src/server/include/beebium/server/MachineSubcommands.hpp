@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "beebium/MachineModels.hpp"
 #include "beebium/server/MachineDirectory.hpp"
 #include "beebium/server/MachineDocument.hpp"
 #include "beebium/server/MachineInstantiation.hpp"
@@ -240,6 +241,8 @@ public:
                   << "  description         its description (a template), absent when none\n"
                   << "  uuid                its identity, the same on every run\n"
                   << "  model               its model id\n"
+                  << "  model_name          its model's display name, absent for a model\n"
+                  << "                      this server does not know\n"
                   << "  preset              the preset it was made from, if known\n"
                   << "  created, last_used  when it was made and last run (ISO 8601 UTC);\n"
                   << "                      last_used is absent until it has run\n"
@@ -308,6 +311,9 @@ public:
         if (!record->description.empty()) out["description"] = record->description;
         out["uuid"] = record->uuid;
         out["model"] = record->model;
+        if (const auto* model = machine_models::find(record->model)) {
+            out["model_name"] = std::string(model->display_name);
+        }
         if (!record->source_preset.empty()) out["preset"] = record->source_preset;
         out["created"] = record->created;
         if (!record->last_used.empty()) out["last_used"] = record->last_used;

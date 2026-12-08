@@ -121,6 +121,26 @@ def test_create_machine_makes_a_described_machine_directory(run, describe, tmp_p
     assert describe(machine / "Disc Machine.beebium-machine") == description
 
 
+@pytest.mark.parametrize("output_format", ["jsonl", "tsv", "pretty"])
+def test_describe_machine_names_the_model_beside_its_id(run, tmp_path: Path,
+                                                       output_format: str):
+    # The clients' saved-machine cards show the model's display name (#337).
+    machine = tmp_path / "Master.beebium-machine"
+    result = run("create-machine", "--output", machine, variant="master-128")
+    assert result.returncode == 0, result.stderr
+    result = run("describe-machine", machine, "--format", output_format)
+    assert result.returncode == 0, result.stderr
+    if output_format == "jsonl":
+        fields = json.loads(result.stdout)
+    else:
+        separator = "\t" if output_format == "tsv" else ": "
+        fields = dict(line.split(separator, 1) for line in result.stdout.splitlines())
+    assert fields["model"] == "master-128"
+    assert fields["model_name"] == "BBC Master 128"
+    keys = list(fields)
+    assert keys.index("model_name") == keys.index("model") + 1
+
+
 def test_create_machine_never_writes_into_an_existing_directory(run, tmp_path: Path):
     result = run("create-machine", "--output", tmp_path)
     assert result.returncode == EX_CANTCREAT
