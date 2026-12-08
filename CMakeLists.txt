@@ -6,6 +6,18 @@ project(beebium
     LANGUAGES C CXX
 )
 
+# A single-configuration generator given no build type would build without
+# optimisation, and an emulator built so runs too slowly to keep real time.
+# Default to Release; multi-configuration generators choose per build.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
+        Debug Release RelWithDebInfo MinSizeRel)
+endif()
+if(CMAKE_BUILD_TYPE)
+    message(STATUS "Beebium build type: ${CMAKE_BUILD_TYPE}")
+endif()
+
 # Position-independent code for all targets (required on Linux where static
 # libraries are linked into plugin shared libraries)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)

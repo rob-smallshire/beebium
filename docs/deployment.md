@@ -240,7 +240,7 @@ leading `~/`.
 ```bash
 # Build
 mkdir build && cd build
-cmake ..
+cmake ..            # Release unless -DCMAKE_BUILD_TYPE says otherwise
 make -j4
 
 # Install to /usr/local (may require sudo)
