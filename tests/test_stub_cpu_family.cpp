@@ -98,16 +98,31 @@ public:
     void set_breakpoint_entries(std::vector<BreakpointEntry> entries) override {
         breakpoints_ = std::move(entries);
     }
-    void set_breakpoint_hit_callback(BreakpointHitCallback) override {}
+    void set_breakpoint_hit_callback(BreakpointHitCallback cb) override {
+        breakpoint_hit_ = std::move(cb);
+    }
 
     const std::vector<WatchpointEntry>& watchpoint_entries() const override { return watchpoints_; }
     void set_watchpoint_entries(std::vector<WatchpointEntry> entries) override {
         watchpoints_ = std::move(entries);
     }
-    void set_watchpoint_hit_callback(WatchpointHitCallback) override {}
+    void set_watchpoint_hit_callback(WatchpointHitCallback cb) override {
+        watchpoint_hit_ = std::move(cb);
+    }
 
     // Test hooks to drive signal state directly.
     void set_signal(size_t index, cpu::SignalStateValue s) { signals_.at(index) = s; }
+
+    // Test hook: run as the CPU would reach `ip`, reporting each breakpoint
+    // there to the debugger, which judges its condition and may pause.
+    void arrive_at(uint32_t ip) {
+        paused_ = false;
+        registers_.at(2) = ip;
+        for (const auto& bp : breakpoints_) {
+            if (ip >= bp.start && ip < bp.end && breakpoint_hit_) breakpoint_hit_(bp, ip);
+        }
+    }
+    void set_register(size_t index, uint64_t value) { registers_.at(index) = value; }
 
 private:
     cpu::CpuDescriptor descriptor_;
@@ -116,6 +131,8 @@ private:
     std::unordered_map<uint32_t, uint8_t> memory_;
     std::vector<BreakpointEntry> breakpoints_;
     std::vector<WatchpointEntry> watchpoints_;
+    BreakpointHitCallback breakpoint_hit_;
+    WatchpointHitCallback watchpoint_hit_;
     uint64_t cycle_count_ = 0;
     uint64_t sequence_ = 0;
     bool paused_ = true;
@@ -246,4 +263,78 @@ TEST_CASE("A 24-bit CPU family is served above the 16-bit boundary", "[debugger]
         REQUIRE(lresp.breakpoints_size() == 1);
         CHECK(lresp.breakpoints(0).start_address() == 0x120000);
     }
+}
+
+namespace {
+
+grpc::Status add_breakpoint(service::DebuggerControlServiceImpl& impl, uint32_t ip,
+                            const std::string& condition) {
+    AddBreakpointRequest req;
+    req.set_start_address(ip);
+    req.set_condition(condition);
+    AddBreakpointResponse resp;
+    return impl.AddBreakpoint(nullptr, &req, &resp);
+}
+
+}  // namespace
+
+TEST_CASE("Conditions name a made-up CPU's own registers and flags", "[debugger][coprocessor][conditions]") {
+    StubCpuDebugTarget stub;
+    service::DebuggerControlServiceImpl impl(stub);
+
+    REQUIRE(add_breakpoint(impl, 0x0100, "D0 == 0 && CARRY").ok());
+    stub.set_register(0, 7);     // D0
+    stub.set_register(4, 0x01);  // FLG: CARRY
+    stub.arrive_at(0x0100);
+    CHECK_FALSE(stub.is_paused());  // D0 is not 0
+
+    stub.set_register(0, 0);
+    stub.arrive_at(0x0100);
+    CHECK(stub.is_paused());
+
+    stub.set_register(4, 0x08);  // HALT, not CARRY
+    stub.arrive_at(0x0100);
+    CHECK_FALSE(stub.is_paused());
+}
+
+TEST_CASE("A condition on the program counter reads the CPU's own", "[debugger][coprocessor][conditions]") {
+    StubCpuDebugTarget stub(/*address_bits=*/24);
+    service::DebuggerControlServiceImpl impl(stub);
+
+    REQUIRE(add_breakpoint(impl, 0x123456, "IP == 0x123456").ok());
+    stub.arrive_at(0x123456);
+    CHECK(stub.is_paused());
+}
+
+TEST_CASE("A condition naming a register the CPU lacks is refused, listing its own",
+          "[debugger][coprocessor][conditions]") {
+    StubCpuDebugTarget stub;
+    service::DebuggerControlServiceImpl impl(stub);
+
+    for (const char* name : {"PC", "A", "R0"}) {
+        CAPTURE(name);
+        const auto status = add_breakpoint(impl, 0x0100, std::string(name) + " == 0");
+        CHECK(status.error_code() == grpc::StatusCode::INVALID_ARGUMENT);
+        CHECK(status.error_message() ==
+              "no variable '" + std::string(name) +
+                  "' on quux-machine; available: D0, D1, IP, USP, FLG, CARRY, OVER, HALT, "
+                  "cycles, hits");
+    }
+}
+
+TEST_CASE("GetCpuDescriptor lists a made-up CPU's names as its conditions' built-ins",
+          "[debugger][coprocessor][conditions]") {
+    StubCpuDebugTarget stub;
+    service::DebuggerControlServiceImpl impl(stub);
+
+    ::beebium::CpuDescriptor desc;
+    REQUIRE(impl.GetCpuDescriptor(nullptr, nullptr, &desc).ok());
+    std::vector<std::string> built_ins;
+    for (const auto& variable : desc.condition_variables()) {
+        if (variable.scope() == ::beebium::CONDITION_VARIABLE_BUILT_IN) {
+            built_ins.push_back(variable.name());
+        }
+    }
+    CHECK(built_ins == std::vector<std::string>{"D0", "D1", "IP", "USP", "FLG", "CARRY", "OVER",
+                                                "HALT", "cycles", "hits"});
 }

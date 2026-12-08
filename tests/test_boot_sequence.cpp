@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -19,6 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <beebium/Machines.hpp>
+#include "beebium/Cpu6502Descriptor.hpp"
 #include <beebium/debugger/Expression.hpp>
 #include <array>
 #include <cstdio>
@@ -76,7 +77,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     machine.memory().load_basic(basic.data(), basic.size());
     machine.reset();
 
-    auto false_expr = std::get<beebium::CompiledExpression>(beebium::compile("false"));
+    auto false_expr = std::get<beebium::CompiledExpression>(beebium::compile("false", beebium::cpu6502_descriptor()));
     uint32_t next_wp_id = 1;
 
     // =========================================================================

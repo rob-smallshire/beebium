@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -280,9 +280,9 @@ public:
 private:
     CpuDebugTarget& machine_;
     // The target's CPU description, cached once at construction, and a
-    // register-name -> index map over it. Conditional breakpoints read 6502
-    // registers by name (6502-only, like the disassembler); reg_value_by_name
-    // returns 0 for a name the CPU does not have.
+    // register-name -> index map over it for SetCpuState. Conditions compile
+    // against the description, so they name this CPU's own registers and
+    // flags and read them by index (condition_cpu_state).
     cpu::CpuDescriptor descriptor_;
     std::unordered_map<std::string, size_t> register_index_;
 
@@ -307,7 +307,11 @@ private:
     };
     static uint64_t read_condition_variable(void* context, uint32_t slot);
     void build_condition_scopes();
-    uint64_t reg_value_by_name(std::string_view name) const;
+    // What a condition reads of the CPU: its registers by index, the cycle
+    // count and the entry's hit count.
+    beebium::ExprCpuState condition_cpu_state(uint64_t hits);
+    static uint64_t read_condition_register(void* context, uint32_t index);
+    static uint8_t peek_for_condition(void* context, uint32_t addr);
     // The highest addressable byte for this CPU, from the descriptor's
     // address_bits (0xFFFF for a 16-bit CPU, wider for a 24- or 32-bit one).
     uint32_t max_address() const {

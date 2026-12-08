@@ -265,6 +265,13 @@ address space is smaller), the region model (`get_memory_regions`,
 `peek_region`, `read_region`, `write_region`, `machine_type`), and the
 breakpoint and watchpoint entries and hit callbacks.
 
+The descriptor is also the vocabulary of breakpoint and watchpoint
+conditions. Each register name is a condition name, read through
+`register_value(i)`, and each non-empty entry of a register's `flag_names`
+names that bit, 0 or 1, so `Z && HL == 0x4000` works on the Z80 above with
+nothing more from you. Fill in `flag_names` for your flags register so that
+conditions can name the flags; `mem[]` reaches your `address_bits`.
+
 A debugger never presents a partial instruction, so if your `step()` executes
 single cycles, also override `mid_instruction()` (true while an instruction is
 part-way through, false while halted) and `finish_instruction()` (complete

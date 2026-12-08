@@ -12,6 +12,8 @@
 
 #pragma once
 
+#include "beebium/extension/CpuDescriptor.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -27,11 +29,13 @@ enum class ExprOp : uint8_t {
     // Push a 32-bit constant onto the stack
     PushConst,
 
-    // Push a CPU register value
-    PushA, PushX, PushY, PushSP, PushPC, PushP,
+    // Push a CPU register: the next constant is its index in the compiling
+    // CPU's descriptor.
+    PushRegister,
 
-    // Push individual status flag bits (0 or 1)
-    PushC, PushZ, PushI, PushD, PushV, PushN,
+    // Push one bit of a register, 0 or 1: the next two constants are the
+    // register's index and the bit.
+    PushFlag,
 
     // Push the cycle counter
     PushCycles,
@@ -70,24 +74,32 @@ struct CompiledExpression {
     // Source text (for display/debugging)
     std::string source;
 
+    // The addresses mem[] reaches: the compiling CPU's address_bits.
+    uint32_t address_mask = 0xFFFFFFFFu;
+
     bool empty() const { return ops.empty(); }
 };
 
-// CPU state snapshot for expression evaluation (avoids coupling to M6502).
+// Function type reading a register by its index in the CPU's descriptor.
+using RegisterReader = uint64_t(*)(void* context, uint32_t index);
+
+// What an expression reads of the CPU when it is evaluated: its registers,
+// through `read_register`, and the counters.
 struct ExprCpuState {
-    uint8_t a, x, y, sp, p;
-    uint16_t pc;
-    uint64_t cycles;
-    uint64_t hits;  // hit counter for the current breakpoint/watchpoint
+    RegisterReader read_register = nullptr;
+    void* register_context = nullptr;
+    uint64_t cycles = 0;
+    uint64_t hits = 0;  // hit counter for the current breakpoint/watchpoint
 };
 
-// Function type for side-effect-free memory read.
-using PeekFunction = uint8_t(*)(void* context, uint16_t addr);
+// Function type for side-effect-free memory read, at an address already
+// masked to the CPU's address_bits.
+using PeekFunction = uint8_t(*)(void* context, uint32_t addr);
 
 // Function type reading the variable in a slot a scope assigned.
 using VariableReader = uint64_t(*)(void* context, uint32_t slot);
 
-// The names a condition may use beyond the built-ins (the CPU registers and
+// The names a condition may use beyond the built-ins (the CPU's registers and
 // flags, cycles, hits, mem[], true and false), each with the slot the
 // evaluator reads it from, and what to say about a name that is not one of
 // them.
@@ -104,20 +116,25 @@ uint64_t evaluate(const CompiledExpression& expr,
                   PeekFunction peek, void* peek_context,
                   VariableReader read_variable = nullptr, void* variable_context = nullptr);
 
-// A name every condition can use, whatever the machine: the CPU's registers
-// and flags, cycles and hits.
+// A name every condition on a CPU can use, whatever the machine: the CPU's
+// registers and flags, as its descriptor names them, then cycles and hits.
 struct ExprBuiltIn {
-    std::string_view name;
-    std::string_view description;  // one line
+    std::string name;
+    std::string description;  // one line
 };
 
-// The built-in names, in display order (mem[], true and false aside).
-const std::vector<ExprBuiltIn>& expression_built_ins();
+// The built-in names on `cpu`, in display order (mem[], true and false
+// aside): each register in descriptor order, then each named bit of the
+// registers that have flag_names, bit 0 first, then cycles and hits. A name
+// given twice is listed once, where it first resolves.
+std::vector<ExprBuiltIn> expression_built_ins(const cpu::CpuDescriptor& cpu);
 
-// Parse and compile an expression string, resolving names beyond the built-ins
-// against `scope`. Returns the compiled expression on success, or a string
-// error message.
+// Parse and compile an expression string for `cpu`: its register and flag
+// names resolve to the register reads the evaluator makes, mem[] reaches its
+// address_bits, and names beyond the built-ins resolve against `scope`.
+// Returns the compiled expression on success, or a string error message.
 std::variant<CompiledExpression, std::string> compile(std::string_view source,
+                                                      const cpu::CpuDescriptor& cpu,
                                                       const ExprScope& scope = {});
 
 

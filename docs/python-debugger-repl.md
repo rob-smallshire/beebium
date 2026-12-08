@@ -168,13 +168,18 @@ Accessors also load and save files and fill ranges:
 
 A breakpoint is evaluated when the program counter reaches an address in its
 range at an instruction boundary, and stops the machine when its condition is
-true. Conditions are C-like expressions over the registers `A X Y SP PC P`,
-the flags `C Z I D V N`, `cycles`, `hits`, `mem[addr]`, and the names this
-machine's hardware adds. Ask the machine what it accepts:
+true. Conditions are C-like expressions over the CPU's own registers and
+flags, as its CPU descriptor names them, `cycles`, `hits`, `mem[addr]`, and the
+names this machine's hardware adds. On the host's 6502 the registers are
+`A X Y SP PC P` and the flags `C Z I D B V N`; on a coprocessor they are that
+CPU's, so the ARM Evaluation System's are `R0` to `R15`, `PSR` and its banked
+registers, with the flags `M0 M1 F I V C Z N`, and `mem[]` reaches its 26-bit
+addresses. A name the CPU does not have is refused, with the names it does.
+Ask the machine what it accepts:
 
 ```python
 >>> [v.name for v in bbc.debugger.condition_variables()]
-['A', 'X', 'Y', 'SP', 'PC', 'P', 'C', 'Z', 'I', 'D', 'V', 'N', 'cycles', 'hits',
+['A', 'X', 'Y', 'SP', 'PC', 'P', 'C', 'Z', 'I', 'D', 'B', 'V', 'N', 'cycles', 'hits',
  'bank', 'romsel', 'acccon', 'andy', 'accd', 'acce', 'accx', 'accy', 'accitu',
  'accifj', 'acctst', 'accirr', 'shadow_access', 'crtc_row', 'crtc_column',
  'raster', 'cycles_since_vsync', 'display_enabled', 'in_vsync', 'odd_field',

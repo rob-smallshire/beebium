@@ -12,6 +12,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <beebium/Machines.hpp>
+#include <beebium/Cpu6502Descriptor.hpp>
 #include <algorithm>
 #include <array>
 
@@ -166,7 +167,7 @@ TEST_CASE("Machine sequence seen by a watchpoint callback counts the cycles befo
         .start = 0x0500,
         .end = 0x0501,
         .type = WATCH_WRITE,
-        .condition = std::get<CompiledExpression>(compile("false")),
+        .condition = std::get<CompiledExpression>(compile("false", beebium::cpu6502_descriptor())),
     });
     machine.run(100);
     REQUIRE(cycles_at_hit > cycles_before);
@@ -262,7 +263,7 @@ TEST_CASE("Machine publishes pixel batches before a watchpoint callback",
         .start = 0x0500,
         .end = 0x0501,
         .type = WATCH_WRITE,
-        .condition = std::get<CompiledExpression>(compile("false")),
+        .condition = std::get<CompiledExpression>(compile("false", beebium::cpu6502_descriptor())),
     });
     machine.run(100);
     CHECK(unpublished_at_hit == 0);

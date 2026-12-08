@@ -129,7 +129,8 @@ TEMPLATE_TEST_CASE("Conditions refuse a name the machine does not have, naming i
     std::string error;
     CHECK(rig.breakpoint(0x0400, 0, "nosuch == 1", &error).error_code() ==
           grpc::StatusCode::INVALID_ARGUMENT);
-    CHECK(error.rfind("no variable 'nosuch' on " + machine + "; available: bank, romsel", 0) == 0);
+    CHECK(error.rfind("no variable 'nosuch' on " + machine + "; available: A, X, Y, SP, PC, P, C, Z, I, D, B, V, N, cycles, hits, bank, romsel",
+                      0) == 0);
     CHECK(rig.breakpoint(0x0400, 0, "value == 0x42", &error).error_code() ==
           grpc::StatusCode::INVALID_ARGUMENT);
     CHECK(error == "no variable 'value' in a breakpoint condition on " + machine +

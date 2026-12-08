@@ -12,6 +12,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "beebium/Cpu6502Descriptor.hpp"
 #include "beebium/debugger/Expression.hpp"
 
 #include <array>
@@ -24,36 +25,65 @@ using namespace beebium;
 
 namespace {
 
-// Helper: compile and expect success
+// Helper: compile for the 6502 and expect success
 CompiledExpression must_compile(std::string_view src) {
-    auto result = compile(src);
+    auto result = compile(src, cpu6502_descriptor());
     REQUIRE(std::holds_alternative<CompiledExpression>(result));
     return std::get<CompiledExpression>(result);
 }
 
 // Helper: compile and expect an error
 std::string must_fail(std::string_view src) {
-    auto result = compile(src);
+    auto result = compile(src, cpu6502_descriptor());
     REQUIRE(std::holds_alternative<std::string>(result));
     return std::get<std::string>(result);
 }
 
+// A 6502's registers and the counters, as a condition reads them.
+struct TestCpu {
+    uint8_t a = 0, x = 0, y = 0, sp = 0, p = 0;
+    uint16_t pc = 0;
+    uint64_t cycles = 0;
+    uint64_t hits = 0;
+};
+
 // Default CPU state for tests
-ExprCpuState make_cpu(uint8_t a = 0, uint8_t x = 0, uint8_t y = 0,
-                      uint8_t sp = 0xFF, uint16_t pc = 0x0400,
-                      uint8_t p = 0x00, uint64_t cycles = 0, uint64_t hits = 0) {
+TestCpu make_cpu(uint8_t a = 0, uint8_t x = 0, uint8_t y = 0,
+                 uint8_t sp = 0xFF, uint16_t pc = 0x0400,
+                 uint8_t p = 0x00, uint64_t cycles = 0, uint64_t hits = 0) {
     return {a, x, y, sp, p, pc, cycles, hits};
+}
+
+// The registers by their index in cpu6502_descriptor().
+uint64_t read_test_register(void* context, uint32_t index) {
+    const auto& cpu = *static_cast<const TestCpu*>(context);
+    switch (index) {
+        case CPU6502_REG_A: return cpu.a;
+        case CPU6502_REG_X: return cpu.x;
+        case CPU6502_REG_Y: return cpu.y;
+        case CPU6502_REG_SP: return cpu.sp;
+        case CPU6502_REG_PC: return cpu.pc;
+        case CPU6502_REG_P: return cpu.p;
+        default: return 0;
+    }
+}
+
+uint64_t evaluate(const CompiledExpression& expr, const TestCpu& cpu,
+                  PeekFunction peek, void* peek_context) {
+    const ExprCpuState state{read_test_register, const_cast<TestCpu*>(&cpu), cpu.cycles,
+                             cpu.hits};
+    return beebium::evaluate(expr, state, peek, peek_context);
 }
 
 // Simple 64K memory for peek tests
 std::array<uint8_t, 65536> test_memory{};
 
-uint8_t test_peek(void* /*context*/, uint16_t addr) {
-    return test_memory[addr];
+uint8_t test_peek(void* /*context*/, uint32_t addr) {
+    return test_memory[addr & 0xFFFF];
 }
 
 // Helper: compile + evaluate with default peek
-uint64_t eval(std::string_view src, const ExprCpuState& cpu) {
+uint64_t eval(std::string_view src, const TestCpu& cpu) {
     auto expr = must_compile(src);
     return evaluate(expr, cpu, test_peek, nullptr);
 }
@@ -504,7 +534,7 @@ TEST_CASE("Compile and evaluate hits identifier", "[expression][eval][hits]") {
 
 TEST_CASE("Evaluate hits pseudo-variable", "[expression][eval][hits]") {
     auto expr = must_compile("hits == 5");
-    ExprCpuState cpu{};
+    TestCpu cpu{};
 
     cpu.hits = 4;
     CHECK(evaluate(expr, cpu, nullptr, nullptr) == 0);
@@ -518,7 +548,7 @@ TEST_CASE("Evaluate hits pseudo-variable", "[expression][eval][hits]") {
 
 TEST_CASE("Hit count exact mode via expression", "[expression][eval][hits]") {
     auto expr = must_compile("hits == 5");
-    ExprCpuState cpu{};
+    TestCpu cpu{};
 
     for (uint64_t i = 1; i <= 4; ++i) {
         cpu.hits = i;
@@ -534,7 +564,7 @@ TEST_CASE("Hit count exact mode via expression", "[expression][eval][hits]") {
 
 TEST_CASE("Hit count multiple mode via expression", "[expression][eval][hits]") {
     auto expr = must_compile("hits % 3 == 0");
-    ExprCpuState cpu{};
+    TestCpu cpu{};
 
     cpu.hits = 1; CHECK(evaluate(expr, cpu, nullptr, nullptr) == 0);
     cpu.hits = 2; CHECK(evaluate(expr, cpu, nullptr, nullptr) == 0);
@@ -546,7 +576,7 @@ TEST_CASE("Hit count multiple mode via expression", "[expression][eval][hits]") 
 
 TEST_CASE("Hit count greater mode via expression", "[expression][eval][hits]") {
     auto expr = must_compile("hits > 3");
-    ExprCpuState cpu{};
+    TestCpu cpu{};
 
     cpu.hits = 1; CHECK(evaluate(expr, cpu, nullptr, nullptr) == 0);
     cpu.hits = 2; CHECK(evaluate(expr, cpu, nullptr, nullptr) == 0);
@@ -557,7 +587,7 @@ TEST_CASE("Hit count greater mode via expression", "[expression][eval][hits]") {
 
 TEST_CASE("Condition with hits: stop 5th time A == 0", "[expression][eval][hits]") {
     auto expr = must_compile("A == 0 && hits == 5");
-    ExprCpuState cpu{};
+    TestCpu cpu{};
     cpu.a = 0;
 
     cpu.hits = 4; CHECK(evaluate(expr, cpu, nullptr, nullptr) == 0);
@@ -655,4 +685,130 @@ TEST_CASE("Expression evaluation performance", "[expression][performance]") {
     }
 
     test_memory[0x4000] = 0;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// Names from the CPU's descriptor (#336)
+//////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+// An ARM-like CPU: R0 to R15, the PSR with flag names in its top and bottom
+// bits, 26-bit addresses, and no register a 6502 has.
+const cpu::CpuDescriptor& arm_like_descriptor() {
+    static const cpu::CpuDescriptor descriptor = [] {
+        cpu::CpuDescriptor d;
+        d.family = "arm-like";
+        d.address_bits = 26;
+        for (int n = 0; n < 16; ++n) {
+            d.registers.push_back({"R" + std::to_string(n), 32,
+                                   n == 15 ? cpu::RegisterRole::ProgramCounter
+                                           : cpu::RegisterRole::None,
+                                   {}});
+        }
+        std::vector<std::string> flags(32);
+        flags[0] = "M0", flags[1] = "M1", flags[26] = "F", flags[27] = "I";
+        flags[28] = "V", flags[29] = "C", flags[30] = "Z", flags[31] = "N";
+        d.registers.push_back({"PSR", 32, cpu::RegisterRole::Flags, flags});
+        return d;
+    }();
+    return descriptor;
+}
+
+constexpr uint32_t ARM_PSR = 16;
+
+// R<n> holds n * 0x100 + 1, R15 0xD24, the PSR Z and supervisor mode (M0 M1).
+uint64_t read_arm_register(void* /*context*/, uint32_t index) {
+    if (index == 15) return 0xD24;
+    if (index == ARM_PSR) return (1u << 30) | 3u;
+    return index * 0x100u + 1u;
+}
+
+uint64_t eval_arm(std::string_view src, PeekFunction peek = nullptr) {
+    auto result = compile(src, arm_like_descriptor());
+    REQUIRE(std::holds_alternative<CompiledExpression>(result));
+    const ExprCpuState state{read_arm_register, nullptr, 777, 3};
+    return evaluate(std::get<CompiledExpression>(result), state, peek, nullptr);
+}
+
+uint32_t last_peeked_address = 0;
+
+uint8_t recording_peek(void* /*context*/, uint32_t addr) {
+    last_peeked_address = addr;
+    return 0x5A;
+}
+
+}  // namespace
+
+TEST_CASE("Conditions name the registers of the CPU they compile for",
+          "[expression][descriptor]") {
+    CHECK(eval_arm("R0") == 1);
+    CHECK(eval_arm("R3") == 0x301);
+    CHECK(eval_arm("R15 == 0xd24") == 1);
+    CHECK(eval_arm("PSR & 3") == 3);
+    CHECK(eval_arm("cycles") == 777);
+    CHECK(eval_arm("hits") == 3);
+}
+
+TEST_CASE("Conditions name the flags of the CPU they compile for, 0 or 1",
+          "[expression][descriptor]") {
+    CHECK(eval_arm("Z") == 1);
+    CHECK(eval_arm("N") == 0);
+    CHECK(eval_arm("C") == 0);
+    CHECK(eval_arm("M0 && M1") == 1);
+    CHECK(eval_arm("F") == 0);
+}
+
+TEST_CASE("A 6502 name does not compile for a CPU without it", "[expression][descriptor]") {
+    for (const char* name : {"A", "X", "Y", "SP", "PC", "P", "D", "B"}) {
+        INFO(name);
+        auto result = compile(name, arm_like_descriptor());
+        REQUIRE(std::holds_alternative<std::string>(result));
+        CHECK(std::get<std::string>(result).find(std::string("'") + name + "'") !=
+              std::string::npos);
+    }
+}
+
+TEST_CASE("An ARM name does not compile for a 6502", "[expression][descriptor]") {
+    must_fail("R0");
+    must_fail("PSR");
+    must_fail("M0");
+}
+
+TEST_CASE("The 6502's break flag is a condition name", "[expression][descriptor]") {
+    CHECK(eval("B", make_cpu(0, 0, 0, 0xFF, 0, 0x10)) == 1);
+    CHECK(eval("B", make_cpu(0, 0, 0, 0xFF, 0, 0xEF)) == 0);
+}
+
+TEST_CASE("mem[] reaches the CPU's whole address width", "[expression][descriptor]") {
+    CHECK(eval_arm("mem[0x3000000]", recording_peek) == 0x5A);
+    CHECK(last_peeked_address == 0x3000000);
+    eval_arm("mem[0x3fffffe + 3]", recording_peek);
+    CHECK(last_peeked_address == 0x0000001);  // wraps at 26 bits
+
+    auto expr = must_compile("mem[0x12345]");
+    evaluate(expr, make_cpu(), recording_peek, nullptr);
+    CHECK(last_peeked_address == 0x2345);  // the 6502's 16 bits, as before
+}
+
+TEST_CASE("The built-in names are the CPU's registers, its flags, cycles and hits",
+          "[expression][descriptor]") {
+    std::vector<std::string> names;
+    for (const auto& built_in : expression_built_ins(cpu6502_descriptor())) {
+        names.push_back(built_in.name);
+    }
+    CHECK(names == std::vector<std::string>{"A", "X", "Y", "SP", "PC", "P", "C", "Z", "I",
+                                            "D", "B", "V", "N", "cycles", "hits"});
+
+    const auto arm = expression_built_ins(arm_like_descriptor());
+    REQUIRE(arm.size() == 16 + 1 + 8 + 2);
+    CHECK(arm[0].name == "R0");
+    CHECK(arm[0].description == "Register R0.");
+    CHECK(arm[16].name == "PSR");
+    CHECK(arm[17].name == "M0");
+    CHECK(arm[19].name == "F");
+    CHECK(arm[23].name == "Z");
+    CHECK(arm[23].description == "Flag Z of PSR, 0 or 1.");
+    CHECK(arm[25].name == "cycles");
+    CHECK(arm[26].name == "hits");
 }

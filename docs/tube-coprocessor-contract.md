@@ -1203,6 +1203,14 @@ hold 32-bit ranges, and the service bounds addresses by the descriptor's
 `address_bits` rather than by `0xFFFF`. A 16-bit family's implementation
 narrows inside itself.
 
+Breakpoint and watchpoint conditions resolve against the descriptor: every
+register it lists is a condition name, read by index through
+`register_value(i)`, and every non-empty entry of a register's
+`flag_names` is a name for that bit, 0 or 1; `mem[]` reaches the
+descriptor's `address_bits`. The expression language carries no CPU's
+names of its own, so a coprocessor's conditions name its registers, and a
+name the CPU lacks is refused, listing the names it has (#336).
+
 `DebuggerControlServiceImpl` stops being a template: it is one concrete
 service over a `CpuDebugTarget&`, and the two generated gRPC service
 bases (`DebuggerControl`, `CoprocessorDebuggerControl`) each delegate to

@@ -13,6 +13,7 @@
 #ifndef BEEBIUM_SERVER_CONDITION_SUBCOMMANDS_HPP
 #define BEEBIUM_SERVER_CONDITION_SUBCOMMANDS_HPP
 
+#include "beebium/Cpu6502Descriptor.hpp"
 #include "beebium/DebugVariable.hpp"
 #include "beebium/debugger/Expression.hpp"
 #include "beebium/server/SubcommandCommon.hpp"
@@ -42,7 +43,7 @@ public:
                   << "\n"
                   << "Lists every name a debugger breakpoint or watchpoint condition can use\n"
                   << "on this model, with what it means and where it applies:\n"
-                  << "  built_in    on every CPU: registers, flags, cycles, hits\n"
+                  << "  built_in    the CPU's registers and flags, cycles, hits\n"
                   << "  machine     this model's latches, read as the hardware holds them\n"
                   << "  watchpoint  the access a watchpoint judges; watchpoint conditions only\n"
                   << "\n"
@@ -74,9 +75,10 @@ public:
             std::string description;
         };
         std::vector<Row> rows;
-        for (const auto& built_in : expression_built_ins()) {
-            rows.push_back({std::string(built_in.name), "built_in",
-                            std::string(built_in.description)});
+        // The host CPU's names: every model's host is a 6502, as HostDebugTarget
+        // describes it.
+        for (const auto& built_in : expression_built_ins(cpu6502_descriptor())) {
+            rows.push_back({built_in.name, "built_in", built_in.description});
         }
         const auto machine = std::make_unique<MachineType>();
         for (const auto& variable : machine->debug_variables()) {
@@ -95,7 +97,7 @@ public:
                 for (const auto& row : rows) {
                     if (row.scope != scope) {
                         scope = row.scope;
-                        std::cout << (scope == "built_in" ? "On every CPU:\n"
+                        std::cout << (scope == "built_in" ? "The CPU's:\n"
                                       : scope == "machine" ? "This model's:\n"
                                                            : "Watchpoint conditions only:\n");
                     }

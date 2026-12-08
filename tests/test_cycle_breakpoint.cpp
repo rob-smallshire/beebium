@@ -24,6 +24,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "beebium/Machines.hpp"
+#include "beebium/Cpu6502Descriptor.hpp"
 #include "beebium/debugger/Expression.hpp"
 
 #include <string>
@@ -35,7 +36,7 @@ namespace {
 
 // A whole-address-space breakpoint carrying a `cycles >= target` condition.
 BreakpointEntry cycle_budget_bp(uint64_t target, uint32_t id = 1) {
-    auto compiled = compile("cycles >= " + std::to_string(target));
+    auto compiled = compile("cycles >= " + std::to_string(target), beebium::cpu6502_descriptor());
     REQUIRE(std::holds_alternative<CompiledExpression>(compiled));
     return BreakpointEntry{id, 0x0000, 0x10000u, false,
                            std::get<CompiledExpression>(std::move(compiled)), 0};
@@ -63,9 +64,7 @@ void install_stop_callback(ModelB& m, Counters& c) {
             }
             bool should_stop = true;
             if (bp.condition) {
-                ExprCpuState cpu_state{
-                    m.a(), m.x(), m.y(), m.sp(), m.p(),
-                    m.cpu().opcode_pc.w, m.cycle_count(), bp.hit_count};
+                ExprCpuState cpu_state{nullptr, nullptr, m.cycle_count(), bp.hit_count};
                 should_stop = evaluate(*bp.condition, cpu_state, nullptr, nullptr) != 0;
             }
             if (should_stop) {
@@ -195,7 +194,7 @@ TEST_CASE("A conditional partial-range breakpoint does not fire while halted (#7
     Counters c;
     // A single-address breakpoint with a cycle condition: not whole-address-space,
     // so it must not be evaluated while halted even though the cycle target passes.
-    auto compiled = compile("cycles >= " + std::to_string(machine.cycle_count() + 1000));
+    auto compiled = compile("cycles >= " + std::to_string(machine.cycle_count() + 1000), beebium::cpu6502_descriptor());
     REQUIRE(std::holds_alternative<CompiledExpression>(compiled));
     machine.set_breakpoint_entries({BreakpointEntry{
         1, 0x2000, 0x2001u, false,

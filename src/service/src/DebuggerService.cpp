@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -31,22 +31,10 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
         // Evaluate condition (if present; absent = unconditional = stop)
         bool should_stop = true;
         if (bp.condition) {
-            beebium::ExprCpuState cpu_state{
-                static_cast<uint8_t>(reg_value_by_name("A")),
-                static_cast<uint8_t>(reg_value_by_name("X")),
-                static_cast<uint8_t>(reg_value_by_name("Y")),
-                static_cast<uint8_t>(reg_value_by_name("SP")),
-                static_cast<uint8_t>(reg_value_by_name("P")),
-                static_cast<uint16_t>(reg_value_by_name("PC")),
-                machine_.cycle_count(),
-                bp.hit_count
-            };
-            auto peek_fn = [](void* ctx, uint16_t a) -> uint8_t {
-                return static_cast<CpuDebugTarget*>(ctx)->peek(a);
-            };
+            const auto cpu_state = condition_cpu_state(bp.hit_count);
             ConditionContext variables{&variables_};
             should_stop = beebium::evaluate(
-                *bp.condition, cpu_state, peek_fn, &machine_,
+                *bp.condition, cpu_state, peek_for_condition, &machine_,
                 read_condition_variable, &variables) != 0;
         }
 
@@ -75,22 +63,10 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
             // Evaluate condition (if present; absent = unconditional = stop)
             bool should_stop = true;
             if (wp.condition) {
-                beebium::ExprCpuState cpu_state{
-                    static_cast<uint8_t>(reg_value_by_name("A")),
-                    static_cast<uint8_t>(reg_value_by_name("X")),
-                    static_cast<uint8_t>(reg_value_by_name("Y")),
-                    static_cast<uint8_t>(reg_value_by_name("SP")),
-                    static_cast<uint8_t>(reg_value_by_name("P")),
-                    static_cast<uint16_t>(reg_value_by_name("PC")),
-                    machine_.cycle_count(),
-                    wp.hit_count
-                };
-                auto peek_fn = [](void* ctx, uint16_t a) -> uint8_t {
-                    return static_cast<CpuDebugTarget*>(ctx)->peek(a);
-                };
+                const auto cpu_state = condition_cpu_state(wp.hit_count);
                 ConditionContext variables{&variables_, addr, value, is_write};
                 should_stop = beebium::evaluate(
-                    *wp.condition, cpu_state, peek_fn, &machine_,
+                    *wp.condition, cpu_state, peek_for_condition, &machine_,
                     read_condition_variable, &variables) != 0;
             }
 
@@ -597,7 +573,7 @@ grpc::Status DebuggerControlServiceImpl::AddBreakpoint(
     // Parse optional condition expression
     std::optional<beebium::CompiledExpression> condition;
     if (!request->condition().empty()) {
-        auto result = beebium::compile(request->condition(), breakpoint_scope_);
+        auto result = beebium::compile(request->condition(), descriptor_, breakpoint_scope_);
         if (std::holds_alternative<std::string>(result)) {
             response->set_success(false);
             return grpc::Status(grpc::StatusCode::INVALID_ARGUMENT,
@@ -799,7 +775,7 @@ grpc::Status DebuggerControlServiceImpl::AddWatchpoint(
     // Parse optional condition expression
     std::optional<beebium::CompiledExpression> condition;
     if (!request->condition().empty()) {
-        auto result = beebium::compile(request->condition(), watchpoint_scope_);
+        auto result = beebium::compile(request->condition(), descriptor_, watchpoint_scope_);
         if (std::holds_alternative<std::string>(result)) {
             response->set_success(false);
             return grpc::Status(grpc::StatusCode::INVALID_ARGUMENT,
@@ -1004,10 +980,16 @@ grpc::Status DebuggerControlServiceImpl::WatchExecutionState(
 // CPU State - DebuggerControlServiceImpl
 //////////////////////////////////////////////////////////////////////////////
 
-uint64_t DebuggerControlServiceImpl::reg_value_by_name(std::string_view name) const {
-    auto it = register_index_.find(std::string(name));
-    if (it == register_index_.end()) return 0;
-    return machine_.register_value(it->second);
+beebium::ExprCpuState DebuggerControlServiceImpl::condition_cpu_state(uint64_t hits) {
+    return {read_condition_register, &machine_, machine_.cycle_count(), hits};
+}
+
+uint64_t DebuggerControlServiceImpl::read_condition_register(void* context, uint32_t index) {
+    return static_cast<const CpuDebugTarget*>(context)->register_value(index);
+}
+
+uint8_t DebuggerControlServiceImpl::peek_for_condition(void* context, uint32_t addr) {
+    return static_cast<const CpuDebugTarget*>(context)->peek(addr);
 }
 
 grpc::Status DebuggerControlServiceImpl::GetCpuDescriptor(
@@ -1037,7 +1019,7 @@ grpc::Status DebuggerControlServiceImpl::GetCpuDescriptor(
         variable->set_description(std::string(description));
         variable->set_scope(scope);
     };
-    for (const auto& built_in : beebium::expression_built_ins()) {
+    for (const auto& built_in : beebium::expression_built_ins(descriptor_)) {
         add_variable(built_in.name, built_in.description, CONDITION_VARIABLE_BUILT_IN);
     }
     for (const auto& variable : variables_) {
@@ -1063,7 +1045,13 @@ uint64_t DebuggerControlServiceImpl::read_condition_variable(void* context, uint
 
 void DebuggerControlServiceImpl::build_condition_scopes() {
     const std::string machine(machine_.machine_type());
+    // A name the condition cannot use is answered with every name it can:
+    // this CPU's registers and flags and the counters, then the machine's.
     std::vector<std::string> machine_names, watchpoint_names;
+    for (const auto& built_in : beebium::expression_built_ins(descriptor_)) {
+        machine_names.push_back(built_in.name);
+        watchpoint_names.push_back(built_in.name);
+    }
     for (uint32_t slot = 0; slot < variables_.size(); ++slot) {
         const std::string name(variables_[slot].name);
         if (!variables_[slot].watchpoint_only) {

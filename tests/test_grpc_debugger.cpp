@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 
+#include "beebium/Cpu6502Descriptor.hpp"
 #include "beebium/Machines.hpp"
 #include "beebium/service/Server.hpp"
 
@@ -965,7 +966,7 @@ TEST_CASE("Full-range breakpoint with cycle condition", "[debugger][breakpoint][
     uint64_t start = machine.cycle_count();
     uint64_t target = start + 1000;
 
-    auto cond = beebium::compile("cycles >= " + std::to_string(target));
+    auto cond = beebium::compile("cycles >= " + std::to_string(target), beebium::cpu6502_descriptor());
     REQUIRE(std::holds_alternative<beebium::CompiledExpression>(cond));
 
     machine.set_breakpoint_entries({beebium::BreakpointEntry{
@@ -982,12 +983,7 @@ TEST_CASE("Full-range breakpoint with cycle condition", "[debugger][breakpoint][
             ++mutable_bp.hit_count;
             bool should_stop = true;
             if (bp.condition) {
-                beebium::ExprCpuState cpu_state{
-                    machine.a(), machine.x(), machine.y(),
-                    machine.sp(), machine.p(),
-                    machine.cpu().opcode_pc.w, machine.cycle_count(),
-                    bp.hit_count
-                };
+                beebium::ExprCpuState cpu_state{nullptr, nullptr, machine.cycle_count(), bp.hit_count};
                 should_stop = beebium::evaluate(*bp.condition, cpu_state, nullptr, nullptr) != 0;
             }
             if (should_stop) {

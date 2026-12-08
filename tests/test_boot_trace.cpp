@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <beebium/Machines.hpp>
 #include <beebium/ProgramCounterHistogram.hpp>
+#include "beebium/Cpu6502Descriptor.hpp"
 #include <beebium/debugger/Expression.hpp>
 #include <algorithm>
 #include <filesystem>
@@ -278,7 +279,7 @@ TEST_CASE("Bus trace of boot", "[boot][bustrace]") {
     std::vector<WriteRecord> keyv_writes;
 
     // Watchpoints covering screen memory, System VIA, and KEYV vector
-    auto false_expr = std::get<beebium::CompiledExpression>(beebium::compile("false"));
+    auto false_expr = std::get<beebium::CompiledExpression>(beebium::compile("false", beebium::cpu6502_descriptor()));
 
     machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t addr, uint8_t value, bool /*is_write*/) {
             uint64_t cycle = machine.cycle_count();

@@ -553,18 +553,18 @@ Breakpoints fire at instruction boundaries when PC falls within a specified addr
 
 | Variable | Description |
 |----------|-------------|
-| `A`, `X`, `Y`, `SP`, `PC`, `P` | CPU registers |
-| `C`, `Z`, `I`, `D`, `V`, `N` | Processor status flags (0 or 1) |
+| the CPU's registers | Every register its CPU descriptor lists, by name: `A`, `X`, `Y`, `SP`, `PC`, `P` on a 6502; `R0` to `R15`, `PSR` and the banked registers on the ARM Evaluation System |
+| the CPU's flags | Every named bit of a register's `flag_names`, 0 or 1: `C`, `Z`, `I`, `D`, `B`, `V`, `N` on a 6502; `M0`, `M1`, `F`, `I`, `V`, `C`, `Z`, `N` of the AES's `PSR` |
 | `cycles` | Machine cycle count (uint64) |
 | `hits` | Number of times this breakpoint has been reached |
-| `mem[addr]` | Peek memory at address (side-effect-free) |
+| `mem[addr]` | Peek memory at address (side-effect-free), the address cut to the CPU's `address_bits` |
 | `true`, `false` | Boolean literals |
 | the machine's latches | Read as the hardware holds them, write-only ones included: `bank` and `romsel` on every model; `acccon`, `andy`, `vdusel` and `vdu` on the B+ and B+ 128K; `ramsel`, `shen`, `prven`, `memsel`, `prvs1`, `prvs4` and `prvs8` on the Integra-B |
 | the beam | On every model: `crtc_row`, `crtc_column`, `raster`, `cycles_since_vsync`, `display_enabled`, `in_vsync`, `odd_field` (as `GetCrtcState` names them), and `field`, the vsyncs since the machine started (no reset clears it). A condition is judged after its cycle's CPU access and before that cycle's CRTC tick, so these are the beam's for the access being judged |
 | `addr`, `value`, `write` | Watchpoint conditions only: the access being judged (`write` is 1 for a write) |
 | `shadow_access` | Watchpoint conditions only, on the B+, B+ 128K and Integra-B: 1 if the access went to shadow RAM |
 
-The server is the source for this vocabulary: `GetCpuDescriptor` lists every name a condition accepts on the machine, with a one-line description and its scope (`CONDITION_VARIABLE_BUILT_IN`, `_MACHINE` or `_WATCHPOINT`), and `describe-conditions` prints the same list. A name the machine lacks is refused with `INVALID_ARGUMENT` naming it and the names available ("no variable 'acccon' on model-b-integra-b; available: bank, romsel, ramsel, ..."), and a watchpoint-only name in a breakpoint condition is refused the same way. `romsel & 0x80` reads ROMSEL bit 7 on every model; what it means is the model's, so there is no neutral alias. The design is [discussion/paging-qualified-breakpoints.md](discussion/paging-qualified-breakpoints.md).
+The server is the source for this vocabulary: `GetCpuDescriptor` lists every name a condition accepts on the machine, with a one-line description and its scope (`CONDITION_VARIABLE_BUILT_IN`, `_MACHINE` or `_WATCHPOINT`), and `describe-conditions` prints the same list. The names a condition has from its CPU come from the target's CPU descriptor, so a coprocessor's conditions name its own registers and a 6502 name on another CPU is refused. A name the machine lacks is refused with `INVALID_ARGUMENT` naming it and the names available, the CPU's first ("no variable 'acccon' on model-b-integra-b; available: A, X, Y, SP, PC, P, C, Z, I, D, B, V, N, cycles, hits, bank, romsel, ramsel, ..."), and a watchpoint-only name in a breakpoint condition is refused the same way. `romsel & 0x80` reads ROMSEL bit 7 on every model; what it means is the model's, so there is no neutral alias. The design is [discussion/paging-qualified-breakpoints.md](discussion/paging-qualified-breakpoints.md).
 
 Operators: `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`, `%`, `&&`, `||`, `!`, `(`, `)`. Integer literals: decimal, `0x` hex, `0b` binary.
 

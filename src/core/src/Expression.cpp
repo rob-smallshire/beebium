@@ -17,6 +17,7 @@
 #include <cctype>
 #include <charconv>
 #include <string>
+#include <tuple>
 
 namespace beebium {
 
@@ -44,22 +45,23 @@ uint64_t evaluate(const CompiledExpression& expr,
         case ExprOp::PushConst:
             push(expr.constants[static_cast<size_t>(const_idx++)]);
             break;
-        case ExprOp::PushA:      push(cpu.a); break;
-        case ExprOp::PushX:      push(cpu.x); break;
-        case ExprOp::PushY:      push(cpu.y); break;
-        case ExprOp::PushSP:     push(cpu.sp); break;
-        case ExprOp::PushPC:     push(cpu.pc); break;
-        case ExprOp::PushP:      push(cpu.p); break;
-        case ExprOp::PushC:      push((cpu.p >> 0) & 1); break;
-        case ExprOp::PushZ:      push((cpu.p >> 1) & 1); break;
-        case ExprOp::PushI:      push((cpu.p >> 2) & 1); break;
-        case ExprOp::PushD:      push((cpu.p >> 3) & 1); break;
-        case ExprOp::PushV:      push((cpu.p >> 6) & 1); break;
-        case ExprOp::PushN:      push((cpu.p >> 7) & 1); break;
+        case ExprOp::PushRegister: {
+            const auto index = static_cast<uint32_t>(expr.constants[static_cast<size_t>(const_idx++)]);
+            push(cpu.read_register ? cpu.read_register(cpu.register_context, index) : 0);
+            break;
+        }
+        case ExprOp::PushFlag: {
+            const auto index = static_cast<uint32_t>(expr.constants[static_cast<size_t>(const_idx++)]);
+            const auto bit = expr.constants[static_cast<size_t>(const_idx++)];
+            const uint64_t value =
+                cpu.read_register ? cpu.read_register(cpu.register_context, index) : 0;
+            push((value >> bit) & 1);
+            break;
+        }
         case ExprOp::PushCycles: push(cpu.cycles); break;
         case ExprOp::PushHits:   push(cpu.hits); break;
         case ExprOp::MemPeek: {
-            uint16_t addr = static_cast<uint16_t>(pop());
+            const auto addr = static_cast<uint32_t>(pop()) & expr.address_mask;
             push(peek ? peek(peek_context, addr) : 0);
             break;
         }
@@ -97,31 +99,51 @@ uint64_t evaluate(const CompiledExpression& expr,
 
 namespace {
 
+// A built-in name as the parser resolves it: a register, a bit of one, or a
+// counter.
 struct BuiltIn {
-    std::string_view name;
+    std::string name;
     ExprOp op;
-    std::string_view description;
+    uint32_t register_index = 0;
+    uint32_t bit = 0;
+    std::string description;
 };
 
-constexpr BuiltIn BUILT_INS[] = {
-    {"A", ExprOp::PushA, "The accumulator."},
-    {"X", ExprOp::PushX, "The X index register."},
-    {"Y", ExprOp::PushY, "The Y index register."},
-    {"SP", ExprOp::PushSP, "The stack pointer."},
-    {"PC", ExprOp::PushPC, "The program counter."},
-    {"P", ExprOp::PushP, "The processor status register."},
-    {"C", ExprOp::PushC, "The carry flag, 0 or 1."},
-    {"Z", ExprOp::PushZ, "The zero flag, 0 or 1."},
-    {"I", ExprOp::PushI, "The interrupt-disable flag, 0 or 1."},
-    {"D", ExprOp::PushD, "The decimal flag, 0 or 1."},
-    {"V", ExprOp::PushV, "The overflow flag, 0 or 1."},
-    {"N", ExprOp::PushN, "The negative flag, 0 or 1."},
-    {"cycles", ExprOp::PushCycles, "The CPU cycle count."},
-    {"hits", ExprOp::PushHits, "How many times this breakpoint or watchpoint has matched."},
-};
+// The CPU's register and flag names (registers first, then each register's
+// named bits, bit 0 first), then the counters. A name already taken is
+// skipped, so the first meaning wins and the list holds each name once.
+std::vector<BuiltIn> built_ins_for(const cpu::CpuDescriptor& cpu) {
+    std::vector<BuiltIn> names;
+    auto taken = [&](std::string_view name) {
+        return std::any_of(names.begin(), names.end(),
+                           [&](const BuiltIn& built_in) { return built_in.name == name; });
+    };
+    for (uint32_t index = 0; index < cpu.registers.size(); ++index) {
+        const auto& reg = cpu.registers[index];
+        if (reg.name.empty() || taken(reg.name)) continue;
+        names.push_back({reg.name, ExprOp::PushRegister, index, 0, "Register " + reg.name + "."});
+    }
+    for (uint32_t index = 0; index < cpu.registers.size(); ++index) {
+        const auto& reg = cpu.registers[index];
+        for (uint32_t bit = 0; bit < reg.flag_names.size(); ++bit) {
+            const auto& flag = reg.flag_names[bit];
+            if (flag.empty() || taken(flag)) continue;
+            names.push_back({flag, ExprOp::PushFlag, index, bit,
+                             "Flag " + flag + " of " + reg.name + ", 0 or 1."});
+        }
+    }
+    for (const auto& [name, op, description] :
+         {std::tuple{"cycles", ExprOp::PushCycles, "The CPU cycle count."},
+          std::tuple{"hits", ExprOp::PushHits,
+                     "How many times this breakpoint or watchpoint has matched."}}) {
+        if (!taken(name)) names.push_back({name, op, 0, 0, description});
+    }
+    return names;
+}
 
 struct Parser {
     std::string_view src;
+    const std::vector<BuiltIn>* built_ins = nullptr;
     const ExprScope* scope = nullptr;
     size_t pos = 0;
     CompiledExpression result;
@@ -270,9 +292,9 @@ struct Parser {
             return;
         }
 
-        // A name, read whole: a built-in (the CPU's registers and flags, which
-        // are upper case, then cycles, hits, true, false and mem[...]), or
-        // else a variable the scope names.
+        // A name, read whole: a built-in (the CPU's registers and flags as
+        // its descriptor names them, then cycles, hits, true, false and
+        // mem[...]), or else a variable the scope names.
         if (std::isalpha(static_cast<unsigned char>(src[pos])) || src[pos] == '_') {
             parse_name();
             return;
@@ -295,8 +317,14 @@ struct Parser {
         }
         const std::string_view name = src.substr(start, pos - start);
 
-        for (const auto& built_in : BUILT_INS) {
-            if (name == built_in.name) { emit(built_in.op); return; }
+        for (const auto& built_in : *built_ins) {
+            if (name != built_in.name) continue;
+            emit(built_in.op);
+            if (built_in.op == ExprOp::PushRegister || built_in.op == ExprOp::PushFlag) {
+                result.constants.push_back(built_in.register_index);
+            }
+            if (built_in.op == ExprOp::PushFlag) result.constants.push_back(built_in.bit);
+            return;
         }
         if (name == "true")  { emit_const(1); return; }
         if (name == "false") { emit_const(0); return; }
@@ -362,27 +390,31 @@ struct Parser {
 
 } // anonymous namespace
 
-const std::vector<ExprBuiltIn>& expression_built_ins() {
-    static const std::vector<ExprBuiltIn> built_ins = [] {
-        std::vector<ExprBuiltIn> names;
-        for (const auto& built_in : BUILT_INS) {
-            names.push_back({built_in.name, built_in.description});
-        }
-        return names;
-    }();
-    return built_ins;
+std::vector<ExprBuiltIn> expression_built_ins(const cpu::CpuDescriptor& cpu) {
+    std::vector<ExprBuiltIn> names;
+    for (auto& built_in : built_ins_for(cpu)) {
+        names.push_back({std::move(built_in.name), std::move(built_in.description)});
+    }
+    return names;
 }
 
 std::variant<CompiledExpression, std::string> compile(std::string_view source,
+                                                      const cpu::CpuDescriptor& cpu,
                                                       const ExprScope& scope) {
     if (source.empty()) {
         return std::string("empty expression");
     }
 
+    const auto built_ins = built_ins_for(cpu);
     Parser parser;
     parser.src = source;
+    parser.built_ins = &built_ins;
     parser.scope = &scope;
     parser.result.source = std::string(source);
+    parser.result.address_mask =
+        cpu.address_bits == 0 || cpu.address_bits >= 32
+            ? 0xFFFFFFFFu
+            : static_cast<uint32_t>((uint64_t{1} << cpu.address_bits) - 1);
     parser.parse_expr();
 
     if (parser.has_error()) {
