@@ -69,11 +69,13 @@ struct MachinesPage: View {
     }
 
     private var machinesGrid: some View {
-        ScrollView {
+        let suffixes = folderSuffixesByID
+        return ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 176), spacing: 16)],
                       spacing: 16) {
                 ForEach(model.machines) { machine in
                     MachineCard(machine: machine,
+                                folderSuffix: suffixes[machine.id] ?? "",
                                 onOpen: { open(machine) },
                                 onReveal: { reveal(machine) },
                                 onRemove: { model.forget(machine) })
@@ -81,6 +83,16 @@ struct MachinesPage: View {
             }
             .padding(.horizontal, 24)
         }
+    }
+
+    /// The distinguishing folder suffix for each card, keyed by machine id. A
+    /// machine whose name is unique in the list gets an empty suffix (no path
+    /// shown); machines that share a name each get the shortest trailing folder
+    /// path that tells them apart (#337). Recomputed from the shown list.
+    private var folderSuffixesByID: [String: String] {
+        MachineNameDisambiguation.suffixesByID(model.machines.map {
+            MachineNameDisambiguation.Item(id: $0.id, name: $0.name, dirpath: $0.machineDirpath)
+        })
     }
 
     private var emptyState: some View {
@@ -114,6 +126,9 @@ struct MachinesPage: View {
 /// time, with Open and Reveal in Finder in a context menu.
 struct MachineCard: View {
     let machine: MachineDescription
+    /// The shortest trailing folder path that tells this machine from others of
+    /// the same name in the list, or empty when its name is unique (#337).
+    var folderSuffix: String = ""
     let onOpen: () -> Void
     let onReveal: () -> Void
     let onRemove: () -> Void
@@ -137,14 +152,24 @@ struct MachineCard: View {
                     Text(machine.name)
                         .font(.callout)
                         .fontWeight(.medium)
-                        .lineLimit(2)
+                        .lineLimit(1)
                         .multilineTextAlignment(.center)
                     Text(subtitle)
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
+                    if !folderSuffix.isEmpty {
+                        // Only same-named machines carry this: the folder that
+                        // tells them apart, with a folder glyph so it reads as a
+                        // location rather than more of the description (#337).
+                        Label(folderSuffix, systemImage: "folder")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
                 }
-                .frame(width: 144, height: 48, alignment: .top)
+                .frame(width: 144, height: 60, alignment: .top)
                 .padding(.vertical, 6)
                 .padding(.horizontal, 8)
             }
@@ -156,6 +181,7 @@ struct MachineCard: View {
             )
         }
         .buttonStyle(.plain)
+        .help(fullPathTooltip)
         .overlay(alignment: .topTrailing) {
             if machine.isRunning { runningBadge }
         }
@@ -172,14 +198,36 @@ struct MachineCard: View {
         }
     }
 
-    /// The last-used time, or that the machine has not been run yet. Created
-    /// time is not shown: what matters on this page is when it was last left.
+    /// The card's secondary line: the model's human name first, when the server
+    /// gave one (model_name, absent on older servers), then the last-used time
+    /// (spec 13.4 "the model description or the last-used time" -- we carry
+    /// both). Created time is not shown: what matters here is when it was last
+    /// left.
     private var subtitle: String {
-        if let lastUsed = machine.lastUsed,
-           let date = ISO8601DateFormatter().date(from: lastUsed) {
-            return "Last used \(Self.lastUsedFormatter.string(from: date))"
-        }
-        return "Not run yet"
+        let date = machine.lastUsed.flatMap { ISO8601DateFormatter().date(from: $0) }
+        return Self.subtitle(modelName: machine.modelName,
+                             lastUsedText: Self.lastUsedText(date: date))
+    }
+
+    /// Compose the secondary line from the model name (when present) and the
+    /// last-used text, separated by a bullet. Pure, for tests.
+    static func subtitle(modelName: String?, lastUsedText: String) -> String {
+        [modelName, lastUsedText].compactMap { $0 }.joined(separator: " \u{2022} ")
+    }
+
+    /// The last-used time, or that the machine has not been run yet. Pure, for
+    /// tests (the exact date string is locale-dependent; only the branch and
+    /// prefix are pinned).
+    static func lastUsedText(date: Date?) -> String {
+        guard let date else { return "Not run yet" }
+        return "Last used \(lastUsedFormatter.string(from: date))"
+    }
+
+    /// The machine's full directory path for the hover tooltip, with the home
+    /// folder shortened to `~` (#337). Always shown, so a card's location is one
+    /// hover away whether or not its name clashes.
+    private var fullPathTooltip: String {
+        (machine.machineDirpath as NSString).abbreviatingWithTildeInPath
     }
 
     private var runningBadge: some View {

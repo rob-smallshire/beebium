@@ -189,6 +189,10 @@ struct ContentView: View {
     @StateObject private var sidewaysClient = SidewaysClient()
     @StateObject private var pointerClient = PointerClient()
 
+    /// Open saved-machine windows, so this window's title can disambiguate by
+    /// folder when another open window shares its name (#337).
+    @ObservedObject private var openMachines = OpenMachineRegistry.shared
+
     /// The "Host Pointer" View-menu state, shared with the menu through the one
     /// UserDefaults key and pushed to the pointer client.
     @AppStorage(PointerPreferences.visibilityKey) private var hostPointerVisibility = HostPointerVisibility.shownWhenApart
@@ -285,7 +289,14 @@ struct ContentView: View {
     /// window that is still connecting is not briefly nameless.
     private var windowTitle: String {
         let name = systemClient.machineName
-        return name.isEmpty ? "Beebium" : name
+        guard !name.isEmpty else { return "Beebium" }
+        // A saved machine whose name another open window shares gains the
+        // distinguishing folder (#337); a transient machine, and a saved one
+        // with no clash, keep the plain name.
+        if systemClient.machineSaved, !systemClient.machineDirpath.isEmpty {
+            return openMachines.title(name: name, dirpath: systemClient.machineDirpath)
+        }
+        return name
     }
 
     /// The window's subtitle, beneath the name: the server's rendered machine
@@ -351,6 +362,30 @@ struct ContentView: View {
     /// name). A no-op while the machine is transient and has no document.
     private func syncMachineDocument() {
         machineDocument?.syncFromServer()
+    }
+
+    /// Keep the open-machine registry in step with this window's identity, so
+    /// same-named open windows disambiguate their titles by folder (#337). A
+    /// saved machine with a directory is registered; a transient or
+    /// directoryless one is removed. Then re-sync this window's own document
+    /// title, since its clash may have changed.
+    private func updateOpenMachineRegistration() {
+        let token = ObjectIdentifier(systemClient)
+        if systemClient.machineSaved, !systemClient.machineDirpath.isEmpty {
+            openMachines.setSavedMachine(token: token,
+                                         name: systemClient.machineName,
+                                         dirpath: systemClient.machineDirpath)
+        } else {
+            openMachines.remove(token: token)
+        }
+        syncMachineDocument()
+    }
+
+    /// Drop this window from the open-machine registry (its connection dropped or
+    /// the window closed), so the titles of any windows that shared its name
+    /// revert (#337).
+    private func deregisterOpenMachine() {
+        openMachines.remove(token: ObjectIdentifier(systemClient))
     }
 
     /// Show or clear the window's unsaved-changes dot (the black dot in the close
@@ -482,10 +517,17 @@ struct ContentView: View {
             // Becoming saved (a first Save or Save As) is when the window gains
             // its document, and so its popover.
             attachMachineDocumentIfSaved()
+            updateOpenMachineRegistration()
+        }
+        .onChange(of: systemClient.machineDirpath) { _ in updateOpenMachineRegistration() }
+        .onChange(of: systemClient.machineName) { _ in updateOpenMachineRegistration() }
+        .onChange(of: openMachines.entries) { _ in
+            // Another window opened, closed, was renamed or moved: this window's
+            // title may need to gain or drop its distinguishing folder, so
+            // re-sync the document's title bar (#337). navigationTitle follows
+            // the observed registry on its own.
             syncMachineDocument()
         }
-        .onChange(of: systemClient.machineDirpath) { _ in syncMachineDocument() }
-        .onChange(of: systemClient.machineName) { _ in syncMachineDocument() }
         .onChange(of: systemClient.templateMediaWritten) { _ in applyUnsavedChangesDot() }
         .onChange(of: hostPointerVisibility) { newValue in
             pointerClient.setHostPointerVisibility(newValue)
@@ -694,7 +736,7 @@ struct ContentView: View {
             // A window opened straight onto a saved machine gets its document
             // now; a transient one gets none until it is saved.
             attachMachineDocumentIfSaved()
-            syncMachineDocument()
+            updateOpenMachineRegistration()
             // The unsaved-changes dot lives on the window, with or without a
             // document, so a transient machine's disc write still shows it.
             applyUnsavedChangesDot()
@@ -1298,6 +1340,10 @@ class WindowCloseCoordinator: NSObject {
     /// about other clients. Split out so the save-on-close prompt can run it
     /// after the user chooses to save or discard.
     private func performClose(_ action: WindowCloseAction, window: NSWindow, address: String) {
+        // The window is going away: drop it from the open-machine registry so the
+        // titles of any windows that shared its name revert (#337). Done for
+        // every close action, before the teardown branches.
+        OpenMachineRegistry.shared.remove(token: ObjectIdentifier(systemClient))
         switch action {
         case .shutdownServer:
             // Disconnect gRPC clients first — the server's graceful shutdown

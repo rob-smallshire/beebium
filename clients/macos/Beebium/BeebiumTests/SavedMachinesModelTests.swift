@@ -37,7 +37,7 @@ final class SavedMachinesModelTests: XCTestCase {
     private func description(_ name: String, dirpath: String) -> MachineDescription {
         MachineDescription(
             machineDirpath: dirpath, name: name, uuid: name, model: "model-b",
-            preset: nil, created: "2026-01-01T00:00:00Z", lastUsed: nil,
+            modelName: nil, preset: nil, created: "2026-01-01T00:00:00Z", lastUsed: nil,
             thumbnailFilepath: nil, lockedByPid: nil)
     }
 

@@ -74,7 +74,14 @@ final class MachineDocument: NSDocument {
     override var displayName: String! {
         get {
             let name = systemClient?.machineName ?? ""
-            return name.isEmpty ? super.displayName : name
+            guard !name.isEmpty else { return super.displayName }
+            // When another open window shows a saved machine of the same name,
+            // the title gains the distinguishing folder (#337); otherwise the
+            // plain name. A document only ever backs a saved machine, so the
+            // directory is present.
+            let dirpath = systemClient?.machineDirpath ?? ""
+            guard !dirpath.isEmpty else { return name }
+            return OpenMachineRegistry.shared.title(name: name, dirpath: dirpath)
         }
         set { super.displayName = newValue }
     }

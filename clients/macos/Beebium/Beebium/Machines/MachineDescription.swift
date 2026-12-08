@@ -20,12 +20,15 @@ import Foundation
 /// The optional fields are genuinely absent in the JSON (never null): `preset`
 /// when the source preset is unknown, `lastUsed` until the machine has been run
 /// once, `thumbnailFilepath` when there is no thumbnail, and `lockedByPid` when
-/// no server holds the directory's lock.
+/// no server holds the directory's lock. `modelName` is the model's human name
+/// (e.g. "BBC Master 128"), absent from servers built before it was added
+/// (#337), so a card falls back to showing no model line rather than the id.
 struct MachineDescription: Decodable, Equatable, Identifiable {
     let machineDirpath: String
     let name: String
     let uuid: String
     let model: String
+    let modelName: String?
     let preset: String?
     let created: String
     let lastUsed: String?
@@ -42,6 +45,7 @@ struct MachineDescription: Decodable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case machineDirpath = "machine_dirpath"
         case name, uuid, model, preset, created
+        case modelName = "model_name"
         case lastUsed = "last_used"
         case thumbnailFilepath = "thumbnail_filepath"
         case lockedByPid = "locked_by_pid"
