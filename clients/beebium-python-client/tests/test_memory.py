@@ -14,8 +14,10 @@
 
 from unittest.mock import MagicMock
 
+import grpc
 import pytest
 
+from beebium.client.exceptions import MemoryAccessError
 from beebium.client.memory import (
     AddressSpace,
     BusMemoryAccessor,
@@ -500,6 +502,43 @@ class TestMemoryRegionInfo:
         regions = memory.regions
         with pytest.raises(AttributeError):
             regions[0].name = "modified"
+
+
+class _RefusedWrite(grpc.RpcError):
+    """WriteMemory refused by the target, as the server reports it (#336)."""
+
+    def __init__(self, code: grpc.StatusCode, details: str):
+        self._code = code
+        self._details = details
+
+    def code(self) -> grpc.StatusCode:
+        return self._code
+
+    def details(self) -> str:
+        return self._details
+
+
+REFUSAL = "Memory at $3000000 cannot be written by the debugger on AES; 0 of 1 bytes were written."
+
+
+class TestRefusedWrite:
+    """A plain write the target did not take raises MemoryAccessError with the server's sentence."""
+
+    def test_bus_write_refused_raises_with_the_servers_sentence(self, memory, mock_stub):
+        mock_stub.WriteMemory.side_effect = _RefusedWrite(grpc.StatusCode.FAILED_PRECONDITION, REFUSAL)
+        with pytest.raises(MemoryAccessError) as raised:
+            memory.address.bus[0x3000000] = 0x42
+        assert str(raised.value) == f"Failed to write 1 bytes at $3000000: {REFUSAL}"
+
+    def test_pc_context_write_refused_raises_with_the_servers_sentence(self, memory, mock_stub):
+        mock_stub.WriteMemory.side_effect = _RefusedWrite(grpc.StatusCode.FAILED_PRECONDITION, REFUSAL)
+        with pytest.raises(MemoryAccessError, match=r"with PC=\$D000: Memory at \$3000000 cannot be written"):
+            memory.address.bus.with_pc(0xD000)[0x3000000] = 0x42
+
+    def test_other_rpc_errors_pass_through(self, memory, mock_stub):
+        mock_stub.WriteMemory.side_effect = _RefusedWrite(grpc.StatusCode.UNAVAILABLE, "gone")
+        with pytest.raises(grpc.RpcError):
+            memory.address.bus[0x1000] = 0x42
 
 
 class TestPCContextAccess:

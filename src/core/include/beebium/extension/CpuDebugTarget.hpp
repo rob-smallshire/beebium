@@ -112,7 +112,10 @@ public:
     // narrower CPU's implementation truncates internally.
     virtual uint8_t read(uint32_t addr) = 0;
     virtual uint8_t peek(uint32_t addr) const = 0;
-    virtual void write(uint32_t addr, uint8_t value) = 0;
+    // True when the byte landed; false when the target did not take it (an
+    // address with no writable memory behind it, a ROM), which the debugger
+    // reports to the client as a refused write.
+    virtual bool write(uint32_t addr, uint8_t value) = 0;
 
     // PC-aware access, for memory maps whose routing depends on the program
     // counter (the host's shadow-RAM modes). The default ignores the PC; the
@@ -120,7 +123,7 @@ public:
     // used to inspect banked memory as the CPU would see it at that PC.
     virtual uint8_t read_with_pc(uint32_t addr, uint32_t /*pc*/) { return read(addr); }
     virtual uint8_t peek_with_pc(uint32_t addr, uint32_t /*pc*/) const { return peek(addr); }
-    virtual void write_with_pc(uint32_t addr, uint8_t value, uint32_t /*pc*/) { write(addr, value); }
+    virtual bool write_with_pc(uint32_t addr, uint8_t value, uint32_t /*pc*/) { return write(addr, value); }
 
     // --- Memory-region model ---
     virtual std::vector<MemoryRegionDescriptor> get_memory_regions() const = 0;

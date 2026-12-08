@@ -409,9 +409,18 @@ grpc::Status DebuggerControlServiceImpl::WriteMemory(
         bool has_pc = request->has_simulated_pc();
         uint32_t pc = has_pc ? request->simulated_pc() : 0;
 
+        // Stop at the first byte the target does not take, and say where:
+        // the bytes before it stay written.
         for (size_t i = 0; i < data.size() && (address + i) <= max_address(); ++i) {
-            uint32_t addr = address + i;
-            write_with_optional_pc(machine_, addr, static_cast<uint8_t>(data[i]), has_pc, pc);
+            const auto addr = static_cast<uint32_t>(address + i);
+            if (!write_with_optional_pc(machine_, addr, static_cast<uint8_t>(data[i]), has_pc, pc)) {
+                std::ostringstream message;
+                message << "Memory at $" << std::hex << std::uppercase << std::setw(4)
+                        << std::setfill('0') << addr << " cannot be written by the debugger on "
+                        << machine_.machine_type() << std::dec << "; " << i << " of "
+                        << data.size() << " bytes were written.";
+                return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, message.str());
+            }
         }
 
         response->set_success(true);

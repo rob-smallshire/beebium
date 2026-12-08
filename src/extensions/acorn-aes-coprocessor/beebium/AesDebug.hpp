@@ -85,11 +85,11 @@ public:
     void step_over_breakpoints_once() override;
 
     // Memory, as the ARM sees it but with no side effect anywhere, so read is the same as peek.
-    // Beebium's flat memory write cannot be refused, so outside RAM it is silently ignored. A
+    // A flat write lands only in RAM; anywhere else it returns false and Beebium refuses it. A
     // region write outside ram throws, which Beebium reports. The regions are ram, tube and rom.
     uint8_t read(uint32_t addr) override { return peek(addr); }
     uint8_t peek(uint32_t addr) const override { return tube_.memory().peek(addr); }
-    void write(uint32_t addr, uint8_t value) override { tube_.memory().poke(addr, value); }
+    bool write(uint32_t addr, uint8_t value) override { return tube_.memory().poke(addr, value); }
     std::vector<beebium::MemoryRegionDescriptor> get_memory_regions() const override;
     uint8_t peek_region(std::string_view name, uint32_t address) const override;
     uint8_t read_region(std::string_view name, uint32_t address) override { return peek_region(name, address); }

@@ -1203,6 +1203,14 @@ hold 32-bit ranges, and the service bounds addresses by the descriptor's
 `address_bits` rather than by `0xFFFF`. A 16-bit family's implementation
 narrows inside itself.
 
+Flat memory writes say whether they landed: `write(addr, value)` and
+`write_with_pc(addr, value, pc)` return `bool`, true when the byte was
+written and false when the target did not take it (an address with no
+writable memory behind it, such as the AES's ROM). `WriteMemory` stops at
+the first byte refused and fails with `FAILED_PRECONDITION`, naming its
+address; the bytes before it stay written. The host and the 6502
+coprocessors take every write and return true (#336).
+
 Breakpoint and watchpoint conditions resolve against the descriptor: every
 register it lists is a condition name, read by index through
 `register_value(i)`, and every non-empty entry of a register's

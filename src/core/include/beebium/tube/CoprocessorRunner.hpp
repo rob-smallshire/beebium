@@ -207,9 +207,11 @@ public:
     // The debugger interface uses 32-bit addresses; the 6502 map is 16-bit, so
     // truncate here.
     uint8_t read(uint32_t addr) override { return memory_.read(static_cast<uint16_t>(addr)); }
-    void write(uint32_t addr, uint8_t value) override {
+    // Every address of a 6502 coprocessor's map takes a write.
+    bool write(uint32_t addr, uint8_t value) override {
         memory_.write(static_cast<uint16_t>(addr), value);
         ++sequence_;
+        return true;
     }
     uint8_t peek(uint32_t addr) const override { return memory_.peek(static_cast<uint16_t>(addr)); }
 

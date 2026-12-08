@@ -48,12 +48,9 @@ inline uint8_t peek_with_optional_pc(CpuDebugTarget& target, uint32_t addr, bool
     return has_pc ? target.peek_with_pc(addr, pc) : target.peek(addr);
 }
 
-inline void write_with_optional_pc(CpuDebugTarget& target, uint32_t addr, uint8_t val, bool has_pc, uint32_t pc) {
-    if (has_pc) {
-        target.write_with_pc(addr, val, pc);
-    } else {
-        target.write(addr, val);
-    }
+// True when the byte landed (CpuDebugTarget::write).
+inline bool write_with_optional_pc(CpuDebugTarget& target, uint32_t addr, uint8_t val, bool has_pc, uint32_t pc) {
+    return has_pc ? target.write_with_pc(addr, val, pc) : target.write(addr, val);
 }
 
 // Why a step is refused on a running CPU, and what to do about it. A step

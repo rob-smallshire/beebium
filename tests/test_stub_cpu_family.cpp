@@ -77,7 +77,13 @@ public:
         auto it = memory_.find(addr);
         return it == memory_.end() ? 0 : it->second;
     }
-    void write(uint32_t addr, uint8_t value) override { memory_[addr] = value; ++sequence_; }
+    // Addresses from read_only_from_ up hold ROM: a write there is refused.
+    bool write(uint32_t addr, uint8_t value) override {
+        if (addr >= read_only_from_) return false;
+        memory_[addr] = value;
+        ++sequence_;
+        return true;
+    }
 
     std::vector<MemoryRegionDescriptor> get_memory_regions() const override {
         MemoryRegionDescriptor ram;
@@ -123,6 +129,7 @@ public:
         }
     }
     void set_register(size_t index, uint64_t value) { registers_.at(index) = value; }
+    void set_read_only_from(uint32_t addr) { read_only_from_ = addr; }
 
 private:
     cpu::CpuDescriptor descriptor_;
@@ -133,6 +140,7 @@ private:
     std::vector<WatchpointEntry> watchpoints_;
     BreakpointHitCallback breakpoint_hit_;
     WatchpointHitCallback watchpoint_hit_;
+    uint32_t read_only_from_ = 0xFFFFFFFFu;
     uint64_t cycle_count_ = 0;
     uint64_t sequence_ = 0;
     bool paused_ = true;
@@ -337,4 +345,28 @@ TEST_CASE("GetCpuDescriptor lists a made-up CPU's names as its conditions' built
     }
     CHECK(built_ins == std::vector<std::string>{"D0", "D1", "IP", "USP", "FLG", "CARRY", "OVER",
                                                 "HALT", "cycles", "hits"});
+}
+
+TEST_CASE("A memory write the target does not take is refused, naming the address",
+          "[debugger][coprocessor][memory]") {
+    StubCpuDebugTarget stub(/*address_bits=*/24);
+    stub.set_read_only_from(0x800000);
+    service::DebuggerControlServiceImpl impl(stub);
+
+    WriteMemoryRequest wreq;
+    wreq.set_address(0x7FFFFE);
+    wreq.set_data(std::string("\x11\x22\x33\x44", 4));
+    WriteMemoryResponse wresp;
+    const auto status = impl.WriteMemory(nullptr, &wreq, &wresp);
+    CHECK(status.error_code() == grpc::StatusCode::FAILED_PRECONDITION);
+    CHECK(status.error_message() ==
+          "Memory at $800000 cannot be written by the debugger on quux-machine; 2 of 4 bytes "
+          "were written.");
+    CHECK_FALSE(wresp.success());
+    CHECK(stub.peek(0x7FFFFE) == 0x11);  // the bytes before it landed
+    CHECK(stub.peek(0x7FFFFF) == 0x22);
+
+    wreq.set_address(0x1000);
+    REQUIRE(impl.WriteMemory(nullptr, &wreq, &wresp).ok());
+    CHECK(wresp.success());
 }

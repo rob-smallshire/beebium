@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from beebium.client.debugger import ExecutionWaitTimeout
-from beebium.client.exceptions import InvalidConditionError
+from beebium.client.exceptions import InvalidConditionError, MemoryAccessError
 from beebium.client.screen import read_mode7_cells
 
 # On every model: the beam (#196).
@@ -132,3 +132,12 @@ def test_aes_mem_reaches_the_rom_at_26_bits(aes_at_prompt) -> None:
     with aes.debugger.breakpoint(loop, condition=f"mem[0x3000000] == {rom_byte:#x}"):
         aes.debugger.run_and_wait_for_stop(timeout=5)
 
+
+def test_aes_plain_write_to_rom_is_refused(aes_at_prompt) -> None:
+    _, aes = aes_at_prompt
+    before = aes.memory.region("rom").peek.read(0x3000000, 4)
+    with pytest.raises(MemoryAccessError, match=r"Memory at \$3000000 cannot be written by the debugger on AES"):
+        aes.memory.address.bus[0x3000000] = before[0] ^ 0xFF
+    assert aes.memory.region("rom").peek.read(0x3000000, 4) == before
+    aes.memory.address.bus[0x8000] = 0x42  # RAM takes it
+    assert aes.memory.address.peek[0x8000] == 0x42

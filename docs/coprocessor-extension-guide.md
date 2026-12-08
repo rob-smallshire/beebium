@@ -263,7 +263,10 @@ execution control (`cycle_count`, `sequence`, `step`, `step_instruction`,
 (`read`, `peek`, `write` with 32-bit addresses; narrow inside if your
 address space is smaller), the region model (`get_memory_regions`,
 `peek_region`, `read_region`, `write_region`, `machine_type`), and the
-breakpoint and watchpoint entries and hit callbacks.
+breakpoint and watchpoint entries and hit callbacks. `write` returns true
+when the byte landed and false when nothing writable is there (your ROM,
+say): the debugger then refuses the write to the client, naming the
+address, rather than reporting a success that changed nothing.
 
 The descriptor is also the vocabulary of breakpoint and watchpoint
 conditions. Each register name is a condition name, read through

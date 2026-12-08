@@ -227,7 +227,7 @@ TEST(debug_writes_ram_only, "4.3 (d): a debugger write reaches RAM without movin
     DebugRig rig(counting_rom());
     AesMemory& memory = rig.tube.memory();
     const uint64_t ticks = rig.tube.ticks_spent();
-    rig.debug.write(0x40, 0xAB);  // flat, under the latch
+    CHECK_EQ(rig.debug.write(0x40, 0xAB), true);  // flat, under the latch: it lands
     CHECK_EQ(memory.boot_latch_set(), true);
     CHECK_EQ(rig.debug.peek(0x40), uint8_t(0x40 * 7 + 3));  // the CPU still sees the ROM there
     CHECK_EQ(rig.debug.peek_region("ram", 0x40), 0xAB);
@@ -242,9 +242,9 @@ TEST(debug_writes_ram_only, "4.3 (d): a debugger write reaches RAM without movin
 
     rig.ula.host_write(H_R1DATA, 0x42);
     const uint8_t r1_status = rig.ula.coprocessor_peek(0);
-    rig.debug.write(ROM + 0x21, 0);
-    rig.debug.write(TUBE + 4, 0);
-    rig.debug.write(TUBE, 0);
+    CHECK_EQ(rig.debug.write(ROM + 0x21, 0), false);  // refused, so Beebium says so (#336)
+    CHECK_EQ(rig.debug.write(TUBE + 4, 0), false);
+    CHECK_EQ(rig.debug.write(TUBE, 0), false);
     int refusals = 0;
     for (const char* name : {"rom", "tube"}) {
         try {

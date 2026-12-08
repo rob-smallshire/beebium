@@ -49,9 +49,29 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import overload
 
+import grpc
+
 from beebium.client._proto import debugger_pb2, debugger_pb2_grpc
 from beebium.client._repr import facade_repr, read_or_unavailable
 from beebium.client.exceptions import MemoryAccessError
+
+def _write_memory(
+    stub: debugger_pb2_grpc.DebuggerControlStub,
+    request: debugger_pb2.WriteMemoryRequest,
+    failure: str,
+) -> debugger_pb2.WriteMemoryResponse:
+    """WriteMemory, a write the target refused raised as MemoryAccessError.
+
+    The server refuses with FAILED_PRECONDITION and a sentence naming the first
+    address not written; the bytes before it were written.
+    """
+    try:
+        return stub.WriteMemory(request)
+    except grpc.RpcError as error:
+        if error.code() == grpc.StatusCode.FAILED_PRECONDITION:
+            raise MemoryAccessError(f"{failure}: {error.details()}") from error
+        raise
+
 
 # =============================================================================
 # Memory Region Info
@@ -412,7 +432,7 @@ class BusMemoryAccessor(MemoryReader, MemoryWriter):
     def _write_bytes(self, address: int, data: bytes) -> None:
         """Write bytes using WriteMemory RPC."""
         request = debugger_pb2.WriteMemoryRequest(address=address, data=data)
-        response = self._stub.WriteMemory(request)
+        response = _write_memory(self._stub, request, f"Failed to write {len(data)} bytes at ${address:04X}")
         if not response.success:
             raise MemoryAccessError(f"Failed to write {len(data)} bytes at ${address:04X}")
 
@@ -498,7 +518,9 @@ class PCContextAccessor(PCContextReader, MemoryWriter):
     def _write_bytes(self, address: int, data: bytes) -> None:
         """Write bytes using WriteMemory RPC with simulated PC."""
         request = debugger_pb2.WriteMemoryRequest(address=address, data=data, simulated_pc=self._pc)
-        response = self._stub.WriteMemory(request)
+        response = _write_memory(
+            self._stub, request, f"Failed to write {len(data)} bytes at ${address:04X} with PC=${self._pc:04X}"
+        )
         if not response.success:
             raise MemoryAccessError(f"Failed to write {len(data)} bytes at ${address:04X} with PC=${self._pc:04X}")
 

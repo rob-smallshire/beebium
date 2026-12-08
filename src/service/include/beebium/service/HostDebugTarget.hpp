@@ -80,8 +80,10 @@ public:
     // truncate here.
     uint8_t read(uint32_t addr) override { return machine_.read(static_cast<uint16_t>(addr)); }
     uint8_t peek(uint32_t addr) const override { return machine_.peek(static_cast<uint16_t>(addr)); }
-    void write(uint32_t addr, uint8_t value) override {
+    // The host's bus takes every write, as the CPU's would.
+    bool write(uint32_t addr, uint8_t value) override {
         machine_.write(static_cast<uint16_t>(addr), value);
+        return true;
     }
 
     // The host's memory routing depends on the program counter (shadow-RAM
@@ -103,13 +105,14 @@ public:
             return machine_.peek(static_cast<uint16_t>(addr));
         }
     }
-    void write_with_pc(uint32_t addr, uint8_t value, uint32_t pc) override {
+    bool write_with_pc(uint32_t addr, uint8_t value, uint32_t pc) override {
         if constexpr (HostHasPcAwareMemory<decltype(machine_.memory())>) {
             machine_.memory().write_with_pc(static_cast<uint16_t>(addr), value,
                                             static_cast<uint16_t>(pc));
         } else {
             machine_.write(static_cast<uint16_t>(addr), value);
         }
+        return true;
     }
 
     // --- Memory-region model ---
