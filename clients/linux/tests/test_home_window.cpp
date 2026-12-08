@@ -358,6 +358,44 @@ TEST_CASE("Removing a saved machine forgets it from the list only", "[home][save
     CHECK(page.showing_empty_state());
 }
 
+TEST_CASE("Saved machines of one name show their folders; every card its model and last use",
+          "[home][saved][distinction]") {
+    QTemporaryDir directory;
+    ClientSettings settings(directory.filePath(QStringLiteral("Beebium.conf")));
+    settings.remember_machine(QStringLiteral("/m/Elite.beebium-machine"));
+    settings.remember_machine(QStringLiteral("/m/Work/Master 128.beebium-machine"));
+    settings.remember_machine(QStringLiteral("/m/Games/Master 128.beebium-machine"));
+    SavedMachines machines(settings, [](const QString& dirpath, SavedMachines::Described done) {
+        MachineDescription machine;
+        machine.machine_dirpath = dirpath;
+        machine.name = QFileInfo(dirpath).completeBaseName();
+        const bool master = machine.name.startsWith(QStringLiteral("Master"));
+        // An older server gives no model name, and the card does without.
+        machine.model_name = master ? QStringLiteral("BBC Master 128") : QString();
+        machine.description = QStringLiteral("Station {econet-station}");  // not the card's
+        done(machine);
+    });
+    SavedMachinesPage page(machines);
+    machines.reload();
+    CHECK(page.grid()->detail_lines() == 3);
+    REQUIRE(page.grid()->count() == 3);
+    const auto detail = [&](int row) {
+        return page.grid()->item(row)->data(CardGrid::DETAIL_ROLE).toString();
+    };
+    CHECK(page.grid()->item(0)->text() == QStringLiteral("Master 128"));
+    CHECK(detail(0) == QStringLiteral("Games\nBBC Master 128\nNot run yet"));
+    CHECK(detail(1) == QStringLiteral("Work\nBBC Master 128\nNot run yet"));
+    CHECK(detail(2) == QStringLiteral("Not run yet"));
+    // The tooltip keeps the whole path.
+    CHECK(page.grid()->item(1)->toolTip().contains(
+        QStringLiteral("/m/Work/Master 128.beebium-machine")));
+
+    // The clash over, the folder goes.
+    machines.forget(QStringLiteral("/m/Games/Master 128.beebium-machine"));
+    REQUIRE(page.grid()->count() == 2);
+    CHECK(detail(0) == QStringLiteral("BBC Master 128\nNot run yet"));
+}
+
 TEST_CASE("A saved machine is last used at a time, or not run yet", "[home][saved]") {
     MachineDescription machine;
     CHECK(last_used_text(machine) == QStringLiteral("Not run yet"));
@@ -670,6 +708,62 @@ TEST_CASE("A saved machine on a server that shares this filesystem is remembered
     REQUIRE(wait_until([&] { return !client.settings().recent_machines().isEmpty(); }));
     CHECK(client.settings().recent_machines().front() == QStringLiteral("/here/Elite.beebium-machine"));
     window->close();
+    REQUIRE(wait_until([&] { return client.windows().empty(); }));
+}
+
+TEST_CASE("Open machines of one name carry their folders in their titles while both are open",
+          "[home][saved][distinction][title]") {
+    FakeServer games;
+    FakeServer work;
+    {
+        std::lock_guard lock(games.system.calls_mutex);
+        games.system.saved_machine_dirpath = "/m/Games/Model B #1.beebium-machine";
+    }
+    {
+        std::lock_guard lock(work.system.calls_mutex);
+        work.system.saved_machine_dirpath = "/m/Work/Model B #1.beebium-machine";
+    }
+    Application client(QRhiWidget::Api::OpenGL);
+    reset(client);
+    MainWindow* first = client.open(endpoint_of(games));
+    REQUIRE(wait_until([&] { return first->session().connected(); }));
+    // Alone, its name alone.
+    CHECK(first->windowTitle() == QStringLiteral("Model B #1[*]"));
+    MainWindow* second = client.open(endpoint_of(work));
+    REQUIRE(wait_until([&] { return second->session().connected(); }));
+    REQUIRE(wait_until([&] { return !first->title_folder().isEmpty(); }));
+    CHECK(first->windowTitle() == QStringLiteral("Model B #1 - Games[*]"));
+    CHECK(second->windowTitle() == QStringLiteral("Model B #1 - Work[*]"));
+
+    // The clash over, the title is the name again.
+    second->close();
+    REQUIRE(wait_until([&] { return client.windows().size() == 1; }));
+    REQUIRE(wait_until([&] { return first->title_folder().isEmpty(); }));
+    CHECK(first->windowTitle() == QStringLiteral("Model B #1[*]"));
+    first->close();
+    REQUIRE(wait_until([&] { return client.windows().empty(); }));
+}
+
+TEST_CASE("A transient machine and a saved one of one name keep their plain titles",
+          "[home][saved][distinction][title]") {
+    FakeServer transient;
+    FakeServer saved;
+    {
+        std::lock_guard lock(saved.system.calls_mutex);
+        saved.system.saved_machine_dirpath = "/m/Games/Model B #1.beebium-machine";
+    }
+    Application client(QRhiWidget::Api::OpenGL);
+    reset(client);
+    MainWindow* first = client.open(endpoint_of(transient));
+    MainWindow* second = client.open(endpoint_of(saved));
+    REQUIRE(wait_until([&] {
+        return first->session().connected() && second->session().connected();
+    }));
+    QCoreApplication::processEvents();
+    CHECK(first->windowTitle() == QStringLiteral("Model B #1[*]"));
+    CHECK(second->windowTitle() == QStringLiteral("Model B #1[*]"));
+    first->close();
+    second->close();
     REQUIRE(wait_until([&] { return client.windows().empty(); }));
 }
 

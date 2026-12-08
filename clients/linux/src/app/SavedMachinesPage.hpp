@@ -31,7 +31,9 @@ class SavedMachines;
 QString last_used_text(const MachineDescription& machine);
 
 // The home window's saved machines (client specification 5.3, 13.4): a card
-// per recent machine, its thumbnail, name and when it was last used, marked
+// per recent machine, its thumbnail, name, model and when it was last used,
+// and when another listed machine shares its name, the folder that tells
+// them apart (#337), the whole path in its tooltip; marked
 // when it is running; Open, Open Other... to browse for one, Remove from
 // List, and Clear. While shown it describes the machines again every few
 // seconds, so the running marks follow machines started elsewhere.

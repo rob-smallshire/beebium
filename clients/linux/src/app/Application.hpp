@@ -131,6 +131,9 @@ private:
     void describe_machine(const QString& machine_dirpath, SavedMachines::Described done);
     // Keep the recents in step with a window's saved machine.
     void track_saved_machine(MainWindow* window);
+    // Each open machine window's title carries the folder that tells it
+    // from another open one of its name, and only while one is (#337).
+    void refresh_title_folders();
     MainWindow* find(const Endpoint& endpoint, const QString& machine_uuid) const;
     bool is_open(const DiscoveredMachine& machine) const;
     // Work on the way to a window (a launch, a describe): the client may not

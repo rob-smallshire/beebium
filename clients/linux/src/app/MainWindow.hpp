@@ -88,6 +88,12 @@ public:
     // immersive, over the picture.
     bool status_shown() const;
 
+    // The folder that tells this machine from another open one of its name
+    // (#337), shown after the name in the title; empty for none. The
+    // application decides it, as only it sees every window.
+    void set_title_folder(const QString& folder);
+    QString title_folder() const { return title_folder_; }
+
     // The host cursor over the display: the program gives the real one, and
     // a test its own. With none the cursor is left alone.
     void set_host_pointer(std::unique_ptr<HostPointer> host_pointer) {
@@ -181,6 +187,8 @@ private:
     void paste();
     // The machine's name as the title, with room for the unsaved marker.
     void show_title(const QString& name);
+    QString title_name_;
+    QString title_folder_;
     // Make a mapping the active one, from the sidebar or the Edit menu's
     // switch (7.4): the keys, the sidebar's selection, the status bar and
     // the stored choice follow, and the one it replaces is recorded. Taken

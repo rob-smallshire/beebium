@@ -449,10 +449,21 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
     build_menus();
 }
 
+void MainWindow::set_title_folder(const QString& folder) {
+    if (folder != title_folder_) {
+        title_folder_ = folder;
+        show_title(title_name_);
+    }
+}
+
 void MainWindow::show_title(const QString& name) {
+    title_name_ = name;
     // A template: the platform puts its unsaved-changes marker at "[*]",
     // so one in the name itself is doubled to stay the name's.
     QString title = name.isEmpty() ? QStringLiteral("Beebium") : name;
+    if (!name.isEmpty() && !title_folder_.isEmpty()) {
+        title += QStringLiteral(" - ") + title_folder_;
+    }
     title.replace(QStringLiteral("[*]"), QStringLiteral("[*][*]"));
     setWindowTitle(title + QStringLiteral("[*]"));
 }

@@ -191,6 +191,7 @@ std::optional<MachineDescription> parse_machine_description(const QByteArray& js
         machine.description = text("description");
         machine.uuid = text("uuid");
         machine.model = text("model");
+        machine.model_name = text("model_name");
         machine.preset = text("preset");
         machine.created = text("created");
         machine.last_used = text("last_used");

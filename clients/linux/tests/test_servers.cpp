@@ -133,8 +133,17 @@ TEST_CASE("A machine description parses, and a non-machine does not", "[servers]
     REQUIRE(machine);
     CHECK(machine->name == "Elite");
     CHECK(machine->model == "model-b");
+    CHECK(machine->model_name.isEmpty());  // a server from before #337 gives none
     CHECK_FALSE(machine->running());
     CHECK_FALSE(parse_machine_description(R"({"error":"not a machine"})").has_value());
+}
+
+TEST_CASE("A machine description carries its model's name when the server gives it",
+          "[servers][machines]") {
+    const auto machine = parse_machine_description(
+        R"({"machine_dirpath":"/m/Elite.beebium-machine","name":"Elite","uuid":"u-1","model":"master-128","model_name":"BBC Master 128","created":"2026-11-01T10:00:00Z"})");
+    REQUIRE(machine);
+    CHECK(machine->model_name == "BBC Master 128");
 }
 
 TEST_CASE("A machine whose lock a server holds is running", "[servers][machines]") {

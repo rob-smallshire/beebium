@@ -24,11 +24,15 @@ namespace beebium::linux_client {
 // `text` broken into at most `max_lines` lines no wider than `width`,
 // the last elided if the text runs on.
 QStringList card_lines(const QString& text, const QFont& font, int width, int max_lines);
+// A card's description: its own lines (broken at newlines, empty ones
+// dropped) in order, each wrapping into what the lines after it leave of
+// `max_lines`; with more lines than room, the first ones are kept.
+QStringList card_detail_lines(const QString& text, const QFont& font, int width, int max_lines);
 
 // The home window's grid of cards (client specification 13.4), laid out as
 // the macOS welcome window lays its presets: fixed cells of even spacing,
 // each card a picture (the screen thumbnail or a placeholder) over its name
-// and a description of up to two lines apiece, in an area with no frame of
+// and a description of up to two lines (or as many as the grid gives), in an area with no frame of
 // its own whose scroll bar shows only when the cards overflow it.
 class CardGrid : public QListWidget {
     Q_OBJECT
@@ -47,10 +51,14 @@ public:
     explicit CardGrid(QWidget* parent = nullptr);
 
     // A card's height in `font`: the picture over two lines of name and
-    // two of description, with their padding.
-    static int card_height(const QFont& font);
+    // `detail_lines` of description, with their padding.
+    static int card_height(const QFont& font, int detail_lines = 2);
     // The description's font: smaller than the name's.
     static QFont detail_font(const QFont& font);
+
+    // The lines of description each card has room for: two unless given.
+    void set_detail_lines(int lines);
+    int detail_lines() const { return detail_lines_; }
 
     // A card; `thumbnail` null shows the placeholder.
     QListWidgetItem* add_card(const QString& name, const QString& detail,
@@ -67,6 +75,8 @@ protected:
 
 private:
     void fit_cells();
+
+    int detail_lines_ = 2;
 };
 
 }  // namespace beebium::linux_client

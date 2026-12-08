@@ -334,6 +334,7 @@ add_library(beebium_linux_app STATIC
     src/app/PresetsPage.cpp
     src/app/RunHold.cpp
     src/app/RunningMachinesPage.cpp
+    src/app/MachineDistinction.cpp
     src/app/SavedMachines.cpp
     src/app/SavedMachinesPage.cpp
     src/app/LibraryListing.cpp

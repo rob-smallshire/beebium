@@ -15,9 +15,11 @@
 
 #include "app/CardGrid.hpp"
 #include "app/FileReveal.hpp"
+#include "app/MachineDistinction.hpp"
 #include "app/SavedMachines.hpp"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -53,6 +55,8 @@ SavedMachinesPage::SavedMachinesPage(SavedMachines& machines, QWidget* parent)
     auto* area = new QWidget(this);
     stack_ = new QStackedLayout(area);
     grid_ = new CardGrid(area);
+    // The telling folder, the model, the last use.
+    grid_->set_detail_lines(3);
     grid_->setObjectName(QStringLiteral("savedMachines"));
     grid_->setContextMenuPolicy(Qt::CustomContextMenu);
     stack_->addWidget(grid_);
@@ -117,13 +121,29 @@ void SavedMachinesPage::rebuild() {
     // Keep the chosen card chosen across a refresh.
     const QString was_chosen = chosen();
     grid_->clear();
+    QStringList names;
+    QStringList dirpaths;
     for (const auto& machine : machines_.machines()) {
+        names << machine.name;
+        dirpaths << machine.machine_dirpath;
+    }
+    // Another of the same name: the folders tell them apart (#337).
+    const QStringList folders = name_clash_folders(names, dirpaths, QDir::homePath());
+    qsizetype index = 0;
+    for (const auto& machine : machines_.machines()) {
+        QStringList detail;
+        for (const QString& line : {folders[index++], machine.model_name, last_used_text(machine)}) {
+            if (!line.isEmpty()) {
+                detail << line;
+            }
+        }
         const QPixmap thumbnail = machine.thumbnail_filepath.isEmpty() ||
                                           !QFileInfo::exists(machine.thumbnail_filepath)
                                       ? QPixmap()
                                       : QPixmap(machine.thumbnail_filepath);
         QListWidgetItem* item =
-            grid_->add_card(machine.name, last_used_text(machine), thumbnail, machine.running());
+            grid_->add_card(machine.name, detail.join(QLatin1Char('\n')), thumbnail,
+                            machine.running());
         item->setData(DIRPATH_ROLE, machine.machine_dirpath);
         item->setToolTip(machine.name + QLatin1Char('\n') + machine.machine_dirpath);
         if (machine.machine_dirpath == was_chosen) {

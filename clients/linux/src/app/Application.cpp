@@ -16,6 +16,7 @@
 #include "app/DeepLink.hpp"
 #include "app/DialogLocations.hpp"
 #include "app/ErrorPresentation.hpp"
+#include "app/MachineDistinction.hpp"
 #include "app/MachineSession.hpp"
 #include "app/MainWindow.hpp"
 #include "app/PresetsPage.hpp"
@@ -140,8 +141,21 @@ MainWindow* Application::open(const Endpoint& endpoint, const QString& machine_u
     // Checked from the event loop, once the window has quite gone.
     connect(window, &QObject::destroyed, this, [this] {
         QMetaObject::invokeMethod(this, &Application::check_finished, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, &Application::refresh_title_folders, Qt::QueuedConnection);
     });
     track_saved_machine(window);
+    // A name or a directory changing can start or end a clash.
+    MachineSession* window_session = &window->session();
+    connect(window_session, &MachineSession::connected_to_server, this,
+            &Application::refresh_title_folders);
+    connect(window_session, &MachineSession::identity_changed, this,
+            &Application::refresh_title_folders);
+    connect(window_session, &MachineSession::save_finished, this,
+            &Application::refresh_title_folders);
+    connect(window_session, &MachineSession::move_finished, this,
+            &Application::refresh_title_folders);
+    connect(window_session, &MachineSession::system_info_refreshed, this,
+            &Application::refresh_title_folders);
     if (launched) {
         window->session().set_launched_server(*launched);
     }
@@ -163,6 +177,22 @@ MainWindow* Application::open(const Endpoint& endpoint, const QString& machine_u
         saved_machines_->reload();
     }
     return window;
+}
+
+void Application::refresh_title_folders() {
+    std::vector<MainWindow*> open = windows();
+    QStringList names;
+    QStringList dirpaths;
+    for (MainWindow* window : open) {
+        const MachineSession& session = window->session();
+        names << session.machine_name();
+        // A transient machine has no directory, and so no clash.
+        dirpaths << (session.machine_saved() ? session.machine_dirpath() : QString());
+    }
+    const QStringList folders = name_clash_folders(names, dirpaths, QDir::homePath());
+    for (std::size_t i = 0; i < open.size(); ++i) {
+        open[i]->set_title_folder(folders[static_cast<qsizetype>(i)]);
+    }
 }
 
 void Application::track_saved_machine(MainWindow* window) {

@@ -22,6 +22,8 @@
 #include <QStyledItemDelegate>
 #include <QTextLayout>
 
+#include <algorithm>
+
 namespace beebium::linux_client {
 
 namespace {
@@ -39,8 +41,11 @@ class CardDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
+    CardDelegate(CardGrid& grid) : QStyledItemDelegate(&grid), grid_(grid) {}
+
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex&) const override {
-        return {CardGrid::CELL_WIDTH, CardGrid::card_height(option.font) + CardGrid::SPACING};
+        return {CardGrid::CELL_WIDTH,
+                CardGrid::card_height(option.font, grid_.detail_lines()) + CardGrid::SPACING};
     }
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
@@ -48,7 +53,7 @@ public:
         const QPalette& palette = option.palette;
         const QRectF card(option.rect.x() + (option.rect.width() - CardGrid::CARD_WIDTH) / 2.0,
                           option.rect.y() + CardGrid::SPACING / 2.0, CardGrid::CARD_WIDTH,
-                          CardGrid::card_height(option.font));
+                          CardGrid::card_height(option.font, grid_.detail_lines()));
         const bool chosen = option.state & QStyle::State_Selected;
         const bool focused = option.state & QStyle::State_HasFocus;
 
@@ -69,20 +74,23 @@ public:
         const QFont detail_font = CardGrid::detail_font(option.font);
         const int text_width = CardGrid::CARD_WIDTH - 2 * LABEL_PADDING_X;
         qreal y = card.top() + CardGrid::PICTURE_HEIGHT + LABEL_PADDING_Y;
-        const auto draw_lines = [&](const QString& text, const QFont& font, const QColor& colour) {
+        const auto draw_lines = [&](const QStringList& lines, const QFont& font,
+                                    const QColor& colour) {
             painter->setFont(font);
             painter->setPen(colour);
             const QFontMetrics metrics(font);
-            for (const QString& line : card_lines(text, font, text_width, 2)) {
+            for (const QString& line : lines) {
                 painter->drawText(QRectF(card.left() + LABEL_PADDING_X, y, text_width,
                                          metrics.lineSpacing()),
                                   Qt::AlignHCenter | Qt::AlignTop, line);
                 y += metrics.lineSpacing();
             }
         };
-        draw_lines(index.data(Qt::DisplayRole).toString(), name_font, palette.color(QPalette::Text));
-        draw_lines(index.data(CardGrid::DETAIL_ROLE).toString(), detail_font,
-                   palette.color(QPalette::PlaceholderText));
+        draw_lines(card_lines(index.data(Qt::DisplayRole).toString(), name_font, text_width, 2),
+                   name_font, palette.color(QPalette::Text));
+        draw_lines(card_detail_lines(index.data(CardGrid::DETAIL_ROLE).toString(), detail_font,
+                                     text_width, grid_.detail_lines()),
+                   detail_font, palette.color(QPalette::PlaceholderText));
 
         painter->setBrush(Qt::NoBrush);
         if (chosen) {
@@ -98,6 +106,9 @@ public:
         }
         painter->restore();
     }
+
+private:
+    CardGrid& grid_;
 };
 
 }  // namespace
@@ -127,11 +138,32 @@ QStringList card_lines(const QString& text, const QFont& font, int width, int ma
     return lines;
 }
 
-int CardGrid::card_height(const QFont& font) {
+QStringList card_detail_lines(const QString& text, const QFont& font, int width, int max_lines) {
+    const QStringList paragraphs = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QStringList lines;
+    for (qsizetype i = 0; i < paragraphs.size(); ++i) {
+        // Room for this one: what is left once every later one has a line,
+        // and always one, the earlier lines winning when there are too many.
+        const int left = max_lines - static_cast<int>(lines.size()) -
+                         static_cast<int>(paragraphs.size() - 1 - i);
+        lines << card_lines(paragraphs[i], font, width, std::max(left, 1));
+        if (lines.size() >= max_lines) {
+            break;
+        }
+    }
+    return lines.mid(0, max_lines);
+}
+
+int CardGrid::card_height(const QFont& font, int detail_lines) {
     QFont name_font = font;
     name_font.setWeight(QFont::Medium);
     return PICTURE_HEIGHT + 2 * LABEL_PADDING_Y + 2 * QFontMetrics(name_font).lineSpacing() +
-           2 * QFontMetrics(detail_font(font)).lineSpacing();
+           detail_lines * QFontMetrics(detail_font(font)).lineSpacing();
+}
+
+void CardGrid::set_detail_lines(int lines) {
+    detail_lines_ = lines;
+    fit_cells();
 }
 
 QFont CardGrid::detail_font(const QFont& font) {
@@ -148,7 +180,7 @@ CardGrid::CardGrid(QWidget* parent) : QListWidget(parent) {
     setMovement(QListView::Static);
     setUniformItemSizes(true);
     setSelectionMode(QAbstractItemView::SingleSelection);
-    setItemDelegate(new CardDelegate(this));
+    setItemDelegate(new CardDelegate(*this));
     fit_cells();
     // No frame or fill of its own: the cards sit on the window, and the
     // scroll bar shows only when they overflow it.
@@ -167,7 +199,7 @@ void CardGrid::changeEvent(QEvent* event) {
 }
 
 void CardGrid::fit_cells() {
-    setGridSize(QSize(CELL_WIDTH, card_height(font()) + SPACING));
+    setGridSize(QSize(CELL_WIDTH, card_height(font(), detail_lines_) + SPACING));
 }
 
 QListWidgetItem* CardGrid::add_card(const QString& name, const QString& detail,

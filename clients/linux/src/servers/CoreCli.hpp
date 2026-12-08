@@ -85,6 +85,9 @@ struct MachineDescription {
     QString description;
     QString uuid;
     QString model;
+    // The model's display name ("BBC Master 128"), empty from a server
+    // that does not give it.
+    QString model_name;
     QString preset;
     QString created;
     QString last_used;

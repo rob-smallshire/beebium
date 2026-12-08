@@ -75,3 +75,32 @@ TEST_CASE("A card's text stops at two lines, the last elided", "[home][cards]") 
     }
     CHECK(lines.back().endsWith(QChar(0x2026)));
 }
+
+TEST_CASE("A card's description keeps its own lines, each wrapping within what is left",
+          "[home][cards]") {
+    const QFont font;
+    const int width = CardGrid::CARD_WIDTH - 16;
+    CHECK(card_detail_lines(QStringLiteral("Games\nBBC Master 128\nNot run yet"), font, width, 3) ==
+          QStringList({QStringLiteral("Games"), QStringLiteral("BBC Master 128"),
+                       QStringLiteral("Not run yet")}));
+    // Lines past the budget are dropped; an empty line takes none.
+    CHECK(card_detail_lines(QStringLiteral("a\n\nb\nc"), font, width, 2) ==
+          QStringList({QStringLiteral("a"), QStringLiteral("b")}));
+    // A long line wraps into what the later lines leave, the last elided.
+    const QString long_text = QStringLiteral(
+        "A BBC Model B with the Acorn 6502 Second Processor, Econet over AUN and a Music 5000");
+    const QStringList lines = card_detail_lines(long_text + QStringLiteral("\nNot run yet"), font,
+                                                width, 2);
+    REQUIRE(lines.size() == 2);
+    CHECK(lines.front().endsWith(QChar(0x2026)));
+    CHECK(lines.back() == QStringLiteral("Not run yet"));
+}
+
+TEST_CASE("A grid can give its cards more lines of description", "[home][cards]") {
+    CardGrid grid;
+    CHECK(grid.detail_lines() == 2);
+    grid.set_detail_lines(3);
+    CHECK(grid.gridSize().height() == CardGrid::card_height(grid.font(), 3) + CardGrid::SPACING);
+    CHECK(CardGrid::card_height(grid.font(), 3) - CardGrid::card_height(grid.font(), 2) ==
+          QFontMetrics(CardGrid::detail_font(grid.font())).lineSpacing());
+}
