@@ -157,3 +157,42 @@ TEST_CASE("Music5000OutputFilter design is deterministic", "[music5000][filter]"
         REQUIRE(a.response(f) == b.response(f));
     }
 }
+
+TEST_CASE("Music5000OutputFilter comes to rest in silence and filters as without the snap",
+          "[music5000][filter]") {
+    // #342: fed the exact zeros of a silent synthesiser, the filter's state
+    // would sink into the subnormal range and stay there, slow on x86.
+    // Snapped below FILTER_SNAP_THRESHOLD it comes to exact rest instead,
+    // without changing a rounded output sample.
+    const Music5000OutputFilter::Components components{};
+    Music5000OutputFilter filter(46875.0, components);
+    Music5000OutputFilter reference(46875.0, components, 0.0);  // the snap turned off
+    REQUIRE(filter.at_rest());
+
+    // A loud square wave for 10 ms, then 200 ms of silence.
+    const long tone_samples = 469;
+    const long total_samples = tone_samples + 9375;
+    long samples_to_rest = -1;
+    bool any_sound = false;
+    for (long i = 0; i < total_samples; ++i) {
+        const bool was_at_rest = samples_to_rest >= 0;
+        const double x = i < tone_samples ? ((i / 20) % 2 ? 30000.0 : -30000.0) : 0.0;
+        const double y = filter.process(x);
+        const double y_reference = reference.process(x);
+        REQUIRE_THAT(y, WithinAbs(y_reference, 1e-9));
+        REQUIRE(std::lround(y) == std::lround(y_reference));
+        any_sound = any_sound || std::lround(y) != 0;
+        if (i >= tone_samples && samples_to_rest < 0 && filter.at_rest()) {
+            samples_to_rest = i - tone_samples;
+        }
+        if (was_at_rest) {
+            REQUIRE(filter.at_rest());  // and stays there
+            REQUIRE(y == 0.0);
+        }
+    }
+    REQUIRE(any_sound);
+    REQUIRE(samples_to_rest >= 0);
+    REQUIRE(samples_to_rest < 4688);  // within 100 ms of silence
+    // Unsnapped, the state never comes to rest.
+    REQUIRE_FALSE(reference.at_rest());
+}

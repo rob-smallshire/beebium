@@ -178,3 +178,45 @@ TEST_CASE("Front end gives the same edges at 22050, 44100, 48000 and 96000 Hz", 
         }
     }
 }
+
+TEST_CASE("Front end comes to rest in exact silence and gives the same edges as without the snap",
+          "[cassette][front_end]") {
+    // #342: fed the exact zeros of a digitally silent recording, the filters'
+    // state would sink into the subnormal range and stay there, slow on x86.
+    // Snapped below FILTER_SNAP_THRESHOLD of full scale it comes to exact
+    // rest instead, and the comparator sees the same signal.
+    const double rate = 44100.0;
+    FrontEnd front_end(rate);
+    FrontEnd reference(rate, 0.0);  // the snap turned off
+    REQUIRE(front_end.at_rest());
+
+    // A 1200 Hz tone at half scale for 50 ms, then a second of exact silence.
+    const long tone_samples = static_cast<long>(rate * 0.05);
+    const long total_samples = tone_samples + static_cast<long>(rate);
+    long samples_to_rest = -1;
+    int edges = 0;
+    for (long i = 0; i < total_samples; ++i) {
+        const double x = i < tone_samples
+            ? 0.5 * std::sin(2.0 * std::numbers::pi * 1200.0 * static_cast<double>(i) / rate)
+            : 0.0;
+        const auto edge = front_end.step(x);
+        const auto edge_reference = reference.step(x);
+        REQUIRE(edge.has_value() == edge_reference.has_value());
+        if (edge) {
+            REQUIRE(*edge == Catch::Approx(*edge_reference).margin(1e-9));
+            ++edges;
+        }
+        REQUIRE(front_end.high() == reference.high());
+        if (i >= tone_samples && samples_to_rest < 0 && front_end.at_rest()) {
+            samples_to_rest = i - tone_samples;
+        }
+        if (samples_to_rest >= 0) REQUIRE(front_end.at_rest());  // and stays there
+    }
+    REQUIRE(edges > 100);
+    REQUIRE(samples_to_rest >= 0);
+    // The 20 Hz DC blocker sets the pace: its state falls from about full
+    // scale to the threshold in roughly a quarter of a second.
+    REQUIRE(samples_to_rest < static_cast<long>(rate * 0.5));
+    // Unsnapped, the state never comes to rest.
+    REQUIRE_FALSE(reference.at_rest());
+}

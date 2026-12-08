@@ -65,8 +65,9 @@ Complex inner_root(Complex x) {
 Music5000OutputFilter::Music5000OutputFilter(double sample_rate_hz)
     : Music5000OutputFilter(sample_rate_hz, Components{}) {}
 
-Music5000OutputFilter::Music5000OutputFilter(double sample_rate_hz, const Components& components)
-    : sample_rate_(sample_rate_hz) {
+Music5000OutputFilter::Music5000OutputFilter(double sample_rate_hz, const Components& components,
+                                             double snap_threshold)
+    : sample_rate_(sample_rate_hz), snap_threshold_(snap_threshold) {
     const AnaloguePoles poles = analogue_poles(components);
     const double t = 1.0 / sample_rate_hz;
 

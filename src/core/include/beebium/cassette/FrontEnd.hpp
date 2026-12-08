@@ -12,6 +12,8 @@
 
 #pragma once
 
+#include "beebium/FilterSnap.hpp"
+
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -56,9 +58,11 @@ public:
 
     static constexpr double q_of(double gain) { return 1.0 / (3.0 - gain); }
 
-    explicit FrontEnd(double rate)
+    // snap_threshold: the magnitude, of full scale, below which a filter state
+    // is snapped to exact zero (beebium/FilterSnap.hpp); zero turns it off.
+    explicit FrontEnd(double rate, double snap_threshold = FILTER_SNAP_THRESHOLD)
         : rate_(rate), oversample_(rate >= MIN_FILTER_RATE ? 1 : static_cast<unsigned>(std::ceil(MIN_FILTER_RATE / rate))),
-          filter_rate_(rate * oversample_) {
+          filter_rate_(rate * oversample_), snap_threshold_(snap_threshold) {
         const double pi = std::numbers::pi;
         dc_r_ = std::exp(-2.0 * pi * DC_BLOCK_HZ / filter_rate_);
         high_pass_ = design(HIGH_PASS_HZ, q_of(HIGH_PASS_GAIN), true);
@@ -111,22 +115,32 @@ public:
 
     // The comparator's output: true high.
     bool high() const { return high_; }
+    // True when the filters hold no signal: every state exact zero, as after
+    // a reset and again shortly after the input falls to exact silence.
+    bool at_rest() const {
+        return dc_x_ == 0.0 && dc_y_ == 0.0 && high_pass_.at_rest() && low_pass_.at_rest();
+    }
     double rate() const { return rate_; }
     unsigned oversample() const { return oversample_; }
 
 private:
     double filter_step(double x) {
-        const double dc = x - dc_x_ + dc_r_ * dc_y_;
+        // In exact silence the state comes to rest, by the snap, and stays
+        // there without arithmetic; unsnapped it would sit in the subnormal
+        // range, slow on x86 (beebium/FilterSnap.hpp, #342).
+        if (x == 0.0 && at_rest()) return 0.0;
+        const double dc = snap_to_zero(x - dc_x_ + dc_r_ * dc_y_, snap_threshold_);
         dc_x_ = x;
         dc_y_ = dc;
-        return low_pass_.step(high_pass_.step(dc));
+        return low_pass_.step(high_pass_.step(dc, snap_threshold_), snap_threshold_);
     }
 
     struct Biquad {
         double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
         double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-        double step(double x) {
-            const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        double step(double x, double snap_threshold) {
+            const double y =
+                snap_to_zero(b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2, snap_threshold);
             x2 = x1;
             x1 = x;
             y2 = y1;
@@ -134,6 +148,7 @@ private:
             return y;
         }
         void clear() { x1 = x2 = y1 = y2 = 0.0; }
+        bool at_rest() const { return x1 == 0.0 && x2 == 0.0 && y1 == 0.0 && y2 == 0.0; }
     };
 
     // A second-order high-pass or low-pass at `hz` and `q` (the bilinear
@@ -168,6 +183,7 @@ private:
     double rate_;
     unsigned oversample_;
     double filter_rate_;
+    double snap_threshold_;
     double previous_x_ = 0.0;
     double dc_r_ = 0.0;
     double dc_x_ = 0.0;

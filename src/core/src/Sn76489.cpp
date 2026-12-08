@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -20,7 +20,7 @@
 
 namespace beebium {
 
-Sn76489::Sn76489(uint32_t clock_hz, uint32_t sample_rate)
+Sn76489::Sn76489(uint32_t clock_hz, uint32_t sample_rate, double snap_threshold)
     : tone_{}
     , noise_{}
     , latched_reg_(0)
@@ -28,6 +28,7 @@ Sn76489::Sn76489(uint32_t clock_hz, uint32_t sample_rate)
     , phase_increment_((1ULL << 32) / 8)  // Emulator: 2 MHz call rate ÷8 → 250 kHz internal
     , clock_hz_(clock_hz)
     , sample_rate_(sample_rate)
+    , snap_threshold_(snap_threshold)
 {
     configure_resampler();
     reset();
@@ -63,9 +64,15 @@ void Sn76489::configure_resampler() {
 }
 
 double Sn76489::apply_lowpass(int channel, double x) {
+    // A silent channel whose filter has come to rest stays at rest: nothing to
+    // compute. Without the snap below it would never come to rest, but sit in
+    // the subnormal range, slow on x86 (FilterSnap.hpp, #342).
+    if (x == 0.0 && filter_at_rest(channel)) return 0.0;
     for (int s = 0; s < kFilterStages; ++s) {
-        double y = lp_b0_ * x + lp_b1_ * lp_x1_[channel][s] + lp_b2_ * lp_x2_[channel][s]
-                   - lp_a1_ * lp_y1_[channel][s] - lp_a2_ * lp_y2_[channel][s];
+        double y = snap_to_zero(
+            lp_b0_ * x + lp_b1_ * lp_x1_[channel][s] + lp_b2_ * lp_x2_[channel][s]
+                - lp_a1_ * lp_y1_[channel][s] - lp_a2_ * lp_y2_[channel][s],
+            snap_threshold_);
         lp_x2_[channel][s] = lp_x1_[channel][s];
         lp_x1_[channel][s] = x;
         lp_y2_[channel][s] = lp_y1_[channel][s];
@@ -216,7 +223,7 @@ void Sn76489::tick(AudioFrameAssembler& frames) {
         if (rounded < -32768) rounded = -32768;
         if (rounded > 32767) rounded = 32767;
         out[c] = static_cast<int16_t>(rounded);
-        decim_acc_[c] = leftover * filtered[c];
+        decim_acc_[c] = snap_to_zero(leftover * filtered[c], snap_threshold_);
     }
     decim_count_ = leftover;
 

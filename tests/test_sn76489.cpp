@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -617,5 +617,72 @@ TEST_CASE("SN76489 LFSR sequence verification", "[sn76489][lfsr]") {
         auto new_state = chip.get_noise_channel_state();
         REQUIRE(new_state.lfsr != 0x4000);
         REQUIRE((new_state.lfsr & 0x7FFF) == new_state.lfsr);  // Valid 15-bit value
+    }
+}
+
+TEST_CASE("SN76489 filter comes to rest in silence and sounds as without the snap",
+          "[sn76489][filter]") {
+    // #342: fed the exact zeros of a silent channel, the anti-alias filter's
+    // state would sink into the subnormal range and stay there, slow on x86.
+    // Snapped below FILTER_SNAP_THRESHOLD, it comes to exact rest instead,
+    // and every output sample is the one the unsnapped filter gives.
+    Sn76489 chip(4'000'000, 48'000);
+    Sn76489 reference(4'000'000, 48'000, 0.0);  // the snap turned off
+    AudioBuffer chip_buffer;
+    AudioBuffer reference_buffer;
+    auto both_write = [&](uint8_t data) {
+        chip.write(data);
+        reference.write(data);
+    };
+    auto both_tick = [&] {
+        chip.tick(chip_buffer);
+        reference.tick(reference_buffer);
+    };
+    auto chip_at_rest = [&] {
+        for (int c = 0; c < 4; ++c) {
+            if (!chip.filter_at_rest(c)) return false;
+        }
+        return true;
+    };
+
+    REQUIRE(chip_at_rest());  // from reset
+
+    // A tone on channel 0 at full volume for 10 ms (2 MHz ticks).
+    both_write(0x8E);  // tone 0 frequency, low nibble
+    both_write(0x0F);  // high bits: divider 0x0FE, about 492 Hz
+    both_write(0x90);  // tone 0 volume 0 (loudest)
+    for (int i = 0; i < 20'000; ++i) both_tick();
+    REQUIRE_FALSE(chip.filter_at_rest(0));
+
+    // Then silence for 200 ms.
+    both_write(0x9F);  // tone 0 volume 15 (silent)
+    long ticks_to_rest = -1;
+    for (long i = 0; i < 400'000; ++i) {
+        both_tick();
+        if (ticks_to_rest < 0 && chip_at_rest()) ticks_to_rest = i;
+        if (ticks_to_rest >= 0) REQUIRE(chip_at_rest());  // and stays there
+    }
+    REQUIRE(ticks_to_rest >= 0);
+    REQUIRE(ticks_to_rest < 200'000);  // within 100 ms of silence
+    // Unsnapped, the state never comes to rest: it is the subnormal limit cycle.
+    REQUIRE_FALSE(reference.filter_at_rest(0));
+
+    // Sample for sample, the same output throughout.
+    REQUIRE(chip_buffer.available() == reference_buffer.available());
+    std::vector<AudioSample> chip_samples(chip_buffer.available());
+    std::vector<AudioSample> reference_samples(reference_buffer.available());
+    REQUIRE(chip_buffer.read(chip_samples.data(), chip_samples.size()) == chip_samples.size());
+    REQUIRE(reference_buffer.read(reference_samples.data(), reference_samples.size()) ==
+            reference_samples.size());
+    bool any_sound = false;
+    for (size_t i = 0; i < chip_samples.size(); ++i) {
+        REQUIRE(chip_samples[i].sources[0] == reference_samples[i].sources[0]);
+        REQUIRE(chip_samples[i].sources[1] == reference_samples[i].sources[1]);
+        any_sound = any_sound || sn_tone0(chip_samples[i]) != 0;
+    }
+    REQUIRE(any_sound);
+    // The last 100 ms are silent.
+    for (size_t i = chip_samples.size() - 4800; i < chip_samples.size(); ++i) {
+        REQUIRE(sn_tone0(chip_samples[i]) == 0);
     }
 }

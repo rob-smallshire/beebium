@@ -13,6 +13,8 @@
 #ifndef BEEBIUM_MUSIC5000_OUTPUT_FILTER_HPP
 #define BEEBIUM_MUSIC5000_OUTPUT_FILTER_HPP
 
+#include "beebium/FilterSnap.hpp"
+
 #include <array>
 #include <complex>
 
@@ -72,21 +74,34 @@ public:
     };
 
     explicit Music5000OutputFilter(double sample_rate_hz = 46875.0);
-    Music5000OutputFilter(double sample_rate_hz, const Components& components);
+    // snap_threshold: the magnitude below which a state is snapped to exact
+    // zero (beebium/FilterSnap.hpp); zero turns the snap off.
+    Music5000OutputFilter(double sample_rate_hz, const Components& components,
+                          double snap_threshold = FILTER_SNAP_THRESHOLD);
 
     // Filter one sample.
     double process(double x) {
+        // In silence the state comes to exact rest, by the snap, and stays
+        // there without arithmetic; unsnapped it would sit in the subnormal
+        // range, slow on x86 (beebium/FilterSnap.hpp, #342).
+        if (x == 0.0 && at_rest()) return 0.0;
         // Section 1: the fitted numerator over the Sallen-Key pole pair
         // (transposed direct form II).
         double y = numerator_[0] * x + s1_[0];
-        s1_[0] = numerator_[1] * x - pair_a1_ * y + s1_[1];
-        s1_[1] = numerator_[2] * x - pair_a2_ * y;
+        s1_[0] = snap_to_zero(numerator_[1] * x - pair_a1_ * y + s1_[1], snap_threshold_);
+        s1_[1] = snap_to_zero(numerator_[2] * x - pair_a2_ * y, snap_threshold_);
         // Sections 2 and 3: the two real poles.
         y = y + real_pole_[0] * s2_;
-        s2_ = y;
+        s2_ = snap_to_zero(y, snap_threshold_);
         y = y + real_pole_[1] * s3_;
-        s3_ = y;
+        s3_ = snap_to_zero(y, snap_threshold_);
         return gain_ * y;
+    }
+
+    // True when the filter holds no signal: every state exact zero, as from
+    // reset and again shortly after its input falls silent.
+    bool at_rest() const {
+        return s1_[0] == 0.0 && s1_[1] == 0.0 && s2_ == 0.0 && s3_ == 0.0;
     }
 
     void reset() {
@@ -117,6 +132,7 @@ private:
     std::array<double, 2> s1_{};
     double s2_ = 0.0;
     double s3_ = 0.0;
+    double snap_threshold_ = FILTER_SNAP_THRESHOLD;
 };
 
 }  // namespace beebium

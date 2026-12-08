@@ -8,8 +8,11 @@ add_library(beebium_music5000_core STATIC
     Music5000Resampler.cpp
 )
 
+# The core's headers for beebium/FilterSnap.hpp only, which is header-only:
+# the DSP still links nothing of the core.
 target_include_directories(beebium_music5000_core
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+    PUBLIC ${PROJECT_SOURCE_DIR}/src/core/include
 )
 
 set_target_properties(beebium_music5000_core PROPERTIES

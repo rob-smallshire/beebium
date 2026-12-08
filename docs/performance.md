@@ -297,6 +297,11 @@ start) and the ceiling is 1.62x (from 1.09x). With the Qt client attached on
 the same Pi, the server holds 1.00x with an estimated ceiling of 1.49x, and
 its emulation thread takes 76% of a core instead of all of it.
 
+On x86 the SN76489's anti-alias filter cost a silent machine about a quarter
+of its emulation thread, through subnormal arithmetic, until its state was
+snapped to zero; the Intel measurement is in #342, and the snap is described
+in [sound-subsystem.md](sound-subsystem.md#subnormals-and-the-filter-snap).
+
 ## What an SPSC ring needs
 
 `OutputQueue` is a single-producer, single-consumer ring, so each index has

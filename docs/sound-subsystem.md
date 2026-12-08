@@ -220,6 +220,24 @@ stay within range. DC removal and any final scaling are the consumer's job
 (the macOS renderer high-passes at 10 Hz and normalises by half full-scale, so
 a volume-0 square keeps unit AC amplitude).
 
+### Subnormals and the filter snap
+
+The anti-alias filter (two cascaded biquads per channel, in double precision
+at 250 kHz) runs on every internal tick while audio output is on. Fed the exact
+zeros of a silent channel, a recursive filter decays towards zero but never
+reaches it: its state sinks into the subnormal range and, by rounding, stays
+there in a limit cycle for as long as the silence lasts. x86 processors take a
+microcode assist on every subnormal operand, so on an Intel machine a silent
+Model B spent about a quarter of its emulation thread in this filter, five
+times what a Raspberry Pi 5 spends (#342); arm64 has no such penalty.
+Each filter state is therefore snapped to exact zero once it is smaller than
+`FILTER_SNAP_THRESHOLD` (`beebium/FilterSnap.hpp`, 2^-40), seven orders of
+magnitude below one least significant bit of the 16-bit output, so no output
+sample changes. A silent channel's filter comes to rest within about half a
+millisecond and is then skipped altogether until the channel sounds again.
+The Music 5000's output filter and the cassette front end's filters take the
+same snap, for the same reason.
+
 ### Extension Sources (indices 2 and 3)
 
 Fields 2 and 3 belong to sound sources added by extensions, such as the

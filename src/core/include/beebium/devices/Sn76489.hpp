@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -11,6 +11,8 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #pragma once
+
+#include "beebium/FilterSnap.hpp"
 
 #include <cstdint>
 #include <cstddef>
@@ -59,7 +61,11 @@ public:
 
     // Constructor: clock_hz = input clock rate (e.g., 4000000 for 4 MHz)
     //             sample_rate = output sample rate (e.g., 48000)
-    explicit Sn76489(uint32_t clock_hz, uint32_t sample_rate);
+    //             snap_threshold = the magnitude below which the anti-alias
+    //               filter's state is snapped to exact zero (FilterSnap.hpp);
+    //               zero turns the snap off, for comparison in tests
+    explicit Sn76489(uint32_t clock_hz, uint32_t sample_rate,
+                     double snap_threshold = FILTER_SNAP_THRESHOLD);
 
     // Hardware write interface (called when addressable latch enables sound writes)
     void write(uint8_t data);
@@ -134,6 +140,19 @@ public:
     size_t get_write_trace_count() const { return write_trace_count_; }
     void clear_write_trace() { write_trace_count_ = 0; }
 
+    // True when channel c's low-pass holds no signal: every history value is
+    // exact zero, as it is from reset and again shortly after the channel
+    // falls silent. A channel at rest fed zero is not filtered at all.
+    bool filter_at_rest(int channel) const {
+        for (int s = 0; s < kFilterStages; ++s) {
+            if (lp_x1_[channel][s] != 0.0 || lp_x2_[channel][s] != 0.0 ||
+                lp_y1_[channel][s] != 0.0 || lp_y2_[channel][s] != 0.0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
 private:
     // --- Internal state ---
 
@@ -167,6 +186,7 @@ private:
 
     uint32_t clock_hz_;
     uint32_t sample_rate_;
+    double snap_threshold_;
 
     // --- Anti-alias low-pass and decimation ---
     //
