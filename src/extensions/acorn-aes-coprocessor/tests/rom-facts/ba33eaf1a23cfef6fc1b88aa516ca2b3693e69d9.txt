@@ -1,12 +1,12 @@
 # Facts about one ROM, for the tests. The file's name is the ROM's SHA-1. A ROM with no file here
 # has its tied tests skipped. One key=value on each line; everything after the first = is the
-# value, spaces included. Any other ROM needs its own file (notes/acceptance-suite.md).
+# value, spaces included. Any other ROM needs its own file (docs/user-guide.md, "ROM facts files").
 # This one: Executive 1.00, 6 June 1986, an image from acorn.huininga.nl; 138 bytes from 15e15c78's.
 # Places and texts read from its bytes (SRC); the source-line labels are the standard ROM's,
 # so INF for this one until a run agrees.
 
 # Owner, 18 Nov 2026: a facts file ships when its ROM boots and every server test passes or is
-# skipped for a stated reason, such as a feature the ROM lacks (DECISIONS.md).
+# skipped for a stated reason, such as a feature the ROM lacks (docs/user-guide.md, "ROM facts files").
 ships=yes
 
 # SRC, ROM bytes. The Executive's banner, and the prompt's bytes (Super1:390).
@@ -21,11 +21,11 @@ text.memory_anchor=ASCII Data
 # INF, the standard ROM's value, not read from this one: the default SWI handler lies below this.
 workspace_limit=0xE00
 
-# INF, seen on the emulator (step 5.8, 18 Nov 2026), not read from the ROM: the first R2 call after
+# INF, seen on the emulator (18 Nov 2026), not read from the ROM: the first R2 call after
 # the boot is OSBYTE &87 (X &90, Y 0), not the standard ROM's OSBYTE 253; the tests wait for it.
 start_call=6 144 0 135
 
-# go_unmapped_report: none. Seen on the emulator (step 5.8, 18 Nov 2026), not read from the ROM:
+# go_unmapped_report: none. Seen on the emulator (18 Nov 2026), not read from the ROM:
 # GO 400000 under abort strict gives the branch-through-0 report, as with abort off, so GO cannot
 # tell the two apart on this ROM; the test that needs it skips.
 

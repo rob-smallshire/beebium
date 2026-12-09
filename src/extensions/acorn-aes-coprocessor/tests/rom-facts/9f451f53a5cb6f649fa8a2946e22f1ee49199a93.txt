@@ -1,12 +1,12 @@
 # Facts about one ROM, for the tests. The file's name is the ROM's SHA-1. A ROM with no file here
 # has its tied tests skipped. One key=value on each line; everything after the first = is the
-# value, spaces included. Any other ROM needs its own file (notes/acceptance-suite.md).
+# value, spaces included. Any other ROM needs its own file (docs/user-guide.md, "ROM facts files").
 # This one: Executive 1.00, 14 August 1986, an image from mdfs.net, 46 bytes from the standard ROM's.
 # Places and texts read from its bytes (SRC); the source-line labels are the standard ROM's,
 # so INF for this one until a run agrees.
 
 # Owner, 18 Nov 2026: a facts file ships when its ROM boots and every server test passes or is
-# skipped for a stated reason, such as a feature the ROM lacks (DECISIONS.md).
+# skipped for a stated reason, such as a feature the ROM lacks (docs/user-guide.md, "ROM facts files").
 ships=yes
 
 # SRC, ROM bytes. The Executive's banner, and the prompt's bytes (Super1:390).

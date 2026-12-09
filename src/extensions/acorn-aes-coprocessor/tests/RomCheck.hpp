@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // RomCheck.hpp, checks a ROM against its facts file
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // One check, shared by every test tied to a ROM (USER, 1 Nov 2026): the banner tests, the banner
 // tool and the Executive tests. What a test expects of a ROM comes from the facts file named by
@@ -82,7 +82,7 @@ inline std::string rom_problem(const std::vector<uint8_t>& image) {
 }
 
 // SRC, ROM bytes at banner_at for the words; the size is the setting ram; the line ends
-// are SRC, Super1:192, 215-232 (notes/test-specs.md, 1.4). Not the source's or UTIL's wording.
+// are SRC, Super1:192, 215-232. Not the source's or UTIL's wording.
 inline std::string expected_banner_words(const std::vector<uint8_t>& image, int ram_mb) {
     std::string words;
     for (size_t at = std::stoul(rom_facts_for(image).at("banner_at"), nullptr, 0); image[at] != 0; at++) words += char(image[at]);

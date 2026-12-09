@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_memory.cpp, tests the memory map
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The memory map: boot latch, RAM banks, ROM, region 10, peek.
 
@@ -72,7 +72,7 @@ TEST(mem_latch_any_write, "boot.latch: a Tube or ROM write clears it too (DOC, H
     }
 }
 
-TEST(mem_reset_keeps_ram, "reset sets the latch again and RAM survives (DOC, HW p.35; INF, profile ram.power_on)") {
+TEST(mem_reset_keeps_ram, "reset sets the latch again and RAM survives (DOC, HW p.35; INF, docs/arm1-and-aes.md, B10)") {
     Board b;
     b.mem.write_word(0x8000, 0x55, false);
     b.mem.reset();
@@ -152,19 +152,21 @@ TEST(mem_rom_load_folder, "rom: a folder is refused, not thrown on, so the plugi
     CHECK_EQ(mem.read_word(ROM + 0x20, false), 0x23222120);  // the old image is kept
 }
 
-TEST(mem_ram_sizes, "ram: fitted banks answer, each 1 MB, chosen by A20, A21 (DOC, HW 5.1.2; USER)") {
+TEST(mem_ram_sizes, "ram: fitted banks answer, each 1 MB, chosen by A20, A21 (DOC, HW 5.1.2; USER); a missing bank keeps nothing and reads the bus's last word (the real AES, test 36)") {
     for (int mb : {2, 4}) {
         Board b(with_ram(mb));
         b.clear_latch();
+        b.mem.write_word(0x80, 0xE38BB0A5, false);
         for (uint32_t bank = 0; bank < 4; bank++) {
             const uint32_t addr = bank * MB + 0x100;
             b.mem.write_word(addr, 0x1000 + bank, false);
-            CHECK_EQ(b.mem.read_word(addr, false), int(bank) < mb ? 0x1000 + bank : 0xFFFFFFFF);
+            b.mem.read_word(0x80, false);
+            CHECK_EQ(b.mem.read_word(addr, false), int(bank) < mb ? 0x1000 + bank : 0xE38BB0A5);
         }
     }
 }
 
-TEST(mem_ram_repeat, "ram.repeat: A22, A23 ignored, so a 4 MB repeat at any size (INF, HW 5.1.2); modulo-fitted alternative") {
+TEST(mem_ram_repeat, "RAM repeats every 4 MB at either size: A22, A23 ignored (DOC, HW 5.1.2; the real AES, test 4 part 1 on 4 MB; was ram.repeat)") {
     for (int mb : {2, 4}) {
         Board b(with_ram(mb));
         b.clear_latch();
@@ -172,12 +174,21 @@ TEST(mem_ram_repeat, "ram.repeat: A22, A23 ignored, so a 4 MB repeat at any size
         CHECK_EQ(b.mem.read_word(4 * MB + 0x100, false), 0x77);
         CHECK_EQ(b.mem.read_word(12 * MB + 0x100, false), 0x77);
     }
-    AesOptions o = with_ram(2);
-    o.ram_repeat = M::RamRepeat::FittedSize;
-    Board c(o);
-    c.clear_latch();
-    c.mem.write_word(0x100, 0x77, false);
-    CHECK_EQ(c.mem.read_word(2 * MB + 0x100, false), 0x77);
+}
+
+TEST(mem_ram_repeat_2mb, "2 MB: banks 0 and 1 at +4, +8, +12 MB and +5, +9, +13 MB; nothing at +2, +3, +6, +7, +10, +11, +14, +15 MB, the bus's last word (the real AES, 3 Dec 2026: test 37, AESTIER10; was ram.repeat)") {
+    const uint32_t own0 = 0x1384, own1 = own0 + MB, x0 = 0xA55A3C02, x1 = 0xA55A3C13, f = 0xE38BB0A5;
+    Board b(with_ram(2));
+    b.clear_latch();
+    b.mem.write_word(0x80, f, false);
+    b.mem.write_word(own0, x0, false);
+    b.mem.write_word(own1, x1, false);
+    for (uint32_t k = 2; k <= 15; k++) {
+        b.mem.read_word(0x80, false);  // the fetch that is on the bus during the probe
+        const uint32_t seen = b.mem.read_word(own0 + k * MB, false);
+        const uint32_t want = k % 4 == 0 ? x0 : k % 4 == 1 ? x1 : f;
+        CHECK_EQ(seen, want);
+    }
 }
 
 TEST(mem_ram_bytes, "RAM: a byte write changes one byte, little-endian (DOC, SW p.19)") {
@@ -189,46 +200,39 @@ TEST(mem_ram_bytes, "RAM: a byte write changes one byte, little-endian (DOC, SW 
     CHECK_EQ(b.mem.read_byte(0x103, false), 0x11);
 }
 
-TEST(mem_absent_bank, "ram.absent_bank: reads &FFFFFFFF, an arbitrary value, never what was written (INF that nothing answers; value UNK, no document); last-bus and low-RAM alternatives") {
+TEST(mem_absent_bank, "A missing bank on 2 MB reads the bus's last word, the ARM's latest fetch; a byte read takes its lane (the real AES, 3 Dec 2026: test 36's R2, R3, B2, &E38BB0A5 and &B0; was ram.absent_bank)") {
+    const uint32_t own0 = 0x1460, f = 0xE38BB0A5;
     Board b(with_ram(2));
     b.clear_latch();
-    b.mem.write_word(2 * MB, 0x12345678, false);
-    CHECK_EQ(b.mem.read_word(2 * MB, false), 0xFFFFFFFF);
-    CHECK_EQ(b.mem.read_byte(2 * MB + 1, false), 0xFF);
-    AesOptions o = with_ram(2);
-    o.ram_absent_bank = M::RamAbsentBank::LastBus;
-    Board c(o);
-    c.clear_latch();
-    c.mem.write_word(0x100, 0x5A5A1234, false);
-    c.mem.read_word(0x100, false);
-    CHECK_EQ(c.mem.read_word(2 * MB, false), 0x5A5A1234);
-    o.ram_absent_bank = M::RamAbsentBank::LowRam;
-    Board d(o);
-    d.clear_latch();
-    d.mem.write_word(0x100, 0x99, false);
-    CHECK_EQ(d.mem.read_word(2 * MB + 0x100, false), 0x99);
+    b.mem.write_word(0x80, f, false);
+    b.mem.write_word(own0, 0xA55A3C02, false);
+    b.mem.write_word(own0 + MB, 0xA55A3C13, false);
+    for (uint32_t bank : {2u, 3u}) {
+        b.mem.read_word(0x80, false);
+        CHECK_EQ(b.mem.read_word(own0 + bank * MB, false), f);
+    }
+    b.mem.read_word(0x80, false);
+    CHECK_EQ(b.mem.read_byte(own0 + 2 * MB + 1, false), 0xB0);
 }
 
-TEST(mem_absent_write_discarded, "ram.absent_write: discarded, low RAM untouched (INF)") {
+TEST(mem_absent_write_discarded, "A write to a missing bank on 2 MB is lost: banks 0 and 1 untouched, and a read there gives the bus's last word, not the value (the real AES, 3 Dec 2026: test 36's W2, W3; ram.absent_write)") {
+    const uint32_t own0 = 0x1460, x0 = 0xA55A3C02, x1 = 0xA55A3C13, f = 0xE38BB0A5;
     Board b(with_ram(2));
     b.clear_latch();
-    b.mem.write_word(2 * MB + 0x100, 0x99, false);
-    CHECK_EQ(b.mem.read_word(0x100, false), 0);
+    b.mem.write_word(0x80, f, false);
+    b.mem.write_word(own0, x0, false);
+    b.mem.write_word(own0 + MB, x1, false);
+    for (uint32_t bank : {2u, 3u}) {
+        b.mem.write_word(own0 + bank * MB, 0x3CC3A500 + bank * 0x11, false);
+        CHECK_EQ(b.mem.read_word(own0, false), x0);
+        CHECK_EQ(b.mem.read_word(own0 + MB, false), x1);
+        b.mem.read_word(0x80, false);
+        CHECK_EQ(b.mem.read_word(own0 + bank * MB, false), f);
+    }
 }
 
-TEST(mem_absent_write_low_ram_alt, "ram.absent_write: discarded even when reads repeat low RAM (INF)") {
-    AesOptions o = with_ram(2);
-    o.ram_absent_bank = M::RamAbsentBank::LowRam;
-    Board b(o);
-    b.clear_latch();
-    b.mem.write_word(2 * MB + 0x100, 0x99, false);
-    CHECK_EQ(b.mem.read_word(0x100, false), 0);
-}
-
-TEST(mem_last_bus, "ram.absent_bank last bus: every read and write counts, Tube bytes included; a byte write is on all four lanes (DOC, HW 3.4); UNK that the bus holds it") {
-    AesOptions o = with_ram(2);
-    o.ram_absent_bank = M::RamAbsentBank::LastBus;
-    Board b(o);
+TEST(mem_last_bus, "The bus's last word: every read and write counts, Tube bytes included; a byte write is on all four lanes (DOC, HW 3.4); INF that the bus holds it") {
+    Board b(with_ram(2));
     b.clear_latch();
     b.mem.write_word(0x100, 0x12345678, false);
     CHECK_EQ(b.mem.read_word(2 * MB, false), 0x12345678);
@@ -239,33 +243,22 @@ TEST(mem_last_bus, "ram.absent_bank last bus: every read and write counts, Tube 
     CHECK_EQ(b.mem.read_word(REGION10, false), 0xABABABA2);
 }
 
-TEST(mem_region10_default, "region10.read and .write: nothing answers, same value as absent RAM (INF from DOC: RAS and CAS need /A24*/A25, HW 5.1.4; value UNK)") {
+TEST(mem_region10_last_bus, "Region 10 read: the bus's last word, which is the ARM's latest fetch; a byte read takes its lane (the real AES, 15 Nov and 2 Dec 2026: tests 4b and 25; docs/arm1-and-aes.md, B8)") {
     Board b;
     b.clear_latch();
+    b.mem.write_word(0x100, 0xE4810000, false);
+    b.mem.read_word(0x100, false);
+    CHECK_EQ(b.mem.read_word(REGION10, false), 0xE4810000);
+    b.mem.read_word(0x100, false);
+    CHECK_EQ(b.mem.read_byte(REGION10 + 3, false), 0xE4);
+    b.mem.read_word(0x100, false);
+    CHECK_EQ(b.mem.read_byte(REGION10, false), 0x00);
+    // A write there is lost (the real AES, 3 Dec 2026: test 31; was region10.write).
     b.mem.write_word(REGION10 + 0x100, 0x99, false);
-    CHECK_EQ(b.mem.read_word(REGION10 + 0x100, false), 0xFFFFFFFF);
-    CHECK_EQ(b.mem.read_word(0x100, false), 0);
+    CHECK_EQ(b.mem.read_word(0x100, false), 0xE4810000);
 }
 
-TEST(mem_region10_alternatives, "region10: abort and RAM-repeat what-ifs (UTIL 2.3, Brazil p.4); abort needs abort strict (USER, 31 Oct 2026; empty removed, USER, 5 Nov 2026)") {
-    AesOptions o;
-    o.abort = M::MachineAbort::Strict;  // Before user mode, so its own map is not checked (USER, 4 Nov 2026).
-    o.region10_read = M::Region10Read::Abort;
-    Board b(o);
-    CHECK_EQ(b.abort_after_read(REGION10), true);
-    b.mem.write_word(REGION10, 0, false);
-    CHECK_EQ(b.mem.abort_line, false);
-    AesOptions p;
-    p.region10_read = M::Region10Read::RamRepeat;
-    p.region10_write = M::Region10Write::RamRepeat;
-    Board c(p);
-    c.clear_latch();
-    c.mem.write_word(REGION10 + 0x100, 0x99, false);
-    CHECK_EQ(c.mem.read_word(0x100, false), 0x99);
-    CHECK_EQ(c.mem.read_word(REGION10 + 0x100, false), 0x99);
-}
-
-TEST(mem_peek, "peek changes nothing: no latch change, no Tube access, no time (design, notes item 28)") {
+TEST(mem_peek, "peek changes nothing: no latch change, no Tube access, no time (docs/user-guide.md, the debugger's Memory)") {
     Board b;
     const uint64_t before = b.timing.ticks();
     CHECK_EQ(b.mem.peek(ROM + 0x21), 0x21);

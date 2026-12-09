@@ -12,11 +12,11 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // DebugRig.hpp, the rig the debugger's tests share
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesDebug, Beebium's debugger target, over an AesTube driven as Beebium drives it, with
 // Beebium's Tube chip counting the ARM's accesses. Shared by test_aes_debug.cpp and
-// test_aes_debug_stops.cpp (split at 500 lines, step 4.4b).
+// test_aes_debug_stops.cpp (split at 500 lines).
 
 #pragma once
 

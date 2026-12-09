@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_control.cpp, tests branches, banks, mode changes and reset
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // Branches, register banks, mode changes, reset and the pipeline.
 
@@ -126,29 +126,30 @@ TEST(fiq_bank_by_instructions, "FIQ banks R10-R14 only, by instructions: R8 and 
     CHECK_EQ(k.psr() & 3, 3);
 }
 
-TEST(mode_delay_read, "cpu.mode_delay: next instruction reads the old bank (INF, SW85 p.5); alts") {
-    struct {
-        O::ModeDelay delay;
-        uint32_t first, second;
-    } t[] = {{O::ModeDelay::ReadsOldWritesNew, 0x333, 0x222},
-             {O::ModeDelay::OldBankWholeInstruction, 0x333, 0x222},
-             {O::ModeDelay::None, 0x222, 0x222}};
-    for (auto& e : t) {
-        O o;
-        o.mode_delay = e.delay;
-        Rig k(o);
-        k.load(A, {dp_imm(TEQ, true, PC, PC, 2), dp_reg(MOV, false, 0, 0, 13),
-                   dp_reg(MOV, false, 1, 0, 13)});
-        k.start(A | 3);
-        k.cpu->reg_in_mode(3, 13) = 0x333;
-        k.cpu->reg_in_mode(2, 13) = 0x222;
-        k.step(3);
-        CHECK_EQ(k.r(0), e.first);
-        CHECK_EQ(k.r(1), e.second);
-    }
+TEST(mode_delay_or_kept_in_new, "Mode change: The instruction after TEQP reads the OR of the old and new banks, and the new bank keeps it; a write goes to the new bank only (the real AES, 2 Dec 2026: test 26 D1, D2, D3; 15 Nov: test 11; docs/arm1-and-aes.md, B6)") {
+    // D2: from IRQ to SVC; MOV R1,SP; MOV R2,SP.
+    Rig k;
+    k.load(A, {dp_imm(TEQ, true, PC, PC, 3), dp_reg(MOV, false, 1, 0, 13), dp_reg(MOV, false, 2, 0, 13)});
+    k.start(I | A | 2);
+    k.cpu->reg_in_mode(2, 13) = 0x2200;
+    k.cpu->reg_in_mode(3, 13) = 0x2100;
+    k.step(3);
+    CHECK_EQ(k.r(1), 0x2300);
+    CHECK_EQ(k.r(2), 0x2300);
+    CHECK_EQ(k.cpu->reg_in_mode(3, 13), 0x2300);
+    CHECK_EQ(k.cpu->reg_in_mode(2, 13), 0x2200);
+    // D3: from SVC to IRQ; MOV SP,#&2400 at once.
+    Rig w;
+    w.load(A, {dp_imm(TEQ, true, PC, PC, 2), dp_imm(MOV, false, 13, 0, 0x24, 12)});
+    w.start(I | A | 3);
+    w.cpu->reg_in_mode(3, 13) = 0x2100;
+    w.cpu->reg_in_mode(2, 13) = 0x2200;
+    w.step(2);
+    CHECK_EQ(w.cpu->reg_in_mode(2, 13), 0x2400);
+    CHECK_EQ(w.cpu->reg_in_mode(3, 13), 0x2100);
 }
 
-TEST(mode_delay_first_cycle_only, "cpu.mode_delay: a read after the first cycle sees the new bank (INF, DS87 6.3.5, 9.2)") {
+TEST(mode_delay_first_cycle_only, "Mode change: a read after the first cycle sees the new bank (INF, DS87 6.3.5, 9.2)") {
     Rig k;
     k.load(A, {dp_imm(TEQ, true, PC, PC, 2), dp_rs(MOV, false, 0, 0, 13, LSL, 1)});
     k.start(A | 3);
@@ -159,18 +160,14 @@ TEST(mode_delay_first_cycle_only, "cpu.mode_delay: a read after the first cycle 
     CHECK_EQ(k.r(0), 0x222);
 }
 
-TEST(exec_boot_irq_stack, "Write after TEQP reaches the new bank (SRC, Super1:156-157, ROM &185C); old-bank alt") {
-    for (bool old_bank : {false, true}) {
-        O o;
-        if (old_bank) o.mode_delay = O::ModeDelay::OldBankWholeInstruction;
-        Rig k(o);
-        k.load(A, {dp_imm(TEQ, true, PC, PC, 2), dp_imm(MOV, false, 13, 0, 0x0F, 12)});
-        k.start(A | 3);
-        k.cpu->reg_in_mode(3, 13) = 0xE00;
-        k.step(2);
-        CHECK_EQ(k.cpu->reg_in_mode(2, 13), old_bank ? 0 : 0xF00);
-        CHECK_EQ(k.cpu->reg_in_mode(3, 13), old_bank ? 0xF00 : 0xE00);
-    }
+TEST(exec_boot_irq_stack, "Write after TEQP reaches the new bank (SRC, Super1:156-157, ROM &185C)") {
+    Rig k;
+    k.load(A, {dp_imm(TEQ, true, PC, PC, 2), dp_imm(MOV, false, 13, 0, 0x0F, 12)});
+    k.start(A | 3);
+    k.cpu->reg_in_mode(3, 13) = 0xE00;
+    k.step(2);
+    CHECK_EQ(k.cpu->reg_in_mode(2, 13), 0xF00);
+    CHECK_EQ(k.cpu->reg_in_mode(3, 13), 0xE00);
 }
 
 TEST(exec_fiq_tuber, "Write after TEQP into FIQ R12 (SRC, Kernel:983-984, 996-997, ROM &BDC, &C10)") {

@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_data.cpp, tests data processing, shifts and conditions
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // Data processing, shifter, condition codes and R15 as an operand.
 
@@ -190,33 +190,18 @@ TEST(reg_shift_zero, "Rs = 0 leaves value and carry (DOC, SW pp.14-15; the real 
     }
 }
 
-TEST(q2_ror_carry, "Q2: cpu.ror_reg_carry, the real AES's rule (USER, 15 Nov 2026) and three readings (DOC, SW p.18; DS13; DS87 6.3.3)") {
-    const uint32_t rm = 0x80000081;  // bits 31, 7 and 0, as item 50 proposes; test 5 Q2's operand
-    const O::RorRegCarry alt[] = {O::RorRegCarry::ZeroAbove31, O::RorRegCarry::ZeroAtMultiplesOf32,
-                                  O::RorRegCarry::Arm2};
+TEST(q2_ror_carry, "Q2: ROR by a register amount of 32 or more: the carry is bit 31 at multiples of 32, else 0 (the real AES, 15 Nov 2026, test 5 Q2; no document gives it; a switch until 3 Dec 2026)") {
+    const uint32_t rm = 0x80000081;  // bits 31, 7 and 0: the real AES's test 5 Q2 operand (docs/arm1-and-aes.md, B3)
     struct {
-        uint32_t amount, result, aes, alt[3];  // alt: SW p.18, DS13, ARM2
+        uint32_t amount, result, aes;
     } t[] = {
-        {1, 0xC0000040, C, {C, C, C}},
-        {31, 0x00000103, 0, {0, 0, 0}},
-        {32, rm, C, {0, 0, C}},
-        {33, 0xC0000040, 0, {0, C, C}},
-        {40, 0x81800000, 0, {0, C, C}},
-        {64, rm, C, {0, 0, C}},
-        {96, rm, C, {0, 0, C}},
-        {255, 0x00000103, 0, {0, 0, 0}},
+        {1, 0xC0000040, C}, {31, 0x00000103, 0}, {32, rm, C}, {33, 0xC0000040, 0},
+        {40, 0x81800000, 0}, {64, rm, C}, {96, rm, C}, {255, 0x00000103, 0},
     };
     for (auto& e : t) {
-        Rig k;  // the default: the real AES's rule
+        Rig k;
         CHECK_EQ(one(k, dp_rs(MOV, true, 0, 0, 1, ROR, 2), rm, e.amount, C), e.result);
         CHECK_EQ(k.psr() & C, e.aes);
-        for (int i = 0; i < 3; ++i) {
-            O o;
-            o.ror_reg_carry = alt[i];
-            Rig m(o);
-            CHECK_EQ(one(m, dp_rs(MOV, true, 0, 0, 1, ROR, 2), rm, e.amount, C), e.result);
-            CHECK_EQ(m.psr() & C, e.alt[i]);
-        }
     }
 }
 
@@ -352,18 +337,13 @@ TEST(enc_b_pc, "A compare with S clear and Rd = R15: no write, no jump, flags ke
     CHECK_EQ(k.psr(), V);
 }
 
-TEST(enc_a, "cpu.enc_a_bit7: bit 7 ignored (INF, SW85 p.10 'x'); trap alternative (SW p.14)") {
+TEST(enc_a, "Bit 7 of a register shift is ignored (INF, SW85 p.10 'x'; the real AES, test 5 part 1; a switch until 3 Dec 2026)") {
     const uint32_t word = dp_rs(MOV, false, 0, 0, 1, LSL, 2) | 0x80;
     Rig k;
     CHECK_EQ(one(k, word, 3, 4, 0), 0x30);
-    O o;
-    o.enc_a_bit7 = O::EncABit7::Traps;
-    Rig m(o);
-    CHECK_EQ(one(m, word, 3, 4, 0), 0xDEADBEEF);
-    CHECK_EQ(m.pc(), 4 + 8);
 }
 
-TEST(mul_tripwire, "ARM2-only tripwire: a MUL word does not multiply on the ARM1 (DOC, DS13 13.3: multiply added); it is a family A register shift and follows cpu.enc_a_bit7 (INF)") {
+TEST(mul_tripwire, "ARM2-only tripwire: a MUL word does not multiply on the ARM1 (DOC, DS13 13.3: multiply added); it is a family A register shift, bit 7 ignored (INF)") {
     const uint32_t mul_r3_r1_r2 = 0xE0030291;
     Rig k;
     k.load(A, {mul_r3_r1_r2});
@@ -375,11 +355,4 @@ TEST(mul_tripwire, "ARM2-only tripwire: a MUL word does not multiply on the ARM1
     k.step();
     CHECK_EQ(k.r(3), 0xFFFFFFFF);
     CHECK_EQ(k.r(0), 0x30);
-    O o;
-    o.enc_a_bit7 = O::EncABit7::Traps;
-    Rig m(o);
-    m.load(A, {mul_r3_r1_r2});
-    m.start(A);
-    m.step();
-    CHECK_EQ(m.pc(), 4 + 8);
 }

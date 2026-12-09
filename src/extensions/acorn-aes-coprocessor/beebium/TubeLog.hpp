@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // TubeLog.hpp, the counting wrapper, a test build only
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // TubeLog, the counting wrapper: in a test build only (compiled in by AES_TUBE_LOG), it stands
 // between the core and the board, and between the board and the Tube. It records in order every

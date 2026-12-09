@@ -1,13 +1,13 @@
 # Facts about one ROM, for the tests. The file's name is the ROM's SHA-1. A ROM with no file here
 # has its tied tests skipped. One key=value on each line; everything after the first = is the
-# value, spaces included. Any other ROM needs its own file (notes/acceptance-suite.md).
+# value, spaces included. Any other ROM needs its own file (docs/user-guide.md, "ROM facts files").
 # This one: Brazil version -.005, 8 August 1986: the real AES's own ROM, read from the board on
-# 15 Nov 2026 (results/real-aes-ingest.txt); the ROM for real-AES comparisons.
+# 15 Nov 2026 (docs/arm1-and-aes.md, Part 3(b)); the ROM for real-AES comparisons.
 # Places and texts read from its bytes (SRC); the source-line labels are the standard ROM's,
 # so INF for this one until a run agrees.
 
 # Owner, 18 Nov 2026: a facts file ships when its ROM boots and every server test passes or is
-# skipped for a stated reason, such as a feature the ROM lacks (DECISIONS.md).
+# skipped for a stated reason, such as a feature the ROM lacks (docs/user-guide.md, "ROM facts files").
 ships=yes
 
 # SRC, ROM bytes. The Executive's banner, and the prompt's bytes (Super1:390).
@@ -22,11 +22,11 @@ text.memory_anchor=ASCII Data
 # INF, the standard ROM's value, not read from this one: the default SWI handler lies below this.
 workspace_limit=0xE00
 
-# INF, the standard ROM's Super1:250-257, not read from this one (the emulator agreed, step 5.8):
+# INF, the standard ROM's Super1:250-257, not read from this one (the emulator agreed, 18 Nov 2026):
 # the R2 call that ends every start, OSBYTE 253 (X 0, Y 255): the tests wait for it.
 start_call=6 0 255 253
 
-# INF, seen on the emulator with df785d8a (step 5.8, 18 Nov 2026), not read from the ROM: GO to an
+# INF, seen on the emulator with df785d8a (18 Nov 2026), not read from the ROM: GO to an
 # address outside the map under abort strict gives the prefetch abort, so this GO does not read
 # its target first as the standard ROM's does (&3F8C).
 go_unmapped_report=text.prefetch_abort

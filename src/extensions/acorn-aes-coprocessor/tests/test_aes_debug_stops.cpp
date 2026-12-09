@@ -12,14 +12,14 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_debug_stops.cpp, tests the debugger's breakpoints and watchpoints
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
-// Breakpoints and watchpoints, over the rig in DebugRig.hpp. The design: docs/handoff.md at
-// commit e9ac40f (step 4.1). Split from test_aes_debug.cpp at 500 lines (step 4.4b).
+// Breakpoints and watchpoints, over the rig in DebugRig.hpp. The design: docs/user-guide.md,
+// "The debugger". Split from test_aes_debug.cpp at 500 lines.
 
 #include "DebugRig.hpp"
 
-// Breakpoints and watchpoints (step 4.4b; design 4.1). The callbacks here do what the service's
+// Breakpoints and watchpoints (docs/user-guide.md, "The debugger"). The callbacks here do what the service's
 // do on a stop (SRC, DebuggerService.hpp:481-520): count, then pause the target.
 
 struct Stops {
@@ -53,7 +53,7 @@ void carry_on(DebugRig& rig) {
     rig.debug.resume();
 }
 
-TEST(debug_breakpoint_stops_before, "4.4b (a): a breakpoint stops the ARM before the instruction there: R15 is that address and the registers equal a twin core run to the same point (design 4.1; SRC, CpuDebugTarget.hpp:43-44)") {
+TEST(debug_breakpoint_stops_before, "a breakpoint stops the ARM before the instruction there: R15 is that address and the registers equal a twin core run to the same point (docs/user-guide.md, the debugger; SRC, CpuDebugTarget.hpp:43-44)") {
     DebugRig rig(loop_rom()), twin(loop_rom());
     Stops stops;
     stops.attach(rig.debug);
@@ -68,7 +68,7 @@ TEST(debug_breakpoint_stops_before, "4.4b (a): a breakpoint stops the ARM before
     CHECK_EQ(same_registers(rig.core(), twin.core()), true);
 }
 
-TEST(debug_several_breakpoints, "4.4b (a): several breakpoints at once each stop in turn (design 4.1)") {
+TEST(debug_several_breakpoints, "several breakpoints at once each stop in turn (docs/user-guide.md, the debugger)") {
     DebugRig rig(loop_rom());
     Stops stops;
     stops.attach(rig.debug);
@@ -81,7 +81,7 @@ TEST(debug_several_breakpoints, "4.4b (a): several breakpoints at once each stop
     CHECK_EQ(stops.breaks.size(), 2);
 }
 
-TEST(debug_breakpoint_not_reached_or_deleted, "4.4b (b): a breakpoint never reached, and a deleted one, stop nothing (design 4.1)") {
+TEST(debug_breakpoint_not_reached_or_deleted, "a breakpoint never reached, and a deleted one, stop nothing (docs/user-guide.md, the debugger)") {
     DebugRig rig(loop_rom());
     Stops stops;
     stops.attach(rig.debug);
@@ -97,7 +97,7 @@ TEST(debug_breakpoint_not_reached_or_deleted, "4.4b (b): a breakpoint never reac
     CHECK_EQ(stops.breaks.size(), 0);
 }
 
-TEST(debug_step_over_once, "4.4b (c): resuming from a breakpoint runs its instruction once without stopping there again; it stops on the next pass (SRC, CpuDebugTarget.hpp:67-72)") {
+TEST(debug_step_over_once, "resuming from a breakpoint runs its instruction once without stopping there again; it stops on the next pass (SRC, CpuDebugTarget.hpp:67-72)") {
     DebugRig rig(loop_rom());
     Stops stops;
     stops.attach(rig.debug);
@@ -126,7 +126,7 @@ std::vector<uint8_t> store_rom() {
                    branch(32, 32)});
 }
 
-TEST(debug_watchpoints, "4.4b (d): read, write and both, matched in 32 bits above 64 KB, each word of a block transfer; the stop comes after the instruction (design 4.1)") {
+TEST(debug_watchpoints, "read, write and both, matched in 32 bits above 64 KB, each word of a block transfer; the stop comes after the instruction (docs/user-guide.md, the debugger)") {
     using beebium::WATCH_READ, beebium::WATCH_WRITE, beebium::WATCH_BOTH;
     struct Case {
         beebium::WatchpointEntry entry;
@@ -162,7 +162,47 @@ TEST(debug_watchpoints, "4.4b (d): read, write and both, matched in 32 bits abov
     }
 }
 
-TEST(debug_set_running_cleared_paused, "4.4b (e): breakpoints and watchpoints set while running stop it; cleared while paused they stop nothing more (design 4.1)") {
+// A program that loads one word of its own code: ROM+16, the loop it ends in, is fetched again
+// and again and loaded once; ROM+12 is only ever fetched.
+const uint32_t FETCHED = ROM + 12, LOADED = ROM + 16, AFTER_LDR = ROM + 12;
+std::vector<uint8_t> self_load_rom() {
+    return rom_of({dp_imm(ADD, false, PC, PC, 3, 4), nop(),
+                   ldr_imm(UP | PRE | LOAD, 3, PC, 0),  // LDR R3,[PC]: the word at ROM+16
+                   nop(),
+                   branch(16, 16)});
+}
+
+TEST(debug_watchpoint_not_on_fetch, "a read, write or both watchpoint never fires on an instruction fetch; the same address loaded as data stops a read or both watchpoint (ArmCore.hpp, ArmWatch: \"never a fetch\")") {
+    using beebium::WATCH_READ, beebium::WATCH_WRITE, beebium::WATCH_BOTH;
+    struct Case {
+        beebium::WatchpointEntry entry;
+        bool stops;
+    };
+    const Case cases[] = {
+        {watch_on(1, FETCHED, FETCHED + 4, WATCH_READ), false},   // fetched only
+        {watch_on(2, FETCHED, FETCHED + 4, WATCH_WRITE), false},
+        {watch_on(3, FETCHED, FETCHED + 4, WATCH_BOTH), false},
+        {watch_on(4, LOADED, LOADED + 1, WATCH_WRITE), false},    // fetched and loaded, never written
+        {watch_on(5, LOADED, LOADED + 1, WATCH_READ), true},      // the load
+        {watch_on(6, LOADED, LOADED + 1, WATCH_BOTH), true},
+    };
+    for (const Case& c : cases) {
+        DebugRig rig(self_load_rom());
+        Stops stops;
+        stops.attach(rig.debug);
+        rig.debug.set_watchpoint_entries({c.entry});
+        rig.run(1000);
+        CHECK_EQ(rig.debug.is_paused(), c.stops);
+        CHECK_EQ(stops.watches.size(), c.stops ? 1 : 0);
+        if (!c.stops) continue;
+        CHECK_EQ(rig.value("R15"), AFTER_LDR);
+        CHECK_EQ(stops.watches.empty() ? 0 : stops.watches[0].addr, LOADED);
+        CHECK_EQ(stops.watches.empty() ? 2 : stops.watches[0].write, false);
+        CHECK_EQ(stops.watches.empty() ? 0 : stops.watches[0].value, rig.value("R3") & 0xFF);
+    }
+}
+
+TEST(debug_set_running_cleared_paused, "breakpoints and watchpoints set while running stop it; cleared while paused they stop nothing more (docs/user-guide.md, the debugger)") {
     DebugRig rig(loop_rom());
     Stops stops;
     stops.attach(rig.debug);

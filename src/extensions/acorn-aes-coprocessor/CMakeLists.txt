@@ -12,7 +12,7 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # CMakeLists.txt, builds the plugin inside Beebium's tree
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 # The AES plugin, built inside a Beebium working copy, as Beebium's guide asks (section 7).
 
@@ -75,18 +75,25 @@ if(BEEBIUM_BUILD_SERVICE AND BEEBIUM_BUILD_TESTS)
         VISIBILITY_INLINES_HIDDEN YES
     )
     configure_file(manifest.json ${AES_LOG_DIR}/manifest.json COPYONLY)
-    file(COPY roms DESTINATION ${AES_LOG_DIR})
+    # Only where a ROM ships: Beebium's tree has roms/, AESulator's own folder has none.
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/roms)
+        file(COPY roms DESTINATION ${AES_LOG_DIR})
+    endif()
 endif()
 
 # The server-side tests of the AES machine, run by Beebium's test runner.
 if(BEEBIUM_BUILD_TESTS)
     add_executable(test_aes_machine tests/machine_test.cpp)
     target_link_libraries(test_aes_machine PRIVATE beebium_ext_aes Catch2::Catch2WithMain)
+    # The tests fall back on the bundled ROM only where one ships (Beebium's tree); without it,
+    # and with BEEBIUM_AES_ROM_FILEPATH unset, the tests tied to a ROM skip and say why.
     set(AES_BUNDLED_ROM_FILEPATH ${CMAKE_CURRENT_SOURCE_DIR}/roms/acorn-aes-executive_1_00.rom)
+    set(AES_TEST_DEFINITIONS AES_ROM_FACTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/rom-facts")
+    if(EXISTS ${AES_BUNDLED_ROM_FILEPATH})
+        list(APPEND AES_TEST_DEFINITIONS AES_BUNDLED_ROM_FILEPATH="${AES_BUNDLED_ROM_FILEPATH}")
+    endif()
     target_compile_definitions(test_aes_machine PRIVATE
-        BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"
-        AES_ROM_FACTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/rom-facts"
-        AES_BUNDLED_ROM_FILEPATH="${AES_BUNDLED_ROM_FILEPATH}")
+        BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}" ${AES_TEST_DEFINITIONS})
     catch_discover_tests(test_aes_machine)
 
     # The plugin's own tests, on its own runner (tests/test_main.cpp), registered as one test so
@@ -95,9 +102,8 @@ if(BEEBIUM_BUILD_TESTS)
     file(GLOB AES_UNIT_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
     add_executable(test_aes_plugin ${AES_UNIT_TEST_SOURCES})
     target_link_libraries(test_aes_plugin PRIVATE beebium_ext_aes beebium_extension_api)
-    target_compile_definitions(test_aes_plugin PRIVATE
-        AES_ROM_FACTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/rom-facts"
-        AES_BUNDLED_ROM_FILEPATH="${AES_BUNDLED_ROM_FILEPATH}")
+    target_compile_definitions(test_aes_plugin PRIVATE ${AES_TEST_DEFINITIONS}
+        AES_PLUGIN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME aes_plugin_tests COMMAND test_aes_plugin)
     set_tests_properties(aes_plugin_tests PROPERTIES
         ENVIRONMENT "AES_PLUGIN_DIR=${CMAKE_CURRENT_SOURCE_DIR}")

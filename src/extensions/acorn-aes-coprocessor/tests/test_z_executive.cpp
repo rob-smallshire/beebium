@@ -12,11 +12,11 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_z_executive.cpp, tests through the real Executive, last
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The real Executive's exception paths on the headless board: no Beebium and no Tube chip.
 // Its name sorts last, so these run last, and the address-exception report is the last of
-// all (USER, 31 Oct 2026: it ends the program). Spec: notes/test-specs.md, part 3.
+// all (USER, 31 Oct 2026: it ends the program). Expected: SW chapter 3, the exceptions, and the Executive's source.
 // Expected text is written out from the Executive source, never from a run.
 
 #include "AesBoardTest.hpp"

@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_tube_log.cpp, tests the counting wrapper
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The counting wrapper: a tool in test builds only (USER, 1 Nov 2026; 2 Nov 2026). These say
 // only what it records; what the programs do is read from its logs.
@@ -81,7 +81,7 @@ TEST(log_end_line_counts_all, "the last line gives the accesses seen, so a missi
 
 TEST(log_access_reaching_no_register, "an access to region 01 that reaches no register is logged as register -") {
     LogFixture f;
-    f.log.read_byte(0x01800000, false);  // tube.addr_decode: A23 high selects nothing (INF).
+    f.log.read_byte(0x01800000, false);  // A23 high selects nothing (the real AES, test 35).
     const auto rows = f.lines();
     CHECK_EQ(LogFixture::fields(rows[0]).substr(0, 12) == "R 1800000 - ", true);
 }
@@ -107,7 +107,7 @@ TEST(log_changes_no_time, "the wrapper adds no time: ticks are as without it") {
     CHECK_EQ(f.timing.ticks(), plain_timing.ticks());
 }
 
-TEST(log_passes_user_mode_on, "abort strict works in the logged build: the log passes user mode on to the memory (review, 21 Nov 2026)") {
+TEST(log_passes_user_mode_on, "abort strict works in the logged build: the log passes user mode on to the memory") {
     AesOptions opt;
     opt.abort = AesOptions::MachineAbort::Strict;
     AesTiming timing{opt};

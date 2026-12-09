@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // machine_test.cpp, the plugin in a Beebium machine, in-process
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The AES inside a real Beebium Model B, in one process, for what only that can show: the
 // skew contract across a whole boot, and what Beebium does on a held Break. Built by
@@ -139,7 +139,8 @@ TEST_CASE("AES: banner on the Model B's screen, skew rules kept, ticks exact", "
     CHECK(m.tube->ticks_due() <= 10 * host);
     // And the ARM really spent them. Behind by at most a held instruction's price: an LDM of 16
     // at the Tube from ROM, 243. Past by at most one instruction: an LDM of 16 from ROM into
-    // R15, 19 ROM cycles and 4 refreshes, 606. Arithmetic on the INF defaults, profile 6 and 8a.
+    // R15, 19 ROM cycles and 4 refreshes, 606. Arithmetic on the INF defaults and the hold-off
+    // (docs/arm1-and-aes.md, B13 and B15).
     const auto spent = int64_t(m.tube->ticks_spent());
     const auto due = int64_t(m.tube->ticks_due());
     CHECK(spent >= due - 243);

@@ -12,26 +12,26 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesMemory.cpp, the board's memory map, ROM swap and Tube addresses
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesMemory: the board's memory and I/O as the ARM core sees it, through ArmBus (the core's
 // interface to memory, ArmCore.hpp). Every access the core makes comes here, goes to RAM, the ROM,
 // the Tube or nowhere by its address, and is passed to AesTiming (the board's clock) to be costed.
 //
 // The map. Address bits A25 and A24 pick one of four regions:
-//   &0000000  RAM, repeating every 4 MB (ram.repeat). After reset the ROM answers reads here
+//   &0000000  RAM, repeating every 4 MB, with 2 MB fitted as with 4. After reset the ROM answers reads here
 //             instead, until the first write of any kind (the boot latch, boot.latch), so that the
 //             ARM can start from address 0.
-//   &1000000  the Tube's eight registers, repeating every 32 bytes up to &17FFFFF
-//             (tube.addr_decode).
-//   &2000000  region 10: nothing answers (region10.read, region10.write).
+//   &1000000  the Tube's eight registers, repeating every 32 bytes up to &17FFFFF; nothing
+//             answers above, and a read there sees the bus's last word.
+//   &2000000  region 10: nothing answers; a read sees the bus's last word, a write is lost.
 //   &3000000  the 16 KB Executive ROM, repeating every 16 KB.
 //
 // Lanes. The 32-bit data bus is four lanes, each one byte wide: lane 0 is bits 0-7 and carries
 // the byte whose address ends in binary 00, lane 1 bits 8-15 (01), lane 2 bits 16-23 (10), lane 3
 // bits 24-31 (11). A byte access uses the lane its address selects. A device only one byte wide,
-// such as the Tube chip, answers on lane 0 alone, and the other lanes are undriven: they read as
-// undriven() gives.
+// such as the Tube chip, answers on lane 0 alone, and the other lanes are undriven: they keep the
+// bus's last word, as the real AES showed (test 35). Every other read nothing answers sees it too.
 
 #include "AesMemory.hpp"
 
@@ -52,8 +52,6 @@ const uint32_t kUpperHalf = 0x00800000;
 // The Tube's registers and the ROM, at the addresses the Executive uses for them.
 const uint32_t kTube = 0x01000000, kTubeBytes = 32;
 const uint32_t kRom = 0x03000000;
-// What an undriven line reads: all ones, a guess, as nothing is known of it.
-const uint32_t kNothing = 0xFFFFFFFF;
 
 // Which of the Tube's eight registers an address picks: address bits A2-A4.
 int tube_register(uint32_t addr) { return (addr >> 2) & 7; }
@@ -121,18 +119,15 @@ void AesMemory::reset() {
     strict_on_ = false;
 }
 
-// Where a region-00 address lands in RAM (ram.repeat). AddressLines: address bits A20 and A21
-// pick the 1 MB bank and A22 and A23 are ignored. FittedSize: the address wraps at the fitted
-// size. An address in a bank that is not fitted comes back marked unfitted; with ram.absent_bank
-// set to LowRam it repeats fitted RAM.
+// Where a region-00 address lands in RAM: address bits A20 and A21 pick the 1 MB bank and A22 and
+// A23 are ignored, so RAM repeats every 4 MB. An address in a bank that is not fitted (bank 2 or 3
+// on a 2 MB board) comes back marked unfitted: it is no repeat of banks 0 and 1. Decided by the
+// real AES: test 4 part 1 on 4 MB (15 Nov 2026), and test 37 on 2 MB, banks 0 and 1 at +4, +8 and
+// +12 MB, nothing at +2, +3, +6 or +7 MB (docs/arm1-and-aes.md, B7; was ram.repeat).
 AesMemory::Target AesMemory::ram_target(uint32_t addr) const {
-    if (opt_.ram_repeat == AesOptions::RamRepeat::FittedSize) {
-        return {Kind::Ram, (addr & kRegion) % fitted_bytes_, true};
-    }
     const uint32_t offset = addr & (4 * kMb - 1);
     if (offset < fitted_bytes_) return {Kind::Ram, offset, true};
-    const bool repeats = opt_.ram_absent_bank == AesOptions::RamAbsentBank::LowRam;
-    return {Kind::Ram, repeats ? offset % fitted_bytes_ : offset, false};
+    return {Kind::Ram, offset, false};
 }
 
 // Where an address lands in the ROM: only its low 14 bits count, so the ROM repeats every 16 KB.
@@ -163,20 +158,15 @@ AesMemory::Target AesMemory::decode(uint32_t addr, bool for_write) const {
             // While the boot latch is set, reads get the ROM; a write goes to RAM, and clears the
             // latch (note_write).
             return boot_latch_ && !for_write ? rom_target(addr) : ram_target(addr);
-        case 1: {
-            // tube.addr_decode: LowerHalf, the default, answers only in the region's lower half;
-            // in the upper half the access still counts as a Tube cycle but nothing answers.
-            const bool lower = !(addr & kUpperHalf);
-            return {Kind::Tube, addr, lower || opt_.tube_addr_decode == AesOptions::TubeAddrDecode::WholeRegion};
-        }
-        case 2: {
-            // Region 10 reaches nothing, unless region10.read or region10.write is set to repeat
-            // RAM there.
-            const bool repeats = for_write
-                                     ? opt_.region10_write == AesOptions::Region10Write::RamRepeat
-                                     : opt_.region10_read == AesOptions::Region10Read::RamRepeat;
-            return repeats ? ram_target(addr) : Target{Kind::Region10, addr, false};
-        }
+        case 1:
+            // The Tube answers only in the region's lower half; in the upper half the access
+            // still counts as a Tube cycle but nothing answers. Decided by the real AES, test 35's
+            // U1 (docs/arm1-and-aes.md, B17; was tube.addr_decode).
+            return {Kind::Tube, addr, !(addr & kUpperHalf)};
+        case 2:
+            // Region 10 reaches nothing, read or write. A write there is lost: decided by the
+            // real AES, test 31 (docs/arm1-and-aes.md, B8; was region10.write).
+            return {Kind::Region10, addr, false};
         default:
             return rom_target(addr);
     }
@@ -197,14 +187,11 @@ AesTiming::Place AesMemory::place_of(const Target& target, uint32_t addr) const 
 
 // The common part of every read and write: has the cycle costed, and raises the abort line if
 // this access should abort.
-void AesMemory::note_cycle(const Target& target, uint32_t addr, bool seq, bool for_write) {
+void AesMemory::note_cycle(const Target& target, uint32_t addr, bool seq) {
     timing_.memory_cycle(seq, place_of(target, addr), addr);
 
     // abort strict, once checking has started: an access outside its map aborts.
     if (target.kind == Kind::Empty) abort_line = true;
-    // region10.read set to Abort: a read of region 10 aborts, unless the abort setting is off.
-    if (!for_write && target.kind == Kind::Region10 &&
-        opt_.region10_read == AesOptions::Region10Read::Abort && !abort_tied()) abort_line = true;
 }
 
 // Starts abort strict's checking at the first access the core makes in user mode. Until then
@@ -218,20 +205,15 @@ void AesMemory::watch_mode() {
 AesMemory::Target AesMemory::start_read(uint32_t addr, bool seq) {
     watch_mode();
     const Target target = decode(addr, false);
-    note_cycle(target, addr, seq, false);
+    note_cycle(target, addr, seq);
     return target;
 }
 
-// What a lane reads when nothing drives it: &FF in every byte, or, with ram.absent_bank set to
-// LastBus, the last value on the bus. One value serves every such case: unfitted RAM, empty
-// addresses, the Tube's unused lanes. A guess, as nothing is known of it.
-uint32_t AesMemory::undriven() const {
-    return opt_.ram_absent_bank == AesOptions::RamAbsentBank::LastBus ? last_bus_ : kNothing;
-}
-
-// Reads a Tube register: its byte on lane 0, the other lanes undriven (see the map).
+// Reads a Tube register: its byte on lane 0; the other lanes are undriven and keep the bus's last
+// word, the ARM's latest fetch. Decided by the real AES, test 35's
+// W1 (docs/arm1-and-aes.md, B2; was tube.width).
 uint32_t AesMemory::tube_lanes(uint32_t addr) {
-    return (undriven() & ~0xFFu) | tube_.read(tube_register(addr));
+    return (last_bus_ & ~0xFFu) | tube_.read(tube_register(addr));
 }
 
 // The word a read sees from anything but the Tube, whose reads have a side effect and are made
@@ -240,11 +222,12 @@ uint32_t AesMemory::read_lanes(const Target& target) const {
     const uint32_t at = target.offset & ~3u;
     if (target.kind == Kind::Ram && target.fitted) return word_at(ram_, at);
     if (target.kind == Kind::Rom && target.fitted) return word_at(rom_, at);
-    // Unfitted RAM with ram.absent_bank set to LowRam reads RAM again, at its repeat.
-    if (target.kind == Kind::Ram && opt_.ram_absent_bank == AesOptions::RamAbsentBank::LowRam) {
-        return word_at(ram_, at);
-    }
-    return undriven();
+    // Anything else nothing answers, so nothing drives the bus, which keeps its last word, the
+    // ARM's latest fetch. Decided by the real AES: region 10, test 25 and 15 Nov's test 4b
+    // (docs/arm1-and-aes.md, B8); the Tube's upper half, test 35's U1; a missing RAM bank on a
+    // 2 MB board, test 36's R2, R3 and B2 (B7; was ram.absent_bank). abort
+    // strict's empty addresses, an emulator aid, read the same.
+    return last_bus_;
 }
 
 // A word read, for ArmBus. A word access to the Tube is suspect (see suspect()).
@@ -253,14 +236,12 @@ uint32_t AesMemory::read_word(uint32_t addr, bool seq) {
     uint32_t value;
     if (target.kind == Kind::Tube) suspect();
     if (target.kind == Kind::Tube && target.fitted) {
-        // tube.width: LowByte gives the register's byte on lane 0 and the rest undriven;
-        // Undefined gives all lanes undriven.
-        const uint32_t lanes = tube_lanes(addr);
-        value = opt_.tube_width == AesOptions::TubeWidth::LowByte ? lanes : undriven();
+        // A word read of a Tube register: its byte on lane 0, the rest the bus's last word.
+        value = tube_lanes(addr);
     } else {
         value = read_lanes(target);
     }
-    // Remembered as the bus's last value, which undriven() can return later.
+    // Remembered as the bus's last value, which an undriven read sees later.
     last_bus_ = value;
     return value;
 }
@@ -271,7 +252,7 @@ uint32_t AesMemory::read_word(uint32_t addr, bool seq) {
 uint32_t AesMemory::read_byte(uint32_t addr, bool seq) {
     const Target target = start_read(addr, seq);
     const uint32_t word = target.kind == Kind::Tube && target.fitted ? tube_lanes(addr) : read_lanes(target);
-    // Remembered as the bus's last value, which undriven() can return later.
+    // Remembered as the bus's last value, which an undriven read sees later.
     last_bus_ = word;
     return (word >> (8 * (target.offset & 3))) & 0xFF;
 }
@@ -291,7 +272,7 @@ void AesMemory::note_write(const Target& target) {
 AesMemory::Target AesMemory::start_write(uint32_t addr, bool seq) {
     watch_mode();
     const Target target = decode(addr, true);
-    note_cycle(target, addr, seq, true);
+    note_cycle(target, addr, seq);
     note_write(target);
     return target;
 }
@@ -302,16 +283,16 @@ void AesMemory::write_word(uint32_t addr, uint32_t value, bool seq) {
     const Target target = start_write(addr, seq);
     if (target.kind == Kind::Tube) {
         suspect();
-        // tube.width: LowByte sends the value's low byte to the register; Undefined sends the
-        // undriven value's.
-        const bool low_byte = opt_.tube_width == AesOptions::TubeWidth::LowByte;
-        if (target.fitted) tube_.write(tube_register(addr), uint8_t(low_byte ? value : undriven()));
+        // A word write sends the value's low byte, on lane 0, to the register. Never tried on
+        // the real AES (INF: the chip sees only D0-D7).
+        if (target.fitted) tube_.write(tube_register(addr), uint8_t(value));
     } else if (target.kind == Kind::Ram && target.fitted) {
-        // ram.absent_write: only fitted RAM keeps a write (see the function's comment).
+        // ram.absent_write: only fitted RAM keeps a write. Decided by the real AES: a write to a
+        // missing bank is lost and lands nowhere else, test 36's W2 and W3.
         const uint32_t at = target.offset & ~3u;
         for (int i = 0; i < 4; i++) ram_[at + i] = uint8_t(value >> (8 * i));
     }
-    // Remembered as the bus's last value, which undriven() can return later.
+    // Remembered as the bus's last value, which an undriven read sees later.
     last_bus_ = value;
 }
 
@@ -323,8 +304,8 @@ void AesMemory::write_byte(uint32_t addr, uint8_t value, bool seq) {
     } else if (target.kind == Kind::Ram && target.fitted) {
         ram_[target.offset] = value;
     }
-    // A byte write puts the byte on all four lanes; remembered as the bus's last value, which
-    // undriven() can return later.
+    // A byte write puts the byte on all four lanes; remembered as the bus's last value, which an
+    // undriven read sees later.
     last_bus_ = value * 0x01010101u;
 }
 
@@ -332,6 +313,12 @@ void AesMemory::write_byte(uint32_t addr, uint8_t value, bool seq) {
 // decides whether a refresh may start, so it is costed with its place.
 void AesMemory::internal(uint32_t addr) {
     timing_.internal_cycle(place_of(decode(addr, false), addr), addr);
+}
+
+// The internal cycle after the data of a load into R15, for ArmBus: costed as any internal
+// cycle, but marked: a refresh may start under it (AesTiming::internal_cycle).
+void AesMemory::internal_load_pc(uint32_t addr) {
+    timing_.internal_cycle(place_of(decode(addr, false), addr), addr, true);
 }
 
 // Notes a suspect access: a write to the ROM, or a word access to the Tube, which a program
@@ -349,7 +336,7 @@ void AesMemory::suspect() {
 uint8_t AesMemory::peek(uint32_t addr) const {
     const Target target = decode(addr, false);
     const uint32_t lanes = target.kind == Kind::Tube && target.fitted
-                               ? (undriven() & ~0xFFu) | tube_.peek(tube_register(addr))
+                               ? (last_bus_ & ~0xFFu) | tube_.peek(tube_register(addr))
                                : read_lanes(target);
     return (lanes >> (8 * (target.offset & 3))) & 0xFF;
 }

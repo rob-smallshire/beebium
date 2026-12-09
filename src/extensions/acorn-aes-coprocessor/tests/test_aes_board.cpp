@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_board.cpp, tests the core and board together
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The same small program, ROM to end, under every RAM size and all three abort settings.
 
@@ -101,15 +101,15 @@ static Result run_program(int ram_mb, AesOptions::MachineAbort abort_setting, bo
     return {r(2), r(3), r(5), r(7), r(9), r(11), r(12), cpu.reg_in_mode(3, 13), timing.ticks(), tube.reads};
 }
 
-TEST(board_ram_sizes, "Small program, each RAM size, abort off: fitted banks hold data, others read &FFFFFFFF (USER, Plugin option 3; INF, profile ram.repeat, ram.absent_bank)") {
+TEST(board_ram_sizes, "Small program, each RAM size, abort off: fitted banks hold data; a missing bank, region 10 and the Tube's upper half read the latest fetch, the word two after the load (USER, Plugin option 3; the real AES, tests 25 and 35; test 36 for the missing bank; docs/arm1-and-aes.md, the memory map, B7, B8 and B17)") {
     for (int mb : {2, 4}) {
         const Result r = run_program(mb, Abort::Off);
         CHECK_EQ(r.r3, PATTERN);
         CHECK_EQ(r.r5, mb >= 2 ? PATTERN : 0xFFFFFFFF);
-        CHECK_EQ(r.r7, mb == 4 ? PATTERN : 0xFFFFFFFF);
+        CHECK_EQ(r.r7, mb == 4 ? PATTERN : dp_imm(ORR, false, 8, 8, 0x01, 10));
         CHECK_EQ(r.r9, PATTERN);
-        CHECK_EQ(r.r11, 0xFFFFFFFF);
-        CHECK_EQ(r.r12, 0xFFFFFFFF);
+        CHECK_EQ(r.r11, ldr_imm(LOAD | UP | PRE, 12, 10, 0));
+        CHECK_EQ(r.r12, ldr_imm(LOAD | UP | PRE | BYTE, 2, 10, 0));
         CHECK_EQ(r.r2, 0x40);
         CHECK_EQ(r.r13, 0);
     }

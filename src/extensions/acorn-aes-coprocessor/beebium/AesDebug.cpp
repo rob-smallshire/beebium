@@ -13,7 +13,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesDebug.cpp, the debugger's view of the AES
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesDebug (AesDebug.hpp): the debugger's link to the AES.
 
@@ -214,7 +214,7 @@ void AesDebug::step_over_breakpoints_once() {
 // Called before each instruction while breakpoints are set. The callback is Beebium's: it counts
 // the hit, tests any condition and pauses the AES. Several entries at one address are each told.
 // The skip lasts until the instruction at skip_pc_ runs: an interrupt taken on resuming runs its
-// handler first, and the return to that instruction must not stop again (review, 21 Nov 2026).
+// handler first, and the return to that instruction must not stop again.
 void AesDebug::before_instruction(uint32_t pc) {
     if (skip_once_ && pc == skip_pc_) {
         skip_once_ = false;

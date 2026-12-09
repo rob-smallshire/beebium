@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesTiming.hpp, the board timing interface
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesTiming, the board's clock: what each cycle the ARM makes costs, counted in ticks of the
 // 20 MHz crystal. See AesTiming.cpp for the units.
@@ -38,7 +38,9 @@ public:
 
     // Called by AesMemory for every cycle the ARM makes: a memory cycle, or an internal cycle.
     void memory_cycle(bool seq, Place place, uint32_t addr);
-    void internal_cycle(Place place, uint32_t addr);
+    // `load_pc`: the internal cycle after the data of a load into R15, before the jump's fetch,
+    // under which a refresh may start.
+    void internal_cycle(Place place, uint32_t addr, bool load_pc = false);
     // The total ticks used since power-on.
     uint64_t ticks() const { return ticks_; }
 
@@ -50,4 +52,6 @@ private:
     uint64_t ticks_ = 0;
     uint64_t next_refresh_;  // the tick at which the next refresh request is due
     uint32_t last_addr_ = 0;  // the address of the cycle before, memory or internal
+    // A refresh became due during the internal cycle after a load into R15, and started under it.
+    bool under_internal_ = false;
 };

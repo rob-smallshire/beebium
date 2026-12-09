@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_exceptions.cpp, tests exceptions and interrupts
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // Exceptions: SWI, undefined, IRQ, FIQ, address exceptions and aborts.
 
@@ -215,19 +215,25 @@ TEST(adx_writeback, "The base is not written back (DOC, SW 3.2(1); the real AES,
     }
 }
 
-TEST(adx_store, "adx.store_to_load: faulting store writes nothing (DS87 5.3.3); wraps alt") {
-    for (bool to_load : {true, false}) {
-        O o;
-        o.adx_store_to_load = to_load;
-        Rig k(o);
-        k.load(A, {ldr_imm(PRE | UP, 0, 1, 0)});
-        k.start(A);
-        k.r(0) = 0xABCD;
-        k.r(1) = 0x04000100;
-        k.step();
-        CHECK_EQ(k.bus.peek(0x100), to_load ? 0 : 0xABCD);
-        CHECK_EQ(k.pc(), 0x14 + 8);
-    }
+TEST(adx_store, "A store that takes an address exception writes nothing: the cycle runs as a read (the real AES, 3 Dec 2026: test 33's A1; was adx.store_to_load)") {
+    Rig k;
+    k.load(A, {ldr_imm(PRE | UP, 0, 1, 0)});
+    k.start(A);
+    k.r(0) = 0xABCD;
+    k.r(1) = 0x04000100;
+    k.step();
+    CHECK_EQ(k.bus.peek(0x100), 0);
+    CHECK_EQ(k.pc(), 0x14 + 8);
+    // A byte store the same.
+    Rig b;
+    b.bus.poke(0x100, 0x11223344);
+    b.load(A, {ldr_imm(PRE | UP | BYTE, 0, 1, 0)});
+    b.start(A);
+    b.r(0) = 0xAABBCCDD;
+    b.r(1) = 0x04000101;
+    b.step();
+    CHECK_EQ(b.bus.peek(0x100), 0x11223344);
+    CHECK_EQ(b.pc(), 0x14 + 8);
 }
 
 TEST(adx_ldm_first, "LDM over the top wraps, no trap: only the first address is checked (DOC, SW 3.2; the real AES, test 7 C2)") {
@@ -245,36 +251,25 @@ TEST(adx_ldm_first, "LDM over the top wraps, no trap: only the first address is 
     CHECK_EQ(k.r(3), 4);
 }
 
-TEST(adx_ldm_first_bad, "ldm.fault_loads: bad first address, LDM completes, base updated (DOC, SW 3.2(1), SW85 p.5)") {
-    Rig k;
-    k.bus.poke(0, 0xAAAA);
-    k.bus.poke(4, 0xBBBB);
-    k.load(A, {block(UP | LOAD | WB, 5, 0x3)});
-    k.start(A);
-    k.r(0) = 0x1111;
-    k.r(5) = 0x04000000;
-    k.step();
-    CHECK_EQ(k.pc(), 0x14 + 8);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 0), 0xAAAA);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 1), 0xBBBB);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 5), 0x04000008);
+TEST(adx_ldm_first_bad, "An LDM whose first address takes the exception loads no register; the base is written back in all 32 bits (the real AES, 3 Dec 2026: test 33's A2 and A3; was ldm.fault_loads)") {
+    for (bool wb : {false, true}) {
+        Rig k;
+        k.bus.poke(0, 0xAAAA);
+        k.bus.poke(4, 0xBBBB);
+        k.load(A, {block(UP | LOAD | (wb ? WB : 0), 5, 0x3)});
+        k.start(A);
+        k.r(0) = 0x1111;
+        k.r(1) = 0x2222;
+        k.r(5) = 0x04000000;
+        k.step();
+        CHECK_EQ(k.pc(), 0x14 + 8);
+        CHECK_EQ(k.cpu->reg_in_mode(0, 0), 0x1111);
+        CHECK_EQ(k.cpu->reg_in_mode(0, 1), 0x2222);
+        CHECK_EQ(k.cpu->reg_in_mode(0, 5), wb ? 0x04000008 : 0x04000000);
+    }
 }
 
-TEST(adx_ldm_first_bad_alt, "ldm.fault_loads alternative: no register loaded, base updated (DS87 6.6.7, 6.6.8, adapted)") {
-    O o;
-    o.ldm_fault_loads = O::LdmFaultLoads::StopOverwriting;
-    Rig k(o);
-    k.load(A, {block(UP | LOAD | WB, 5, 0x3)});
-    k.start(A);
-    k.r(0) = 0x1111;
-    k.r(5) = 0x04000000;
-    k.step();
-    CHECK_EQ(k.pc(), 0x14 + 8);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 0), 0x1111);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 5), 0x04000008);
-}
-
-TEST(adx_ldm_first_bad_pc, "ldm.fault_loads: bad first address never loads the PC (DOC, SW p.40; SW 3.2 return)") {
+TEST(adx_ldm_first_bad_pc, "An LDM with a bad first address never loads the PC (DOC, SW p.40; SW 3.2 return)") {
     Rig k;
     k.bus.poke(0, 0x2000);
     k.load(A, {block(UP | LOAD, 5, 1u << 15)});
@@ -291,7 +286,7 @@ static int fetches_at(const Rig& k, uint32_t addr) {
     return count;
 }
 
-TEST(adx_ldm_pc_kept, "ldm.fault_loads: bad first address, no jump to the loaded PC (DOC, SW p.40); PSR kept in R14 (INF, same register)") {
+TEST(adx_ldm_pc_kept, "An LDM with a bad first address: no jump to the loaded PC (DOC, SW p.40); PSR kept in R14 (INF, same register)") {
     const uint32_t target = 0x2000;
     Rig k;
     k.bus.poke(0, V | target | 3);
@@ -364,31 +359,18 @@ static void setup_abort_ldm(Rig& k) {
     k.step();
 }
 
-TEST(abort_ldm, "ldm.fault_loads: LDM completes, base kept updated, PC preserved (DOC, SW p.29, p.40)") {
+TEST(abort_ldm, "A data abort in an LDM (abort strict only): loads stop, the word before is lost, the base kept updated, the PC preserved (DS87 6.6.8, adapted; DOC, SW p.40), as an address exception (the real AES, test 33)") {
     Rig k;
     setup_abort_ldm(k);
     CHECK_EQ(k.cpu->reg_in_mode(0, 5), D + 16);
     CHECK_EQ(k.pc(), 0x10 + 8);
     CHECK_EQ(k.cpu->reg_in_mode(3, 14), A + 8);
     CHECK_EQ(k.cpu->reg_in_mode(0, 0), 1);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 1), 2);
-}
-
-TEST(abort_ldm_alt, "ldm.fault_loads alternative: loads stop, the one before is lost (DS87 6.6.8, adapted)") {
-    O o;
-    o.ldm_fault_loads = O::LdmFaultLoads::StopOverwriting;
-    Rig k(o);
-    setup_abort_ldm(k);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 5), D + 16);
-    CHECK_EQ(k.pc(), 0x10 + 8);
-    CHECK_EQ(k.cpu->reg_in_mode(0, 0), 1);
     CHECK_EQ(k.cpu->reg_in_mode(0, 1), 0xBB);
 }
 
-TEST(abort_ldm_no_wb, "ldm.fault_loads alternative: no writeback, the base is restored (DS87 6.6.8, adapted)") {
-    O o;
-    o.ldm_fault_loads = O::LdmFaultLoads::StopOverwriting;
-    Rig k(o);
+TEST(abort_ldm_no_wb, "A data abort in an LDM without writeback: the base is restored (DS87 6.6.8, adapted)") {
+    Rig k;
     k.bus.poke(D, 0xEEE);
     k.bus.abort_at = D + 8;
     k.load(A, {block(UP | LOAD, 5, (1u << 5) | (1u << 6) | (1u << 7))});
@@ -398,7 +380,7 @@ TEST(abort_ldm_no_wb, "ldm.fault_loads alternative: no writeback, the base is re
     CHECK_EQ(k.cpu->reg_in_mode(0, 5), D);
 }
 
-TEST(abort_ldm_pc_kept, "ldm.fault_loads: abort, no jump to the loaded PC (DOC, SW p.40); PSR kept in R14 (INF, same register)") {
+TEST(abort_ldm_pc_kept, "A data abort in an LDM: no jump to the loaded PC (DOC, SW p.40); PSR kept in R14 (INF, same register)") {
     const uint32_t target = 0x2000;
     Rig k;
     k.bus.abort_at = D;
@@ -443,49 +425,14 @@ TEST(prefetch_abort_skipped, "Prefetch abort has no effect if a branch discards 
     CHECK_EQ(k.pc(), 0x2000 + 12);
 }
 
-TEST(adx_store_r15, "adx.store_to_load alt: a wrapped store of R15 stores PC + 12 and PSR (INF, DS87 6.5.4, adapted)") {
-    O o;
-    o.adx_store_to_load = false;
-    Rig k(o);
-    k.load(A, {ldr_imm(PRE | UP, PC, 1, 0)});
-    k.start(V | A);
-    k.r(0) = 0x12345678;
-    k.r(1) = 0x04000100;
-    k.step();
-    CHECK_EQ(k.bus.peek(0x100), V | (A + 12));
-}
-
-TEST(adx_store_byte, "adx.store_to_load alt: a wrapped STRB changes one byte (DOC, SW p.19 byte store)") {
-    O o;
-    o.adx_store_to_load = false;
-    Rig k(o);
-    k.bus.poke(0x100, 0x11223344);
-    k.load(A, {ldr_imm(PRE | UP | BYTE, 0, 1, 0)});
-    k.start(A);
-    k.r(0) = 0xAABBCCDD;
-    k.r(1) = 0x04000101;
-    k.step();
-    CHECK_EQ(k.bus.peek(0x100), 0x1122DD44);
-    CHECK_EQ(k.pc(), 0x14 + 8);
-}
-
-TEST(abort_user_bank_base, "Abort with user-bank writeback leaves the current R13 alone (DOC, SW85 p.16, stated for STM; INF for LDM)") {
+TEST(abort_user_bank_base, "Abort in an STM with S and writeback: the user bank's base is written back and the current R13 left alone (DOC, SW85 p.16)") {
     Rig k;
     k.bus.abort_at = D + 4;
-    k.load(A, {block(UP | WB | LOAD | PSRBIT, 13, 0x3)});
+    k.load(A, {block(UP | WB | PSRBIT, 13, 0x3)});
     k.start(A | 3);
     k.cpu->reg_in_mode(3, 13) = D;
     k.cpu->reg_in_mode(0, 13) = 0x111;
     k.step();
     CHECK_EQ(k.cpu->reg_in_mode(3, 13), D);
     CHECK_EQ(k.cpu->reg_in_mode(0, 13), D + 8);
-    Rig m;
-    m.bus.abort_at = D;
-    m.load(A, {block(UP | WB | LOAD | PSRBIT, 13, 1u << 15)});
-    m.start(A | 3);
-    m.cpu->reg_in_mode(3, 13) = D;
-    m.cpu->reg_in_mode(0, 13) = 0x111;
-    m.step();
-    CHECK_EQ(m.cpu->reg_in_mode(3, 13), D);
-    CHECK_EQ(m.cpu->reg_in_mode(0, 13), D + 4);
 }

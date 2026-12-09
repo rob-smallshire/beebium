@@ -1,6 +1,6 @@
 {
     "name": "acorn-aes-coprocessor",
-    "version": "2.0.0",
+    "version": "2.3.1",
     "display_name": "Acorn ARM Evaluation System",
     "keywords": ["ARM", "ARM1", "Evaluation System"],
     "short_name": "AES",

@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_memory.cpp, tests LDR, STR, LDM and STM
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // LDR, STR, LDM and STM.
 
@@ -156,41 +156,30 @@ TEST(q4_ldr_rs, "Q4: a register-shifted offset exists (DOC, DS13, SW85 p.21; the
     CHECK_EQ(c.n, 1);
 }
 
-TEST(time_ldr_rs, "time.ldr_reg_shift: 1S extra (DOC, SW85 p.21); none alternative") {
-    O o;
-    o.time_ldr_reg_shift = O::LdrRegShiftTime::None;
-    Rig m(o);
-    m.load(A, {ldr_rs(LOAD | PRE | UP, 0, 1, 2, LSL, 3)});
-    m.start(A);
-    m.r(1) = D;
-    Cost c = m.cost_of_next_instruction();
-    CHECK_EQ(c.s, 2);
-    CHECK_EQ(c.n, 1);
-}
-
-TEST(unaligned, "cpu.word_unaligned: low bits ignored (UNK); Rotate alternative (DS87 6.5.3)") {
+TEST(unaligned, "A word load from an unaligned address is rotated, the addressed byte in bits 0-7; a store drops the low bits (the real AES, 3 Dec 2026: test 30, every case; was cpu.word_unaligned)") {
     Rig k;
     k.bus.poke(D, 0x44332211);
-    k.load(A, {ldr_imm(LOAD | PRE | UP, 0, 1, 1), ldr_imm(PRE | UP, 2, 1, 1)});
+    k.bus.poke(D + 4, 0x88776655);
+    k.load(A, {ldr_imm(LOAD | PRE | UP, 0, 1, 0), ldr_imm(LOAD | PRE | UP, 0, 1, 1), ldr_imm(LOAD | PRE | UP, 0, 1, 2),
+               ldr_imm(LOAD | PRE | UP, 0, 1, 3), ldr_imm(PRE | UP, 2, 1, 2 + 16), ldr_imm(PRE | UP, 2, 1, 1 + 32)});
     k.start(A);
     k.r(1) = D;
     k.r(2) = 0xAABBCCDD;
+    // T30's L0 to L3: the word at D, turned by 0, 8, 16 and 24 bits.
+    for (uint32_t want : {0x44332211u, 0x11443322u, 0x22114433u, 0x33221144u}) {
+        k.step();
+        CHECK_EQ(k.r(0), want);
+    }
+    // T30's S2 and S1: the word lands whole at the aligned address, the next word untouched.
     k.step();
-    CHECK_EQ(k.r(0), 0x44332211);
+    CHECK_EQ(k.bus.peek(D + 16), 0xAABBCCDD);
+    CHECK_EQ(k.bus.peek(D + 20), 0);
     k.step();
-    CHECK_EQ(k.bus.peek(D), 0xAABBCCDD);
-    O o;
-    o.word_unaligned = O::WordUnaligned::Rotate;
-    Rig m(o);
-    m.bus.poke(D, 0x44332211);
-    m.load(A, {ldr_imm(LOAD | PRE | UP, 0, 1, 1)});
-    m.start(A);
-    m.r(1) = D;
-    m.step();
-    CHECK_EQ(m.r(0), 0x11443322);
+    CHECK_EQ(k.bus.peek(D + 32), 0xAABBCCDD);
+    CHECK_EQ(k.bus.peek(D + 36), 0);
 }
 
-TEST(ldr_rs_bit7, "Guess, 7a: bit 7 on a register-shifted offset follows cpu.enc_a_bit7 (INF, SW p.19)") {
+TEST(ldr_rs_bit7, "Guess, 7a: bit 7 on a register-shifted offset is ignored, as in data processing (INF, SW p.19)") {
     const uint32_t word = ldr_rs(LOAD | PRE | UP, 0, 1, 2, LSL, 3) | 0x80;
     Rig k;
     k.bus.poke(D + 16, 0x77777777);
@@ -201,13 +190,6 @@ TEST(ldr_rs_bit7, "Guess, 7a: bit 7 on a register-shifted offset follows cpu.enc
     k.r(3) = 4;
     k.step();
     CHECK_EQ(k.r(0), 0x77777777);
-    O o;
-    o.enc_a_bit7 = O::EncABit7::Traps;
-    Rig m(o);
-    m.load(A, {word});
-    m.start(A);
-    m.step();
-    CHECK_EQ(m.pc(), 4 + 8);
 }
 
 TEST(ldr_rs_r15, "Guess, 7a: R15 in a register-shifted LDR reads +12, as with a data-processing register shift (INF, DS87 6.3.6, adapted)") {
@@ -242,19 +224,15 @@ TEST(str_rs_guesses, "Guess, 7a: STR with a register-shifted offset: R15 and bit
         k.step();
         CHECK_EQ(k.bus.peek(A + ahead), 0x12341234);
     }
-    for (bool traps : {false, true}) {
-        O o;
-        if (traps) o.enc_a_bit7 = O::EncABit7::Traps;
-        Rig k(o);
-        k.load(A, {ldr_rs(PRE | UP, 0, 1, 3, LSL, 2) | (1u << 7)});
-        k.start(A);
-        k.r(0) = 0x56785678;
-        k.r(1) = D;
-        k.r(2) = 0;
-        k.r(3) = 0;
-        k.step();
-        CHECK_EQ(k.bus.peek(D), traps ? 0 : 0x56785678);
-    }
+    Rig k;
+    k.load(A, {ldr_rs(PRE | UP, 0, 1, 3, LSL, 2) | (1u << 7)});
+    k.start(A);
+    k.r(0) = 0x56785678;
+    k.r(1) = D;
+    k.r(2) = 0;
+    k.r(3) = 0;
+    k.step();
+    CHECK_EQ(k.bus.peek(D), 0x56785678);
 }
 
 // R1, R5, R7 with Rn = &1000 and writeback, to compare with the figures in DS87 6.6.2.
@@ -400,39 +378,32 @@ TEST(stm_s_user_mode, "STM with S in user mode: S ignored (DOC, SW85 p.16)") {
     CHECK_EQ(k.r(2), D + 4);
 }
 
-TEST(q10_ldm_user, "Q10: cpu.ldm_user_bank, loads user bank (DS87 6.6.4, adapted); current alt") {
-    for (bool user_bank : {true, false}) {
-        O o;
-        o.ldm_user_bank = user_bank;
-        Rig k(o);
-        k.bus.poke(D, 0x999);
-        k.load(A, {block(UP | LOAD | PSRBIT, 2, 1u << 13)});
-        k.start(A | 3);
-        k.r(2) = D;
-        k.cpu->reg_in_mode(3, 13) = 0x333;
-        k.cpu->reg_in_mode(0, 13) = 0x111;
-        k.step();
-        CHECK_EQ(k.cpu->reg_in_mode(0, 13), user_bank ? 0x999 : 0x111);
-        CHECK_EQ(k.cpu->reg_in_mode(3, 13), user_bank ? 0x333 : 0x999);
-    }
+TEST(q10_ldm_user_board, "LDM with S, R15 not in the list: {R14}^ in SVC mode loads SVC R14 and leaves user R14 (the real AES, 15 Nov and 2 Dec 2026: test 11 and test 26 Q10; docs/arm1-and-aes.md, B4)") {
+    Rig k;
+    k.bus.poke(D, 0x77770E14);
+    k.load(A, {block(UP | LOAD | PSRBIT, 0, 1u << 14)});
+    k.start(A | 3);
+    k.r(0) = D;
+    k.cpu->reg_in_mode(3, 14) = 0x5555AAAA;
+    k.cpu->reg_in_mode(0, 14) = 0x11110E14;
+    k.step();
+    CHECK_EQ(k.cpu->reg_in_mode(3, 14), 0x77770E14);
+    CHECK_EQ(k.cpu->reg_in_mode(0, 14), 0x11110E14);
 }
 
-TEST(q6_ldm_pc_wb, "Q6: cpu.ldm_pc_wb, LDMFD R13!,{PC}^ writes back to user R13 (INF, DS13)") {
-    const uint32_t word = block(UP | WB | LOAD | PSRBIT, 13, 1u << 15);
-    for (bool user_bank : {true, false}) {
-        O o;
-        o.ldm_pc_wb = user_bank ? O::LdmPcWb::UserBank : O::LdmPcWb::CurrentBank;
-        Rig k(o);
-        k.bus.poke(D, 0x2000);
-        k.load(A, {word});
-        k.start(A | 3);
-        k.cpu->reg_in_mode(3, 13) = D;
-        k.cpu->reg_in_mode(0, 13) = 0x111;
-        k.step();
-        CHECK_EQ(k.cpu->reg_in_mode(0, 13), user_bank ? D + 4 : 0x111);
-        CHECK_EQ(k.cpu->reg_in_mode(3, 13), user_bank ? D : D + 4);
-        CHECK_EQ(k.psr(), 0);
-    }
+TEST(q6_ldm_pc_wb_board, "LDMFD R13!,{PC}^ in SVC mode loading IRQ mode writes SVC R13 back and leaves IRQ and user R13 (the real AES, 2 Dec 2026: test 26 Q6I; docs/arm1-and-aes.md, B5)") {
+    Rig k;
+    k.bus.poke(D, 0x8C000002 | 0x2000);
+    k.load(A, {block(UP | WB | LOAD | PSRBIT, 13, 1u << 15)});
+    k.start(A | 3);
+    k.cpu->reg_in_mode(3, 13) = D;
+    k.cpu->reg_in_mode(2, 13) = 0x222;
+    k.cpu->reg_in_mode(0, 13) = 0x111;
+    k.step();
+    CHECK_EQ(k.cpu->reg_in_mode(3, 13), D + 4);
+    CHECK_EQ(k.cpu->reg_in_mode(2, 13), 0x222);
+    CHECK_EQ(k.cpu->reg_in_mode(0, 13), 0x111);
+    CHECK_EQ(k.psr() & 3, 2);
 }
 
 TEST(q6_not_multi, "Q6 needs a single register: a longer list writes back normally (DOC, DS13)") {

@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // plugin_entry.cpp, the function Beebium's loader calls
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The function Beebium's loader looks for when it loads the plugin: it makes the extension and
 // hands it the manifest. At the top of the folder, as in Beebium's own coprocessors.

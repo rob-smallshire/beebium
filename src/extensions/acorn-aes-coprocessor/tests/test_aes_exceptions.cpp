@@ -12,10 +12,10 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_exceptions.cpp, tests exceptions on the real memory map
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // Each exception on the whole board with the program's own handlers: real memory map,
-// no Executive, no Tube. The rig raises IRQ and FIQ itself. Spec: notes/test-specs.md, part 3.
+// no Executive, no Tube. The rig raises IRQ and FIQ itself. Expected: SW chapter 3, the exceptions.
 
 #include "AesBoardTest.hpp"
 

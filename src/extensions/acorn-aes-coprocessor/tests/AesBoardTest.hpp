@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesBoardTest.hpp, a test rig: the core on the real memory map
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // What the board tests share: a fake Tube, a known ROM and one small board.
 

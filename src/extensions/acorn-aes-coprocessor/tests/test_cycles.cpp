@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_cycles.cpp, tests cycle counts and bus order
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // Cycle counts and the manuals' example programs.
 
@@ -36,7 +36,7 @@ TEST(cycles_table, "Instruction cycles (DOC, SW p.32)") {
     Rig b;
     b.load(A, {dp_rs(ADD, false, 0, 1, 2, LSL, 3)});
     b.start(A);
-    check_cost(b, 1, 1);  // SW p.32: 2S; the real AES: the fetch after is N (time.reg_shift_next).
+    check_cost(b, 1, 1);  // SW p.32: 2S; the real AES: the fetch after is N (test 2 RSH).
     Rig c;
     c.load(A, {dp_reg(MOV, false, PC, 0, 1)});
     c.start(A);
@@ -102,8 +102,8 @@ TEST(cycles_stm, "STM: (n-1)S + 2N (DOC, SW p.32)") {
     }
 }
 
-TEST(cycles_ldm, "LDM: (n+1)S + 1N, the first word N and an internal cycle after the last (DOC, SW85 p.21). Decided by the real AES, tests 2 and 13 (results/real-aes-compare.md)") {
-    for (int n = 1; n <= 14; n++) {
+TEST(cycles_ldm, "LDM: (n+1)S + 1N, the first word N and an internal cycle after the last (DOC, SW85 p.21). Decided by the real AES, tests 2 and 13 (docs/arm1-and-aes.md, B11 and Part 3(b)); one register costs as two (time.ldm_single)") {
+    for (int n = 2; n <= 14; n++) {
         Rig k;
         k.load(A, {block(UP | LOAD, 0, ((1u << n) - 1) << 1)});
         k.start(A);
@@ -112,13 +112,56 @@ TEST(cycles_ldm, "LDM: (n+1)S + 1N, the first word N and an internal cycle after
     }
     Rig r;
     r.bus.poke(D, 0x2000);
-    r.load(A, {block(UP | LOAD, 0, 1u << 15)});
+    r.bus.poke(D + 4, 0x2000);
+    r.load(A, {block(UP | LOAD, 0, (1u << 1) | (1u << 15))});
     r.start(A);
     r.r(0) = D;
-    check_cost(r, 1 + 1 + 1, 2);
+    check_cost(r, 2 + 1 + 1, 2);
 }
 
-TEST(cycles_reg_shift_next_fetch, "time.reg_shift_next: after a data-processing register shift the next fetch is N (INF, puzzles b explanation 1, from the real AES, test 2 RSH; results/real-aes-puzzles.md, b)") {
+TEST(cycles_ldm_single, "time.ldm_single: an LDM of one register costs one S cycle more than (n+1)S + 1N, with or without writeback or R15 (the real AES, 2 Dec 2026: tests 21 LDM1, 28 LDM1W and LDMPCW, 29; docs/arm1-and-aes.md, B11)") {
+    for (uint32_t flags : {UP | LOAD, UP | LOAD | WB}) {
+        Rig k;
+        k.load(A, {block(flags, 0, 1u << 1)});
+        k.start(A);
+        k.r(0) = D;
+        check_cost(k, 3, 1);
+    }
+    Rig r;
+    r.bus.poke(D, 0x2000);
+    r.load(A, {block(UP | LOAD | WB, 0, 1u << 15)});
+    r.start(A);
+    r.r(0) = D;
+    check_cost(r, 1 + 1 + 1 + 1, 2);
+    // STM of one register is as the documents: (n-1)S + 2N (the real AES, test 28 STM1W).
+    Rig s;
+    s.load(A, {block(UP | WB, 0, 1u << 1)});
+    s.start(A);
+    s.r(0) = D;
+    check_cost(s, 0, 2);
+}
+
+TEST(cycles_load_pc_internal, "time.refresh_internal: the core marks the internal cycle after a load into R15, LDR PC or LDM with PC, and no other (the real AES, 2 Dec 2026: test 23's TRAP, entered by LDR PC at &04; docs/arm1-and-aes.md, B13)") {
+    struct {
+        uint32_t word;
+        int marked;
+    } t[] = {{ldr_imm(LOAD | UP | PRE, 1, 0, 0), 0},
+             {ldr_imm(LOAD | UP | PRE, 15, 0, 0), 1},
+             {block(UP | LOAD, 0, 1u << 1), 0},
+             {block(UP | LOAD, 0, (1u << 1) | (1u << 15)), 1}};
+    for (auto& e : t) {
+        Rig k;
+        k.bus.poke(D, 0x2000);
+        k.bus.poke(D + 4, 0x2000);
+        k.load(A, {e.word});
+        k.start(A);
+        k.r(0) = D;
+        k.step();
+        CHECK_EQ(k.bus.load_pc_internals, e.marked);
+    }
+}
+
+TEST(cycles_reg_shift_next_fetch, "Register shift: after a data-processing register shift the next fetch is N (INF, from the real AES, test 2's register-shift loop; docs/arm1-and-aes.md, B12)") {
     Rig k;
     k.load(A, {dp_rs(ADD, false, 0, 1, 2, LSL, 3), dp_reg(ADD, false, 0, 1, 2)});
     k.start(A);
@@ -128,19 +171,6 @@ TEST(cycles_reg_shift_next_fetch, "time.reg_shift_next: after a data-processing 
     k.bus.log.clear();
     k.cpu->step();
     CHECK_EQ(k.bus.log.size() > 0 && k.bus.log[0].kind == 'N', true);
-}
-
-TEST(cycles_reg_shift_two_internal, "time.reg_shift_next alternative: a second internal cycle, the next fetch sequential (UNK, puzzles b explanation 2)") {
-    O o;
-    o.time_reg_shift_next = O::RegShiftNext::TwoInternal;
-    Rig k(o);
-    k.load(A, {dp_rs(ADD, false, 0, 1, 2, LSL, 3), dp_reg(ADD, false, 0, 1, 2)});
-    k.start(A);
-    k.cpu->step();
-    CHECK_EQ(k.bus.log.size() == 3 && k.bus.log[1].kind == 'I' && k.bus.log[2].kind == 'I', true);
-    k.bus.log.clear();
-    k.cpu->step();
-    CHECK_EQ(k.bus.log.size() > 0 && k.bus.log[0].kind == 'S', true);
 }
 
 TEST(block_16, "All sixteen registers in one LDM with R15 last (DOC, SW85 p.15)") {

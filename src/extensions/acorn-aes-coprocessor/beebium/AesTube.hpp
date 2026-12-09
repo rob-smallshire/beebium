@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesTube.hpp, the coprocessor's interface
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesTube: the AES on the far side of Beebium's Tube. It owns the core, the memory and the clock,
 // and runs them in step with the BBC. Beebium's own Tube chip, TubeUla, is linked and called,

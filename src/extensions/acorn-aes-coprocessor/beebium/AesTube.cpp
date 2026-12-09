@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesTube.cpp, runs the ARM against the host's clock, through the Tube
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesTube (AesTube.hpp) runs the ARM in step with the BBC. Beebium runs the BBC and, from time to
 // time, calls run_until
@@ -47,7 +47,6 @@ const beebium::ClockRatio kTicksPerHostCycle{uint32_t(kHostCycle), 1};
 // cycle. Only a label: Beebium uses the rest of these figures for its 6502 only, and this board's
 // timing is AesTiming's.
 const beebium::BoardTiming kLabel{kTicksPerHostCycle, 3, 3, 0, 1};
-const int kTubeSyncMost = kHostCycle - 1;  // time.tube_sync can add up to a host cycle less one.
 const int kLoadOffsetReach = 4096;  // An immediate offset has 12 bits.
 
 }  // namespace
@@ -119,8 +118,7 @@ int AesTube::tube_instruction_cost(uint32_t at, int words) const {
     // The fetch is priced as ROM if it is in the ROM's region or under the boot latch; every RAM
     // bank is priced the same.
     const int fetch = kN + (rom ? opt_.time_rom_wait * kPalClock : 0);
-    const bool sync = opt_.time_tube_sync == AesOptions::TubeSync::NextHostEdge;
-    const int word = kN + opt_.time_tube_wait * kPalClock + (sync ? kTubeSyncMost : 0);
+    const int word = kN + opt_.time_tube_wait * kPalClock;
     const int cost = fetch + words * word + kS;
     return cost + (1 + cost / opt_.time_refresh_period) * opt_.time_refresh_cost;
 }

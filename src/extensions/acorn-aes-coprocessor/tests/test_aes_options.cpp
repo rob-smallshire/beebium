@@ -11,11 +11,11 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
-// test_aes_options.cpp, tests the switches against the profile and manifest
-// version 2.0.0, 20 November 2026.
+// test_aes_options.cpp, tests the switches against their defaults and the manifest
+// version 2.3.1, 9 December 2026.
 
-// The switches: each row of the project's hardware notes (not shipped; docs/arm1-and-aes.md,
-// Part 2, describes the switches). Three are Beebium settings, compared
+// The switches: each row is one of the behaviours docs/arm1-and-aes.md, Part 2, describes,
+// with its switch and default. Three are Beebium settings, compared
 // with acorn-aes-coprocessor/manifest.json, read as text so that they cannot drift.
 
 #include "../AesOptions.hpp"
@@ -31,7 +31,7 @@
 // Changed 1 Nov 2026 (USER): Beebium offers three settings, and the rest stay at their defaults
 // in the code. These tests replace options_keys_match_manifest, options_defaults_match_manifest
 // and options_every_choice_lands. The manifest was their independent list; now the three
-// settings are compared with it exactly, the profile's defaults for every row are written out
+// settings are compared with it exactly, the defaults for every row are written out
 // below, and every row's choices are run from the table, so nothing is checked less.
 struct ManifestRow {
     std::string fallback;
@@ -41,9 +41,19 @@ struct ManifestRow {
 // A choice is a bare value or {"value": ..., "label": ..., "description": ...} (SRC, Beebium's
 // manifest loader); only the values are compared. Changed 5 Nov 2026 (USER, the owner's manifest wording): the
 // manifest's choices gained labels, which the earlier pattern could not read.
+// The plugin's folder, where manifest.json is: AES_PLUGIN_DIR if set, else the folder the build
+// names (AES_PLUGIN_SOURCE_DIR, set by CMakeLists.txt), else the parent of where the tests run.
+static std::string plugin_folder() {
+    if (const char* env = getenv("AES_PLUGIN_DIR")) return env;
+#ifdef AES_PLUGIN_SOURCE_DIR
+    return AES_PLUGIN_SOURCE_DIR;
+#else
+    return "..";
+#endif
+}
+
 static std::map<std::string, ManifestRow> manifest_rows() {
-    const char* folder = getenv("AES_PLUGIN_DIR");
-    std::ifstream file(std::string(folder ? folder : "..") + "/manifest.json");
+    std::ifstream file(plugin_folder() + "/manifest.json");
     const std::string whole{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     // The settings only: the bundled ROMs before them carry keys of their own.
     const size_t parameters_at = whole.find("\"parameters\"");
@@ -76,39 +86,20 @@ static std::map<std::string, ManifestRow> manifest_rows() {
     return rows;
 }
 
-// The profile's defaults, written out by hand from the project's hardware notes, so that a
-// changed default in the code has to be a choice: change the profile and this list with it.
+// The defaults, written out by hand from docs/arm1-and-aes.md, Part 2, so that a changed
+// default in the code has to be a choice: change the design document and this list with it.
 static const std::map<std::string, std::string> kProfileDefaults = {
-    {"adx.store_to_load", "true"},
     {"boot.latch", "any-write"},
-    {"cpu.enc_a_bit7", "ignored"},
-    {"cpu.ldm_pc_wb", "user-bank"},
-    {"cpu.ldm_user_bank", "true"},
-    {"cpu.mode_delay", "reads-old-writes-new"},
     {"cpu.reset_r14", "r15-minus-4"},
-    {"cpu.ror_reg_carry", "real-aes"},
-    {"cpu.word_unaligned", "ignore-low-bits"},
-    {"ldm.fault_loads", "complete"},
     {"abort", "off"},
     {"access.check", "off"},
     {"ram", "4"},
-    {"ram.absent_bank", "all-ones"},
     {"ram.power_on", "zero"},
-    {"ram.repeat", "address-lines"},
-    {"region10.read", "nothing"},
-    {"region10.write", "discard"},
-    {"time.block_break", "after-last-word"},
-    {"time.reg_shift_next", "n-fetch"},
-    {"time.ldr_reg_shift", "one-s"},
-    {"time.links", "normal"},
     {"time.refresh_cost", "9"},
     {"time.refresh_period", "192"},
     {"time.rom_wait", "8"},
-    {"time.tube_sync", "none"},
     {"time.tube_wait", "2"},
-    {"tube.addr_decode", "lower-half"},
-    {"tube.prst_level", "holds"},
-    {"tube.width", "low-byte"}
+    {"tube.prst_level", "holds"}
 };
 
 TEST(options_three_settings_match_their_rows, "Beebium offers exactly rom, ram and abort, and each matches its table row in default and choices (USER, 1 Nov 2026)") {
@@ -122,21 +113,21 @@ TEST(options_three_settings_match_their_rows, "Beebium offers exactly rom, ram a
         CHECK_EQ(found->second.choices == row.choices, true);
         if (row.key != "rom") CHECK_EQ(found->second.fallback == row.get(plain), true);
     }
-    CHECK_EQ(option_table().size(), 31);  // 45 until 14 switches were decided by the real AES (step 5.6a).
+    CHECK_EQ(option_table().size(), 12);  // 45 until 14 switches were decided by the real AES; 2 added from its 2 Dec run; 12 more made plain code, 3 Dec 2026; 7 more from its 3 Dec run; 2 more from its 2 MB run (2.3.0).
 }
 
-TEST(options_every_default_is_the_profiles, "Every row but the ROM path holds the profile's default (USER, build rules; docs/HARDWARE.md)") {
+TEST(options_every_default_is_the_profiles, "Every row but the ROM path holds its default (USER, build rules; docs/arm1-and-aes.md, Part 2)") {
     const AesOptions plain;
-    CHECK_EQ(kProfileDefaults.size(), 30);
+    CHECK_EQ(kProfileDefaults.size(), 11);
     long checked = 0;
     for (const OptionRow& row : option_table()) {
         const auto found = kProfileDefaults.find(row.key);
         if (found == kProfileDefaults.end()) continue;
         checked++;
-        if (found->second != row.get(plain)) printf("  %s: profile %s, options %s\n", row.key.c_str(), found->second.c_str(), row.get(plain).c_str());
+        if (found->second != row.get(plain)) printf("  %s: default %s, options %s\n", row.key.c_str(), found->second.c_str(), row.get(plain).c_str());
         CHECK_EQ(found->second == row.get(plain), true);
     }
-    CHECK_EQ(checked, 30);
+    CHECK_EQ(checked, 11);
 }
 
 TEST(options_every_choice_lands, "Every choice in the table is taken, reaches its row and reads back, and every row has one to choose, so no switch is a dead name (USER, build rules; design)") {
@@ -151,7 +142,7 @@ TEST(options_every_choice_lands, "Every choice in the table is taken, reaches it
             choices++;
         }
     }
-    CHECK_EQ(choices >= 65, true);  // 90 until step 5.6a removed 14 switches, 29 choices.
+    CHECK_EQ(choices >= 23, true);  // 90 until the real AES decided 14 switches, 29 choices; 65 until 12 more became plain code, 31 choices; 42 until 7 more did, 14 choices; 28 until 2 more did, 5 choices (2.3.0).
 }
 
 TEST(options_each_sets_its_own, "A setting reaches its own field: ram, a board switch and a core switch (USER, Plugin option 3; design)") {
@@ -164,8 +155,8 @@ TEST(options_each_sets_its_own, "A setting reaches its own field: ram, a board s
     CHECK_EQ(o.abort == AesOptions::MachineAbort::Strict, true);
     CHECK_EQ(set_option(o, "time.rom_wait", "5"), true);
     CHECK_EQ(o.time_rom_wait, 5);
-    CHECK_EQ(set_option(o, "cpu.ldm_pc_wb", "current-bank"), true);
-    CHECK_EQ(o.cpu.ldm_pc_wb == ArmOptions::LdmPcWb::CurrentBank, true);
+    CHECK_EQ(set_option(o, "cpu.reset_r14", "r15"), true);
+    CHECK_EQ(o.cpu.reset_r14 == ArmOptions::ResetR14::R15, true);
     CHECK_EQ(set_option(o, "tube.prst_level", "pulse"), true);
     CHECK_EQ(o.tube_prst_level == AesOptions::TubePrstLevel::Pulse, true);
 }
@@ -220,8 +211,7 @@ TEST(options_every_ranged_row_keeps_its_limits, "Each number's least and greates
 // The version is held in manifest.json alone (owner, 17 Nov 2026); every source file's version
 // line must name the same one. tools/check-ship.py checks the rest of the package the same way.
 TEST(version_held_in_one_place, "manifest.json's version is three numbers, and every plugin source file's version line names it (USER, 17 Nov 2026)") {
-    const char* env = getenv("AES_PLUGIN_DIR");
-    const std::filesystem::path folder(env ? env : "..");
+    const std::filesystem::path folder(plugin_folder());
     std::ifstream manifest(folder / "manifest.json");
     const std::string text{std::istreambuf_iterator<char>(manifest), std::istreambuf_iterator<char>()};
     std::smatch found;

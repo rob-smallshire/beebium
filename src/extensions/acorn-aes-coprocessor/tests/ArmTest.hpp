@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // ArmTest.hpp, a test rig: the core on a simple memory
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // Test rig for ArmCore. The memory is flat so that no board guess enters a CPU test,
 // and it logs each cycle because the cycle tests compare against SW p.32.
@@ -99,6 +99,12 @@ public:
         note(seq, addr);
     }
     void internal(uint32_t addr) override { log.push_back({'I', addr}); }
+    // Logged as any internal cycle, and counted.
+    void internal_load_pc(uint32_t addr) override {
+        load_pc_internals++;
+        internal(addr);
+    }
+    int load_pc_internals = 0;
 
     std::vector<Cyc> log;
     uint32_t abort_at = 0xFFFFFFFF;

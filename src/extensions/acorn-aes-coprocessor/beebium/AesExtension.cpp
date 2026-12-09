@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesExtension.cpp, the plugin as Beebium sees it: settings, start and stop
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesExtension (AesExtension.hpp), the plugin as Beebium sees it: reads the settings, says why a
 // ROM was refused, and starts and stops the AES with the machine.

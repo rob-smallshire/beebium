@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_tube.cpp, tests the Tube link and the time budget
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesTube: the ARM side of the Tube, driven as Beebium drives it, with Beebium's Tube chip
 // linked and called. The chip is apparatus here, not evidence. Each test names the document
@@ -154,7 +154,7 @@ TEST(tube_pause_loses_time, "While paused nothing runs and the time is lost, not
     CHECK_EQ(rig.tube.ticks_due(), due + 800);
 }
 
-TEST(tube_reset_restarts_and_keeps_ram, "reset() restarts at the ROM with the latch set and keeps RAM; host time may go backwards (DOC, Beebium contract, Origin and reset; INF, DRAM keeps its data, notes/beebium-integration.md section 1)") {
+TEST(tube_reset_restarts_and_keeps_ram, "reset() restarts at the ROM with the latch set and keeps RAM; host time may go backwards (DOC, Beebium contract, Origin and reset; INF, DRAM keeps its data, docs/arm1-and-aes.md, B10)") {
     TubeRig rig(rom_with({jump_to_high_rom(), nop(), dp_imm(MOV, false, WORK, 0, 0x5A),
                        dp_imm(MOV, false, BASE, 0, 1, 12), ldr_imm(UP | PRE, WORK, BASE, 0), spin(20)}));
     rig.run(1000);
@@ -207,7 +207,7 @@ TEST(tube_register_spacing, "The ARM's addresses reach the chip's registers word
     CHECK_EQ(rig.ula.host_read(H_R1DATA), 0x41);
 }
 
-TEST(tube_pirq_is_irq, "PIRQ reaches the ARM's IRQ, sampled as a level: a byte in R1 with I set enters the vector at &18 in IRQ mode (INF, profile tube.irq_wiring; DOC, AN004 pp.12-13; DOC, SW pp.29-30)") {
+TEST(tube_pirq_is_irq, "PIRQ reaches the ARM's IRQ, sampled as a level: a byte in R1 with I set enters the vector at &18 in IRQ mode (INF, docs/arm1-and-aes.md, the Tube link; DOC, AN004 pp.12-13; DOC, SW pp.29-30)") {
     // Clearing I in user mode is a TEQP; the ROM's vector &18 spins, and the main code counts.
     std::vector<uint8_t> rom = rom_with({branch(0, 0x40), nop(), nop(), nop(), nop(), nop(), spin(0x18), spin(0x1C)});
     const std::vector<uint8_t> main = rom_with({dp_imm(TEQ, true, PC, 0, 0, 0), add_one(WORK), spin(0x48)});
@@ -222,7 +222,7 @@ TEST(tube_pirq_is_irq, "PIRQ reaches the ARM's IRQ, sampled as a level: a byte i
     CHECK_EQ(pc_of(rig.tube) - 8, 0x18);
 }
 
-TEST(tube_pnmi_is_fiq, "PNMI reaches the ARM's FIQ, sampled as a level: R3 data with M set enters the vector at &1C in FIQ mode (INF, profile tube.irq_wiring; DOC, AN004 pp.13-14; DOC, SW pp.29-30)") {
+TEST(tube_pnmi_is_fiq, "PNMI reaches the ARM's FIQ, sampled as a level: R3 data with M set enters the vector at &1C in FIQ mode (INF, docs/arm1-and-aes.md, the Tube link; DOC, AN004 pp.13-14; DOC, SW pp.29-30)") {
     std::vector<uint8_t> rom = rom_with({branch(0, 0x40), nop(), nop(), nop(), nop(), nop(), spin(0x18), spin(0x1C)});
     const std::vector<uint8_t> main = rom_with({dp_imm(TEQ, true, PC, 0, 0, 0), add_one(WORK), spin(0x48)});
     std::copy(main.begin(), main.begin() + 12, rom.begin() + 0x40);
@@ -242,7 +242,7 @@ static std::vector<uint8_t> poll_loop() {
                      dp_imm(TST, true, 0, WORK, 0x80), if_cond(0, branch(12, 4)), spin(16)});
 }
 
-TEST(tube_access_never_ahead_of_host, "A polling load's Tube access ends inside the time due, in any batching, so the host never sees an access from its future (DOC, Beebium guide section 6 and contract Step 3b; design, item 27)") {
+TEST(tube_access_never_ahead_of_host, "A polling load's Tube access ends inside the time due, in any batching, so the host never sees an access from its future (DOC, Beebium guide section 6 and contract Step 3b; design choice, docs/arm1-and-aes.md, B15)") {
     for (uint64_t batch : {uint64_t(1), uint64_t(3), uint64_t(8)}) {
         TubeRig rig(poll_loop());
         rig.run(20000, batch);
@@ -251,7 +251,7 @@ TEST(tube_access_never_ahead_of_host, "A polling load's Tube access ends inside 
     }
 }
 
-TEST(tube_block_access_never_ahead_of_host, "So does every access of an LDM of several words at the Tube, from ROM at the ROM's wait (DOC, Beebium guide section 6; design, item 27)") {
+TEST(tube_block_access_never_ahead_of_host, "So does every access of an LDM of several words at the Tube, from ROM at the ROM's wait (DOC, Beebium guide section 6; design choice, docs/arm1-and-aes.md, B15)") {
     const uint32_t list = 0x00F0;
     TubeRig rig(rom_with({base_of_tube(), block(LOAD | UP, BASE, list), branch(8, 4)}));
     rig.run(20000, 8);
@@ -259,7 +259,7 @@ TEST(tube_block_access_never_ahead_of_host, "So does every access of an LDM of s
     CHECK_EQ(rig.ula.early, 0);
 }
 
-TEST(tube_register_offset_never_ahead, "So does the access of a load whose address only shows through a register offset: R1 = &1000000, base 0 (DOC, Beebium guide section 6; design, item 27)") {
+TEST(tube_register_offset_never_ahead, "So does the access of a load whose address only shows through a register offset: R1 = &1000000, base 0 (DOC, Beebium guide section 6; design choice, docs/arm1-and-aes.md, B15)") {
     TubeRig rig(rom_with({dp_imm(MOV, false, WORK, 0, 1, 4), dp_imm(MOV, false, BASE, 0, 0),
                        ldr_reg(LOAD | UP | PRE | BYTE, 3, BASE, WORK), branch(12, 8)}));
     rig.run(20000, 8);
@@ -366,7 +366,7 @@ TEST(tube_p_flag_holds_arm, "tube.prst_level default: P = 1 holds the ARM while 
     // An overshoot from before the hold is paid off first. This program's dearest instruction
     // is the branch: 3 ROM cycles of 30 ticks and one refresh of 9, so 99 ticks, and 10 host
     // cycles pay that off and start the next step, the restart. Arithmetic, not a choice, on
-    // defaults that are INF: time.rom_wait, time.refresh_cost (profile, section 6).
+    // defaults that are INF: time.rom_wait, time.refresh_cost (docs/arm1-and-aes.md, B13 and B15).
     for (int i = 0; i < 10 && rig.tube.ticks_spent() == spent; i++) rig.run(1, 1);
     CHECK_EQ(rig.tube.ticks_spent() > spent, true);
     CHECK_EQ(pc_of(rig.tube) < 0x100, true);
@@ -424,7 +424,7 @@ static long held_load(uint32_t flags, uint32_t base, uint32_t offset) {
     return held_batches(rig);
 }
 
-TEST(tube_reach_below_the_tube, "A load below the Tube is held out to the edge of the 4,096 reach and not past it, and the last word that really reaches the chip does not land early (DOC, SW p.19, a 12-bit offset; design choice, profile 8a)") {
+TEST(tube_reach_below_the_tube, "A load below the Tube is held out to the edge of the 4,096 reach and not past it, and the last word that really reaches the chip does not land early (DOC, SW p.19, a 12-bit offset; design choice, docs/arm1-and-aes.md, B15)") {
     CHECK_EQ(held_load(UP, 0xFFF000, 0) > 0, true);   // Just inside: + 4,096 is &1000000.
     CHECK_EQ(held_load(UP, 0xFFEFFC, 0), 0);          // Just outside: + 4,096 is &FFFFFC.
     TubeRig rig(rom_with({spin(0)}));
@@ -437,12 +437,12 @@ TEST(tube_reach_below_the_tube, "A load below the Tube is held out to the edge o
     CHECK_EQ(rig.ula.early, 0);
 }
 
-TEST(tube_reach_above_the_tube, "A load above the Tube is held out to the edge of the 4,096 reach and not past it (DOC, SW p.19, a 12-bit offset; design choice, profile 8a)") {
+TEST(tube_reach_above_the_tube, "A load above the Tube is held out to the edge of the 4,096 reach and not past it (DOC, SW p.19, a 12-bit offset; design choice, docs/arm1-and-aes.md, B15)") {
     CHECK_EQ(held_load(0, 0x2000FFC, 0) > 0, true);  // Just inside: - 4,096 is &1FFFFFC.
     CHECK_EQ(held_load(0, 0x2001000, 0), 0);         // Just outside: - 4,096 is &2000000.
 }
 
-TEST(tube_r15_base_is_eight_ahead, "An R15-based load counts from the address it really uses, 8 ahead: at &FFEFFC with offset &FFC it reaches &1000000 and must be held; at &FFEFF4 it is out of reach (DOC, SW p.1, SW p.19; design choice, profile 8a)") {
+TEST(tube_r15_base_is_eight_ahead, "An R15-based load counts from the address it really uses, 8 ahead: at &FFEFFC with offset &FFC it reaches &1000000 and must be held; at &FFEFF4 it is out of reach (DOC, SW p.1, SW p.19; design choice, docs/arm1-and-aes.md, B15)") {
     const uint32_t at = 0xFFEFFC;
     TubeRig rig(rom_with({spin(0)}));
     start_in_ram(rig, at, {ldr_imm(LOAD | UP | PRE | BYTE, WORK, PC, 0xFFC), branch(at + 4, at)});
@@ -504,15 +504,15 @@ TEST(tube_type7_at_an004_pace, "A type 7 transfer through the Executive's own lo
     CHECK_EQ(bytes_kept_at_pace(20), 256);
 }
 
-TEST(tube_type7_margin, "The same at 11 host cycles: at least 90 ticks (4.5 us) of AN004's 200 to spare. On paper: 93 ticks for the loop from a byte's arrival, with one refresh (DOC, SW p.32; INF, profile section 6), and 12 for the limit (design choice, profile 8a)") {
+TEST(tube_type7_margin, "The same at 11 host cycles: at least 90 ticks (4.5 us) of AN004's 200 to spare. On paper: 93 ticks for the loop from a byte's arrival, with one refresh (DOC, SW p.32; INF, docs/arm1-and-aes.md, B13 and B15), and 12 for the limit (design choice, docs/arm1-and-aes.md, B15)") {
     CHECK_EQ(bytes_kept_at_pace(11), 256);
     int fastest = 20;
     while (fastest > 1 && bytes_kept_at_pace(fastest - 1) == 256) fastest--;
-    // The project's hardware notes record 8 host cycles; only a different figure is printed.
+    // 8 host cycles is the figure seen when this test was written; only a different one is printed.
     if (fastest != 8) printf("  type 7 keeps every byte down to %d host cycles a byte: %d ticks of AN004's 200 to spare\n", fastest, 200 - 10 * fastest);
 }
 
-TEST(tube_held_only_for_the_real_cost, "From RAM, in batches of 1, a Tube poll runs behind by no more than its own price and one batch: 30 ticks for fetch, Tube cycle, last cycle and a refresh, and 10 (DOC, SW p.32; INF, profile section 6; design choice, profile 8a)") {
+TEST(tube_held_only_for_the_real_cost, "From RAM, in batches of 1, a Tube poll runs behind by no more than its own price and one batch: 30 ticks for fetch, Tube cycle, last cycle and a refresh, and 10 (DOC, SW p.32; INF, docs/arm1-and-aes.md, B13 and B15; design choice, docs/arm1-and-aes.md, B15)") {
     TubeRig rig(rom_with({spin(0)}));
     start_in_ram(rig, LOOP, {ldr_imm(LOAD | UP | PRE | BYTE, WORK, BASE, 0),
                              dp_imm(TST, true, 0, WORK, 0x80),

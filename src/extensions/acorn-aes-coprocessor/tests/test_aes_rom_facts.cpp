@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_rom_facts.cpp, tests the ROM facts file
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The ROM facts files (USER, 1 Nov 2026): every offset and expected text a
 // test ties to one ROM comes from the file named by that ROM's SHA-1. The ROM decides here.

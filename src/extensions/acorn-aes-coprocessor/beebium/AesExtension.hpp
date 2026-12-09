@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // AesExtension.hpp, the extension's interface
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesExtension: the plugin as Beebium sees it, a coprocessor extension that owns the Tube chip,
 // the board and the debugger's link while the machine runs.

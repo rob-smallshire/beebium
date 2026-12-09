@@ -12,15 +12,15 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // test_aes_debug.cpp, tests the debugger's registers, memory, steps and resets
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // AesDebug, Beebium's debugger target, over an AesTube driven as Beebium drives it. Every
 // expected value is read from the core itself, never through the debugger's own table. The
-// design: docs/handoff.md at commit e9ac40f (step 4.1); the owner's answers, 18 Nov 2026.
+// design: docs/user-guide.md, "The debugger"; the owner's answers, 18 Nov 2026 (AGREED).
 
 #include "DebugRig.hpp"
 
-TEST(debug_registers_match_core_in_each_mode, "4.2 (a): every register entry shows the core's own register, in user, FIQ, IRQ and SVC modes (design 4.1; DOC, SW p.1 banks)") {
+TEST(debug_registers_match_core_in_each_mode, "every register entry shows the core's own register, in user, FIQ, IRQ and SVC modes (docs/user-guide.md, the debugger; DOC, SW p.1 banks)") {
     DebugRig rig(rom_of({branch(0, 0)}));
     rig.run(100);
     // Every physical register a different value, set in the core, not through the debugger.
@@ -40,7 +40,7 @@ TEST(debug_registers_match_core_in_each_mode, "4.2 (a): every register entry sho
     }
 }
 
-TEST(debug_r15_is_the_next_instruction, "4.2 (b): R15 is the address of the instruction about to run, not the fetch address (design 4.1; DOC, SW p.1: R15 runs 8 ahead)") {
+TEST(debug_r15_is_the_next_instruction, "R15 is the address of the instruction about to run, not the fetch address (docs/user-guide.md, the debugger; DOC, SW p.1: R15 runs 8 ahead)") {
     DebugRig rig(rom_of({nop(), branch(4, 4)}));  // Spins on the branch at 4.
     rig.run(500);
     CHECK_EQ(rig.value("R15"), 4);
@@ -49,7 +49,7 @@ TEST(debug_r15_is_the_next_instruction, "4.2 (b): R15 is the address of the inst
     CHECK_EQ(rig.debug.cpu_descriptor().registers[rig.index_of("R15")].role == beebium::cpu::RegisterRole::ProgramCounter, true);
 }
 
-TEST(debug_psr_is_read_only, "4.2 (c): a PSR write is ignored and the read-back shows the true flags and mode (owner, 18 Nov 2026)") {
+TEST(debug_psr_is_read_only, "a PSR write is ignored and the read-back shows the true flags and mode (owner, 18 Nov 2026)") {
     DebugRig rig(rom_of({branch(0, 0)}));
     rig.run(100);
     rig.enter_mode(2);
@@ -61,7 +61,7 @@ TEST(debug_psr_is_read_only, "4.2 (c): a PSR write is ignored and the read-back 
     CHECK_EQ(rig.value("PSR"), r15 & (FLAGS | MODE_BITS));
 }
 
-TEST(debug_r15_write_is_quiet, "4.2 (d): writing R15 moves the next instruction there with no bus cycle, no tick and no Tube access (design 4.1)") {
+TEST(debug_r15_write_is_quiet, "writing R15 moves the next instruction there with no bus cycle, no tick and no Tube access (docs/user-guide.md, the debugger)") {
     DebugRig rig(rom_of({branch(0, 0)}));
     rig.run(100);
     const uint64_t ticks = rig.tube.ticks_spent();
@@ -78,7 +78,7 @@ TEST(debug_r15_write_is_quiet, "4.2 (d): writing R15 moves the next instruction 
     CHECK_EQ(rig.tube.ticks_spent(), ticks);
 }
 
-TEST(debug_register_writes_read_back, "4.2 (e): R0-R14 and a bank register, set through the debugger, read back from the core (design 4.1)") {
+TEST(debug_register_writes_read_back, "R0-R14 and a bank register, set through the debugger, read back from the core (docs/user-guide.md, the debugger)") {
     DebugRig rig(rom_of({branch(0, 0)}));
     rig.run(100);
     rig.enter_mode(3);
@@ -93,7 +93,7 @@ TEST(debug_register_writes_read_back, "4.2 (e): R0-R14 and a bank register, set 
     CHECK_EQ(rig.core().reg_in_mode(3, 13), 0x500D);  // SVC's own R13 untouched.
 }
 
-TEST(debug_cycle_count_is_ticks, "4.2 (f): cycle_count is the plugin's own crystal-tick count, and sequence counts instructions (owner, 18 Nov 2026)") {
+TEST(debug_cycle_count_is_ticks, "cycle_count is the plugin's own crystal-tick count, and sequence counts instructions (owner, 18 Nov 2026; docs/user-guide.md, \"Stop, look and step\")") {
     DebugRig rig(rom_of({nop(), branch(4, 4)}));
     rig.run(500);
     CHECK_EQ(rig.tube.ticks_spent() > 0, true);
@@ -104,7 +104,7 @@ TEST(debug_cycle_count_is_ticks, "4.2 (f): cycle_count is the plugin's own cryst
     CHECK_EQ(rig.debug.sequence() > before, true);
 }
 
-TEST(debug_signals, "4.2: IRQ and FIQ lines as the core last sampled them; pending only when not masked (design 4.1, INF)") {
+TEST(debug_signals, "IRQ and FIQ lines as the core last sampled them; pending only when not masked (docs/user-guide.md, the debugger, INF)") {
     DebugRig rig(rom_of({branch(0, 0)}));
     rig.run(100);
     CHECK_EQ(rig.debug.cpu_descriptor().signals.size(), 2);
@@ -120,7 +120,7 @@ TEST(debug_signals, "4.2: IRQ and FIQ lines as the core last sampled them; pendi
     CHECK_EQ(rig.debug.signal_state(1).in_handler, false);
 }
 
-// Memory (step 4.3; design 4.1). The core's own view is AesMemory's read_byte, the path the
+// Memory (docs/user-guide.md, "The debugger"). The core's own view is AesMemory's read_byte, the path the
 // ARM's own loads take; peek must agree with it and change nothing.
 
 std::vector<uint8_t> counting_rom() {
@@ -136,7 +136,7 @@ const beebium::MemoryRegionDescriptor* region(const std::vector<beebium::MemoryR
     return nullptr;
 }
 
-TEST(debug_regions, "4.3 (a): ram, tube and rom listed at their addresses for 2 and 4 MB, never with side effects (design 4.1; DOC, HW 5.1.5)") {
+TEST(debug_regions, "ram, tube and rom listed at their addresses for 2 and 4 MB, never with side effects (docs/user-guide.md, the debugger; DOC, HW 5.1.5)") {
     for (int mb : {2, 4}) {
         AesOptions o;
         o.ram = mb;
@@ -168,7 +168,7 @@ TEST(debug_regions, "4.3 (a): ram, tube and rom listed at their addresses for 2 
     }
 }
 
-TEST(debug_peek_is_the_cpu_view, "4.3 (b): peek and read show what the ARM's own read shows, under the latch and after it clears; the ram region shows RAM itself (design 4.1; DOC, HW pp.34-35 boot latch)") {
+TEST(debug_peek_is_the_cpu_view, "peek and read show what the ARM's own read shows, under the latch and after it clears; the ram region shows RAM itself (docs/user-guide.md, the debugger; DOC, HW pp.34-35 boot latch)") {
     DebugRig rig(counting_rom());
     AesMemory& memory = rig.tube.memory();
     const uint32_t places[] = {0x0, 0x21, 0x3FFF, 0x8000, 0x1FFFFF, 0x3FFFFF, ROM, ROM + 0x21, ROM + 0x3FFF, REGION10 + 0x10};
@@ -196,7 +196,7 @@ TEST(debug_peek_is_the_cpu_view, "4.3 (b): peek and read show what the ARM's own
     CHECK_EQ(refused, true);
 }
 
-TEST(debug_peek_changes_nothing, "4.3 (c): with a byte waiting in R1, peeking every Tube address leaves the byte, the flags, the ticks, the latch and the ROM as they were (design 4.1; SRC, TubeUla.hpp coprocessor_peek)") {
+TEST(debug_peek_changes_nothing, "with a byte waiting in R1, peeking every Tube address leaves the byte, the flags, the ticks, the latch and the ROM as they were (docs/user-guide.md, the debugger; SRC, TubeUla.hpp coprocessor_peek)") {
     DebugRig rig(counting_rom());
     rig.run(100);
     rig.ula.host_write(H_R1DATA, 0x42);
@@ -223,7 +223,7 @@ TEST(debug_peek_changes_nothing, "4.3 (c): with a byte waiting in R1, peeking ev
     CHECK_EQ(rig.ula.coprocessor_read(1), 0x42);  // still there for the ARM
 }
 
-TEST(debug_writes_ram_only, "4.3 (d): a debugger write reaches RAM without moving the latch or the ticks; ROM and Tube writes are refused and change nothing (design 4.1)") {
+TEST(debug_writes_ram_only, "a debugger write reaches RAM without moving the latch or the ticks; ROM and Tube writes are refused and change nothing (docs/user-guide.md, the debugger)") {
     DebugRig rig(counting_rom());
     AesMemory& memory = rig.tube.memory();
     const uint64_t ticks = rig.tube.ticks_spent();
@@ -260,9 +260,9 @@ TEST(debug_writes_ram_only, "4.3 (d): a debugger write reaches RAM without movin
     CHECK_EQ(rig.ula.coprocessor_read(1), 0x42);
 }
 
-// Steps and resets (step 4.4a; design 4.1; OI-42, owner, 18 Nov 2026).
+// Steps and resets (docs/user-guide.md, "The debugger"; owner, 18 Nov 2026, AGREED).
 
-TEST(debug_steps_match_the_core, "4.4a (a): N debugger steps leave every register as the core's own N steps do; sequence +1 and cycle_count + that instruction's ticks each step; stepped time comes off the next batch (design 4.1)") {
+TEST(debug_steps_match_the_core, "N debugger steps leave every register as the core's own N steps do; sequence +1 and cycle_count + that instruction's ticks each step; stepped time comes off the next batch (docs/user-guide.md, the debugger)") {
     DebugRig stepped(loop_rom()), direct(loop_rom());
     stepped.debug.pause();
     const uint64_t due = stepped.tube.ticks_due();
@@ -290,7 +290,7 @@ TEST(debug_steps_match_the_core, "4.4a (a): N debugger steps leave every registe
     CHECK_EQ(stepped.tube.ticks_spent(), spent);
 }
 
-TEST(debug_reset_is_the_plugin_reset, "4.4a (b): the debugger's Reset, the plugin's reset then one step, leaves the ARM as the plugin's own reset and one step do; RAM kept (design 4.1; SRC, DebuggerService.hpp Reset)") {
+TEST(debug_reset_is_the_plugin_reset, "the debugger's Reset, the plugin's reset then one step, leaves the ARM as the plugin's own reset and one step do; RAM kept (docs/user-guide.md, the debugger; SRC, DebuggerService.hpp Reset)") {
     DebugRig a(loop_rom()), b(loop_rom());
     for (DebugRig* rig : {&a, &b}) {
         rig->run(500);
@@ -319,7 +319,7 @@ void check_reset_seen_while_paused(DebugRig& rig) {
     CHECK_EQ(rig.value("PSR") & 0x0C000003, 0x0C000003);
 }
 
-TEST(debug_p_ending_in_pause_restarts, "4.4a (c), OI-42: P set and cleared wholly inside a pause restarts the ARM at once, seen before resuming (owner, 18 Nov 2026)") {
+TEST(debug_p_ending_in_pause_restarts, "P set and cleared wholly inside a pause restarts the ARM at once, seen before resuming (owner, 18 Nov 2026)") {
     DebugRig rig(loop_rom());
     rig.run(1000);
     rig.tube.memory().write_byte(0x8000, 0x5A, false);  // the latch cleared, as the Executive's first write does
@@ -332,7 +332,7 @@ TEST(debug_p_ending_in_pause_restarts, "4.4a (c), OI-42: P set and cleared wholl
     CHECK_EQ(rig.debug.peek_region("ram", 0x8000), 0x5A);
 }
 
-TEST(debug_break_in_pause_restarts, "4.4a (c): Break (Beebium's reset) during a pause shows the ARM in its reset state before resuming (owner, 19 Nov 2026; DOC, Beebium contract, Reset)") {
+TEST(debug_break_in_pause_restarts, "Break (Beebium's reset) during a pause shows the ARM in its reset state before resuming (owner, 19 Nov 2026; DOC, Beebium contract, Reset)") {
     DebugRig rig(loop_rom());
     rig.run(1000);
     rig.tube.memory().write_byte(0x8000, 0x5A, false);
@@ -341,7 +341,7 @@ TEST(debug_break_in_pause_restarts, "4.4a (c): Break (Beebium's reset) during a 
     check_reset_seen_while_paused(rig);
 }
 
-TEST(debug_p_unpaused_unchanged, "4.4a (c): the same P scenario without a pause ends as before: the ARM restarted and running (guard; tube.prst_level default)") {
+TEST(debug_p_unpaused_unchanged, "the same P scenario without a pause ends as before: the ARM restarted and running (guard; tube.prst_level default)") {
     DebugRig rig(loop_rom());
     rig.run(1000);
     rig.tube.memory().write_byte(0x8000, 0x5A, false);
@@ -354,7 +354,7 @@ TEST(debug_p_unpaused_unchanged, "4.4a (c): the same P scenario without a pause 
     CHECK_EQ(rig.value("PSR") & 3, 3);
 }
 
-TEST(debug_p_held_through_pause, "4.4a (c): P held through a whole pause restarts nothing until it ends (OI-42; tube.prst_level default)") {
+TEST(debug_p_held_through_pause, "P held through a whole pause restarts nothing until it ends (owner, 18 Nov 2026, AGREED; tube.prst_level default)") {
     DebugRig rig(loop_rom());
     rig.run(1000);
     rig.tube.memory().write_byte(0x8000, 0x5A, false);
@@ -372,7 +372,7 @@ TEST(debug_p_held_through_pause, "4.4a (c): P held through a whole pause restart
     CHECK_EQ(rig.tube.memory().boot_latch_set(), true);  // restarted when P ended
 }
 
-TEST(debug_step_takes_interrupts, "4.5: a debugger step samples PIRQ as IRQ and PNMI as FIQ, as the running loop does: unmasked, the step enters IRQ or FIQ mode (design 4.1; INF, profile tube.irq_wiring; DOC, AN004 pp.12-14)") {
+TEST(debug_step_takes_interrupts, "a debugger step samples PIRQ as IRQ and PNMI as FIQ, as the running loop does: unmasked, the step enters IRQ or FIQ mode (docs/user-guide.md, the debugger; INF, docs/arm1-and-aes.md, the Tube link; DOC, AN004 pp.12-14)") {
     const uint8_t FLAG_I = 0x02, FLAG_M = 0x08;
     const int H_R3DATA = 5;
     for (const bool fiq : {false, true}) {

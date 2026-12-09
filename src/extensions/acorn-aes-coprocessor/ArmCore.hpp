@@ -12,7 +12,7 @@
 
 // AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 // ArmCore.hpp, the core's interface, switches and bus
-// version 2.0.0, 20 November 2026.
+// version 2.3.1, 9 December 2026.
 
 // The ARM1 processor's interface: its switches (ArmOptions), the bus it reaches memory through
 // (ArmBus), the debugger's watch on loads and stores (ArmWatch), and the core itself (ArmCore).
@@ -22,46 +22,14 @@
 
 #include <cstdint>
 
-// The core's switches: behaviours the emulator may need to change. The field x is the setting
-// cpu.x (a few are named adx.x, ldm.x or time.x), listed with its choices in AesOptions.cpp and
-// carried inside AesOptions as its `cpu` member. What each decides:
-//   ror_reg_carry:      the carry out of ROR by a register amount of 32 or more.
-//   enc_a_bit7:         whether a register-shifted operand with bit 7 set is undefined.
-//   word_unaligned:     what LDR of a word from an address that is not a multiple of 4 gives.
-//   mode_delay:         which bank the instruction just after a mode change reads and writes.
-//   ldm_user_bank:      whether a privileged LDM with the S bit, R15 not in the list, loads the
-//                       user bank.
-//   ldm_pc_wb:          for that LDM of R15 alone, which bank's base is written back.
+// The core's switches: behaviours the real AES has not settled. The field x is the setting
+// cpu.x, listed with its choices in AesOptions.cpp and carried inside AesOptions as its `cpu`
+// member. What each decides:
 //   reset_r14:          what R14_svc holds after reset: R15 less 4, or R15.
-//   adx_store_to_load:  whether a store to an address past the 26-bit range runs as a read.
-//   ldm_fault_loads:    whether an LDM that faults still loads every register.
-//   time_reg_shift_next: how a data-processing register shift's extra cycle is made.
-//   time_ldr_reg_shift: whether a register-shifted LDR or STR offset adds a cycle.
 struct ArmOptions {
-    enum class RorRegCarry { RealAes, ZeroAbove31, ZeroAtMultiplesOf32, Arm2 };
-    enum class EncABit7 { Ignored, Traps };
-    enum class WordUnaligned { IgnoreLowBits, Rotate };
-    enum class ModeDelay { ReadsOldWritesNew, OldBankWholeInstruction, None };
-    enum class LdmPcWb { UserBank, CurrentBank };
     enum class ResetR14 { R15Minus4, R15 };
-    enum class LdmFaultLoads { Complete, StopOverwriting };
-    enum class RegShiftNext { NFetch, TwoInternal };
-    enum class LdrRegShiftTime { OneS, None };
 
-    RorRegCarry ror_reg_carry = RorRegCarry::RealAes;
-    EncABit7 enc_a_bit7 = EncABit7::Ignored;
-    WordUnaligned word_unaligned = WordUnaligned::IgnoreLowBits;
-
-    ModeDelay mode_delay = ModeDelay::ReadsOldWritesNew;
-    bool ldm_user_bank = true;
-    LdmPcWb ldm_pc_wb = LdmPcWb::UserBank;
     ResetR14 reset_r14 = ResetR14::R15Minus4;
-
-    bool adx_store_to_load = true;
-    LdmFaultLoads ldm_fault_loads = LdmFaultLoads::Complete;
-
-    RegShiftNext time_reg_shift_next = RegShiftNext::NFetch;
-    LdrRegShiftTime time_ldr_reg_shift = LdrRegShiftTime::OneS;
 };
 
 // The bus: the only way the core reaches memory. The core knows nothing of RAM, ROM or timing;
@@ -79,6 +47,10 @@ public:
     // A cycle that uses no memory. It still takes time, so the board must be told of it; `addr`
     // is the address the ARM gives for it.
     virtual void internal(uint32_t addr) = 0;
+    // The internal cycle after the data of a load into R15 (LDR PC, LDM with PC), before the
+    // jump's fetch. The same as internal() unless the board tells them apart: AesTiming lets a
+    // refresh start under it (the real AES, tests 23 and 32).
+    virtual void internal_load_pc(uint32_t addr) { internal(addr); }
 
     // Set by the board to abort the access under way. It applies to that one cycle, so the core
     // clears it after each access (take_abort in ArmCore.cpp).
@@ -152,9 +124,17 @@ private:
     uint32_t pc_from_instruction(int bytes) const;
     uint32_t r15_from_instruction(int bytes) const;
     // Register n in the bank the instruction uses; first_cycle_reg is the bank its first cycle
-    // reads, which differs only just after a mode change.
+    // reads, which differs only just after a mode change. Then a
+    // first-cycle read of a banked register gives the OR of the old and new banks' registers,
+    // and the new bank keeps that OR (the real AES, 2 Dec 2026: docs/arm1-and-aes.md, B6).
     uint32_t& reg(int n) { return regs_[bank_[n]]; }
-    uint32_t first_cycle_reg(int n) const { return regs_[first_cycle_bank_[n]]; }
+    uint32_t first_cycle_reg(int n) {
+        if (or_kept_in_new_ && first_cycle_bank_[n] != bank_[n]) {
+            regs_[bank_[n]] |= regs_[first_cycle_bank_[n]];
+            return regs_[bank_[n]];
+        }
+        return regs_[first_cycle_bank_[n]];
+    }
     // Writes the PC part of R15 only, keeping the flags and mode.
     void set_pc(uint32_t value) { r15_ = (r15_ & ~kPcMask) | (value & kPcMask); }
     // Sets or clears one flag in R15.
@@ -198,12 +178,14 @@ private:
     // The address of the instruction running, from which R15's + 8 and + 12 are counted.
     uint32_t instruction_address_ = 0;
 
-    // Two bank pointers, because cpu.mode_delay can make the first cycle of the instruction after
-    // a mode change read a different bank from the one the rest of it uses.
+    // Two bank pointers, because the first cycle of the instruction after a mode change reads the
+    // old bank as well as the new one (write_psr).
     const uint8_t* bank_ = nullptr;
     const uint8_t* first_cycle_bank_ = nullptr;
     // True for the one instruction after a mode change that still uses the old bank.
     bool mode_just_changed_ = false;
+    // The instruction after a mode change: its first-cycle reads give the OR of both banks.
+    bool or_kept_in_new_ = false;
 
     // The two words fetched ahead, and whether each fetch aborted.
     uint32_t pipe_[2] = {};
