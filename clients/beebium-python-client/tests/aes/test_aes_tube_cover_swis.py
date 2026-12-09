@@ -12,7 +12,7 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # test_aes_tube_cover_swis.py, tests the screen, keyboard and other SWIs
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """The screen and keyboard SWIs, and the SWIs with no Tube traffic of their own, through the
 running Executive. Written as test_aes_tube_cover_io.py says, which gives the rules for them."""
@@ -130,7 +130,7 @@ def test_control_returns_and_sets_handlers():
 
 
 def test_int_on_and_off():
-    """DOC, UTIL 2.4.20, 2.4.21; notes/test-specs.md part 2: I set after IntOff, clear after IntOn."""
+    """DOC, UTIL 2.4.20, 2.4.21: I set after IntOff, clear after IntOn."""
     with Aes() as aes:
         aes.boot()
         aes.program(PROGRAM, [
@@ -171,7 +171,7 @@ def test_callback_at_the_next_exit():
 
 
 def test_breakpt_default():
-    """DOC, UTIL 2.4.24; Middle DEFBRK: `Stopped at break point at ` and the dump (spec part 2).
+    """DOC, UTIL 2.4.24; Middle DEFBRK: `Stopped at break point at ` and the dump (SRC).
     R15 in the dump is the SWI's own address (SRC, Middle SBRKPT: R14 less 4)."""
     with Aes() as aes:
         aes.boot()
@@ -247,7 +247,7 @@ def test_getenv():
 
 
 def test_entersvc():
-    """DOC, UTIL 2.4.23; spec part 2: returns in SVC mode. The dump's mode line says so."""
+    """DOC, UTIL 2.4.23: returns in SVC mode. The dump's mode line says so."""
     with Aes() as aes:
         aes.boot()
         aes.program(PROGRAM, [(0xEF000016, "SWI &16"), UNDEFINED])

@@ -12,7 +12,7 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # tube_log.py, reads the counting wrapper's log
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """Reads the counting wrapper's log (TubeLog.hpp) and counts what the ARM really did at the Tube.
 Emulator output, never an expected value (USER, 2 Nov 2026; overseer, 31 Oct 2026)."""
@@ -20,7 +20,7 @@ import collections
 
 # DOC, SRC Kernel:101-108: eight registers a word apart. Chip numbering, as AesMemory.hpp.
 R1DATA, R2DATA, R3DATA, R4DATA = 1, 3, 5, 7
-TUBE, LOWER_HALF = 0x1000000, 0x800000  # SRC, Kernel:79; INF, tube.addr_decode.
+TUBE, LOWER_HALF = 0x1000000, 0x800000  # SRC, Kernel:79; the real AES, test 35: nothing above.
 CALLS = {0: "OSRDCH", 2: "OSCLI", 4: "OSBYTE <&80", 6: "OSBYTE >=&80", 8: "OSWORD", 0x0C: "OSARGS",
          0x0E: "OSBGET", 0x10: "OSBPUT", 0x12: "OSFIND", 0x14: "OSFILE", 0x16: "OSGBPB"}
 Row = collections.namedtuple("Row", "tick direction address reg value count")

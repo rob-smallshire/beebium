@@ -12,7 +12,7 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # cover_support.py, what the Tube call tests share
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """What test_aes_tube_cover_io.py, test_aes_tube_cover_swis.py and test_aes_tube_cover_break.py share: the
 addresses, flags and code lines their programs use, and the helpers. How these tests are

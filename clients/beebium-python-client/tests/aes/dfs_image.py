@@ -12,12 +12,12 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # dfs_image.py, reads and writes DFS disc images
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """A small reader and writer for 200 KB DFS disc images, for the tests' scratch discs.
 
 The format is Acorn's: two catalogue sectors, then files on whole sectors. Only the plain
-fields are used. Frozen images are only ever read through a copy (CLAUDE.md).
+fields are used. Frozen images are only ever read through a copy, so they never change.
 """
 SECTOR = 256
 SECTORS = 800

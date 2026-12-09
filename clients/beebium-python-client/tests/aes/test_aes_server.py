@@ -12,19 +12,18 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # test_aes_server.py, tests the plugin in the built server
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """The AES in a real Beebium server, started the way a user starts it.
 
-Always names the built server (notes/beebium-baseline.md): nothing is discovered. Tied to the
-ROM through aes_host.expected_banner, RomCheck.hpp's check. Says what Beebium's server does with
-the plugin; a result here
+Always names the built server: nothing is discovered. Tied to the
+ROM through aes_host.expected_banner, RomCheck.hpp's check.
+Run with run-server-tests.sh. Says what Beebium's server does with the plugin; a result here
 is not evidence of what an AES does.
 """
 import json
 import os
 import subprocess
-
 import pytest
 
 from aes_host import DFS, PLUGIN_FOLDER, ROM, SERVER, Aes, expected_banner, fact, launch, need_rom
@@ -32,8 +31,8 @@ from aes_host import DFS, PLUGIN_FOLDER, ROM, SERVER, Aes, expected_banner, fact
 from beebium.client.screen import read_mode7_screen, screen_contains
 
 MANIFEST = PLUGIN_FOLDER / "manifest.json"
-# DOC, profile host.model: BBC B with the 1770. The host's Tube code is in the filing system
-# ROM, so one must be fitted (DOC, Beebium's docs/tube-subsystem.md). DFS 2.26 for now: the profile's
+# A BBC B with the 1770. The host's Tube code is in the filing system
+# ROM, so one must be fitted (DOC, Beebium's docs/tube-subsystem.md). DFS 2.26 for now:
 # ADFS 1.30, and ADFS with DFS, are tried outside these tests, on the owner's own discs.
 HOST = ["--fdc", "acorn-1770", "--sideways", f"slot=14:type=rom:image={DFS}"]
 BOOT_SECONDS = 10.0
@@ -96,7 +95,7 @@ def test_strict_reaches_the_plugin(setting, shown, not_shown):
     """USER, 4 Nov 2026: abort=strict on Beebium's command line reaches the plugin; the banner alone
     cannot show it. GO 400000, 4 MB: GO reads byte 7 of the target in user mode (SRC, ROM &3F8C;
     Kernel SCLIGO), outside the map, so the data abort report. With abort off, &400000 repeats
-    address 0 (INF, ram.repeat), which branches to RESET1 (SRC, Kernel). Which report GO gives is
+    address 0 (the 4 MB repeat: the real AES, test 4), which branches to RESET1 (SRC, Kernel). Which report GO gives is
     the ROM's: its facts file's go_unmapped_report names the text. key (data abort on 1.01)."""
     shown, not_shown = (fact(fact(key)) if key == "go_unmapped_report" else fact(key) for key in (shown, not_shown))
     with Aes(settings=("ram=4", setting)) as aes:
@@ -104,8 +103,24 @@ def test_strict_reaches_the_plugin(setting, shown, not_shown):
     assert shown in out and not_shown not in out, out
 
 
+def ships_a_rom():
+    """Whether this copy of the plugin ships a ROM: Beebium's does, AESulator's own does not."""
+    return "roms" in json.loads(MANIFEST.read_text())
+
+
+def test_rom_is_required():
+    """USER, Plugin option 4: none bundled, so no ROM named means no machine."""
+    if ships_a_rom():
+        pytest.skip("this copy of the plugin ships a ROM, so --tube-aes alone boots it")
+    done = server(*HOST, "--tube-aes")
+    assert done.returncode != 0
+    assert "'rom'" in done.stdout + done.stderr
+
+
 def test_bundled_rom_is_the_default():
-    """The Executive ROM ships with the plugin, so --tube-aes alone boots it."""
+    """The Executive ROM ships with Beebium's copy of the plugin, so --tube-aes alone boots it."""
+    if not ships_a_rom():
+        pytest.skip("this copy of the plugin ships no ROM")
     if os.environ.get("BEEBIUM_AES_ROM_FILEPATH"):
         pytest.skip("BEEBIUM_AES_ROM_FILEPATH names another image than the bundled one")
     need_rom()

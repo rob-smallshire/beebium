@@ -13,10 +13,10 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # test_aes_debugger.py, tests the debugger's registers, memory, steps, resets and stops through Beebium's client
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
-"""The AES's registers as Beebium's coprocessor debugger shows them (step 4.2; design,
-docs/handoff.md at commit e9ac40f; the owner's answers, 18 Nov 2026). A 14-word program loads
+"""The AES's registers as Beebium's coprocessor debugger shows them (docs/user-guide.md,
+"The debugger"; the owner's answers, 18 Nov 2026, AGREED). A 14-word program loads
 every bank from a table, so each expected value is one the ARM itself loaded, not one read
 through the debugger's own table. Says what the plugin does; not evidence about an AES."""
 import contextlib
@@ -26,7 +26,7 @@ import pytest
 
 from pathlib import Path
 
-from aes_host import ROM, Aes, LIMIT_OF_WORDS
+from aes_host import ROM, Aes, LIMIT_OF_WORDS, need_rom
 
 from beebium.client._proto import debugger_pb2 as pb
 
@@ -132,7 +132,7 @@ def state(stub):
 
 @pytest.mark.parametrize("mode", [USR, FIQ, IRQ, SVC], ids=["user", "fiq", "irq", "svc"])
 def test_registers_agree_in_each_mode(mode):
-    """4.2 (a), (b): every entry as the ARM loaded it, in each mode; R15 the spinning branch."""
+    """Every entry as the ARM loaded it, in each mode; R15 the spinning branch (docs/user-guide.md, "Registers")."""
     with running(mode) as stub:
         seen = state(stub)
     want = expected(mode)
@@ -154,8 +154,8 @@ def test_descriptor():
 
 
 def test_psr_write_ignored_and_registers_set():
-    """4.2 (c), (e): a PSR write changes nothing and the read-back is the true PSR; R0-R14 and
-    a bank register set and read back."""
+    """A PSR write changes nothing and the read-back is the true PSR; R0-R14 and
+    a bank register set and read back (docs/user-guide.md, "Registers")."""
     with running(SVC) as stub:
         request = pb.CpuState()
         request.registers.add(name="PSR", value=0)
@@ -169,7 +169,7 @@ def test_psr_write_ignored_and_registers_set():
         assert state(stub) == back
 
 
-# Memory (step 4.3; design 4.1). The core's own view is the ARM's: the Executive's MEMORY command,
+# Memory (docs/user-guide.md, "The debugger"). The core's own view is the ARM's: the Executive's MEMORY command,
 # which the ARM runs; under the boot latch, the ROM file itself (DOC, HW pp.34-35).
 ROM_AT, RAM_PATTERN_AT = 0x3000000, 0x2000
 
@@ -185,7 +185,7 @@ def debugger_bytes(stub, address, length):
 
 @pytest.mark.parametrize("ram_mb", [2, 4])
 def test_regions_listed(ram_mb):
-    """4.3 (a): ram, tube and rom, at their addresses, none with side effects."""
+    """ram, tube and rom, at their addresses, none with side effects."""
     with Aes(settings=[f"ram={ram_mb}"], start_stopped=True) as aes:
         stub = aes.bbc._connection.coprocessor_debugger_stub
         regions = {r.name: r for r in stub.GetMemoryRegions(pb.GetMemoryRegionsRequest()).regions}
@@ -196,7 +196,8 @@ def test_regions_listed(ram_mb):
 
 
 def test_memory_under_the_latch():
-    """4.3 (b): before the ARM has run, the low addresses read the ROM; the ram region is RAM."""
+    """before the ARM has run, the low addresses read the ROM; the ram region is RAM."""
+    need_rom()  # Before the ROM is read: without one, the test skips and says why.
     rom = Path(ROM).read_bytes()
     with Aes(start_stopped=True) as aes:
         stub = aes.bbc._connection.coprocessor_debugger_stub
@@ -210,7 +211,7 @@ def test_memory_under_the_latch():
 
 
 def test_memory_after_the_latch():
-    """4.3 (b): after boot, RAM and ROM as the ARM's own MEMORY command shows them."""
+    """after boot, RAM and ROM as the ARM's own MEMORY command shows them."""
     pattern = [0x11223344 + 0x01010101 * i for i in range(8)]
     with Aes() as aes:
         aes.boot()
@@ -222,7 +223,7 @@ def test_memory_after_the_latch():
     assert seen == Path(ROM).read_bytes()[:32]
 
 
-# Steps and resets (step 4.4a; design 4.1; OI-42, owner, 18 Nov 2026).
+# Steps and resets (docs/user-guide.md, "The debugger"; owner, 18 Nov 2026, AGREED).
 LOOP = [0xE2811001, branch(CODE + 4, CODE)]  # ADD R1,R1,#1; B the ADD
 HOST_TUBE_STATUS, SET_P, CLEAR_P = 0xFEE0, 0xA0, 0x20  # DOC, AN004 pp.11-13: R1 status, P
 
@@ -237,7 +238,7 @@ def stopped_in_loop(aes):
 
 
 def test_steps():
-    """4.4a (a): each step runs one instruction: R1 rises by one each ADD, R15 alternates,
+    """each step runs one instruction: R1 rises by one each ADD, R15 alternates,
     sequence by one, cycle_count by the step's cycles."""
     with Aes() as aes:
         stub = stopped_in_loop(aes)
@@ -258,7 +259,8 @@ def test_steps():
 
 
 def test_reset():
-    """4.4a (b): Reset leaves the ARM at the reset vector in SVC mode, the latch set, RAM kept."""
+    """Reset leaves the ARM at the reset vector in SVC mode, the latch set, RAM kept."""
+    need_rom()  # Before the ROM is read: without one, the test skips and says why.
     rom = Path(ROM).read_bytes()
     with Aes() as aes:
         stub = stopped_in_loop(aes)
@@ -272,8 +274,9 @@ def test_reset():
 
 
 def test_p_ending_in_a_pause_restarts():
-    """4.4a (c), OI-42: P set and cleared by the host while the ARM is stopped restarts it at
+    """P set and cleared by the host while the ARM is stopped restarts it at
     once: before it runs again, the latch is set and its next instruction is the reset entry."""
+    need_rom()  # Before the ROM is read: without one, the test skips and says why.
     rom = Path(ROM).read_bytes()
     with Aes() as aes:
         stub = stopped_in_loop(aes)
@@ -290,7 +293,7 @@ def test_p_ending_in_a_pause_restarts():
     assert now["R15"] == 0 and now["PSR"] & 0x0C000003 == 0x0C000003
 
 
-# Breakpoints and watchpoints (step 4.4b; design 4.1). The AES runs only while the host does
+# Breakpoints and watchpoints (docs/user-guide.md, "The debugger"). The AES runs only while the host does
 # (SRC, CoprocessorDebuggerAdapter.hpp: a Run with the host stopped is refused), so the host
 # runs freely while the AES is run to its next stop.
 STORE_LOOP = [0xE3A02B48,  # MOV R2,#&12000 (&48 rotated right by 22), above 64 KB
@@ -331,8 +334,9 @@ def started(aes, program):
 
 
 def test_breakpoints():
-    """4.4b (a), (b), (c), (e): set while running, it stops before the instruction; Run steps
-    over it once and it stops on the next pass; deleted while paused, it stops nothing."""
+    """Set while running, a breakpoint stops before the instruction; Run steps over it once
+    and it stops on the next pass; deleted while paused, it stops nothing (docs/user-guide.md,
+    "Breakpoints and watchpoints")."""
     with Aes() as aes:
         stub = started(aes, LOOP)
         with host_running(aes):
@@ -354,7 +358,7 @@ def test_breakpoints():
 
 
 def test_watchpoint_above_64k():
-    """4.4b (d): a write watchpoint at &12000 stops the AES after the STR, R15 at the next
+    """a write watchpoint at &12000 stops the AES after the STR, R15 at the next
     instruction; one at &2000, the address cut to 16 bits, never does."""
     with Aes() as aes:
         stub = started(aes, STORE_LOOP)

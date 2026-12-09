@@ -12,18 +12,19 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # aes_host.py, drives a Beebium server with the plugin, for the Python tests
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """Drives the AES from the BBC's side, in a real Beebium server, for the server tests.
 
 R2, R3 and R4 are read from Beebium's Tube trace, which records what each side put on the chip.
-The trace leaves out R1 (seen 1 Nov 2026; notes/beebium-issues/). So text is taken at the host's
+The trace leaves out R1 (seen 1 Nov 2026). So text is taken at the host's
 OSWRCH vector, and host-to-parasite R1 bytes at the host's own store. Nothing here is evidence
-of what an AES does (CLAUDE.md, the clean-room rule).
+of what an AES does: emulator output never is.
 """
 import hashlib
 import os
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -132,6 +133,23 @@ PROMPT = bytes(int(byte) for byte in FACTS.get("prompt_bytes", "").split())
 PROMPT_CELLS = bytes(b & 0x7F for b in PROMPT)
 
 
+# The test disc that ships with the plugin (Beebium #316): AESTESTS's programs and AsTAK1t, all
+# AESulator's own work, under the plugin's licence. The plugin's README lists what it holds.
+TEST_DISC = PLUGIN_FOLDER / "tests" / "discs" / "aes_test_programs.ssd"
+TEST_DISC_SHA1 = "823a82da"
+
+
+def copy_test_disc(folder):
+    """The test disc only ever runs as a copy, with its hash checked first, so it never changes."""
+    if not TEST_DISC.is_file():
+        missing(f"no test disc at {TEST_DISC}")
+    assert sha1(TEST_DISC).startswith(TEST_DISC_SHA1), f"{TEST_DISC} is not the test disc"
+    copy = Path(folder) / TEST_DISC.name
+    shutil.copyfile(TEST_DISC, copy)
+    copy.chmod(0o644)
+    return copy
+
+
 def expected_banner(ram_mb=4):
     """The banner's words for this ROM and RAM size, as RomCheck.hpp's expected_banner_words
     makes them: the ROM's bytes from the facts file's banner_at up to the NUL, then the size in
@@ -191,8 +209,8 @@ class Wire:
 
 
 def calls_on_r2(stream):
-    """Splits what the parasite wrote on R2 into calls, by the lengths in notes/test-specs.md
-    1.1 (DOC, AN pp.22-25; SRC). A wrong length shows as an unknown command or a short call."""
+    """Splits what the parasite wrote on R2 into calls, by the lengths
+    AN004 and the Executive give (DOC, AN pp.22-25; SRC, Kernel). A wrong length shows as an unknown command or a short call."""
     calls, at = [], 0
 
     def until_cr(start):
@@ -305,7 +323,7 @@ LIMIT_OF_WORDS = 14  # USER, 1 Nov 2026: of code, typed at once. The stop word a
 
 
 class Aes:
-    """A fresh machine: a new server for each fresh boot (Break is not one, acceptance suite)."""
+    """A fresh machine: a new server for each fresh boot (Break is not one)."""
 
     def __init__(self, disc=None, disc1=None, settings=(), start_stopped=False, tube_log=None,
                  log_build=True, adfs=False, hard_disc=None):
@@ -313,7 +331,7 @@ class Aes:
         log_build=False asks the ordinary plugin, to show that it writes none."""
         need_rom()
         self.args = ["--fdc", "acorn-1770", "--sideways", f"slot=14:type=rom:image={DFS}"]
-        if adfs:  # Below DFS, so DFS is still the filing system at boot (DOC, profile host.model).
+        if adfs:  # Below DFS, so DFS is still the filing system at boot.
             self.args += ["--sideways", f"slot=13:type=rom:image={ROMS / 'acorn-adfs_1_30.rom'}"]
         if hard_disc:  # DOC, Beebium cli.md.
             self.args += ["--acorn-scsi", "--scsi-hdd", f"scsi-id=0:image={hard_disc}"]
@@ -458,5 +476,5 @@ class Aes:
 
 
 def registers(text):
-    """The Executive's register dump (notes/test-specs.md 3.2), as {number: value}."""
+    """The Executive's register dump (SRC, Middle), as {number: value}."""
     return {int(n): int(v, 16) for n, v in re.findall(r"R(\d+) *= ([0-9A-F]{8})", text)}

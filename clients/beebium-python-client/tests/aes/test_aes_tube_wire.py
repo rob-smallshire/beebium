@@ -12,11 +12,11 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # test_aes_tube_wire.py, tests the Tube conversation on the wire
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """What the Tube carries, through the real Executive and a real BBC host.
 
-Expected values are notes/test-specs.md's, from AN004, UTIL and the Executive source, read
+Expected values come from AN004, UTIL and the Executive source, read
 before any of these ran. Nothing comes from a run or from Beebium. The small ARM word lists are
 typed at the A* prompt with the Executive's own MemoryA, and the 6502 bytes are poked into the
 host: no disc, no file, nothing built for the AES. A run here is not evidence of what an AES
@@ -81,7 +81,7 @@ def test_typing_at_the_prompt_gets_a_new_prompt():
         assert text.endswith(PROMPT.decode("latin-1"))
 
 
-# Section 1.4 and two rows of section 1.5.
+# The start: the banner, then what the host sends after it.
 def test_start_up_banner_then_zero():
     """AN p.28; ROM file at &1938; Super1:192, 215-246: the banner, then one zero byte."""
     with Aes(start_stopped=True) as aes:
@@ -95,7 +95,7 @@ def test_start_up_banner_then_zero():
 
 
 def test_start_up_byte_80_is_ignored():
-    """Section 1.5 (source over AN p.28, ROM read at &19D4): the host's type 4 and &80 start
+    """The source over AN p.28 (ROM read at &19D4): the host's type 4 and &80 start
     nothing, and OSBYTE 253 follows (Super1:250-257). AN's reading would run BASIC's bytes as
     ARM code and no prompt could appear. The trace is read every emulated millisecond, because the
     language copy overruns the ring at the usual rate, so "first" here means first from the boot."""
@@ -119,10 +119,10 @@ def test_language_copy_arrives_whole(tmp_path):
     assert saved(disc, "LANG") == (ROMS / "bbc-basic_2.rom").read_bytes()
 
 
-# Section 1.1, the calls the Executive makes for itself.
+# The calls the Executive makes for itself.
 def test_prompt_conversation():
     """Kernel:885-891 for OSCLI, stars stripped by CLIA (Super1); Super1:372-393, Middle:155-164:
-    OSBYTE &87, &EC, 3, &D9, then OSRDCH. Lengths and reply counts as section 1.1."""
+    OSBYTE &87, &EC, 3, &D9, then OSRDCH. Lengths and reply counts as AN pp.22-24 and Kernel give them."""
     with Aes() as aes:
         aes.boot()
         aes.command("*FX 0")
@@ -152,7 +152,7 @@ def test_osrdch_and_echo():
 
 def test_exit_reads_the_time():
     """AN p.23, Kernel:336-373; Super1:283-287: OSWORD 1 is &08, &01, 0 out, 5 back; 5 bytes
-    come back; `Finished after` and the prompt follow (notes/test-specs.md 3.2). Only once a
+    come back; `Finished after` and the prompt follow (Super1:283-293). Only once a
     program has run: START is -1 until GO sets it (SRC, Kernel:799, Middle:120-122, Super1:289-293),
     so a QUIT before any GO reads the time and prints nothing."""
     with Aes() as aes:
@@ -165,7 +165,7 @@ def test_exit_reads_the_time():
         assert re.search(r"\n\r" + re.escape(fact("text.finished")) + r" [0-9., a-z]* sec\.\n\r", text), repr(text)
 
 
-# Section 1.3.
+# Escape.
 def test_escape_through_r1():
     """AN p.25; Kernel:901-908: R1 byte with bit 7 set enters the handler; ReadLine returns C
     set and the supervisor acknowledges with OSBYTE &7E, then prints Escape (Middle:574-578)."""
@@ -249,7 +249,7 @@ def test_host_error_through_r4_and_r2():
 @pytest.mark.parametrize("size", [1, 255, 256, 257, 1000])
 def test_file_in_and_out(tmp_path, size):
     """AN pp.26-27; Kernel:962-1003: R4 type, claimer, 4 address bytes high first, sync; data on
-    R3 under FIQ; type 5 releases. Load then save back, at the edges in notes/tube-coverage.md."""
+    R3 under FIQ; type 5 releases. Load then save back, at the edges of a 256-byte block."""
     disc = scratch_disc(tmp_path, size)
     with Aes(disc=disc) as aes:
         aes.boot()
@@ -278,9 +278,9 @@ def test_low_address_load_changes_nothing(tmp_path):
 
 
 def test_type_6_real_loop():
-    """Item 6 of the brief. A host that only reads, as AN p.9, against FIQP6 (Kernel:1006-1017),
+    """A host that only reads, as AN p.9, against FIQP6 (Kernel:1006-1017),
     which waits on bit 7 of R3STAT before sending. Expected: the ROM's first 256 bytes (AN p.27)
-    and, section 1.5, 257 writes to R3 and none to R4 (source, over AN's R4DATA at the end)."""
+    and 257 writes to R3 and none to R4 (the source, over AN's R4DATA at the end)."""
     code = bytes([0xA9, 0xD0, 0x20, 0x06, 0x04, 0x90, 0xF9,
                   0xA2, 0x00, 0xA0, HOST_BLOCK >> 8, 0xA9, 0x06, 0x20, 0x06, 0x04])
     wait_at = HOST_STUB + len(code) + 9 + 2 + 11 + 5 + 1
@@ -308,9 +308,9 @@ def test_type_6_real_loop():
         assert bytes(aes.bbc.memory.address.peek[HOST_PAGE:HOST_PAGE + 256]) == rom_bytes()[:256]
 
 
-# Section 1.5, the rows that need the ARM to make a call. Typed with MemoryA at the prompt.
+# Where the source and AN004 differ, in calls the ARM makes. Typed with MemoryA at the prompt.
 def test_osbyte_82_83_84_go_to_the_host():
-    """Section 1.5, source over AN p.22 (Kernel:278-331): each is &06, X, Y, A on the wire. The
+    """The source over AN p.22 (Kernel:278-331): each is &06, X, Y, A on the wire. The
     undefined word at the end gives the Executive's register dump, and the prompt."""
     with Aes() as aes:
         aes.boot()
@@ -332,7 +332,7 @@ def test_osbyte_82_83_84_go_to_the_host():
 
 
 def test_osfile_reply_is_not_masked(tmp_path):
-    """Section 1.5, source over AN p.24 (Kernel:394-396): a host reply &81 reaches R0 whole. The
+    """The source over AN p.24 (Kernel:394-396): a host reply &81 reaches R0 whole. The
     host's FILEV is pointed at LDA #&81, RTS, because no filing system sends bit 7."""
     disc = scratch_disc(tmp_path, 16)
     with Aes(disc=disc) as aes:
@@ -400,7 +400,7 @@ def test_transfer_reaches_file_and_args(tmp_path):
     assert saved(disc, "C100") == pattern(100)
 
 
-# Item 4: the exception tests that need the Tube.
+# The exception tests that need the Tube.
 def report_of(text, message):
     match = re.search(message + r"([0-9A-F]{8})\n\r" + re.escape(fact("text.dump")), text)
     assert match, repr(text)
@@ -408,7 +408,7 @@ def report_of(text, message):
 
 
 def test_undefined_to_the_screen():
-    """SW 3.6; notes/test-specs.md 3.2: InitStore's default is &EE000000 (SRC, Super1 HELP), GO
+    """SW 3.6; DOC, UTIL: InitStore's default is &EE000000 (SRC, Super1 HELP), GO
     runs it at &1000 (DOC, UTIL), the report gives R14 = &1004 in its low bits, USR, and the way
     out is OSWORD 1, `Finished after` and the prompt."""
     with Aes() as aes:
@@ -423,7 +423,7 @@ def test_undefined_to_the_screen():
 
 
 def test_address_exception_to_the_screen():
-    """SW 3.2; notes/test-specs.md 3.2: Memory at &4000000 makes the ROM's first load of the word
+    """SW 3.2; DOC, UTIL: Memory at &4000000 makes the ROM's first load of the word
     fault (SRC, Super1 MEMP1; found in the ROM file, where the first is E499A000, the post-indexed
     form, offset 0). R14 = that word + 8, USR, R9 the address. With offset 0 writeback would leave
     R9 the same, so this shows the address, not adx.base_writeback."""
@@ -439,3 +439,4 @@ def test_address_exception_to_the_screen():
         assert r14 & 0x3FFFFFC == at + 8 and r14 & 3 == 0
         assert registers(text)[9] == 0x4000000
         assert fact("text.finished") + " " in text
+

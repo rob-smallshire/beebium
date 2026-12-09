@@ -12,7 +12,7 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # conftest.py, what every Python test shares
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """What every test here shares: the paths the AES tests read, from Beebium's own test options, and
 a plain skip when the server or the host's ROMs are missing. Beebium's own conftest.py gives every

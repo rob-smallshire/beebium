@@ -12,13 +12,13 @@
 
 # AESulator: the Acorn ARM Evaluation System, a Beebium plugin.
 # test_aes_tube_cover_io.py, tests the OSWORD and file Tube calls
-# version 2.0.0, 20 November 2026.
+# version 2.3.1, 9 December 2026.
 
 """The rest of the SWI index and Tube tables that typed words can reach.
 
 The owner agreed this way (USER, 1 Nov 2026): up to 14 words of code, typed at once at A* with the
 Executive's own MemoryA. The stop word and data words do not count. Each word is written out with its meaning, and aes_host.decode checks the two agree,
-from the manual's bit fields. Expected values come from notes/test-specs.md, UTIL, AN004, the
+from the manual's bit fields. Expected values come from UTIL, AN004, the
 Executive source or the ROM's bytes, never from a run. A run here is not evidence of an AES.
 """
 import pytest
@@ -29,7 +29,7 @@ from cover_support import (BLOCK, CLOSE_R7, C_FLAG, OPEN_INPUT, OPEN_UPDATE, PRO
                            disc_with, on_disc, pattern)
 
 
-# OSWORD: every count in Kernel:374-379 (notes/test-specs.md 1.1).
+# OSWORD: every count in Kernel:374-379 (SRC).
 COUNTS = {2: (5, 0), 3: (0, 5), 4: (5, 0), 7: (8, 0), 8: (14, 0), 9: (4, 5), 10: (1, 9), 11: (1, 5),
           12: (5, 0), 13: (0, 8), 14: (1, 24), 15: (32, 0), 16: (16, 1), 17: (13, 13), 18: (0, 128),
           19: (4, 4), 20: (128, 128)}
@@ -91,7 +91,7 @@ def test_osword_5_and_6_reach_host_memory():
 
 def test_osword_0_never_crosses_and_16_each_way_and_callers_counts():
     """DOC, UTIL 2.4.8; Kernel:332-333: Word 0 does nothing. Kernel: &15 to &7F are 16 and 16;
-    &80 up take their counts from the block's first two bytes (notes/test-specs.md 1.1)."""
+    &80 up take their counts from the block's first two bytes (SRC, Kernel:374-379)."""
     with Aes() as aes:
         aes.boot()
         aes.poke(0x2100, [0x00000000])  # data: counts 0 and 0
@@ -155,7 +155,7 @@ def test_bget_bput_close(tmp_path):
 
 
 def test_bget_reply_bytes(tmp_path):
-    """SRC, our DFS 2.26 disassembly (notes/evidence/dfs226-tube-host.md, &052D, &053A): OSBGET's
+    """SRC, DFS 2.26's Tube code, disassembled (&052D, &053A): OSBGET's
     first reply byte has C, end of file, in bit 7 and the data byte shifted right in bits 0-6; the
     second is the data byte. AN p.24 (DOC) agrees on bit 7 and the second byte. Bytes with bit 0
     and bit 7 set, then end of file. The ARM gets R0 = byte, C = end of file (UTIL 2.4.11)."""
@@ -277,7 +277,7 @@ def test_osbyte_9d_has_no_reply(tmp_path):
 
 # Files, buffered: handles 256 up, worked in ARM memory.
 def test_buffered_bget_args_and_eof_stay_local(tmp_path):
-    """Spec 1.2; DOC, UTIL 2.4.11; Kernel:293-308, 401-417, BGet above: no &0E, no OSBYTE &7F on the
+    """DOC, UTIL 2.4.11; Kernel:293-308, 401-417, BGet above: no &0E, no OSBYTE &7F on the
     wire, and of OSARGS only Open's own. PTR reads 2; at the end, OSBYTE &7F gives -1 in R1."""
     disc = disc_with(tmp_path, "D2", 2)
     with Aes(disc=disc) as aes:
@@ -303,7 +303,7 @@ def test_buffered_bget_args_and_eof_stay_local(tmp_path):
 
 
 def test_buffered_bput_writes_on_close(tmp_path):
-    """Spec 1.2; DOC, UTIL 2.4.12, 2.4.14; Kernel, SBPUTB, SOPEN: no &10 on the wire, the handle
+    """DOC, UTIL 2.4.12, 2.4.14; Kernel, SBPUTB, SOPEN: no &10 on the wire, the handle
     is 257 up, and closing puts the two bytes in the file."""
     disc = disc_with(tmp_path, "D1", 1)
     with Aes(disc=disc) as aes:
