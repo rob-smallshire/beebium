@@ -1,6 +1,6 @@
 {
   "name": "@beebium/client",
-  "version": "0.25.2",
+  "version": "0.25.3",
   "description": "TypeScript client for the Beebium BBC Micro emulator",
   "type": "module",
   "main": "dist/index.js",
