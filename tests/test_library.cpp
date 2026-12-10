@@ -510,7 +510,8 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
     std::vector<std::string> ids;
     for (const auto& item : items) ids.push_back(item.id);
     std::sort(ids.begin(), ids.end());
-    CHECK(ids == std::vector<std::string>{"acorn-aes-disc-1-twin-and-assemblers",
+    CHECK(ids == std::vector<std::string>{"acorn-65c102-turbo-support-disc",
+                                          "acorn-aes-disc-1-twin-and-assemblers",
                                           "acorn-aes-disc-2-utilities-1",
                                           "acorn-aes-disc-3-basic-and-utilities-2",
                                           "acorn-aes-disc-4-cambridge-lisp",

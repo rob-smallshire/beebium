@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "acorn-65c102-turbo-support-disc.ssd",
+  "sha1": "03bfe9e860ecc6117f2e78771c4e301751269055",
+  "title": "65C102 Co-processor Support Disc",
+  "publisher": "Acorn",
+  "date": "1986",
+  "description": "The support disc Acorn supplied with the Master Turbo, the 65C102 co-processor board: Hi-BASIC (BASIC IV at &B800) and Hi-EDIT to run in the second processor, and a printer buffer. With the Tube on, *HIbasic and *HIedit from the prompt start them; on a Master, *DISC first, as its ADFS is the filing system at Break. *Buffer installs the printer buffer on a Master; it does nothing on a Model B.",
+  "keywords": ["Master Turbo", "65C102", "co-processor", "Hi-BASIC", "Hi-EDIT", "printer buffer", "Tube"],
+  "source": "Posted on stardot by MartinB in the thread 'HiBasic and other programs for coprocessors' (post 142455, attachment 23303), July 2016; copied from there by Beebium's owner.",
+  "licence": "Acorn's software; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "coprocessor_family": "6502"
+  },
+  "notes": "Disc title 2201,181-01; boot option 0. Tested through the Python client on master-128-65c102-copro (after *DISC, without Shift-Break, which on that machine starts an ADFS boot from the DFS floppy and does not reach the prompt) and on model-b-disc-65c02-copro. *HIbasic: PRINT HIMEM gave 47104 and PRINT ~PAGE 800, and REPORT gave \"(C)1984 Acorn\", BASIC IV's, on both. *HIedit: Edit's status line came up, \"Insert TAB cols Original\" on the Model B and \"Over TAB cols Original\" on the Master. *Buffer (load and execution address &0003DD00) printed nothing on either. On the Master it loaded into the host at &DD00 and pointed INSV, REMV and CNPV at &0E46, &0E91 and &0E00, and *FX5,1 then VDU 2,65,66,67,3 returned to the prompt with no printer attached. On the Model B the host's INSV, REMV and CNPV were unchanged and neither the host nor the second processor held the program at &DD00, so it installs nothing there. Printing to a real printer through the buffer was not tried. HIbasic is the \"HiBASIC 4.01, 3 bytes short\" image that Toby Lobster's BBC Micro ROM Library lists as coming from this disc (https://tobylobster.github.io/rom_library/)."
+}
