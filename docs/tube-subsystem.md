@@ -55,6 +55,9 @@ ADFS 1.30 as the default filing system (the AES system discs are ADFS) and
 the 1770 DFS beside it, and `master-128-aes-copro` on a Master 128's external Tube,
 where the AES's own box was cabled (not the internal one).
 
+How a user gets going with any of them, preset by preset, is
+`coprocessors-getting-started.md`.
+
 A coprocessor is not special to `start`: it is an extension, and every
 subcommand that runs the machine builds it through the one shared
 `assemble_machine` and drives it through the one shared `step_emulation` (see

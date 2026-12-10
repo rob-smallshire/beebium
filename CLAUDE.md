@@ -251,6 +251,7 @@ Two controllers for the Model B's FDC socket, chosen with `--fdc`:
 - `lifecycle-management.md` - Connection liveness (heartbeat, graceful/crash/unreachable), client teardown, window/server shutdown, and the rules behind them
 - `screen-text-library.md` - Reading text off the screen: the standalone recognition library and its CLI
 - `tube-subsystem.md` - The Tube as built: hardware reference, the coprocessor contract in summary, execution, debugger, plugins and firmware
+- `coprocessors-getting-started.md` - The user's path through the coprocessors (#52): the presets, library discs by id, where BASIC runs and Hi-BASIC by `*FX142`, the 65C102 support disc, the AES's `A*` prompt and its six discs, and how to get out
 - `tube-coprocessor-contract.md` - The normative coprocessor contract and the step-by-step record of the architecture programme
 - `coprocessor-extension-guide.md` - How to add a new coprocessor (Z80, 6809, NS32016, 80186...) as a plugin
 - `emulation-thread-ownership.md` - Who owns emulated state and how a service or extension reaches it safely from a gRPC thread: the pause/quiesce primitive, the busy scope, and the TSan witnesses that enforce it
