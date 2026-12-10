@@ -233,9 +233,10 @@ struct MemorySectionView: View {
 
     /// The MOS ROM control, heading the Memory section above the sideways banks:
     /// the MOS the machine will boot with -- its title over its file name, the
-    /// file name alone when the server does not recognise the image -- with a
-    /// Library picker of the shipped MOS ROMs (spec 5.10, #297), Browse for
-    /// another ROM image, and Use Default to put the preset's MOS back.
+    /// file name alone when the server does not recognise the image. It is built
+    /// like the sideways rows beneath it (spec 5.8): one three-dots action menu
+    /// at the row's end, holding Browse for ROM image…, Library (the #330 picker
+    /// with its withheld line, spec 5.10) and Use Default, in that order.
     private var mosControl: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(mosSchema?.label.isEmpty == false ? mosSchema!.label : "MOS ROM")
@@ -252,12 +253,7 @@ struct MemorySectionView: View {
                         .help("Changed from the preset's MOS ROM")
                 }
 
-                Button("Browse…") { browseForMos() }
-
-                mosLibraryMenu
-
-                Button("Use Default") { draft.mosImageUri = originalDraft.mosImageUri }
-                    .disabled(!mosChanged)
+                mosActionsMenu
             }
             .frame(maxWidth: 420, alignment: .leading)
 
@@ -266,6 +262,22 @@ struct MemorySectionView: View {
                 .foregroundColor(.secondary)
 
             DiagnosticLabels(diagnostics: diagnostics.atPath("/mos_image_uri"))
+        }
+    }
+
+    /// The MOS row's three-dots action menu (spec 5.8): Browse for a ROM image,
+    /// the Library picker (spec 5.10, #330, with its "N more need hardware..."
+    /// line), then Use Default. Use Default stands where a sideways row's Clear
+    /// stands -- it is the MOS row's way of emptying the user's choice -- and is
+    /// disabled until the MOS has been changed from the preset. No Clear, no Copy
+    /// Path: the MOS always has a value (its default), so there is nothing to
+    /// clear and no useful path to copy.
+    private var mosActionsMenu: some View {
+        romActionMenu(help: "Image actions for the MOS ROM") {
+            Button("Browse for ROM image…") { browseForMos() }
+            mosLibraryMenu
+            Button("Use Default") { draft.mosImageUri = originalDraft.mosImageUri }
+                .disabled(!mosChanged)
         }
     }
 
@@ -337,7 +349,6 @@ struct MemorySectionView: View {
             }
             withheldLine(withheld)
         }
-        .fixedSize()
     }
 
     private func mosLibraryButton(_ item: LibraryEntry) -> some View {
@@ -571,9 +582,24 @@ struct MemorySectionView: View {
               : "Write-protect this sideways RAM")
     }
 
+    /// The three-dots action control that sits at the end of the MOS row and
+    /// every sideways row (spec 5.8, 5.10): an ellipsis menu holding that row's
+    /// image actions. The chrome -- the icon, the borderless style, the sizing --
+    /// is shared here so the MOS row is built like the sideways rows rather than
+    /// as a second copy; only the menu items differ by row.
+    private func romActionMenu<Content: View>(help: String,
+                                              @ViewBuilder content: () -> Content) -> some View {
+        Menu(content: content) {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(help)
+    }
+
     private func actionsMenu(_ row: SidewaysSocketEditor.Row, caps: [String]) -> some View {
         let setPart = romSetPart(row)
-        return Menu {
+        return romActionMenu(help: "Image actions for this socket") {
             if caps.contains("write_protect") && row.content.kind == .ram {
                 Toggle("Write-Protect", isOn: Binding(
                     get: { row.content.writeProtected },
@@ -615,12 +641,7 @@ struct MemorySectionView: View {
                 Divider()
                 Button("Revert to Default") { revert(row) }
             }
-        } label: {
-            Image(systemName: "ellipsis.circle")
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("Image actions for this socket")
     }
 
     /// The text for a socket row's content. A set part shows the set's title on
