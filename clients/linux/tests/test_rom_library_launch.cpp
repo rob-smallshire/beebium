@@ -192,9 +192,15 @@ TEST_CASE("A real Master 128's MOS chosen from the library is carried by its id 
     auto f = configure(executable_filepath, QStringLiteral("master-128"));
     auto* memory = f->section<MemorySection>();
     REQUIRE(wait_until([&] { return !f->dialog->rom_library().empty(); }, std::chrono::seconds(30)));
-    std::unique_ptr<QMenu> menu(memory->mos_library_menu());
+    std::unique_ptr<QMenu> mos(memory->mos_menu());
+    QAction* library = find_action(mos.get(), QStringLiteral("Library"));
+    REQUIRE(library);
+    QMenu* menu = library->menu();
     QStringList titles;
     for (QAction* action : menu->actions()) {
+        if (action->isSeparator() || !action->isEnabled() || action->text().endsWith(QStringLiteral("..."))) {
+            continue;  // the withheld count, not a ROM
+        }
         titles << action->text();
         const RomLibraryItem* offered = nullptr;
         for (const auto& rom : f->dialog->rom_library()) {
@@ -204,13 +210,14 @@ TEST_CASE("A real Master 128's MOS chosen from the library is carried by its id 
         CHECK(offered->socket == QStringLiteral("mos"));
     }
     REQUIRE(titles.contains(QStringLiteral("Acorn MOS 3.50")));
-    find_action(menu.get(), QStringLiteral("Acorn MOS 3.50"))->trigger();
+    find_action(menu, QStringLiteral("Acorn MOS 3.50"))->trigger();
     CHECK(f->dialog->draft().get("/mos_image_uri") == ordered_json("acorn-mos_3_50"));
     CHECK(memory->mos_title()->text() == QStringLiteral("Acorn MOS 3.50"));
     REQUIRE(wait_until([&] { return f->dialog->create_button()->isEnabled(); }, std::chrono::seconds(30)));
     CHECK(f->dialog->diagnostics().empty());
     // The fitted MOS is not offered; Use Default puts it back.
     CHECK_FALSE(titles.contains(QStringLiteral("Acorn MOS 3.20")));
-    memory->mos_default()->click();
+    std::unique_ptr<QMenu> again(memory->mos_menu());
+    find_action(again.get(), QStringLiteral("Use Default"))->trigger();
     CHECK_FALSE(f->dialog->draft().changed("/mos_image_uri"));
 }

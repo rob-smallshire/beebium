@@ -266,6 +266,24 @@ QAction* action(QMenu* menu, const QString& text) {
     return nullptr;
 }
 
+// The MOS row's menu item by its text, in the menu as its "..." opens it now.
+void choose_mos(MemorySection* memory, const QString& text) {
+    std::unique_ptr<QMenu> menu(memory->mos_menu());
+    QAction* item = action(menu.get(), text);
+    REQUIRE(item);
+    REQUIRE(item->isEnabled());
+    item->trigger();
+}
+
+bool mos_item_enabled(MemorySection* memory, const QString& text) {
+    std::unique_ptr<QMenu> menu(memory->mos_menu());
+    QAction* item = action(menu.get(), text);
+    return item && item->isEnabled();
+}
+
+const QString MOS_BROWSE = QStringLiteral("Browse for ROM Image...");
+const QString USE_DEFAULT = QStringLiteral("Use Default");
+
 }  // namespace
 
 TEST_CASE("Memory lists the sockets highest priority first, each image by its title",
@@ -789,13 +807,39 @@ TEST_CASE("Memory shows the MOS ROM first, above the sideways banks, by name fro
     // Unrecognised: the file name alone.
     CHECK_FALSE(memory->mos_caption()->isVisibleTo(memory));
     // As the preset has it: nothing to go back to.
-    CHECK_FALSE(memory->mos_default()->isEnabled());
+    CHECK_FALSE(mos_item_enabled(memory, USE_DEFAULT));
     bool headed = false;
     for (QLabel* label : memory->findChildren<QLabel*>()) {
         headed = headed || label->text() == QStringLiteral("MOS ROM");
     }
     CHECK(headed);
     CHECK_FALSE(f.section_names().contains(QStringLiteral("Memory •")));
+}
+
+TEST_CASE("The MOS row has the sideways rows' one action control: Browse, Library, Use Default",
+          "[configuration][memory][mos]") {
+    auto document = model_b_with_disc();
+    document["mos_image_uri"] = "acorn-mos_1_20.rom";
+    ConfigurationFixture f(document);
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(memory->row_count() > 0);
+    // The same control as a sideways row's, and no buttons beside it.
+    REQUIRE(memory->mos_actions());
+    CHECK(memory->mos_actions()->isVisibleTo(memory));
+    CHECK(memory->mos_actions()->text() == memory->row_actions(0)->text());
+    CHECK(memory->mos_actions()->accessibleName() == memory->row_actions(0)->accessibleName());
+    CHECK(memory->mos_actions()->parentWidget()->findChildren<QPushButton*>().isEmpty());
+    std::unique_ptr<QMenu> menu(memory->mos_menu());
+    QStringList texts;
+    for (QAction* a : menu->actions()) {
+        texts << (a->isSeparator() ? QStringLiteral("-") : a->text());
+    }
+    // Use Default where a sideways row has Clear; no Clear, no Copy Path.
+    CHECK(texts == QStringList({MOS_BROWSE, QStringLiteral("Library"), USE_DEFAULT}));
+    CHECK(action(menu.get(), QStringLiteral("Library"))->menu());
+    // As the preset has it: nothing to go back to, and the tooltip names it.
+    CHECK_FALSE(action(menu.get(), USE_DEFAULT)->isEnabled());
+    CHECK(action(menu.get(), USE_DEFAULT)->toolTip() == QStringLiteral("acorn-mos_1_20.rom"));
 }
 
 TEST_CASE("A MOS ROM chosen from a file is written as its path; Use Default puts the preset's back",
@@ -806,17 +850,16 @@ TEST_CASE("A MOS ROM chosen from a file is written as its path; Use Default puts
     auto* memory = f.section<MemorySection>();
     const int before = f.resolutions;
     f.answer = QStringLiteral("/home/me/roms/My MOS.rom");
-    memory->mos_browse()->click();
+    choose_mos(memory, MOS_BROWSE);
     CHECK(f.dialog->draft().get("/mos_image_uri") == ordered_json("/home/me/roms/My MOS.rom"));
     CHECK(memory->mos_title()->text() == QStringLiteral("My MOS.rom"));
     CHECK_FALSE(memory->mos_caption()->isVisibleTo(memory));
     CHECK(memory->mos_title()->toolTip() == QStringLiteral("/home/me/roms/My MOS.rom"));
     REQUIRE(wait_until([&] { return f.resolutions > before; }));
     CHECK(f.section_names().contains(QStringLiteral("Memory •")));
-    REQUIRE(memory->mos_default()->isEnabled());
-    memory->mos_default()->click();
+    choose_mos(memory, USE_DEFAULT);
     CHECK(f.dialog->draft().get("/mos_image_uri") == ordered_json("acorn-mos_1_20.rom"));
-    CHECK_FALSE(memory->mos_default()->isEnabled());
+    CHECK_FALSE(mos_item_enabled(memory, USE_DEFAULT));
     CHECK_FALSE(f.section_names().contains(QStringLiteral("Memory •")));
 }
 
@@ -836,7 +879,7 @@ TEST_CASE("A MOS ROM the server recognises shows its title over its file name",
     CHECK(memory->mos_caption()->text() == QStringLiteral("acorn-mos_3_20.rom"));
     // A file chosen: its title over its own name, its path the tooltip.
     f.answer = QStringLiteral("/home/me/roms/mos350.rom");
-    memory->mos_browse()->click();
+    choose_mos(memory, MOS_BROWSE);
     REQUIRE(wait_until([&] { return memory->mos_title()->text() == QStringLiteral("Acorn MOS 3.50"); }));
     CHECK(memory->mos_caption()->text() == QStringLiteral("mos350.rom"));
     CHECK(memory->mos_title()->toolTip() == QStringLiteral("/home/me/roms/mos350.rom"));
@@ -847,7 +890,7 @@ TEST_CASE("A cancelled MOS ROM Browse leaves the draft as it was", "[configurati
     document["mos_image_uri"] = "acorn-mos_1_20.rom";
     ConfigurationFixture f(document);
     auto* memory = f.section<MemorySection>();
-    memory->mos_browse()->click();  // no answer: cancelled
+    choose_mos(memory, MOS_BROWSE);  // no answer: cancelled
     CHECK(f.dialog->draft().get("/mos_image_uri") == ordered_json("acorn-mos_1_20.rom"));
 }
 
@@ -859,11 +902,10 @@ TEST_CASE("A preset's own MOS ROM is its default, though not the model's", "[con
     auto* memory = f.section<MemorySection>();
     CHECK(memory->mos_title()->text() == QStringLiteral("acorn-mos_3_50.rom"));
     // The preset's own MOS is its default, not the model's.
-    CHECK_FALSE(memory->mos_default()->isEnabled());
+    CHECK_FALSE(mos_item_enabled(memory, USE_DEFAULT));
     f.answer = QStringLiteral("/home/me/roms/My MOS.rom");
-    memory->mos_browse()->click();
-    REQUIRE(memory->mos_default()->isEnabled());
-    memory->mos_default()->click();
+    choose_mos(memory, MOS_BROWSE);
+    choose_mos(memory, USE_DEFAULT);
     CHECK(f.dialog->draft().get("/mos_image_uri") == ordered_json("acorn-mos_3_50.rom"));
     CHECK_FALSE(f.dialog->draft().changed("/mos_image_uri"));
 }
@@ -876,7 +918,7 @@ TEST_CASE("The MOS ROM's diagnostics show beneath it, verbatim", "[configuration
         "location": "MOS ROM", "message": "MOS ROM 'gone.rom' not found"}])");
     auto* memory = f.section<MemorySection>();
     f.answer = QStringLiteral("/home/me/roms/gone.rom");
-    memory->mos_browse()->click();
+    choose_mos(memory, MOS_BROWSE);
     REQUIRE(wait_until([&] { return !f.dialog->diagnostics().empty(); }));
     bool shown = false;
     for (QLabel* label : memory->findChildren<QLabel*>()) {
@@ -900,7 +942,7 @@ TEST_CASE("A model whose schema has no MOS ROM shows none", "[configuration][mem
     });
     auto* memory = f.section<MemorySection>();
     CHECK_FALSE(memory->mos_title()->isVisibleTo(memory));
-    CHECK_FALSE(memory->mos_browse()->isVisibleTo(memory));
+    CHECK_FALSE(memory->mos_actions()->isVisibleTo(memory));
 }
 
 namespace {
@@ -934,7 +976,7 @@ TEST_CASE("A Master's banks from its MOS follow a new MOS, their captions not cl
     f.resolved = master_128_with_mos("acorn-mos_3_50.rom", "acorn-dfs_2_45.rom", "acorn-terminal_1_20_mos_3_50.rom");
     f.answer = QStringLiteral("/home/me/roms/acorn-mos_3_50.rom");
     const int before = f.resolutions;
-    memory->mos_browse()->click();
+    choose_mos(memory, MOS_BROWSE);
     REQUIRE(wait_until([&] { return f.resolutions > before; }));
     REQUIRE(wait_until([&] {
         return memory->row_title(0)->text() == QStringLiteral("acorn-terminal_1_20_mos_3_50.rom");
@@ -1146,7 +1188,7 @@ TEST_CASE("The ROM library is listed for the draft being built, again when the m
     CHECK(f.listed.size() == 1);
     auto* memory = f.section<MemorySection>();
     f.answer = QStringLiteral("/home/me/roms/My MOS.rom");
-    memory->mos_browse()->click();
+    choose_mos(memory, MOS_BROWSE);
     REQUIRE(wait_until([&] { return f.listed.size() == 2; }));
     CHECK(f.listed.back()["mos_image_uri"] == ordered_json("/home/me/roms/My MOS.rom"));
     f.settle();
@@ -1288,8 +1330,8 @@ TEST_CASE("A slot's Library lists the machine's own ROMs, a separator, then the 
     CHECK(menu_layout(library) ==
           QStringList({QStringLiteral("House ROM"), QStringLiteral("-"), QStringLiteral("Logo 1.0e"),
                        QStringLiteral("View A3.0")}));
-    std::unique_ptr<QMenu> mos(memory->mos_library_menu());
-    CHECK(menu_layout(mos.get()) ==
+    std::unique_ptr<QMenu> mos(memory->mos_menu());
+    CHECK(menu_layout(submenu(mos.get(), QStringLiteral("Library"))) ==
           QStringList({QStringLiteral("House MOS"), QStringLiteral("-"), QStringLiteral("Acorn MOS 1.20")}));
 }
 
@@ -1330,9 +1372,9 @@ TEST_CASE("A slot's Library ends with a count of the ROMs other hardware would m
                        QStringLiteral("2 more need hardware not yet fitted...")}));
     CHECK(action(library, QStringLiteral("2 more need hardware not yet fitted..."))->isEnabled());
 
-    // The MOS picker by the same rule, for its own socket.
-    std::unique_ptr<QMenu> mos(memory->mos_library_menu());
-    CHECK(menu_layout(mos.get()) ==
+    // The MOS row's Library by the same rule, for its own socket.
+    std::unique_ptr<QMenu> mos(memory->mos_menu());
+    CHECK(menu_layout(submenu(mos.get(), QStringLiteral("Library"))) ==
           QStringList({QStringLiteral("Acorn MOS 1.20"), QStringLiteral("-"),
                        QStringLiteral("1 more needs hardware not yet fitted...")}));
 }
@@ -1347,8 +1389,8 @@ TEST_CASE("A Library with nothing withheld has no count line", "[configuration][
     std::unique_ptr<QMenu> menu(memory->row_menu(2));
     CHECK(menu_layout(submenu(menu.get(), QStringLiteral("Library"))) ==
           QStringList({QStringLiteral("Logo 1.0e"), QStringLiteral("View A3.0")}));
-    std::unique_ptr<QMenu> mos(memory->mos_library_menu());
-    CHECK(menu_layout(mos.get()) == QStringList({QStringLiteral("Acorn MOS 1.20")}));
+    std::unique_ptr<QMenu> mos(memory->mos_menu());
+    CHECK(menu_layout(submenu(mos.get(), QStringLiteral("Library"))) == QStringList({QStringLiteral("Acorn MOS 1.20")}));
 }
 
 TEST_CASE("With no ROM to offer, the Library still counts what other hardware would make fit",
@@ -1592,17 +1634,17 @@ TEST_CASE("The MOS field's Library offers the server's MOS ROMs by title, and ca
     });
     auto* memory = f.section<MemorySection>();
     REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
-    REQUIRE(memory->mos_library());
-    CHECK(memory->mos_library()->isVisibleTo(memory));
-    std::unique_ptr<QMenu> menu(memory->mos_library_menu());
-    CHECK(action_texts(menu.get()) == QStringList({QStringLiteral("Acorn MOS 1.20"), QStringLiteral("Acorn MOS 2.00")}));
-    QAction* chosen = action(menu.get(), QStringLiteral("Acorn MOS 2.00"));
+    std::unique_ptr<QMenu> mos(memory->mos_menu());
+    QMenu* menu = submenu(mos.get(), QStringLiteral("Library"));
+    REQUIRE(menu);
+    CHECK(action_texts(menu) == QStringList({QStringLiteral("Acorn MOS 1.20"), QStringLiteral("Acorn MOS 2.00")}));
+    QAction* chosen = action(menu, QStringLiteral("Acorn MOS 2.00"));
     CHECK(chosen->toolTip() == QStringLiteral("The American MOS."));
     chosen->trigger();
     CHECK(f.dialog->draft().get("/mos_image_uri") == ordered_json("acorn-mos_2_0"));
     CHECK(memory->mos_title()->text() == QStringLiteral("Acorn MOS 2.00"));
     CHECK_FALSE(memory->mos_caption()->isVisibleTo(memory));
-    CHECK(memory->mos_default()->isEnabled());
+    CHECK(mos_item_enabled(memory, USE_DEFAULT));
 }
 
 TEST_CASE("The MOS field's Library says so when it offers nothing", "[configuration][memory][mos][library]") {
@@ -1611,7 +1653,9 @@ TEST_CASE("The MOS field's Library says so when it offers nothing", "[configurat
     });
     auto* memory = f.section<MemorySection>();
     REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
-    std::unique_ptr<QMenu> menu(memory->mos_library_menu());
+    std::unique_ptr<QMenu> mos(memory->mos_menu());
+    QMenu* menu = submenu(mos.get(), QStringLiteral("Library"));
+    REQUIRE(menu);
     REQUIRE(menu->actions().size() == 1);
     CHECK(menu->actions().front()->text() == QStringLiteral("No library MOS ROMs for this machine"));
     CHECK_FALSE(menu->actions().front()->isEnabled());

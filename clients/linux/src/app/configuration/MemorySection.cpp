@@ -68,6 +68,20 @@ QString image_filepath(const SocketContent& content) {
     return QDir::isAbsolutePath(path) ? path : QString();
 }
 
+// A row's menu button: the MOS row and each sideways row carry the same.
+QToolButton* actions_button(QWidget* parent) {
+    auto* button = new QToolButton(parent);
+    button->setText(QStringLiteral("..."));
+    button->setAccessibleName(QObject::tr("Actions"));
+    return button;
+}
+
+// Opens the menu under its button, the menu going when it closes.
+void open_below(QToolButton* button, QMenu* menu) {
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->popup(button->mapToGlobal(QPoint(0, button->height())));
+}
+
 }  // namespace
 
 MemorySection::MemorySection(NewMachineDialog& dialog) : dialog_(dialog) {
@@ -95,15 +109,9 @@ MemorySection::MemorySection(NewMachineDialog& dialog) : dialog_(dialog) {
     mos_text->addWidget(mos_title_);
     mos_text->addWidget(mos_caption_);
     mos_line->addLayout(mos_text, 1);
-    mos_browse_ = new QPushButton(tr("Browse..."), mos_);
-    mos_browse_->setObjectName(QStringLiteral("mosBrowse"));
-    mos_line->addWidget(mos_browse_);
-    mos_library_ = new QPushButton(tr("Library"), mos_);
-    mos_library_->setObjectName(QStringLiteral("mosLibrary"));
-    mos_line->addWidget(mos_library_);
-    mos_default_ = new QPushButton(tr("Use Default"), mos_);
-    mos_default_->setObjectName(QStringLiteral("mosDefault"));
-    mos_line->addWidget(mos_default_);
+    mos_actions_ = actions_button(mos_);
+    mos_actions_->setObjectName(QStringLiteral("mosActions"));
+    mos_line->addWidget(mos_actions_);
     mos_layout->addLayout(mos_line);
     mos_diagnostic_ = new DiagnosticLine(mos_);
     mos_layout->addWidget(mos_diagnostic_);
@@ -141,21 +149,7 @@ MemorySection::MemorySection(NewMachineDialog& dialog) : dialog_(dialog) {
             reload();
         }
     });
-    connect(mos_browse_, &QPushButton::clicked, this, [this] { browse_mos(); });
-    connect(mos_library_, &QPushButton::clicked, this, [this] {
-        QMenu* menu = mos_library_menu();
-        menu->setAttribute(Qt::WA_DeleteOnClose);
-        menu->popup(mos_library_->mapToGlobal(QPoint(0, mos_library_->height())));
-    });
-    // Use Default returns to the preset's MOS, as resolved (5.8).
-    connect(mos_default_, &QPushButton::clicked, this, [this] {
-        if (!dialog_.draft().changed("/mos_image_uri")) {
-            return;
-        }
-        dialog_.draft().revert("/mos_image_uri");
-        show_mos();
-        Q_EMIT edited();
-    });
+    connect(mos_actions_, &QToolButton::clicked, this, [this] { open_below(mos_actions_, mos_menu()); });
 }
 
 void MemorySection::reload() {
@@ -216,9 +210,7 @@ void MemorySection::reload() {
         row.padlock->setToolTip(tr("Write-Protect"));
         row.padlock->setAccessibleName(tr("Write-Protect"));
         line->addWidget(row.padlock);
-        row.actions = new QToolButton(row.widget);
-        row.actions->setText(QStringLiteral("..."));
-        row.actions->setAccessibleName(tr("Actions"));
+        row.actions = actions_button(row.widget);
         line->addWidget(row.actions);
         outer->addLayout(line);
         row.diagnostic = new DiagnosticLine(row.widget);
@@ -260,10 +252,7 @@ void MemorySection::reload() {
             dialog_.reveal(SidebarMode::peripherals, point);
         });
         connect(row.actions, &QToolButton::clicked, this, [this, number] {
-            QMenu* menu = row_menu(number);
-            menu->setAttribute(Qt::WA_DeleteOnClose);
-            const Row& r = rows_[static_cast<std::size_t>(number)];
-            menu->popup(r.actions->mapToGlobal(QPoint(0, r.actions->height())));
+            open_below(rows_[static_cast<std::size_t>(number)].actions, row_menu(number));
         });
         rows_.push_back(row);
     }
@@ -445,10 +434,6 @@ void MemorySection::show_mos() {
         mos_caption_->setVisible(true);
         mos_title_->setToolTip(path);
     }
-    mos_default_->setEnabled(dialog_.draft().changed("/mos_image_uri"));
-    const auto& preset_mos = dialog_.draft().baseline().value("mos_image_uri", ordered_json());
-    mos_default_->setToolTip(preset_mos.is_string() ? QString::fromStdString(preset_mos.get<std::string>())
-                                                    : QString());
 }
 
 void MemorySection::browse_mos() {
@@ -477,22 +462,32 @@ void MemorySection::set_mos(const std::string& reference) {
     Q_EMIT edited();
 }
 
-QMenu* MemorySection::mos_library_menu() {
+QMenu* MemorySection::mos_menu() {
+    // The sideways rows' menu in their order, Use Default standing where
+    // their Clear does (5.8).
     auto* menu = new QMenu;
     menu->setToolTipsVisible(true);
+    connect(menu->addAction(tr("Browse for ROM Image...")), &QAction::triggered, this, [this] { browse_mos(); });
     // The server's MOS ROMs for the draft: its socket field alone says
     // which ROM is a MOS.
-    LibraryMenuSections sections(menu);
-    for (const RomLibraryItem& item : offered_roms(dialog_.rom_library(), QStringLiteral("mos"))) {
-        sections.before_item(item.from_preset);
-        QAction* choose = menu->addAction(item.title);
-        choose->setToolTip(item.description);
-        connect(choose, &QAction::triggered, this, [this, id = item.id] { set_mos(id.toStdString()); });
-    }
-    if (menu->isEmpty()) {
-        menu->addAction(tr("No library MOS ROMs for this machine"))->setEnabled(false);
-    }
-    add_withheld_line(menu, dialog_.rom_library(), QStringLiteral("mos"));
+    QMenu* library = menu->addMenu(tr("Library"));
+    library->setToolTipsVisible(true);
+    fill_rom_menu(library, dialog_.rom_library(), QStringLiteral("mos"), tr("No library MOS ROMs for this machine"),
+                  [this](const RomLibraryItem& item) { set_mos(item.id.toStdString()); });
+    // Back to the preset's MOS, as resolved.
+    QAction* use_default = menu->addAction(tr("Use Default"));
+    use_default->setEnabled(dialog_.draft().changed("/mos_image_uri"));
+    const auto& preset_mos = dialog_.draft().baseline().value("mos_image_uri", ordered_json());
+    use_default->setToolTip(preset_mos.is_string() ? QString::fromStdString(preset_mos.get<std::string>())
+                                                   : QString());
+    connect(use_default, &QAction::triggered, this, [this] {
+        if (!dialog_.draft().changed("/mos_image_uri")) {
+            return;
+        }
+        dialog_.draft().revert("/mos_image_uri");
+        show_mos();
+        Q_EMIT edited();
+    });
     return menu;
 }
 
@@ -596,17 +591,23 @@ void MemorySection::fill_library_menu(QMenu* library, int number, const std::vec
     }
     // The server's verdict, a set's among them: usable means the draft has
     // a free slot for each further part.
+    fill_rom_menu(library, *items, QStringLiteral("sideways"), tr("No library ROMs for this slot"),
+                  [this, number](const RomLibraryItem& item) { fit_library(number, item); });
+}
+
+void MemorySection::fill_rom_menu(QMenu* library, const std::vector<RomLibraryItem>& items, const QString& socket,
+                                  const QString& none, const std::function<void(const RomLibraryItem&)>& choose) {
     LibraryMenuSections sections(library);
-    for (const RomLibraryItem& item : offered_roms(*items, QStringLiteral("sideways"))) {
+    for (const RomLibraryItem& item : offered_roms(items, socket)) {
         sections.before_item(item.from_preset);
-        QAction* fit = library->addAction(item.title);
-        fit->setToolTip(item.description);
-        connect(fit, &QAction::triggered, this, [this, number, item] { fit_library(number, item); });
+        QAction* action = library->addAction(item.title);
+        action->setToolTip(item.description);
+        connect(action, &QAction::triggered, this, [choose, item] { choose(item); });
     }
     if (library->isEmpty()) {
-        library->addAction(tr("No library ROMs for this slot"))->setEnabled(false);
+        library->addAction(none)->setEnabled(false);
     }
-    add_withheld_line(library, *items, QStringLiteral("sideways"));
+    add_withheld_line(library, items, socket);
 }
 
 void MemorySection::add_withheld_line(QMenu* menu, const std::vector<RomLibraryItem>& items, const QString& socket) {

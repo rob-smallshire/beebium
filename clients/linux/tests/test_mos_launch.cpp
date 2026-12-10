@@ -29,9 +29,11 @@
 
 #include <QFile>
 #include <QLabel>
+#include <QMenu>
 #include <QProcess>
 #include <QPushButton>
 
+#include <memory>
 #include <optional>
 
 using namespace beebium::linux_client;
@@ -110,7 +112,14 @@ TEST_CASE("The configurator titles a Master 128's MOS from the server, and an un
     CHECK(memory->mos_caption()->text() == QStringLiteral("acorn-mos_3_20.rom"));
 
     f.answer = unknown_filepath;
-    memory->mos_browse()->click();
+    {
+        std::unique_ptr<QMenu> menu(memory->mos_menu());
+        for (QAction* action : menu->actions()) {
+            if (action->text() == QStringLiteral("Browse for ROM Image...")) {
+                action->trigger();
+            }
+        }
+    }
     REQUIRE(wait_until([&] { return memory->mos_title()->text() == QStringLiteral("homebrew-mos.rom"); }));
     CHECK_FALSE(memory->mos_caption()->isVisibleTo(memory));
 }

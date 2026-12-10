@@ -16,6 +16,7 @@
 #include "app/NewMachineDialog.hpp"
 #include "preset/SidewaysDraft.hpp"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -76,12 +77,12 @@ public:
     QLabel* aliasing_note() const { return aliasing_; }
     QLabel* mos_title() const { return mos_title_; }
     QLabel* mos_caption() const { return mos_caption_; }
-    QPushButton* mos_browse() const { return mos_browse_; }
-    QPushButton* mos_default() const { return mos_default_; }
-    // The library's MOS ROMs for the draft, beside Browse... (5.10).
-    QPushButton* mos_library() const { return mos_library_; }
-    // Its menu, as the button opens it; the caller owns it.
-    QMenu* mos_library_menu();
+    // The MOS row's menu button, the control a sideways row carries (5.8).
+    QToolButton* mos_actions() const { return mos_actions_; }
+    // Its menu, as the button opens it: Browse for ROM Image..., Library
+    // (the library's MOS ROMs for the draft, 5.10) and Use Default; the
+    // caller owns it.
+    QMenu* mos_menu();
 
 private:
     struct Row {
@@ -112,6 +113,11 @@ private:
     void add_moves(QMenu* menu, int row);
     // The Library submenu's items from the listing; null for one not yet in.
     void fill_library_menu(QMenu* library, int row, const std::vector<RomLibraryItem>* items);
+    // A Library submenu's items for one socket, the MOS's or a sideways
+    // row's: the offered ROMs by title, `none` greyed when there are none,
+    // then the count of the withheld (5.10).
+    void fill_rom_menu(QMenu* library, const std::vector<RomLibraryItem>& items, const QString& socket,
+                       const QString& none, const std::function<void(const RomLibraryItem&)>& choose);
     // Ends a Library menu with the count of what it withheld for want of
     // hardware, after a separator, when there is any (#330).
     void add_withheld_line(QMenu* menu, const std::vector<RomLibraryItem>& items, const QString& socket);
@@ -142,9 +148,7 @@ private:
     QLabel* mos_heading_;
     QLabel* mos_title_;
     QLabel* mos_caption_;
-    QPushButton* mos_browse_;
-    QPushButton* mos_default_;
-    QPushButton* mos_library_;
+    QToolButton* mos_actions_;
     DiagnosticLine* mos_diagnostic_;
     QWidget* mos_rule_;
     QLabel* heading_;
