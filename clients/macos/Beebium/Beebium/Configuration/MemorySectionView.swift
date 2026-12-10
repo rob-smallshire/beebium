@@ -178,6 +178,14 @@ struct MemorySectionView: View {
                     ForEach(rows) { row in
                         socketRow(row)
                             .id(row.id)
+                            // Pin every row to the section's 12pt gutter (the
+                            // header and MOS row use the same), so the rows align
+                            // with the header and, crucially, each row's trailing
+                            // action menu shares one x with the MOS row's -- which
+                            // the MOS row below matches explicitly. The inner row
+                            // keeps its own vertical padding, so the insets carry
+                            // only the horizontal gutter.
+                            .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
                             .listRowBackground(highlightedRowID == row.id
                                 ? Color.accentColor.opacity(0.15) : Color.clear)
                     }
@@ -244,7 +252,15 @@ struct MemorySectionView: View {
 
             HStack(spacing: 8) {
                 mosValue
-                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Pin the action menu to the row's trailing edge so its "..."
+                // lands in the same column as every sideways row's "..." below
+                // (both now sit inside the section's 12pt gutter). The flexible
+                // spacer is what pushes it there; dropping the old 420 cap lets
+                // the row span the full gutter width the rows use. A two-line MOS
+                // value (a recognised ROM) keeps the glyph vertically centred, as
+                // a sideways row's does, since the HStack centres by default.
+                Spacer(minLength: 8)
 
                 if mosChanged {
                     Image(systemName: "pencil.circle.fill")
@@ -255,7 +271,6 @@ struct MemorySectionView: View {
 
                 mosActionsMenu
             }
-            .frame(maxWidth: 420, alignment: .leading)
 
             Text("The operating-system ROM. Leave as the model's default unless you have a reason to change it.")
                 .font(.caption)
