@@ -221,6 +221,25 @@ writes nothing for this. An expert who wants to swap one DFS for another
 on a machine that has one does so by path or the sideways option, as
 today.
 
+### The verdict
+
+The listing (`list-library`, and `LibraryService.ListLibrary`) carries the
+server's verdict on each item for the machine described, beside the
+manifest's fields:
+
+| Field | Meaning |
+|---|---|
+| `usable` | The machine can use the item as it stands. |
+| `reason` | Why it cannot: the first requirement it fails, as a sentence; empty when usable. |
+| `could_fit` | The item is unusable only for want of something the machine being built could still gain: an `extension`, a `coprocessor_family`, a disc controller or its `fdc_chip`, a `filing_system` or other required `rom`, a `mos`, or `econet`. False when usable. |
+
+`could_fit` separates an item withheld by hardware from one ruled out by the
+machine itself. A model left out of `models`, a ROM already fitted or a
+filing system already present, and a lack of free sideways sockets are all
+false, since gaining hardware does not change them. A client decides which
+items to count as withheld from `could_fit` alone and shows `reason`; it
+never parses the sentence.
+
 ### ROM sets
 
 A ROM with `parts` is fitted as a whole or not at all. It needs as many

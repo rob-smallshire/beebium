@@ -67,4 +67,9 @@ message LibraryItem {
     uint32 parts = 18;                  // How many: 0 for an item that is not a set.
     repeated string part_filenames = 19; // Their file names, part 1 first; filename is empty for a set.
     LibraryItemOrigin origin = 20;      // A client draws a separator between the machine's items and the built-in ones.
+    // Unusable only for want of hardware or configuration the machine could
+    // still gain (an extension, a coprocessor, a disc controller, a ROM, a
+    // MOS, Econet); false when the model, what is already fitted or a lack
+    // of free sockets rules it out, and false when usable.
+    bool could_fit = 21;
 }

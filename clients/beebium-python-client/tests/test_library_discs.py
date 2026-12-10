@@ -419,7 +419,7 @@ def test_a_rom_row_carries_what_a_tooltip_shows(run) -> None:
     assert (logo["publisher"], logo["version"]) == ("Acornsoft", "1.0e")
     assert logo["description"].startswith("Acornsoft's Logo")
     assert list(logo) == ["id", "title", "kind", "description", "publisher", "version",
-                          "usable", "reason", "writable", "socket", "parts", "origin"]
+                          "usable", "reason", "could_fit", "writable", "socket", "parts", "origin"]
 
 
 # ---------------------------------------------------------------------------

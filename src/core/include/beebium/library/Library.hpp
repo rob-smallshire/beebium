@@ -188,6 +188,12 @@ struct MachineFacts {
 struct Verdict {
     bool usable = true;
     std::string reason;  // a sentence; empty when usable
+    // Whether the item is unusable only for want of something the machine
+    // being built could still gain (an extension, a coprocessor, a disc
+    // controller, a filing system or other ROM, a MOS, Econet), as against
+    // being ruled out by the model, by what is already fitted or by a lack
+    // of free sockets. False when usable.
+    bool could_fit = false;
 };
 
 namespace detail {
@@ -228,7 +234,10 @@ inline bool all_fitted(const std::vector<std::string>& sha1s, const MachineFacts
 // not, why: the first requirement it fails, as a sentence.
 inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
     const Requires& needs = item.requires_;
-    auto refuse = [](std::string reason) { return Verdict{false, std::move(reason)}; };
+    // Refused outright: the model, or what is already fitted, rules it out.
+    auto refuse = [](std::string reason) { return Verdict{false, std::move(reason), false}; };
+    // Withheld for want of hardware or configuration the machine could gain.
+    auto withhold = [](std::string reason) { return Verdict{false, std::move(reason), true}; };
 
     // The models list is decisive, so it is judged first: an item is not
     // offered on another model, whatever else that machine has fitted.
@@ -240,15 +249,15 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
     }
     if (item.kind == Kind::FloppyDisc) {
         if (!facts.has_disc_controller) {
-            return refuse("This machine has no disc controller.");
+            return withhold("This machine has no disc controller.");
         }
         if (needs.recording == "mfm" && facts.fdc_chip == "8271") {
-            return refuse("Needs a double-density controller; this machine has the 8271.");
+            return withhold("Needs a double-density controller; this machine has the 8271.");
         }
         if (!needs.filing_system.empty() &&
             !facts.filing_systems.contains(needs.filing_system)) {
-            return refuse("Needs " + detail::filing_system_article_name(needs.filing_system) +
-                          " ROM; this machine has none.");
+            return withhold("Needs " + detail::filing_system_article_name(needs.filing_system) +
+                            " ROM; this machine has none.");
         }
     }
     if (item.kind == Kind::Rom) {
@@ -282,10 +291,11 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
                                     " free sideways sockets; this machine has " + has + ".");
         }
         if (!needs.fdc_chip.empty() && needs.fdc_chip != facts.fdc_chip) {
-            return refuse("Needs the " + needs.fdc_chip + " disc controller; this machine has " +
-                          (facts.fdc_chip.empty() ? std::string("none")
-                                                  : "the " + facts.fdc_chip) +
-                          ".");
+            return withhold("Needs the " + needs.fdc_chip +
+                            " disc controller; this machine has " +
+                            (facts.fdc_chip.empty() ? std::string("none")
+                                                    : "the " + facts.fdc_chip) +
+                            ".");
         }
         if (!needs.mos.empty()) {
             const auto known = facts.known_roms.find(needs.mos);
@@ -296,7 +306,7 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
                     known != facts.known_roms.end() && !known->second.title.empty()
                         ? known->second.title
                         : needs.mos;
-                return refuse("Needs " + title + " as the MOS.");
+                return withhold("Needs " + title + " as the MOS.");
             }
         }
     }
@@ -305,12 +315,13 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
         const auto named = facts.extension_display_names.find(extension);
         const std::string& display =
             named != facts.extension_display_names.end() ? named->second : extension;
-        return refuse("Needs the " + display + " fitted.");
+        return withhold("Needs the " + display + " fitted.");
     }
     if (!needs.coprocessor_family.empty() &&
         needs.coprocessor_family != facts.coprocessor_family) {
-        return refuse("Needs " + detail::coprocessor_family_article_name(needs.coprocessor_family) +
-                      " second processor fitted.");
+        return withhold("Needs " +
+                        detail::coprocessor_family_article_name(needs.coprocessor_family) +
+                        " second processor fitted.");
     }
     for (const auto& rom_id : needs.roms) {
         const auto known = facts.known_roms.find(rom_id);
@@ -323,10 +334,10 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
         const std::string title = known != facts.known_roms.end() && !known->second.title.empty()
                                       ? known->second.title
                                       : rom_id;
-        return refuse("Needs the " + title + " ROM.");
+        return withhold("Needs the " + title + " ROM.");
     }
     if (needs.econet && !facts.econet_enabled) {
-        return refuse("Needs Econet enabled.");
+        return withhold("Needs Econet enabled.");
     }
     return {};
 }

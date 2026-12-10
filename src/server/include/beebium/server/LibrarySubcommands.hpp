@@ -156,14 +156,18 @@ private:
                               << (row.verdict.usable ? std::string("yes")
                                                      : "no. " + row.verdict.reason)
                               << "\n";
+                    if (row.verdict.could_fit) {
+                        std::cout << "      Could fit: yes, with other hardware fitted\n";
+                    }
                 }
                 break;
             case OutputFormat::Tsv:
-                std::cout << "id\ttitle\tusable\treason\twritable\n";
+                std::cout << "id\ttitle\tusable\treason\tcould_fit\twritable\n";
                 for (const auto& row : rows) {
                     std::cout << row.item->id << "\t" << row.item->title << "\t"
                               << (row.verdict.usable ? "true" : "false") << "\t"
                               << row.verdict.reason << "\t"
+                              << (row.verdict.could_fit ? "true" : "false") << "\t"
                               << (row.item->writable() ? "true" : "false") << "\n";
                 }
                 break;
@@ -178,6 +182,7 @@ private:
                                      {"version", row.item->version},
                                      {"usable", row.verdict.usable},
                                      {"reason", row.verdict.reason},
+                                     {"could_fit", row.verdict.could_fit},
                                      {"writable", row.item->writable()},
                                      {"socket", row.item->requires_.socket},
                                      {"parts", row.item->parts.size()},

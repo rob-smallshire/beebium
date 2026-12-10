@@ -2166,9 +2166,40 @@ TEST_CASE("list-library: Hi-BASIC is offered with a 6502 coprocessor of either k
             INFO(id);
             CHECK(row.at("usable").get<bool>() == reason.empty());
             CHECK(row.value("reason", std::string()) == reason);
+            CHECK(row.at("could_fit").get<bool>() == !reason.empty());
         }
         CHECK(seen == 2);
     }
+}
+
+TEST_CASE("list-library: a row says whether hardware the machine could gain would fit it",
+          "[integration][library][list-library]") {
+    // could_fit (#330): Hi-BASIC waits for a coprocessor the Model B could be
+    // given; ADFS 1.50 is the Master's, which no hardware changes; BASIC II
+    // is already fitted.
+    TempDirectory user_dir;
+    auto result = run_command(EXECUTABLE + " --format jsonl list-library rom",
+                              {{"BEEBIUM_USER_DIRPATH", user_dir.path().string()}});
+    INFO(result.stderr_output);
+    REQUIRE(result.exit_code == 0);
+    std::map<std::string, nlohmann::json> rows;
+    std::istringstream lines(result.stdout_output);
+    for (std::string line; std::getline(lines, line);) {
+        if (line.empty()) continue;
+        auto row = nlohmann::json::parse(line);
+        REQUIRE(row.contains("could_fit"));
+        const auto id = row.at("id").get<std::string>();
+        rows[id] = std::move(row);
+    }
+    REQUIRE(rows.contains("acorn-hibasic_3"));
+    REQUIRE(rows.contains("acorn-adfs_1_50"));
+    REQUIRE(rows.contains("bbc-basic_2"));
+    CHECK_FALSE(rows["acorn-hibasic_3"].at("usable").get<bool>());
+    CHECK(rows["acorn-hibasic_3"].at("could_fit").get<bool>());
+    CHECK_FALSE(rows["acorn-adfs_1_50"].at("usable").get<bool>());
+    CHECK_FALSE(rows["acorn-adfs_1_50"].at("could_fit").get<bool>());
+    CHECK(rows["bbc-basic_2"].at("reason").get<std::string>() == "Already fitted.");
+    CHECK_FALSE(rows["bbc-basic_2"].at("could_fit").get<bool>());
 }
 
 TEST_CASE("resolve-preset: a directory preset resolves its references in the directory",

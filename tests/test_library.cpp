@@ -952,6 +952,64 @@ TEST_CASE("The shipped ROMs are offered on the machines that lack them",
 #endif
 }
 
+TEST_CASE("A verdict says whether hardware the machine could gain would make an item usable",
+          "[library][rom][usability][bundled]") {
+#ifdef BEEBIUM_SOURCE_ROM_DIR
+    std::ostringstream complaints;
+    const beebium::library::Library roms(
+        read_library_dirpath(BEEBIUM_SOURCE_ROM_DIR, Kind::Rom, complaints), {});
+    REQUIRE(complaints.str().empty());
+    auto rom = [&](std::string_view id) {
+        const auto* found = roms.find(id);
+        REQUIRE(found != nullptr);
+        return found;
+    };
+    MachineFacts model_b = model_b_with_1770();
+    model_b.fitted_rom_sha1s.insert(rom("acorn-dfs_2_26")->sha1);
+    model_b.free_sideways_sockets = 2;
+
+    // Usable: nothing is withheld.
+    const auto usable = evaluate(*rom("bbc-basic_2"), model_b);
+    CHECK(usable.usable);
+    CHECK_FALSE(usable.could_fit);
+
+    // Withheld by hardware: a Model B with no coprocessor could be given one.
+    const auto hibasic = evaluate(*rom("acorn-hibasic_3"), model_b);
+    CHECK_FALSE(hibasic.usable);
+    CHECK(hibasic.could_fit);
+    CHECK(hibasic.reason == "Needs a 6502 second processor fitted.");
+
+    // Excluded by the model: ADFS 1.30 is for the B family and the B+ only.
+    const auto adfs = evaluate(*rom("acorn-adfs_1_30"), master_128());
+    CHECK_FALSE(adfs.usable);
+    CHECK_FALSE(adfs.could_fit);
+    CHECK(adfs.reason == "Not offered on the BBC Master 128.");
+
+    // Neither is what the machine already has, nor a lack of free sockets.
+    CHECK_FALSE(evaluate(*rom("acorn-dfs_2_26"), model_b).could_fit);
+    CHECK_FALSE(evaluate(*rom("acorn-dfs_2_45"), model_b).could_fit);
+    model_b.free_sideways_sockets = 0;
+    const auto full = evaluate(*rom("bbc-basic_2"), model_b);
+    CHECK(full.reason == "Needs a free sideways socket; this machine has none.");
+    CHECK_FALSE(full.could_fit);
+#else
+    SKIP("BEEBIUM_SOURCE_ROM_DIR is not defined");
+#endif
+}
+
+TEST_CASE("A library disc withheld for want of hardware could fit once it is gained",
+          "[library][usability]") {
+    MachineFacts no_controller = model_b_with_8271();
+    no_controller.has_disc_controller = false;
+    CHECK(evaluate(floppy_item("{}"), no_controller).could_fit);
+    CHECK(evaluate(floppy_item(R"({"recording": "mfm"})"), model_b_with_8271()).could_fit);
+    CHECK(evaluate(floppy_item(R"({"filing_system": "adfs"})"), model_b_with_1770()).could_fit);
+    CHECK(evaluate(floppy_item(R"({"extension": "hybrid-music-5000"})"), master_128()).could_fit);
+    CHECK(evaluate(floppy_item(R"({"rom": ["hybrid-ample_1_00"]})"), master_128()).could_fit);
+    CHECK(evaluate(floppy_item(R"({"econet": true})"), master_128()).could_fit);
+    CHECK_FALSE(evaluate(floppy_item("{}"), master_128()).could_fit);
+}
+
 TEST_CASE("A fitted ROM's filing system is its sidecar's, else the SHA-1 list's",
           "[library][rom][usability]") {
     beebium::test::ScopedTempDir dir("beebium_library_roms_");

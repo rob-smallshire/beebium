@@ -151,6 +151,7 @@ class LibraryItem(_message.Message):
     PARTS_FIELD_NUMBER: _builtins.int
     PART_FILENAMES_FIELD_NUMBER: _builtins.int
     ORIGIN_FIELD_NUMBER: _builtins.int
+    COULD_FIT_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     """The payload's file stem; what InsertDisc takes as its url."""
     kind: Global___LibraryItemKind.ValueType
@@ -186,6 +187,12 @@ class LibraryItem(_message.Message):
     """
     origin: Global___LibraryItemOrigin.ValueType
     """A client draws a separator between the machine's items and the built-in ones."""
+    could_fit: _builtins.bool
+    """Unusable only for want of hardware or configuration the machine could
+    still gain (an extension, a coprocessor, a disc controller, a ROM, a
+    MOS, Econet); false when the model, what is already fitted or a lack
+    of free sockets rules it out, and false when usable.
+    """
     @_builtins.property
     def keywords(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
         """Words a search should match that the title does not contain."""
@@ -221,10 +228,11 @@ class LibraryItem(_message.Message):
         parts: _builtins.int = ...,
         part_filenames: _abc.Iterable[_builtins.str] | None = ...,
         origin: Global___LibraryItemOrigin.ValueType = ...,
+        could_fit: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "origin", b"origin", "part_filenames", b"part_filenames", "parts", b"parts", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "socket", b"socket", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["could_fit", b"could_fit", "date", b"date", "description", b"description", "filename", b"filename", "id", b"id", "keywords", b"keywords", "kind", b"kind", "licence", b"licence", "models", b"models", "origin", b"origin", "part_filenames", b"part_filenames", "parts", b"parts", "publisher", b"publisher", "reason", b"reason", "sha1", b"sha1", "socket", b"socket", "source", b"source", "title", b"title", "usable", b"usable", "version", b"version", "writable", b"writable"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

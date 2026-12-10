@@ -132,6 +132,7 @@ private:
         for (const auto& model : item.models) out.add_models(model);
         out.set_usable(verdict.usable);
         out.set_reason(verdict.reason);
+        out.set_could_fit(verdict.could_fit);
         out.set_writable(item.writable());
         out.set_socket(item.requires_.socket);
         out.set_parts(static_cast<uint32_t>(item.parts.size()));

@@ -248,6 +248,8 @@ TEST_CASE("ListLibrary on a Model B with no disc controller lists nothing usable
         CHECK(item.reason() == (item.id() == "master-only"
                                     ? "Not offered on the BBC Model B."
                                     : "This machine has no disc controller."));
+        // A controller could be fitted; the model cannot change.
+        CHECK(item.could_fit() == (item.id() != "master-only"));
     }
 }
 
@@ -256,6 +258,8 @@ TEST_CASE("ListLibrary on a Model B with an 8271 refuses MFM", "[grpc][library]"
     CHECK(fixture.listed("welcome").usable());
     CHECK(fixture.listed("adfs-welcome").reason() ==
           "Needs a double-density controller; this machine has the 8271.");
+    CHECK_FALSE(fixture.listed("welcome").could_fit());
+    CHECK(fixture.listed("adfs-welcome").could_fit());
     CHECK(fixture.listed("master-only").reason() == "Not offered on the BBC Model B.");
 }
 
