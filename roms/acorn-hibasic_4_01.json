@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-hibasic_4_01.rom",
+  "sha1": "570a95df09ce6719dbedc8166d328301ac49a926",
+  "title": "Hi-BASIC 4.01",
+  "publisher": "Acorn",
+  "version": "4.01",
+  "date": "1984",
+  "description": "BBC BASIC IV assembled at &B800 to run in a 65C02 second processor, where it leaves about 44K for programs in place of the 30K or so BASIC leaves at &8000; it uses CMOS instructions, so it needs the 65C02 or 65C102, not an NMOS 6502. The MOS copies it across the Tube when it is selected as the language; it cannot run in the host itself. The ROM has no command of its own: fitted below the machine's BASIC, *FX142 and its slot number select it.",
+  "keywords": ["BASIC", "BASIC IV", "HIBASIC", "Hi-BASIC", "language", "65C102", "Tube"],
+  "source": "nvg.org BBC archive, via its mirror at acorn.huininga.nl; identified against Toby Lobster's BBC Micro ROM Library (known good).",
+  "licence": "Acorn's software; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "requires": { "socket": "sideways", "coprocessor_family": "6502" },
+  "models": ["model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram", "model-b-integra-b", "model-b-plus", "model-b-plus-128k", "master-128"],
+  "notes": "Tested through the Python client on the two 65C102 coprocessor presets as fitted (#341: B+ 128K, Master 128): after *FX142 with its slot, PRINT HIMEM gave 47104 (&B800) and PRINT ~PAGE gave 800, where the default BASIC gave HIMEM 32768. A language ROM titled BASIC with no service entry and the Tube relocation address &B800 in its header. *HIBASIC is not its command: it runs a disc file of that name (on a disc-less DFS machine, \"Disc fault 18\"), and *BASIC selects the highest-numbered BASIC, so it is fitted below the host's BASIC and entered with *FX142,<slot>. Fitted above it, it became the default language (seen with Hi-BASIC 3): with the Tube on, *BASIC then also entered it; with no Tube, the Model B printed BASIC and hung, so the presets keep the host's BASIC as the default. Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/) lists this image by SHA-1 as \"HiBASIC v4.01 [variant 1]\", known good; downloaded as HiBASIC.rom from https://acorn.huininga.nl/pub/mirrors/ftp.nvg.org/pub/bbc/rom/Acorn/lang/HiBASIC.rom."
+}

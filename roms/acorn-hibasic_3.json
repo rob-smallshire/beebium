@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-hibasic_3.rom",
+  "sha1": "99234b55fde57680e4217b72ef4ccb8fc56edeff",
+  "title": "Hi-BASIC 3",
+  "publisher": "Acorn",
+  "version": "3",
+  "date": "1983",
+  "description": "BBC BASIC II assembled at &B800 to run in a 6502 second processor, where it leaves about 44K for programs in place of the 30K or so BASIC II leaves at &8000. The MOS copies it across the Tube when it is selected as the language; it cannot run in the host itself. The ROM has no command of its own: fitted below the machine's BASIC, *FX142 and its slot number select it.",
+  "keywords": ["BASIC", "HIBASIC", "Hi-BASIC", "language", "6502 Second Processor", "Tube"],
+  "source": "nvg.org BBC archive, via its mirror at acorn.huininga.nl; identified against Toby Lobster's BBC Micro ROM Library (known good).",
+  "licence": "Acorn's software; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "requires": { "socket": "sideways", "coprocessor_family": "6502" },
+  "models": ["model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram", "model-b-integra-b", "model-b-plus", "model-b-plus-128k"],
+  "notes": "Tested through the Python client on the three 65C02 coprocessor presets as fitted (#341: Model B, B+ 128K, Integra-B): after *FX142 with its slot, PRINT HIMEM gave 47104 (&B800) and PRINT ~PAGE gave 800, where the default BASIC gave HIMEM 32768. A language ROM titled BASIC with no service entry and the Tube relocation address &B800 in its header. *HIBASIC is not its command: it runs a disc file of that name (on a disc-less DFS machine, \"Disc fault 18\"), and *BASIC selects the highest-numbered BASIC, so it is fitted below the host's BASIC and entered with *FX142,<slot>. Fitted above it, it became the default language: with the Tube on, *BASIC then also entered it; with no Tube, the Model B printed BASIC and hung, so the presets keep the host's BASIC as the default. Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/) lists this image by SHA-1 as \"HiBASIC v3 [variant 2]\", known good; downloaded as HiBASIC3.rom from https://acorn.huininga.nl/pub/mirrors/ftp.nvg.org/pub/bbc/rom/Acorn/lang/HiBASIC3.rom."
+}
