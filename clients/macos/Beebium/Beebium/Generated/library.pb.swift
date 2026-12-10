@@ -266,6 +266,15 @@ struct Beebium_LibraryItem: @unchecked Sendable {
     set {_uniqueStorage()._origin = newValue}
   }
 
+  /// Unusable only for want of hardware or configuration the machine could
+  /// still gain (an extension, a coprocessor, a disc controller, a ROM, a
+  /// MOS, Econet); false when the model, what is already fitted or a lack
+  /// of free sockets rules it out, and false when usable.
+  var couldFit: Bool {
+    get {return _storage._couldFit}
+    set {_uniqueStorage()._couldFit = newValue}
+  }
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -347,7 +356,7 @@ extension Beebium_ListLibraryResponse: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".LibraryItem"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}kind\0\u{1}filename\0\u{1}sha1\0\u{1}title\0\u{1}publisher\0\u{1}version\0\u{1}date\0\u{1}description\0\u{1}keywords\0\u{1}source\0\u{1}licence\0\u{1}models\0\u{1}usable\0\u{1}reason\0\u{1}writable\0\u{1}socket\0\u{1}parts\0\u{3}part_filenames\0\u{1}origin\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}kind\0\u{1}filename\0\u{1}sha1\0\u{1}title\0\u{1}publisher\0\u{1}version\0\u{1}date\0\u{1}description\0\u{1}keywords\0\u{1}source\0\u{1}licence\0\u{1}models\0\u{1}usable\0\u{1}reason\0\u{1}writable\0\u{1}socket\0\u{1}parts\0\u{3}part_filenames\0\u{1}origin\0\u{3}could_fit\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -370,6 +379,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     var _parts: UInt32 = 0
     var _partFilenames: [String] = []
     var _origin: Beebium_LibraryItemOrigin = .unspecified
+    var _couldFit: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -400,6 +410,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       _parts = source._parts
       _partFilenames = source._partFilenames
       _origin = source._origin
+      _couldFit = source._couldFit
     }
   }
 
@@ -438,6 +449,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         case 18: try { try decoder.decodeSingularUInt32Field(value: &_storage._parts) }()
         case 19: try { try decoder.decodeRepeatedStringField(value: &_storage._partFilenames) }()
         case 20: try { try decoder.decodeSingularEnumField(value: &_storage._origin) }()
+        case 21: try { try decoder.decodeSingularBoolField(value: &_storage._couldFit) }()
         default: break
         }
       }
@@ -506,6 +518,9 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       if _storage._origin != .unspecified {
         try visitor.visitSingularEnumField(value: _storage._origin, fieldNumber: 20)
       }
+      if _storage._couldFit != false {
+        try visitor.visitSingularBoolField(value: _storage._couldFit, fieldNumber: 21)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -535,6 +550,7 @@ extension Beebium_LibraryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         if _storage._parts != rhs_storage._parts {return false}
         if _storage._partFilenames != rhs_storage._partFilenames {return false}
         if _storage._origin != rhs_storage._origin {return false}
+        if _storage._couldFit != rhs_storage._couldFit {return false}
         return true
       }
       if !storagesAreEqual {return false}

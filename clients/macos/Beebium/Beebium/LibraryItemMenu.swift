@@ -34,6 +34,21 @@ struct LibraryEntry: Equatable {
     /// Unusable items are dropped from the menu, not shown disabled.
     let usable: Bool
 
+    /// The server's one-sentence verdict on an unusable item, e.g. "Needs a 6502
+    /// second processor fitted." Shown beneath the title in the configurator's
+    /// "what was withheld" sheet (spec 5.10). Empty for a usable item and for a
+    /// listing that carried none.
+    let reason: String
+
+    /// The configurator's verdict (spec 5.10, #330): this item is unusable only
+    /// for want of hardware or configuration the machine being built could still
+    /// gain (a coprocessor, an extension, a disc controller, a different MOS, a
+    /// ROM it depends on). False when usable, and false when the model itself,
+    /// what is already fitted, or a lack of free sockets rules it out -- those
+    /// are neither counted nor shown. The server's verdict, never derived from
+    /// the reason text; a running-machine disc or tape menu ignores it.
+    let couldFit: Bool
+
     /// One or two sentences from the manifest, for the item's tooltip. Empty
     /// when the listing carried none.
     let description: String
@@ -60,12 +75,15 @@ struct LibraryEntry: Equatable {
     /// `.builtin`, which is the server's and an older listing's implicit origin.
     let origin: LibraryOrigin
 
-    init(id: String, title: String, usable: Bool, description: String = "",
+    init(id: String, title: String, usable: Bool, reason: String = "",
+         couldFit: Bool = false, description: String = "",
          writable: Bool = true, socket: String = "", parts: Int = 0,
          origin: LibraryOrigin = .builtin) {
         self.id = id
         self.title = title
         self.usable = usable
+        self.reason = reason
+        self.couldFit = couldFit
         self.description = description
         self.writable = writable
         self.socket = socket
@@ -158,6 +176,25 @@ enum LibraryItemMenu {
             builtin: sortedByTitle(usable.filter { $0.origin == .builtin }))
     }
 
+    /// The withheld "could fit" items (spec 5.10, #330), sorted by title the way
+    /// a user reads it: the unusable items the server marks `could_fit`, i.e.
+    /// ones the draft could still gain the hardware or configuration for. Feeds
+    /// the "N more need hardware not yet fitted..." line and the reason sheet.
+    /// Items the model can never take (not usable and not `could_fit`) are
+    /// excluded, so they are neither counted nor shown.
+    static func withheld(from items: [LibraryEntry]) -> [LibraryEntry] {
+        sortedByTitle(items.filter { !$0.usable && $0.couldFit })
+    }
+
+    /// The configurator's "N more need hardware not yet fitted..." line (spec
+    /// 5.10). Kept here so both ROM pickers, and the tests, share one wording,
+    /// which matches the Linux client's: "1 more needs ..." for a single item,
+    /// "N more need ..." otherwise.
+    static func withheldLineLabel(count: Int) -> String {
+        let verb = count == 1 ? "needs" : "need"
+        return "\(count) more \(verb) hardware not yet fitted..."
+    }
+
     /// Sort by title as a user reads it, with the id as a stable tie-break so
     /// equal titles do not reorder between listings.
     private static func sortedByTitle(_ items: [LibraryEntry]) -> [LibraryEntry] {
@@ -206,6 +243,19 @@ enum RomLibraryMenu {
     /// built-in.
     static func sidewaysItems(from items: [LibraryEntry]) -> [LibraryEntry] {
         sidewaysGroups(from: items).all
+    }
+
+    /// The withheld "could fit" MOS-socket items for the MOS picker's "N more
+    /// need hardware not yet fitted..." line and sheet (spec 5.10), by title.
+    static func mosWithheld(from items: [LibraryEntry]) -> [LibraryEntry] {
+        LibraryItemMenu.withheld(from: items.filter { $0.socket == "mos" })
+    }
+
+    /// The withheld "could fit" sideways-socket items for a slot's Library
+    /// submenu's "N more need hardware not yet fitted..." line and sheet (spec
+    /// 5.10), by title.
+    static func sidewaysWithheld(from items: [LibraryEntry]) -> [LibraryEntry] {
+        LibraryItemMenu.withheld(from: items.filter { $0.socket == "sideways" })
     }
 
     /// The banks a `partCount`-part set occupies when fitted at `startBank`:

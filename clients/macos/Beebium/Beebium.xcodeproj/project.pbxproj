@@ -316,6 +316,7 @@
 		E403C3B64C6DF471BEEDA99A /* ConfigurationEditorOrderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D8B92DB46302357CC513AA /* ConfigurationEditorOrderTests.swift */; };
 		E487A1E602822CCC33215258 /* VideoClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38117A6A03CE78C8AC64C4C5 /* VideoClientTests.swift */; };
 		E529443D463B439E147AEDD0 /* MemorySectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D87F51F70C1CA8A3C2CB01F4 /* MemorySectionView.swift */; };
+		BEEB330000000000000000A2 /* WithheldRomsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000A1 /* WithheldRomsSheet.swift */; };
 		E5C73027F3EBE4D4754E5E0D /* VideoClientEventLoopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB7B6DCB7E4F65741BE1EDA /* VideoClientEventLoopTests.swift */; };
 		E5F649776BF1A6D963F3A89E /* ExtensionsSchemaSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B1EDE37C44C9225386BC79 /* ExtensionsSchemaSection.swift */; };
 		E85AEC8B5CD92B414DA54B01 /* CreateDiscErrorKindLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46732E0BDB1827EAD156DED4 /* CreateDiscErrorKindLabelTests.swift */; };
@@ -693,6 +694,7 @@
 		D66C73FB22C3D78ED1A2D7AF /* DiscErrorKindLabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscErrorKindLabelTests.swift; sourceTree = "<group>"; };
 		D81F7886E25E63A714A0EE6C /* PasteCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteCoordinatorTests.swift; sourceTree = "<group>"; };
 		D87F51F70C1CA8A3C2CB01F4 /* MemorySectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemorySectionView.swift; sourceTree = "<group>"; };
+		BEEB330000000000000000A1 /* WithheldRomsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WithheldRomsSheet.swift; sourceTree = "<group>"; };
 		D8B08ED433C4601841BD14D7 /* HardDiscsSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardDiscsSectionView.swift; sourceTree = "<group>"; };
 		D94F0D823798B1C497D7EE18 /* RecentTapesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentTapesTests.swift; sourceTree = "<group>"; };
 		D969BBA00E4077B69BBCACAF /* econet.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = econet.pb.swift; sourceTree = "<group>"; };
@@ -930,6 +932,7 @@
 				D8B08ED433C4601841BD14D7 /* HardDiscsSectionView.swift */,
 				D1667C72B283ACDA76849586 /* KeyboardSectionView.swift */,
 				D87F51F70C1CA8A3C2CB01F4 /* MemorySectionView.swift */,
+				BEEB330000000000000000A1 /* WithheldRomsSheet.swift */,
 				A40E77C5074CCD7F93B8183F /* NetworkSectionView.swift */,
 				D40BD06303AD2BB105BAEEC0 /* PeripheralsSectionView.swift */,
 				7D174CDFCDCA4A6503D8EC7F /* PresetDiagnosticsView.swift */,
@@ -1602,6 +1605,7 @@
 				2F912AE618B59A262F4FDC58 /* MachinesSettingsPane.swift in Sources */,
 				6B8C451CD0B6221566DBEF56 /* MemoryModeView.swift in Sources */,
 				E529443D463B439E147AEDD0 /* MemorySectionView.swift in Sources */,
+				BEEB330000000000000000A2 /* WithheldRomsSheet.swift in Sources */,
 				D0360065AC6EC0990736FA5F /* MetalRenderer.swift in Sources */,
 				DA2A617393E4BA1C28E528F7 /* ModalEditorView.swift in Sources */,
 				9875AA8D51070273D7274C4C /* MosSchemaSection.swift in Sources */,

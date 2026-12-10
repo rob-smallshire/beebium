@@ -68,6 +68,12 @@ struct MemorySectionView: View {
     /// interval. Keyed by the row's id, not its label, since labels can repeat.
     @State private var highlightedRowID: String?
 
+    /// The "what was withheld" sheet, when open: the socket's `could_fit` items
+    /// the draft cannot yet take, each with the server's reason (spec 5.10). nil
+    /// when closed. Driven by the "N more need hardware not yet fitted..." line
+    /// of either ROM picker.
+    @State private var withheldSheet: WithheldRomsSheet.Model?
+
     private typealias Content = SidewaysSocketEditor.Content
     private typealias SocketKind = SidewaysSocketEditor.SocketKind
 
@@ -206,6 +212,9 @@ struct MemorySectionView: View {
         .task(id: effectiveMos) {
             if let image = effectiveMos, !image.isEmpty { await titles.resolve(image) }
         }
+        .sheet(item: $withheldSheet) { model in
+            WithheldRomsSheet(model: model) { withheldSheet = nil }
+        }
     }
 
     // MARK: - MOS ROM
@@ -314,6 +323,7 @@ struct MemorySectionView: View {
     /// opens and explains itself.
     private var mosLibraryMenu: some View {
         let groups = RomLibraryMenu.mosGroups(from: romLibrary)
+        let withheld = RomLibraryMenu.mosWithheld(from: romLibrary)
         return Menu("Library") {
             if groups.isEmpty {
                 Button("No library MOS ROMs for this machine") { }
@@ -325,6 +335,7 @@ struct MemorySectionView: View {
                 if groups.hasSeparator { Divider() }
                 ForEach(groups.builtin, id: \.id, content: mosLibraryButton)
             }
+            withheldLine(withheld)
         }
         .fixedSize()
     }
@@ -665,7 +676,9 @@ struct MemorySectionView: View {
     /// is offered the submenu holds the single greyed line, so it still opens and
     /// explains itself, as the disc and tape menus do.
     private func sidewaysLibraryMenu(_ row: SidewaysSocketEditor.Row) -> some View {
-        let groups = RomLibraryMenu.sidewaysGroups(from: libraryListing(for: row))
+        let listing = libraryListing(for: row)
+        let groups = RomLibraryMenu.sidewaysGroups(from: listing)
+        let withheld = RomLibraryMenu.sidewaysWithheld(from: listing)
         return Menu("Library") {
             if groups.isEmpty {
                 Button("No library ROMs for this slot") { }
@@ -676,6 +689,22 @@ struct MemorySectionView: View {
                 ForEach(groups.preset, id: \.id) { sidewaysLibraryButton($0, for: row) }
                 if groups.hasSeparator { Divider() }
                 ForEach(groups.builtin, id: \.id) { sidewaysLibraryButton($0, for: row) }
+            }
+            withheldLine(withheld)
+        }
+    }
+
+    /// The "N more need hardware not yet fitted..." line that ends a ROM picker
+    /// when the listing holds `could_fit` items the draft cannot yet take (spec
+    /// 5.10). After a separator, so it reads apart from the usable items;
+    /// choosing it opens the reason sheet. Absent (and no separator) when nothing
+    /// is withheld, so an ordinary picker looks exactly as before.
+    @ViewBuilder
+    private func withheldLine(_ withheld: [LibraryEntry]) -> some View {
+        if !withheld.isEmpty {
+            Divider()
+            Button(LibraryItemMenu.withheldLineLabel(count: withheld.count)) {
+                withheldSheet = WithheldRomsSheet.Model(items: withheld)
             }
         }
     }

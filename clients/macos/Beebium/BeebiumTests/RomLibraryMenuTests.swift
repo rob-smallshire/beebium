@@ -18,10 +18,10 @@ import XCTest
 /// classification of a bank's image as a set part.
 final class RomLibraryMenuTests: XCTestCase {
     private func rom(_ id: String, _ title: String, socket: String,
-                     usable: Bool = true, parts: Int = 0,
-                     origin: LibraryOrigin = .builtin) -> LibraryEntry {
-        LibraryEntry(id: id, title: title, usable: usable, socket: socket,
-                     parts: parts, origin: origin)
+                     usable: Bool = true, couldFit: Bool = false, reason: String = "",
+                     parts: Int = 0, origin: LibraryOrigin = .builtin) -> LibraryEntry {
+        LibraryEntry(id: id, title: title, usable: usable, reason: reason,
+                     couldFit: couldFit, socket: socket, parts: parts, origin: origin)
     }
 
     // MARK: - MOS picker
@@ -83,6 +83,66 @@ final class RomLibraryMenuTests: XCTestCase {
         // client drops unusable items as ever.
         XCTAssertEqual(
             RomLibraryMenu.sidewaysItems(from: items).map(\.id), ["single"])
+    }
+
+    // MARK: - Withheld "could fit" items (#330, spec 5.10)
+
+    func testSidewaysWithheldAreTheUnusableCouldFitItemsByTitleWithReason() {
+        let items = [
+            rom("usable-dfs", "Acorn DFS 2.45", socket: "sideways"),
+            rom("hibasic", "Hi-BASIC 3", socket: "sideways", usable: false, couldFit: true,
+                reason: "Needs a 6502 second processor fitted."),
+            rom("ample", "Hybrid AMPLE 1.00", socket: "sideways", usable: false, couldFit: true,
+                reason: "Needs the Hybrid Music 5000 fitted."),
+            // Model can never take it: not usable, not could_fit -> never counted.
+            rom("other-model", "Another model's ROM", socket: "sideways", usable: false,
+                couldFit: false, reason: "Not for this model."),
+            // Wrong socket, even though could_fit.
+            rom("mos-cf", "A MOS that could fit", socket: "mos", usable: false, couldFit: true,
+                reason: "Needs a different machine."),
+        ]
+        let withheld = RomLibraryMenu.sidewaysWithheld(from: items)
+        XCTAssertEqual(withheld.map(\.id), ["hibasic", "ample"])   // by title
+        XCTAssertEqual(withheld.map(\.reason),
+                       ["Needs a 6502 second processor fitted.",
+                        "Needs the Hybrid Music 5000 fitted."])
+    }
+
+    func testMosWithheldAreTheUnusableCouldFitMosItems() {
+        let items = [
+            rom("usable-mos", "Acorn MOS 3.20", socket: "mos"),
+            rom("cf-mos", "A later MOS", socket: "mos", usable: false, couldFit: true,
+                reason: "Needs a Master."),
+            rom("sideways-cf", "A sideways that could fit", socket: "sideways",
+                usable: false, couldFit: true, reason: "Needs a coprocessor."),
+        ]
+        XCTAssertEqual(RomLibraryMenu.mosWithheld(from: items).map(\.id), ["cf-mos"])
+    }
+
+    func testWithheldIsEmptyWhenNothingCouldFit() {
+        let items = [
+            rom("usable", "A usable ROM", socket: "sideways"),
+            rom("excluded", "An excluded ROM", socket: "sideways", usable: false, couldFit: false),
+        ]
+        XCTAssertTrue(RomLibraryMenu.sidewaysWithheld(from: items).isEmpty)
+        XCTAssertTrue(RomLibraryMenu.mosWithheld(from: items).isEmpty)
+    }
+
+    func testAUsableItemIsNeverWithheldEvenIfCouldFitIsSetWrong() {
+        // could_fit is false for a usable item; the filter also guards usable.
+        let items = [rom("u", "Usable", socket: "sideways", usable: true, couldFit: true)]
+        XCTAssertTrue(RomLibraryMenu.sidewaysWithheld(from: items).isEmpty)
+    }
+
+    func testWithheldLineLabelCountsTheItems() {
+        XCTAssertEqual(LibraryItemMenu.withheldLineLabel(count: 3),
+                       "3 more need hardware not yet fitted...")
+    }
+
+    func testWithheldLineLabelIsSingularForOne() {
+        // Matches the Linux client: "1 more needs ...", "N more need ..." (#330).
+        XCTAssertEqual(LibraryItemMenu.withheldLineLabel(count: 1),
+                       "1 more needs hardware not yet fitted...")
     }
 
     // MARK: - Set bank placement (part 1 here, later parts nearest free)
@@ -314,6 +374,31 @@ final class LibraryRomListingDecodeTests: XCTestCase {
         XCTAssertEqual(entries[0].parts, 0)
         XCTAssertEqual(entries[0].description, "")
         XCTAssertEqual(entries[0].origin, .builtin)
+    }
+
+    func testDecodesReasonAndCouldFit() {
+        let jsonl = """
+        {"id":"hibasic","title":"Hi-BASIC 3","kind":"rom","usable":false,"reason":"Needs a 6502 second processor fitted.","could_fit":true,"writable":false,"socket":"sideways","parts":0}
+        {"id":"dfs","title":"Acorn DFS 2.45","kind":"rom","usable":true,"reason":"","could_fit":false,"writable":false,"socket":"sideways","parts":0}
+        """
+        let entries = CoreCLI.decodeLibraryRoms(jsonl)
+        XCTAssertEqual(entries[0].reason, "Needs a 6502 second processor fitted.")
+        XCTAssertTrue(entries[0].couldFit)
+        XCTAssertFalse(entries[0].usable)
+        XCTAssertEqual(entries[1].reason, "")
+        XCTAssertFalse(entries[1].couldFit)
+    }
+
+    func testCouldFitDefaultsFalseOnAnOlderServerRow() {
+        // A server that predates could_fit carries no such field; the entry reads
+        // false, so no "N more need hardware" line appears against it.
+        let jsonl = """
+        {"id":"a","title":"A","kind":"rom","usable":false,"reason":"Nope.","writable":false,"socket":"sideways","parts":0}
+        """
+        let entries = CoreCLI.decodeLibraryRoms(jsonl)
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertFalse(entries[0].couldFit)
+        XCTAssertEqual(entries[0].reason, "Nope.")
     }
 
     func testDecodesOrigin() {

@@ -132,6 +132,42 @@ final class LibraryRomPickerIntegrationTests: XCTestCase {
             .contains { $0.id == "acorn-dfs_2_24" })
     }
 
+    /// The #330 coprocessor case: on a bare Model B both Hi-BASICs are withheld
+    /// (`could_fit`, for want of a 6502 second processor), counted on the "N more
+    /// need hardware not yet fitted..." line but not offered; fitting the 65C02
+    /// coprocessor makes them usable and drops them from the withheld list, since
+    /// the listing is re-fetched for the changed draft. The expected counts are
+    /// the brief's hand-check numbers (14 withheld bare, 12 with the coprocessor).
+    func testFittingACoprocessorOffersHiBasic() async throws {
+        let bare = try await listRoms(model: "model-b", serverName: "beebium-model-b")
+        let bareWithheld = RomLibraryMenu.sidewaysWithheld(from: bare)
+        let bareWithheldIDs = Set(bareWithheld.map(\.id))
+        XCTAssertTrue(bareWithheldIDs.contains("acorn-hibasic_3"),
+                      "Hi-BASIC 3 is withheld on a bare Model B, for want of a coprocessor")
+        XCTAssertTrue(bareWithheldIDs.contains("acorn-hibasic_4_01"))
+        // Each withheld item carries the server's reason for the sheet.
+        XCTAssertFalse(bareWithheld.first { $0.id == "acorn-hibasic_3" }?.reason.isEmpty ?? true)
+        // Withheld items are not in the offered (usable) list.
+        XCTAssertFalse(RomLibraryMenu.sidewaysItems(from: bare).contains { $0.id == "acorn-hibasic_3" })
+        XCTAssertEqual(bareWithheld.count, 14, "the brief's bare-Model-B withheld count")
+
+        // Fit the 65C02 second processor at the Model B's external tube point.
+        var withCoprocessor = MachineDraft(model: "model-b")
+        withCoprocessor.extensions = [
+            MachineDraft.Extension(name: "acorn-65c02-coprocessor",
+                                   config: ["at": .string("tube")]),
+        ]
+        let fitted = try await listRoms(withCoprocessor, serverName: "beebium-model-b")
+        let fittedWithheld = RomLibraryMenu.sidewaysWithheld(from: fitted)
+        let fittedOfferedIDs = Set(RomLibraryMenu.sidewaysItems(from: fitted).map(\.id))
+        XCTAssertTrue(fittedOfferedIDs.contains("acorn-hibasic_3"),
+                      "with the coprocessor fitted Hi-BASIC 3 is offered")
+        XCTAssertTrue(fittedOfferedIDs.contains("acorn-hibasic_4_01"))
+        XCTAssertFalse(fittedWithheld.contains { $0.id.hasPrefix("acorn-hibasic") },
+                       "neither Hi-BASIC is still withheld once the coprocessor is fitted")
+        XCTAssertEqual(fittedWithheld.count, 12, "the brief's with-coprocessor withheld count")
+    }
+
     // MARK: - Helpers
 
     private static func findServer(_ name: String) -> String? {

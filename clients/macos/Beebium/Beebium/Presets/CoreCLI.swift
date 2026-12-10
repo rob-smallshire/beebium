@@ -278,19 +278,28 @@ struct CoreCLI {
     /// Decode `list-library rom --format jsonl`: one LibraryEntry per line that
     /// decodes, skipping any that does not. A pure, side-effect-free seam, so the
     /// decode is pinned against sample rows without running a server. `socket`,
-    /// `parts`, `description` and `origin` are optional so an older server's rows
-    /// (which carried none of them) still decode to a usable entry; a missing or
-    /// unrecognised `origin` reads as `.builtin`, the server's implicit default.
+    /// `parts`, `description`, `origin`, `reason` and `could_fit` are optional so
+    /// an older server's rows (which carried none of them) still decode to a
+    /// usable entry; a missing or unrecognised `origin` reads as `.builtin`, the
+    /// server's implicit default, and a missing `could_fit` reads as false (an
+    /// older server offers no "what was withheld" line, which is correct).
     nonisolated static func decodeLibraryRoms(_ text: String) -> [LibraryEntry] {
         struct Row: Decodable {
             let id: String
             let title: String
             let usable: Bool
+            let reason: String?
+            let couldFit: Bool?
             let writable: Bool
             let socket: String?
             let parts: Int?
             let description: String?
             let origin: String?
+
+            enum CodingKeys: String, CodingKey {
+                case id, title, usable, reason, writable, socket, parts, description, origin
+                case couldFit = "could_fit"
+            }
         }
         let decoder = JSONDecoder()
         var out: [LibraryEntry] = []
@@ -300,6 +309,8 @@ struct CoreCLI {
                 continue
             }
             out.append(LibraryEntry(id: row.id, title: row.title, usable: row.usable,
+                                    reason: row.reason ?? "",
+                                    couldFit: row.couldFit ?? false,
                                     description: row.description ?? "",
                                     writable: row.writable,
                                     socket: row.socket ?? "", parts: row.parts ?? 0,
