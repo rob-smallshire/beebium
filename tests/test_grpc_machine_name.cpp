@@ -128,7 +128,7 @@ private:
     std::unique_ptr<beebium::SystemService::Stub> stub_;
 };
 
-std::vector<std::string> strings(const google::protobuf::RepeatedPtrField<std::string>& field) {
+std::vector<std::string> string_values(const google::protobuf::RepeatedPtrField<std::string>& field) {
     return {field.begin(), field.end()};
 }
 
@@ -195,8 +195,8 @@ TEST_CASE("SetMachineDescription takes a template and reports what it could not 
     CHECK(response.identity().description_template() ==
           "{machine-model} {econet-station} {econet-sttion} {gizmo-colour} {oops");
     CHECK(response.identity().name() == "My Beeb");
-    CHECK(strings(response.report().unknown_keys()) == std::vector<std::string>{"econet-sttion"});
-    CHECK(strings(response.report().malformed()) == std::vector<std::string>{"{oops"});
+    CHECK(string_values(response.report().unknown_keys()) == std::vector<std::string>{"econet-sttion"});
+    CHECK(string_values(response.report().malformed()) == std::vector<std::string>{"{oops"});
     CHECK(fixture.identity().description() == response.identity().description());
 
     grpc::ClientContext clear_context;
@@ -210,7 +210,7 @@ TEST_CASE("PreviewMachineDescription renders without changing anything",
     NameFixture fixture("Original", /*fit_econet=*/false);
     auto response = preview(fixture, "{machine-preset} on net [{econet-net}] {{literal}}");
     CHECK(response.description() == "Station 80 (AUN, Model B) on net [] {literal}");
-    CHECK(strings(response.report().inapplicable_keys()) == std::vector<std::string>{"econet-net"});
+    CHECK(string_values(response.report().inapplicable_keys()) == std::vector<std::string>{"econet-net"});
     CHECK(response.report().unknown_keys().empty());
     CHECK(fixture.identity().description() == "Original");
     CHECK(fixture.identity().description_template() == "Original");
@@ -317,7 +317,7 @@ TEST_CASE("fdc-controller is not applicable with no floppy controller",
     NameFixture fixture("Plain", /*fit_econet=*/false, "");
     auto response = preview(fixture, "Model B [{fdc-controller}]");
     CHECK(response.description() == "Model B []");
-    CHECK(strings(response.report().inapplicable_keys()) ==
+    CHECK(string_values(response.report().inapplicable_keys()) ==
           std::vector<std::string>{"fdc-controller"});
 }
 
@@ -349,7 +349,7 @@ TEST_CASE("coprocessor placeholders are not applicable with no coprocessor",
     NameFixture fixture("Plain", /*fit_econet=*/false, "");
     auto response = preview(fixture, "B [{coprocessor-cpu}] [{coprocessor-clock}]");
     CHECK(response.description() == "B [] []");
-    CHECK(strings(response.report().inapplicable_keys()) ==
+    CHECK(string_values(response.report().inapplicable_keys()) ==
           std::vector<std::string>{"coprocessor-cpu", "coprocessor-clock"});
 }
 
