@@ -298,6 +298,22 @@ TEST_CASE("A library disc needing an extension names the extension", "[library][
     CHECK(evaluate(item, facts).usable);
 }
 
+TEST_CASE("A library item needing a coprocessor family takes any coprocessor of it",
+          "[library][usability]") {
+    const auto item = floppy_item(R"({"coprocessor_family": "6502"})");
+    CHECK(item.requires_.coprocessor_family == "6502");
+    MachineFacts facts = model_b_with_1770();
+    CHECK(evaluate(item, facts).reason == "Needs a 6502 second processor fitted.");
+    facts.coprocessor_family = "arm1";  // the ARM Evaluation System's
+    CHECK(evaluate(item, facts).reason == "Needs a 6502 second processor fitted.");
+    facts.coprocessor_family = "6502";  // the 65C02's and the 65C102's alike
+    CHECK(evaluate(item, facts).usable);
+
+    facts.coprocessor_family.clear();
+    CHECK(evaluate(floppy_item(R"({"coprocessor_family": "arm1"})"), facts).reason ==
+          "Needs an ARM1 second processor fitted.");
+}
+
 TEST_CASE("A library disc needing a ROM is usable once a ROM with its SHA-1 is fitted",
           "[library][usability]") {
     const auto item = floppy_item(R"({"rom": ["hybrid-ample_1_00"]})");

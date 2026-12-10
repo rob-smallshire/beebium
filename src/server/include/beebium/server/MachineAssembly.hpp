@@ -1222,7 +1222,8 @@ std::optional<int> free_sideways_sockets(const AssembledMachine<MachineType>& am
 
 // What the launch knows of the machine `am` that its hardware keeps while it
 // runs, for judging library items (#321): the ROMs fitted and the filing
-// systems they provide, the extensions attached, the display names of every
+// systems they provide, the extensions attached and the coprocessor's CPU
+// family, the display names of every
 // extension the server could attach, and the ROMs the items name. The model,
 // the disc controller and Econet are LibraryService's to read.
 template<typename MachineType>
@@ -1244,6 +1245,11 @@ beebium::library::MachineFacts launch_library_facts(const AssembledMachine<Machi
     }
     for (const auto& transport : am.transport_registry.extensions()) {
         facts.attached_extensions.insert(std::string(transport->name()));
+    }
+    if (am.coprocessor) {
+        if (const auto* target = am.coprocessor->debug_target()) {
+            facts.coprocessor_family = target->cpu_descriptor().family;
+        }
     }
     for (const auto& entry : config.launch.extension_resolver.entries()) {
         if (entry.manifest && !entry.manifest->display_name.empty()) {

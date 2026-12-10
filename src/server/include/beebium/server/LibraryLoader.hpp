@@ -209,6 +209,11 @@ inline library::Requires parse_requires(const nlohmann::json& j, library::Kind k
                 throw std::runtime_error("its requires.econet is not true");
             }
             needs.econet = true;
+        } else if (key == "coprocessor_family") {
+            if (!value.is_string() || value.get<std::string>().empty()) {
+                throw std::runtime_error("its requires.coprocessor_family is not a CPU family");
+            }
+            needs.coprocessor_family = value.get<std::string>();
         } else if (kind == library::Kind::FloppyDisc && key == "recording") {
             needs.recording = one_of(value, "recording", {"fm", "mfm"});
         } else if (kind == library::Kind::FloppyDisc && key == "filing_system") {

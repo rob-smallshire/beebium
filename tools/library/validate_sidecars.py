@@ -72,7 +72,7 @@ REQUIRED_FIELDS = ("kind", "filename", "sha1", "title", "publisher", "descriptio
 # The fields a ROM set's `parts` stand in for.
 PAYLOAD_FIELDS = ("filename", "sha1")
 
-COMMON_REQUIRES = {"extension", "rom", "econet"}
+COMMON_REQUIRES = {"extension", "rom", "econet", "coprocessor_family"}
 REQUIRES_BY_KIND = {
     FLOPPY: COMMON_REQUIRES | {"recording", "filing_system"},
     TAPE: COMMON_REQUIRES,
@@ -83,6 +83,8 @@ ENUMERATED_VALUES = {
     "filing_system": {"dfs", "adfs"},
     "socket": {"mos", "sideways", "phrom", "cartridge"},
     "fdc_chip": {"8271", "WD1770"},
+    # The CPU families the coprocessor plugins' descriptors name.
+    "coprocessor_family": {"6502", "arm1"},
 }
 POINTER_KEYS = {"x", "y", "gain", "units", "ranges", "address_space", "notes", "program"}
 POINTER_UNITS = {"graphics", "pixels"}

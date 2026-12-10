@@ -21,6 +21,7 @@
 #include "beebium/devices/PalpromCarrier.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -69,6 +70,9 @@ struct Requires {
     std::vector<std::string> extensions;  // plugin manifest names, all needed
     std::vector<std::string> roms;        // library ROM ids, all needed
     bool econet = false;
+    // The CPU family of the Tube coprocessor, as its CpuDescriptor names it
+    // ("6502", "arm1"), for software that runs in any coprocessor of it.
+    std::string coprocessor_family;
     // A floppy disc's.
     std::string recording;      // "fm" or "mfm"
     std::string filing_system;  // "dfs" or "adfs"
@@ -173,6 +177,9 @@ struct MachineFacts {
     std::map<std::string, std::string> extension_display_names;  // name -> display name
     std::map<std::string, KnownRom> known_roms;  // library ROM id -> its SHA-1 and title
     bool econet_enabled = false;
+    // The CPU family of the attached Tube coprocessor ("6502", "arm1"), or
+    // empty when none is attached.
+    std::string coprocessor_family;
     // The sideways sockets that can take a ROM and hold nothing, or nullopt
     // when the machine's sockets are not known.
     std::optional<int> free_sideways_sockets;
@@ -184,6 +191,15 @@ struct Verdict {
 };
 
 namespace detail {
+// A coprocessor family as a sentence names it, with its article: "a 6502",
+// "an ARM1".
+inline std::string coprocessor_family_article_name(std::string_view family) {
+    std::string name(family);
+    for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    const bool vowel = !name.empty() && std::string_view("AEIOU").find(name[0]) != std::string_view::npos;
+    return (vowel ? "an " : "a ") + name;
+}
+
 inline std::string filing_system_article_name(std::string_view filing_system) {
     if (filing_system == "adfs") return "an ADFS";
     if (filing_system == "dfs") return "a DFS";
@@ -290,6 +306,11 @@ inline Verdict evaluate(const Item& item, const MachineFacts& facts) {
         const std::string& display =
             named != facts.extension_display_names.end() ? named->second : extension;
         return refuse("Needs the " + display + " fitted.");
+    }
+    if (!needs.coprocessor_family.empty() &&
+        needs.coprocessor_family != facts.coprocessor_family) {
+        return refuse("Needs " + detail::coprocessor_family_article_name(needs.coprocessor_family) +
+                      " second processor fitted.");
     }
     for (const auto& rom_id : needs.roms) {
         const auto known = facts.known_roms.find(rom_id);
