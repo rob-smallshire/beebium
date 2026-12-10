@@ -981,12 +981,17 @@ the server does not recognise the image the file name stands alone. The title is
 the server's: `describe-rom` names a MOS image from the OS ROM manifest (by the
 image's hash, since an OS ROM has no header to parse), the same source as the
 running machine's `GetOsRom`, and the client never guesses it. The user chooses
-another ROM by browsing for a ROM image file, or returns to the preset's MOS with
-Use Default; the chosen value is carried into the draft as the `mos_image_uri`
-preset key (the equivalent of `--mos`), written into the preset and so into the
-launch. Browse plus Use Default is the mandatory behaviour; a picker that lists
-the ROMs on the server's search path by name is a follow-up (issue #297), not
-required for Core. On a model whose MOS occupies sideways banks (the Master 128's
+another ROM by browsing for a ROM image file, picks one from the library
+(section 5.10), or returns to the preset's MOS with Use Default; the chosen
+value is carried into the draft as the `mos_image_uri` preset key (the
+equivalent of `--mos`), written into the preset and so into the launch. The
+row is built like the sideways rows beneath it, not as a row of buttons: one
+action control at the row's end, the same control the sideways rows carry
+(the three-dots menu), holding Browse for ROM Image..., Library (a submenu,
+as on a sideways row) and Use Default in that order. Use Default stands where
+a sideways row's Clear stands, since it is the MOS row's way of emptying the
+user's choice; the row has no Clear and no Copy Path. Browse, Library and
+Use Default are the mandatory behaviour. On a model whose MOS occupies sideways banks (the Master 128's
 banks 9-15), the server re-derives those banks from the MOS in force, so changing
 the MOS alone does not strand the previous MOS's bank images; the client shows
 each such bank as the image it holds and re-resolves the draft after a MOS change
@@ -1091,8 +1096,8 @@ draft started
 from a preset that carries a library passes `--preset` too, so the preset's
 own ROMs are listed, first, with the separator rule of section 9.8.
 
-The MOS picker, beside Browse... and Use Default, lists the usable items whose
-socket is `mos`, by title: on a Model B, MOS 1.20 and 2.00; on a Master, 3.20
+The MOS picker, the Library item of the MOS row's action menu (section 5.8),
+lists the usable items whose socket is `mos`, by title: on a Model B, MOS 1.20 and 2.00; on a Master, 3.20
 and 3.50. Choosing one carries its bare id into `mos_image_uri`, as a browsed
 path would carry the path. A sideways slot's menu gains Library, listing the
 usable items whose socket is `sideways`, sorted by title as the disc menus
