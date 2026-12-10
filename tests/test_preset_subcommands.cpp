@@ -2091,6 +2091,28 @@ TEST_CASE("resolve-preset: every key of a minimal preset is filled",
     CHECK(p.at("extensions").empty());
 }
 
+TEST_CASE("resolve-preset: the Model B AES preset makes ADFS the default filing system",
+          "[integration][preset][resolve-preset][shipped][tube]") {
+    // The AES system discs are ADFS: ADFS 1.30 in slot 14 claims at Break over
+    // DFS 2.26 in slot 13, and BASIC keeps slot 15 (#344).
+    auto preset_filepath = std::filesystem::absolute(std::filesystem::path(EXECUTABLE))
+                               .parent_path() / "presets" / "model-b-disc-aes-copro.beebium-preset";
+    REQUIRE(std::filesystem::exists(preset_filepath));
+
+    auto out = resolve_json(EXECUTABLE, preset_filepath.string());
+
+    const auto& slots = out.at("preset").at("sideways_bank").at("slots");
+    auto image_in = [&](int slot) -> std::string {
+        for (const auto& s : slots) {
+            if (s.at("slot") == slot) return s.at("image_uri").get<std::string>();
+        }
+        return "";
+    };
+    CHECK(image_in(15) == "bbc-basic_2.rom");
+    CHECK(image_in(14) == "acorn-adfs_1_30.rom");
+    CHECK(image_in(13) == "acorn-dfs_2_26.rom");
+}
+
 TEST_CASE("resolve-preset: a directory preset resolves its references in the directory",
           "[integration][preset][resolve-preset][preset_source]") {
     TempDirectory temp_dir;

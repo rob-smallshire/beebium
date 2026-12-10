@@ -689,15 +689,21 @@ if(TARGET beebium_ext_acorn_65c02_plugin)
 endif()
 # The Acorn ARM Evaluation System: an ARM1 with 4 MB of its own memory, in
 # a box of its own on the Tube cable, so on the Master's external Tube, not
-# its internal one. The Executive ROM ships with the plugin.
+# its internal one. The Executive ROM ships with the plugin. The AES system
+# discs are ADFS, so the Model B preset makes ADFS the default filing system:
+# ADFS in slot 14 outranks DFS in 13 at Break, BASIC stays in 15, and *DISC
+# still selects the DFS. The Master's ADFS is in its MOS.
 if(TARGET beebium_ext_aes_plugin)
     add_plugin_preset(model-b beebium_ext_aes_plugin
         "model-b-disc-aes-copro"
         "Model B (Disc), ARM1 Copro (6.67 MHz)" "1986"
-        DESCRIPTION "Model B disc, ARM Evaluation System: ARM1 copro (6.67 MHz, 4 MB)"
+        DESCRIPTION "Model B, ADFS + 1770 DFS, ARM Evaluation System: ARM1 copro (6.67 MHz, 4 MB)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B (Disc), {coprocessor-cpu} Copro ({coprocessor-clock})"
-        --fdc acorn-1770 --sideways slot=14:type=rom:image=acorn-dfs_2_26.rom --tube-aes)
+        --fdc acorn-1770
+        --sideways slot=13:type=rom:image=acorn-dfs_2_26.rom
+        --sideways slot=14:type=rom:image=acorn-adfs_1_30.rom
+        --tube-aes)
     add_plugin_preset(master-128 beebium_ext_aes_plugin
         "master-128-aes-copro"
         "Master 128, ARM1 Copro (6.67 MHz)" "1986"

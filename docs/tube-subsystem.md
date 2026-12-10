@@ -51,7 +51,8 @@ The Tube socket accepts one coprocessor; giving more than one of these flags
 is refused.
 
 Two system presets fit the AES: `model-b-disc-aes-copro` on a Model B with
-the 1770 DFS, and `master-128-aes-copro` on a Master 128's external Tube,
+ADFS 1.30 as the default filing system (the AES system discs are ADFS) and
+the 1770 DFS beside it, and `master-128-aes-copro` on a Master 128's external Tube,
 where the AES's own box was cabled (not the internal one).
 
 A coprocessor is not special to `start`: it is an extension, and every
