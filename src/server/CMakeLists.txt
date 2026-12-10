@@ -645,22 +645,35 @@ add_system_preset(model-b "model-b-disc-aun-auto"
 # with add_plugin_preset (depends on the coprocessor plugin so it is deployed
 # before create-preset resolves --tube-*). The plugin targets exist only when the
 # servers are built (src/extensions is configured before src/server).
+# Each also fits Hi-BASIC (#341), BASIC assembled at &B800 for the parasite,
+# which leaves about 44K for programs where BASIC at &8000 leaves 30K or so:
+# Hi-BASIC 3 with the 65C02, Hi-BASIC 4.01 (CMOS) with the 65C102. It goes
+# in a free socket below the machine's own BASIC, which stays the default
+# language, since Hi-BASIC cannot run in the host and hangs there if the Tube
+# is off. *BASIC selects the highest BASIC, and the ROM has no command of its
+# own (*HIBASIC runs a disc file of that name), so *FX142 and its slot number
+# select it: *FX142,13 on the Model B, *FX142,9 on the B+ 128K (IC62, as slot
+# 14 is IC71's, BASIC's own), *FX142,8 on the Master (its internal socket, not
+# a MegaROM bank) and *FX142,2 on the Integra-B (BASIC is in slot 3).
 if(TARGET beebium_ext_acorn_65c02_plugin)
     add_plugin_preset(model-b beebium_ext_acorn_65c02_plugin
         "model-b-disc-65c02-copro"
         "Model B (Disc), 65C02 Copro (3 MHz)" "1984"
-        DESCRIPTION "Model B disc, 65C02 copro (3 MHz)"
+        DESCRIPTION "Model B disc, 65C02 copro (3 MHz), Hi-BASIC 3 (*FX142,13)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B (Disc), {coprocessor-cpu} Copro ({coprocessor-clock})"
-        --fdc acorn-1770 --sideways slot=14:type=rom:image=acorn-dfs_2_26.rom --tube-65c02)
+        --fdc acorn-1770 --sideways slot=14:type=rom:image=acorn-dfs_2_26.rom
+        --sideways slot=13:type=rom:image=acorn-hibasic_3.rom
+        --tube-65c02)
 endif()
 if(TARGET beebium_ext_acorn_65c102_plugin)
     add_plugin_preset(model-b-plus-128k beebium_ext_acorn_65c102_plugin
         "model-b-plus-128k-65c102-copro"
         "Model B+ 128K, 65C102 Copro (4 MHz)" "1986"
-        DESCRIPTION "128K B+, 65C102 copro (4 MHz)"
+        DESCRIPTION "128K B+, 65C102 copro (4 MHz), Hi-BASIC 4.01 (*FX142,9)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B+ 128K, {coprocessor-cpu} Copro ({coprocessor-clock})"
+        --sideways slot=9:type=rom:image=acorn-hibasic_4_01.rom
         --tube-65c102)
 endif()
 # The 6502 Second Processor on the B+ 128K and the Integra-B. An Integra-B
@@ -670,25 +683,29 @@ if(TARGET beebium_ext_acorn_65c02_plugin)
     add_plugin_preset(model-b-plus-128k beebium_ext_acorn_65c02_plugin
         "model-b-plus-128k-65c02-copro"
         "Model B+ 128K, 65C02 Copro (3 MHz)" "1985-06"
-        DESCRIPTION "128K B+, 65C02 copro (3 MHz)"
+        DESCRIPTION "128K B+, 65C02 copro (3 MHz), Hi-BASIC 3 (*FX142,9)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B+ 128K, {coprocessor-cpu} Copro ({coprocessor-clock})"
+        --sideways slot=9:type=rom:image=acorn-hibasic_3.rom
         --tube-65c02)
     # The Master Turbo in all but name: the 65C102 on the internal Tube.
     add_plugin_preset(master-128 beebium_ext_acorn_65c102_plugin
         "master-128-65c102-copro"
         "Master 128, internal 65C102 Copro (4 MHz)" "1986"
-        DESCRIPTION "Master 128, MOS 3.20, 65C102 copro (4 MHz) on the internal Tube"
+        DESCRIPTION "Master 128, MOS 3.20, 65C102 copro (4 MHz) on the internal Tube, Hi-BASIC 4.01 (*FX142,8)"
         THUMBNAIL_DELAY 6
         --machine-description "Master 128, internal {coprocessor-cpu} Copro ({coprocessor-clock})"
+        --sideways slot=8:type=rom:image=acorn-hibasic_4_01.rom
         --tube-65c102 at=internal-tube)
     add_plugin_preset(model-b-integra-b beebium_ext_acorn_65c02_plugin
         "model-b-integra-b-disc-65c02-copro"
         "Model B with Integra-B (Disc), 65C02 Copro (3 MHz)" "1988"
-        DESCRIPTION "Integra-B (IBOS 1.26), 1770 DFS, 65C02 copro (3 MHz)"
+        DESCRIPTION "Integra-B (IBOS 1.26), 1770 DFS, 65C02 copro (3 MHz), Hi-BASIC 3 (*FX142,2)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B with Integra-B (Disc), {coprocessor-cpu} Copro ({coprocessor-clock})"
-        --fdc acorn-1770 --sideways slot=1:type=rom:image=acorn-dfs_2_26.rom --tube-65c02)
+        --fdc acorn-1770 --sideways slot=1:type=rom:image=acorn-dfs_2_26.rom
+        --sideways slot=2:type=rom:image=acorn-hibasic_3.rom
+        --tube-65c02)
 endif()
 # The Acorn ARM Evaluation System: an ARM1 with 4 MB of its own memory, in
 # a box of its own on the Tube cable, so on the Master's external Tube, not

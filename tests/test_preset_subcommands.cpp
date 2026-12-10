@@ -2091,26 +2091,84 @@ TEST_CASE("resolve-preset: every key of a minimal preset is filled",
     CHECK(p.at("extensions").empty());
 }
 
-TEST_CASE("resolve-preset: the Model B AES preset makes ADFS the default filing system",
+TEST_CASE("resolve-preset: the coprocessor presets fit their languages and filing systems",
           "[integration][preset][resolve-preset][shipped][tube]") {
-    // The AES system discs are ADFS: ADFS 1.30 in slot 14 claims at Break over
-    // DFS 2.26 in slot 13, and BASIC keeps slot 15 (#344).
-    auto preset_filepath = std::filesystem::absolute(std::filesystem::path(EXECUTABLE))
-                               .parent_path() / "presets" / "model-b-disc-aes-copro.beebium-preset";
-    REQUIRE(std::filesystem::exists(preset_filepath));
-
-    auto out = resolve_json(EXECUTABLE, preset_filepath.string());
-
-    const auto& slots = out.at("preset").at("sideways_bank").at("slots");
-    auto image_in = [&](int slot) -> std::string {
-        for (const auto& s : slots) {
-            if (s.at("slot") == slot) return s.at("image_uri").get<std::string>();
-        }
-        return "";
+    struct PresetCase {
+        std::string executable;
+        std::string preset_id;
+        std::map<int, std::string> images;  // slot -> image the slot must hold
     };
-    CHECK(image_in(15) == "bbc-basic_2.rom");
-    CHECK(image_in(14) == "acorn-adfs_1_30.rom");
-    CHECK(image_in(13) == "acorn-dfs_2_26.rom");
+    const std::vector<PresetCase> cases = {
+        // The AES system discs are ADFS: ADFS 1.30 in slot 14 claims at Break
+        // over DFS 2.26 in slot 13, and BASIC keeps slot 15 (#344).
+        {"beebium-model-b", "model-b-disc-aes-copro",
+         {{15, "bbc-basic_2.rom"}, {14, "acorn-adfs_1_30.rom"}, {13, "acorn-dfs_2_26.rom"}}},
+        // Hi-BASIC goes below the machine's own BASIC, which stays the default
+        // language, as Hi-BASIC cannot run in the host (#341).
+        {"beebium-model-b", "model-b-disc-65c02-copro",
+         {{15, "bbc-basic_2.rom"}, {14, "acorn-dfs_2_26.rom"}, {13, "acorn-hibasic_3.rom"}}},
+        {"beebium-model-b-plus-128k", "model-b-plus-128k-65c02-copro",
+         {{15, "bbc-basic_2.rom"}, {11, "acorn-dfs_2_26.rom"}, {9, "acorn-hibasic_3.rom"}}},
+        {"beebium-model-b-plus-128k", "model-b-plus-128k-65c102-copro",
+         {{15, "bbc-basic_2.rom"}, {11, "acorn-dfs_2_26.rom"}, {9, "acorn-hibasic_4_01.rom"}}},
+        {"beebium-master-128", "master-128-65c102-copro",
+         {{12, "bbc-basic_4.rom"}, {8, "acorn-hibasic_4_01.rom"}}},
+        {"beebium-model-b-integra-b", "model-b-integra-b-disc-65c02-copro",
+         {{3, "bbc-basic_2.rom"}, {2, "acorn-hibasic_3.rom"}, {1, "acorn-dfs_2_26.rom"}}},
+    };
+    for (const auto& c : cases) {
+        INFO(c.preset_id);
+        const auto executable = find_executable(c.executable);
+        const auto preset_filepath =
+            executable.parent_path() / "presets" / (c.preset_id + ".beebium-preset");
+        REQUIRE(std::filesystem::exists(preset_filepath));
+
+        const auto out = resolve_json(executable.string(), preset_filepath.string());
+
+        std::map<int, std::string> images;
+        for (const auto& s : out.at("preset").at("sideways_bank").at("slots")) {
+            if (s.contains("image_uri") && s.at("image_uri").is_string()) {
+                images[s.at("slot").get<int>()] = s.at("image_uri").get<std::string>();
+            }
+        }
+        for (const auto& [slot, image] : c.images) {
+            INFO("slot " << slot);
+            CHECK(images[slot] == image);
+        }
+    }
+}
+
+TEST_CASE("list-library: Hi-BASIC is offered with a 6502 coprocessor of either kind",
+          "[integration][library][list-library][tube]") {
+    // requires.coprocessor_family "6502" (#341): the 65C02 and the 65C102 are
+    // two plugins of one family, and the ARM Evaluation System is another.
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"--tube-65c02", ""},
+        {"--tube-65c102", ""},
+        {"", "Needs a 6502 second processor fitted."},
+        {"--tube-aes", "Needs a 6502 second processor fitted."},
+    };
+    for (const auto& [option, reason] : cases) {
+        INFO("option: " << option);
+        TempDirectory user_dir;
+        auto result = run_command(EXECUTABLE + " --format jsonl list-library rom " + option,
+                                  {{"BEEBIUM_USER_DIRPATH", user_dir.path().string()}});
+        INFO(result.stderr_output);
+        REQUIRE(result.exit_code == 0);
+        int seen = 0;
+        std::istringstream lines(result.stdout_output);
+        for (std::string line; std::getline(lines, line);) {
+            if (line.empty()) continue;
+            const auto row = nlohmann::json::parse(line);
+            const auto id = row.at("id").get<std::string>();
+            if (id != "acorn-hibasic_3" && id != "acorn-hibasic_4_01") continue;
+            ++seen;
+            INFO(id);
+            CHECK(row.at("usable").get<bool>() == reason.empty());
+            CHECK(row.value("reason", std::string()) == reason);
+        }
+        CHECK(seen == 2);
+    }
 }
 
 TEST_CASE("resolve-preset: a directory preset resolves its references in the directory",
