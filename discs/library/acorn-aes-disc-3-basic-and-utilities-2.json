@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "acorn-aes-disc-3-basic-and-utilities-2.adl",
+  "sha1": "f5114ff744f6f742da3959a91a1b98af0bd1db5d",
+  "title": "ARM Evaluation System Disc 3: ARM BASIC and Utilities 2",
+  "publisher": "Acorn",
+  "date": "1986",
+  "description": "Disc 3 of the Acorn ARM Evaluation System: ARM BASIC (AB), the DeBug debugger, the floating point emulator (fpe), the linker (link), and the du and rm utilities. They also run from the floppy: type AB for ARM BASIC.",
+  "keywords": ["ARM", "AES", "Evaluation System", "BASIC", "debugger", "linker", "floating point", "utilities"],
+  "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
+  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "requires": {
+    "recording": "mfm",
+    "filing_system": "adfs",
+    "extension": "acorn-aes-coprocessor"
+  },
+  "notes": "The disc's boot option is 0, so Shift-Break does not run its !boot (*TYPE README). Tested through the Python client on the model-b-disc-aes-copro preset: AB from the A* prompt printed \"ARM BBC Basic V version 1.00 for ARM Second Processor (C) Acorn 1986\" and the > prompt, and PRINT 6*7 gave 42. The README counts five files and lists six. The FORTRAN 77 command files on Disc 6 call this disc's link."
+}

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "acorn-aes-disc-6-fortran-77.adl",
+  "sha1": "88a74bfe6eb864574be41e09a6f338f5895bc980",
+  "title": "ARM Evaluation System Disc 6: FORTRAN 77",
+  "publisher": "Acorn",
+  "date": "1986",
+  "description": "Disc 6 of the Acorn ARM Evaluation System: the FORTRAN 77 compiler (front end, code generator and run-time library), its f77 and f77q command programs and command files, the floating point emulator, and a hello-world example. Its README is the guide to setting the compiler up on a Winchester; *TYPE README for it, as the disc's boot option is off.",
+  "keywords": ["ARM", "AES", "Evaluation System", "FORTRAN", "FORTRAN 77", "compiler", "language"],
+  "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
+  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "requires": {
+    "recording": "mfm",
+    "filing_system": "adfs",
+    "extension": "acorn-aes-coprocessor"
+  },
+  "notes": "The disc's boot option is 0, so Shift-Break does not run its !boot (*TYPE README). The compiler was not run: the f77q command file calls f77fe, f77cg and link, and link is on Disc 3, so a compile needs the Winchester layout the README describes or both discs' files together. The README places its hello-world example in $.f77.source; on this image it is $.f77_files.source.test, and $.f77 holds f77fe, f77cg and xlib_f77."
+}

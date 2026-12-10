@@ -30,11 +30,14 @@ set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # ROMs extracted from it go to roms/) is built by
 # packaging/discs/build-music5000-discs.sh. acorn-master-128-welcome-rel3 is
 # a library item only (acheton1984's reconstruction of the Master 128 Welcome
-# disc, as downloaded), and so are marconi-rb2-softball and the AMX Mouse
-# discs; no preset carries them.
+# disc, as downloaded), and so are marconi-rb2-softball, the AMX Mouse
+# discs and the six ARM Evaluation System discs; no preset carries them.
 set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4 acorn-master-128-welcome-rel3
     marconi-rb2-softball amx-art amx-super-art amx-paintpot amx-desk amx-database
-    amx-super-art-master amx-pagemaker-plus amx-pagemaker-plus-fonts)
+    amx-super-art-master amx-pagemaker-plus amx-pagemaker-plus-fonts
+    acorn-aes-disc-1-twin-and-assemblers acorn-aes-disc-2-utilities-1
+    acorn-aes-disc-3-basic-and-utilities-2 acorn-aes-disc-4-cambridge-lisp
+    acorn-aes-disc-5-prolog acorn-aes-disc-6-fortran-77)
 
 # A preset's own library (#321): discs/preset-libraries/<preset id>/, a
 # directory in the built-in library's form (each <id>.json beside its

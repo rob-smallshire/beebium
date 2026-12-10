@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "acorn-aes-disc-2-utilities-1.adl",
+  "sha1": "f6f29281668e9673da7dee9a4fc9dec2b8c40343",
+  "title": "ARM Evaluation System Disc 2: Utilities 1",
+  "publisher": "Acorn",
+  "date": "1986",
+  "description": "Disc 2 of the Acorn ARM Evaluation System: twelve library utilities, among them C (command files), COMPARE and COMPX (text and binary comparison), DATE, DECCF and DecObj (chunk and object file decoders), grope (string search), LS (catalogue), M2run (runs Modula-2), MC (multi-column printing), MEMTEST and mergeCF. They also run from the floppy.",
+  "keywords": ["ARM", "AES", "Evaluation System", "utilities", "Modula-2", "object file", "memory test"],
+  "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
+  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "requires": {
+    "recording": "mfm",
+    "filing_system": "adfs",
+    "extension": "acorn-aes-coprocessor"
+  },
+  "notes": "The disc's boot option is 0, so Shift-Break does not run its !boot (*TYPE README). Tested through the Python client on the model-b-disc-aes-copro preset: LS from the A* prompt catalogued the disc in two columns and printed \"Finished after 1.94 sec.\". The other utilities were not tried. The README calls DECCF \"DECF\"."
+}

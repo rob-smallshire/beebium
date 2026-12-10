@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "acorn-aes-disc-5-prolog.adl",
+  "sha1": "171f86f0c5591a8ee5388e42db76f81d30ab0484",
+  "title": "ARM Evaluation System Disc 5: PROLOG",
+  "publisher": "Acorn",
+  "date": "1986",
+  "description": "Disc 5 of the Acorn ARM Evaluation System: Prolog-X, the PrologX program and the zap_out image it loads. The README says to copy both to a Winchester; it also runs from the floppy: type prologX zap_out with the floppy's root as the current directory.",
+  "keywords": ["ARM", "AES", "Evaluation System", "Prolog", "language"],
+  "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
+  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "requires": {
+    "recording": "mfm",
+    "filing_system": "adfs",
+    "extension": "acorn-aes-coprocessor"
+  },
+  "notes": "The disc's boot option is 0, so Shift-Break does not run its !boot (*TYPE README). Tested through the Python client on the model-b-disc-aes-copro preset: prologX zap_out from the A* prompt, with $ of the floppy current, printed its memory areas, \"Prolog-X, Release 4.011\" and the ?- prompt. No query was tried."
+}
