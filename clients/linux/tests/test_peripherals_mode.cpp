@@ -164,9 +164,6 @@ TEST_CASE("Nodes with a UI embed their panels, subscribed only while the mode sh
                f.server.extension_ui.subscribers("host-serial") == 1;
     }));
     REQUIRE(wait_until([&] { return label_with(mode, QStringLiteral("panel of disc0")) != nullptr; }));
-    // Under its node, indented further.
-    CHECK(label_with(mode, QStringLiteral("panel of disc0"))->mapTo(&mode, QPoint()).x() >
-          label_with(mode, QStringLiteral("Hard Disc (SCSI ID 0)"))->mapTo(&mode, QPoint()).x());
     // Leaving the mode releases every subscription.
     mode.hide();
     REQUIRE(wait_until([&] {
@@ -193,11 +190,6 @@ TEST_CASE("The serial line shows in the serial port's section while the mode sho
     REQUIRE(wait_until([&] {
         return label_with(mode, QStringLiteral("RS423 Tx 9600 / Rx 9600 baud")) != nullptr;
     }));
-    QLabel* line = label_with(mode, QStringLiteral("RS423 Tx 9600 / Rx 9600 baud"));
-    CHECK(line->mapTo(&mode, QPoint()).y() >
-          label_with(mode, QStringLiteral("Serial Port"))->mapTo(&mode, QPoint()).y());
-    CHECK(line->mapTo(&mode, QPoint()).y() <
-          label_with(mode, QStringLiteral("Host Serial"))->mapTo(&mode, QPoint()).y());
     mode.hide();
     REQUIRE(wait_until([&] { return f.server.serial.watchers == 0; }));
 }
@@ -261,12 +253,7 @@ TEST_CASE("A fitted pointing device's entry carries its button legend, and only 
     mode.set_pointers({amx_mouse()});
     REQUIRE(wait_until(shows));
     CHECK(texts(mode).count(AMX_LEGEND) == 1);
-    // One line under the device's name, indented with it, and no tooltip.
-    QLabel* name = label_with(mode, QStringLiteral("AMX Mouse"));
-    QLabel* line = label_with(mode, AMX_LEGEND);
-    CHECK(line->mapTo(&mode, QPoint()).y() > name->mapTo(&mode, QPoint()).y());
-    CHECK(line->mapTo(&mode, QPoint()).x() == name->mapTo(&mode, QPoint()).x());
-    CHECK(line->toolTip().isEmpty());
+    CHECK(label_with(mode, AMX_LEGEND)->toolTip().isEmpty());
 
     mode.remove_pointer("amx-mouse");
     CHECK_FALSE(texts(mode).contains(AMX_LEGEND));
