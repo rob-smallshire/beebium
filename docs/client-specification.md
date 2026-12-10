@@ -1105,7 +1105,8 @@ server marks `could_fit` is one this model could take with hardware or
 configuration the draft could still gain: a coprocessor for Hi-BASIC, the
 Music 5000 for AMPLE, a different MOS, a disc controller. When the listing
 holds any such item for the socket, the submenu ends, after a separator, with
-one more line, "N more need hardware not yet fitted..." (N the count), and
+one more line, "N more need hardware not yet fitted..." (N the count; "1 more
+needs" when it is one), and
 choosing it opens a sheet or dialog that lists those items by title, each
 with the server's `reason` sentence beneath it. The sheet informs and fits
 nothing; its one control is Close. The user fits the hardware in the Tube or
