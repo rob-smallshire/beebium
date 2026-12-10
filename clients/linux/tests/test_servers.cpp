@@ -342,6 +342,49 @@ TEST_CASE("The ROM library's rows give each item's socket, parts and verdict", "
     CHECK(items[2].parts == 2);  // the parts named, as the wire may give them
 }
 
+TEST_CASE("A ROM's row says whether hardware the draft could still gain would make it fit",
+          "[servers][roms][library]") {
+    const auto items = parse_rom_library(
+        R"({"id":"acorn-hibasic_3","title":"Hi-BASIC 3","kind":"rom","usable":false,"reason":"Needs a 6502 second processor fitted.","could_fit":true,"socket":"sideways"})"
+        "\n"
+        R"({"id":"view_b3_0","title":"View B3.0","kind":"rom","usable":false,"reason":"Not offered on the BBC Model B.","could_fit":false,"socket":"sideways"})"
+        "\n"
+        R"({"id":"view_3_0","title":"View A3.0","kind":"rom","usable":true,"socket":"sideways"})");
+    REQUIRE(items.size() == 3);
+    CHECK(items[0].could_fit);
+    CHECK_FALSE(items[1].could_fit);
+    CHECK_FALSE(items[2].could_fit);  // absent, as from an older server
+}
+
+TEST_CASE("A ROM picker withholds, by title, the items for its socket that other hardware would make fit",
+          "[servers][roms][library]") {
+    const auto item = [](const char* id, const char* title, const char* socket, bool usable, bool could_fit) {
+        RomLibraryItem i;
+        i.id = QString::fromLatin1(id);
+        i.title = QString::fromLatin1(title);
+        i.socket = QString::fromLatin1(socket);
+        i.usable = usable;
+        i.could_fit = could_fit;
+        i.reason = could_fit ? QStringLiteral("Needs it fitted.") : QString();
+        return i;
+    };
+    const std::vector<RomLibraryItem> items{
+        item("ample", "Hybrid AMPLE 1.00", "sideways", false, true),
+        item("view_b3_0", "View B3.0", "sideways", false, false),  // never on this model
+        item("acorn-hibasic_3", "Hi-BASIC 3", "sideways", false, true),
+        item("view_3_0", "View A3.0", "sideways", true, false),
+        item("odd-mos", "Odd MOS", "mos", false, true),
+        item("contrary", "Contrary", "sideways", true, true),  // usable wins
+    };
+    QStringList sideways;
+    for (const RomLibraryItem& i : withheld_roms(items, QStringLiteral("sideways"))) {
+        sideways << i.id;
+    }
+    CHECK(sideways == QStringList({QStringLiteral("acorn-hibasic_3"), QStringLiteral("ample")}));
+    REQUIRE(withheld_roms(items, QStringLiteral("mos")).size() == 1);
+    CHECK(withheld_roms(items, QStringLiteral("cartridge")).empty());
+}
+
 TEST_CASE("The ROM library is listed for a draft as its preset, from the ROM directory set",
           "[servers][roms][library]") {
     CHECK(rom_library_arguments(QStringLiteral("/tmp/draft.json"), {}) ==

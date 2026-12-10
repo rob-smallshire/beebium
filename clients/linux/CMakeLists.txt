@@ -325,6 +325,7 @@ add_library(beebium_linux_app STATIC
     src/app/configuration/PeripheralsSection.cpp
     src/app/configuration/ProcessorSection.cpp
     src/app/configuration/StorageSection.cpp
+    src/app/configuration/WithheldRomsDialog.cpp
     src/app/ParameterForm.cpp
     src/app/PeripheralsSidebar.cpp
     src/app/PictureDrop.cpp

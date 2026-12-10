@@ -146,6 +146,10 @@ struct RomLibraryItem {
     bool usable = false;
     QString reason;
     bool from_preset = false;  // the machine's own library's, from its preset
+    // Unusable only for hardware or configuration the draft could still
+    // gain (a coprocessor, an extension, a disc controller): the server's
+    // verdict, never read from the reason (client specification 5.10).
+    bool could_fit = false;
 
     bool is_set() const { return parts > 1; }
 };
@@ -158,6 +162,10 @@ std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl);
 // What a picker for the socket offers: the usable items for it, by title
 // ignoring case, the unusable dropped.
 std::vector<RomLibraryItem> offered_roms(const std::vector<RomLibraryItem>& items, const QString& socket);
+// What a picker for the socket withholds but counts: the items other
+// hardware would make fit, by title ignoring case. The ones this model can
+// never take are not among them.
+std::vector<RomLibraryItem> withheld_roms(const std::vector<RomLibraryItem>& items, const QString& socket);
 // An item by its id, usable or not; null for none.
 const RomLibraryItem* find_rom(const std::vector<RomLibraryItem>& items, const QString& id);
 

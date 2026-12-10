@@ -21,6 +21,7 @@
 #include "app/configuration/PeripheralsSection.hpp"
 #include "app/configuration/ProcessorSection.hpp"
 #include "app/configuration/StorageSection.hpp"
+#include "app/configuration/WithheldRomsDialog.hpp"
 
 #include "ConfigurationFixture.hpp"
 
@@ -28,12 +29,14 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QTemporaryDir>
@@ -1184,6 +1187,14 @@ QMenu* submenu(QMenu* menu, const QString& text) {
     return nullptr;
 }
 
+// An item this model could take with hardware the draft does not have yet.
+RomLibraryItem withheld_rom(const char* id, const char* title, const char* socket, const char* reason) {
+    RomLibraryItem item = library_rom(id, title, socket, false);
+    item.reason = QString::fromUtf8(reason);
+    item.could_fit = true;
+    return item;
+}
+
 RomLibraryItem preset_rom(const char* id, const char* title, const char* socket) {
     RomLibraryItem item = library_rom(id, title, socket);
     item.from_preset = true;
@@ -1295,6 +1306,100 @@ TEST_CASE("A slot's Library says so when it offers nothing", "[configuration][me
     REQUIRE(library->actions().size() == 1);
     CHECK(library->actions().front()->text() == QStringLiteral("No library ROMs for this slot"));
     CHECK_FALSE(library->actions().front()->isEnabled());
+}
+
+TEST_CASE("A slot's Library ends with a count of the ROMs other hardware would make fit",
+          "[configuration][memory][library][withheld]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        f.library.push_back(withheld_rom("acorn-hibasic_3", "Hi-BASIC 3", "sideways",
+                                         "Needs a 6502 second processor fitted."));
+        f.library.push_back(withheld_rom("hybrid-ample_1_00", "Hybrid AMPLE 1.00", "sideways",
+                                         "Needs the Hybrid Music 5000 fitted."));
+        f.library.push_back(withheld_rom("odd-mos", "Odd MOS", "mos", "Needs the 8271 disc controller."));
+        // Never on this model: not counted.
+        f.library.push_back(library_rom("view_b3_0", "View B3.0", "sideways", false));
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> menu(memory->row_menu(2));
+    QMenu* library = submenu(menu.get(), QStringLiteral("Library"));
+    REQUIRE(library);
+    CHECK(menu_layout(library) ==
+          QStringList({QStringLiteral("Logo 1.0e"), QStringLiteral("View A3.0"), QStringLiteral("-"),
+                       QStringLiteral("2 more need hardware not yet fitted...")}));
+    CHECK(action(library, QStringLiteral("2 more need hardware not yet fitted..."))->isEnabled());
+
+    // The MOS picker by the same rule, for its own socket.
+    std::unique_ptr<QMenu> mos(memory->mos_library_menu());
+    CHECK(menu_layout(mos.get()) ==
+          QStringList({QStringLiteral("Acorn MOS 1.20"), QStringLiteral("-"),
+                       QStringLiteral("1 more needs hardware not yet fitted...")}));
+}
+
+TEST_CASE("A Library with nothing withheld has no count line", "[configuration][memory][library][withheld]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        f.library.push_back(library_rom("view_b3_0", "View B3.0", "sideways", false));
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> menu(memory->row_menu(2));
+    CHECK(menu_layout(submenu(menu.get(), QStringLiteral("Library"))) ==
+          QStringList({QStringLiteral("Logo 1.0e"), QStringLiteral("View A3.0")}));
+    std::unique_ptr<QMenu> mos(memory->mos_library_menu());
+    CHECK(menu_layout(mos.get()) == QStringList({QStringLiteral("Acorn MOS 1.20")}));
+}
+
+TEST_CASE("With no ROM to offer, the Library still counts what other hardware would make fit",
+          "[configuration][memory][library][withheld]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        f.library = {withheld_rom("acorn-hibasic_3", "Hi-BASIC 3", "sideways",
+                                  "Needs a 6502 second processor fitted.")};
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    std::unique_ptr<QMenu> menu(memory->row_menu(2));
+    CHECK(menu_layout(submenu(menu.get(), QStringLiteral("Library"))) ==
+          QStringList({QStringLiteral("No library ROMs for this slot"), QStringLiteral("-"),
+                       QStringLiteral("1 more needs hardware not yet fitted...")}));
+}
+
+TEST_CASE("The count line opens a dialog of the withheld ROMs, each with the server's reason, that fits nothing",
+          "[configuration][memory][library][withheld]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        f.library = rom_library();
+        f.library.push_back(withheld_rom("hybrid-ample_1_00", "Hybrid AMPLE 1.00", "sideways",
+                                         "Needs the Hybrid Music 5000 fitted."));
+        f.library.push_back(withheld_rom("acorn-hibasic_3", "Hi-BASIC 3", "sideways",
+                                         "Needs a 6502 second processor fitted."));
+        f.library.push_back(library_rom("view_b3_0", "View B3.0", "sideways", false));
+        f.library.push_back(withheld_rom("odd-mos", "Odd MOS", "mos", "Needs the 8271 disc controller."));
+    });
+    auto* memory = f.section<MemorySection>();
+    REQUIRE(wait_until([&] { return !f.dialog->rom_library().empty(); }));
+    const auto before = f.dialog->draft().serialise();
+    std::unique_ptr<QMenu> menu(memory->row_menu(2));
+    action(submenu(menu.get(), QStringLiteral("Library")), QStringLiteral("2 more need hardware not yet fitted..."))
+        ->trigger();
+    auto* withheld = memory->findChild<WithheldRomsDialog*>();
+    REQUIRE(withheld);
+    CHECK(withheld->isVisible());
+    // By title; the model's exclusions and the other socket's are not there.
+    REQUIRE(withheld->row_count() == 2);
+    CHECK(withheld->title_label(0)->text() == QStringLiteral("Hi-BASIC 3"));
+    CHECK(withheld->reason_label(0)->text() == QStringLiteral("Needs a 6502 second processor fitted."));
+    CHECK(withheld->title_label(1)->text() == QStringLiteral("Hybrid AMPLE 1.00"));
+    CHECK(withheld->reason_label(1)->text() == QStringLiteral("Needs the Hybrid Music 5000 fitted."));
+    // The reason in the secondary tone.
+    CHECK(withheld->reason_label(0)->foregroundRole() == QPalette::PlaceholderText);
+    // One control, Close, and closing fits nothing.
+    REQUIRE(withheld->findChildren<QPushButton*>().size() == 1);
+    QPushButton* close = withheld->findChildren<QPushButton*>().front();
+    CHECK(withheld->buttons()->buttonRole(close) == QDialogButtonBox::RejectRole);
+    close->click();
+    CHECK_FALSE(withheld->isVisible());
+    CHECK(f.dialog->draft().serialise() == before);
 }
 
 TEST_CASE("A ROM set fills its slot and the one below, each part by its own file, and clears as a pair",

@@ -243,10 +243,20 @@ std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl) {
         item.usable = row.value(QStringLiteral("usable")).toBool();
         item.reason = row.value(QStringLiteral("reason")).toString();
         item.from_preset = row.value(QStringLiteral("origin")).toString() == QLatin1String("preset");
+        item.could_fit = row.value(QStringLiteral("could_fit")).toBool();
         items.push_back(item);
     }
     return items;
 }
+
+namespace {
+
+bool before_by_title(const RomLibraryItem& a, const RomLibraryItem& b) {
+    const int order = a.title.compare(b.title, Qt::CaseInsensitive);
+    return order != 0 ? order < 0 : a.id < b.id;
+}
+
+}  // namespace
 
 std::vector<RomLibraryItem> offered_roms(const std::vector<RomLibraryItem>& items, const QString& socket) {
     std::vector<RomLibraryItem> offered;
@@ -259,10 +269,20 @@ std::vector<RomLibraryItem> offered_roms(const std::vector<RomLibraryItem>& item
         if (a.from_preset != b.from_preset) {
             return a.from_preset;
         }
-        const int order = a.title.compare(b.title, Qt::CaseInsensitive);
-        return order != 0 ? order < 0 : a.id < b.id;
+        return before_by_title(a, b);
     });
     return offered;
+}
+
+std::vector<RomLibraryItem> withheld_roms(const std::vector<RomLibraryItem>& items, const QString& socket) {
+    std::vector<RomLibraryItem> withheld;
+    for (const auto& item : items) {
+        if (!item.usable && item.could_fit && !item.socket.isEmpty() && item.socket == socket) {
+            withheld.push_back(item);
+        }
+    }
+    std::stable_sort(withheld.begin(), withheld.end(), before_by_title);
+    return withheld;
 }
 
 const RomLibraryItem* find_rom(const std::vector<RomLibraryItem>& items, const QString& id) {

@@ -112,6 +112,9 @@ private:
     void add_moves(QMenu* menu, int row);
     // The Library submenu's items from the listing; null for one not yet in.
     void fill_library_menu(QMenu* library, int row, const std::vector<RomLibraryItem>* items);
+    // Ends a Library menu with the count of what it withheld for want of
+    // hardware, after a separator, when there is any (#330).
+    void add_withheld_line(QMenu* menu, const std::vector<RomLibraryItem>& items, const QString& socket);
     // The library item the row's entry names; null for none.
     const RomLibraryItem* library_item(int row) const;
     // The library set and part the row's image names ("<id>.<n>.rom");

@@ -15,6 +15,7 @@
 #include "app/FileReveal.hpp"
 #include "app/LibraryListing.hpp"
 #include "app/configuration/SectionWidgets.hpp"
+#include "app/configuration/WithheldRomsDialog.hpp"
 
 #include <QApplication>
 #include <QClipboard>
@@ -491,6 +492,7 @@ QMenu* MemorySection::mos_library_menu() {
     if (menu->isEmpty()) {
         menu->addAction(tr("No library MOS ROMs for this machine"))->setEnabled(false);
     }
+    add_withheld_line(menu, dialog_.rom_library(), QStringLiteral("mos"));
     return menu;
 }
 
@@ -604,6 +606,22 @@ void MemorySection::fill_library_menu(QMenu* library, int number, const std::vec
     if (library->isEmpty()) {
         library->addAction(tr("No library ROMs for this slot"))->setEnabled(false);
     }
+    add_withheld_line(library, *items, QStringLiteral("sideways"));
+}
+
+void MemorySection::add_withheld_line(QMenu* menu, const std::vector<RomLibraryItem>& items, const QString& socket) {
+    std::vector<RomLibraryItem> withheld = withheld_roms(items, socket);
+    if (withheld.empty()) {
+        return;
+    }
+    menu->addSeparator();
+    const QString line = withheld.size() == 1 ? tr("1 more needs hardware not yet fitted...")
+                                              : tr("%1 more need hardware not yet fitted...").arg(withheld.size());
+    connect(menu->addAction(line), &QAction::triggered, this, [this, withheld = std::move(withheld)] {
+        auto* dialog = new WithheldRomsDialog(withheld, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    });
 }
 
 const RomLibraryItem* MemorySection::library_item(int number) const {
