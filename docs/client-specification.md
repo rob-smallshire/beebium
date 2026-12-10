@@ -1086,7 +1086,8 @@ extensions), so the verdict is for the machine being built, and re-fetched
 when the draft changes in a way that bears on it (the MOS, the controller, a
 slot filled or emptied, an extension added or removed). Each item carries its
 id, title, description, `socket` (`mos`, `sideways`, `phrom`, `cartridge`),
-its `parts` count for a set, `usable`, `reason` and `origin`. A draft started
+its `parts` count for a set, `usable`, `reason`, `could_fit` and `origin`. A
+draft started
 from a preset that carries a library passes `--preset` too, so the preset's
 own ROMs are listed, first, with the separator rule of section 9.8.
 
@@ -1097,7 +1098,25 @@ path would carry the path. A sideways slot's menu gains Library, listing the
 usable items whose socket is `sideways`, sorted by title as the disc menus
 are, with one greyed line "No library ROMs for this slot" when there are none;
 unusable items are dropped, not shown disabled, as in section 9.8. Choosing
-one sets the slot's image to the bare id (`slot=N:type=rom:image=<id>`). A ROM
+one sets the slot's image to the bare id (`slot=N:type=rom:image=<id>`).
+
+The dropped items are not all alike, and the picker says so (#330). An item the
+server marks `could_fit` is one this model could take with hardware or
+configuration the draft could still gain: a coprocessor for Hi-BASIC, the
+Music 5000 for AMPLE, a different MOS, a disc controller. When the listing
+holds any such item for the socket, the submenu ends, after a separator, with
+one more line, "N more need hardware not yet fitted..." (N the count), and
+choosing it opens a sheet or dialog that lists those items by title, each
+with the server's `reason` sentence beneath it. The sheet informs and fits
+nothing; its one control is Close. The user fits the hardware in the Tube or
+Peripherals step and finds the ROM in the submenu on return, since the listing
+is re-fetched when the draft changes. Items the model can never take
+(`could_fit` false and not usable: another model's ROM, a ROM already fitted,
+no free socket) are neither counted nor shown, so a Master's picker never lists
+a Model B ROM under any heading, and the line is absent when nothing is
+withheld. The MOS picker follows the same rule for the `mos` socket. The
+clients never derive this from the reason text; `could_fit` is the server's
+verdict. A ROM
 set (Logo, ISO Pascal: two ROMs fitted together) is one row, offered on any
 empty slot while the draft has a free slot for each further part, which is
 the server's own verdict; choosing it for slot N fills N with part 1 and
@@ -1119,9 +1138,14 @@ Conformance:
 
 - MANDATORY: the MOS picker and the sideways Library submenu, filled from the
   server's listing for the draft, usable items only, choosing by bare id; a set
-  shown across the banks it fills; the empty line when nothing is offered.
+  shown across the banks it fills; the empty line when nothing is offered; the
+  "N more need hardware not yet fitted..." line when the listing holds
+  `could_fit` items for the socket, and the list it opens, titles with the
+  server's reason sentences, fitting nothing.
 - LATITUDE: the pickers' presentation (a popup, a submenu, a sheet) and where
-  the description is shown (a tooltip is enough).
+  the description is shown (a tooltip is enough); the form of the withheld
+  list (a sheet, a dialog, a popover) and its exact wording beyond the count
+  and the reasons.
 
 Scenario: New Machine, Model B+, Memory, slot 11's menu, Library -> Logo 1.0e,
 ISO Pascal 1.10, View A3.0, ViewSheet 1.0, ViewStore 1.5, GXR 2.00, the
@@ -2442,7 +2466,10 @@ does blank templates; hardware never changes on a running machine, so there is n
 poll. On an empty drive (and an empty deck) the client offers the usable items in
 a Library menu beside Browse, Recent and New Blank, flat and sorted by title;
 unusable items are hidden, not disabled, and an empty result is one greyed line,
-"No library discs for this machine" (tapes likewise). Choosing an item inserts it
+"No library discs for this machine" (tapes likewise). These menus serve a
+running machine, whose hardware cannot change, so they do not carry the
+configurator's "N more need hardware not yet fitted..." line of section 5.10;
+`could_fit` is ignored here. Choosing an item inserts it
 by its bare id through the ordinary insert RPC; no path crosses, so the library
 works against a remote server and is not gated on a shared filesystem.
 
