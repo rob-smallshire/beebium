@@ -1,0 +1,347 @@
+# Performance opportunities and profiling data
+
+`performance.md` says how to measure the server and records the Raspberry Pi
+campaign of November 2026. This document collects what symbol-level profiles
+on other hosts have found since, ranks the opportunities they expose, and
+holds the questions still open, so that the next round of work starts from
+evidence rather than from memory. Add to it as data from more hosts arrives;
+a decision taken here names the data it rests on.
+
+## The x86-64 profile (December 2026)
+
+Two sessions on the same machine, an Intel Core i9-12900 (8 P-cores, 8
+E-cores, up to 5 GHz) running Debian 13 (kernel 6.12, glibc 2.41), headless,
+no client attached, the server pinned to the P-cores. The cpufreq governor
+was `powersave` and was not changed.
+
+- 2026-12-10: the shipped `beebium-server-0.25.3-linux-amd64` bundle, which
+  is stripped (`CPACK_STRIP_FILES`), so `perf` gave shared-object shares only.
+- 2026-12-11: v0.26.0 built on the machine with vcpkg at the manifest
+  baseline, `x64-linux-static`, `-O3 -g -fno-omit-frame-pointer`. The frame
+  pointers cost 3 to 6% of ceiling against the stripped bundle (about 4% on
+  average), the usual price of giving up a register on x86-64, so the
+  percentages below slightly over-weight small call-heavy functions against
+  big inlined ones. The ranking is sound.
+
+Scenarios are those of `tools/perf/profile_server.py` (idle MODE 7 prompt,
+`mode2` drawing loop, `disc`, `tube`) plus three added for the occasion:
+`sound` (all four SN76489 channels sounding at the prompt, the signature of
+#342), `master-disc` (the Master's built-in 1770 DFS, `*DISC` first) and
+`master-tube` (the Master with a coprocessor). Speed 10 for the ceilings, 15
+to 20 s windows; one run per scenario on the second day, two on the first,
+which put the run-to-run spread at about 2%.
+
+### Ceilings at 10x
+
+| Scenario | Stripped -O3 bundle (v0.25.3) | Frame-pointer build (v0.26.0) |
+|---|---|---|
+| Model B idle | 7.83x | 7.50x |
+| Model B mode2 | 7.52x | 7.31x |
+| Model B disc | 7.54x | - |
+| Model B sound | 7.55x | 7.11x |
+| Model B tube (65C02, 3 MHz) | 5.71x | 5.49x |
+| Master 128 idle | 7.64x | 7.31x |
+| Master 128 mode2 | 7.02x | 6.66x |
+| Master 128 master-disc | 7.17x | - |
+| Master 128 master-tube | 5.45x (65C02) | 4.96x (65C102, 4 MHz) |
+
+Every scenario holds 1.000x at speed 1. The emulation thread is
+compute-bound: IPC 3.2 to 3.6 on the P-cores, cache misses negligible. Per
+emulated 2 MHz cycle the process executes about 1,190 host instructions on
+the Model B idle (1,210 in MODE 2) and 1,310 on the Master idle (1,370 in
+MODE 2), the render thread's 8% included.
+
+The server's own ceiling estimate at speed 1 is about three times too low on
+this machine: under `powersave` the core runs at about 1.5 GHz when the
+server needs a sixth of it, and at 4.9 GHz at 10x. The estimate assumes the
+clock it was measured at. This is worth a note in `performance.md`'s
+description of the three numbers.
+
+### Where the time goes
+
+Self time as a percentage of all samples, grouped by symbol name. The
+emulation thread holds 91 to 94% of samples, the render loop 6 to 8%, the
+pacing timer 0.3%, every other thread under 0.05%. Rows sum to about 88%
+because symbols under 0.2% are dropped.
+
+| Subsystem (self) | B idle | B mode2 | B sound | B tube | M idle | M mode2 | M tube |
+|---|---|---|---|---|---|---|---|
+| video (CRTC tick, ULA, `VideoRenderer::render`/`deliver`, SAA5050) | 27.8 | 29.3 | 27.7 | 21.6 | 26.3 | 28.7 | 18.2 |
+| both VIAs and their peripherals, polled both edges every cycle | 19.6 | 18.3 | 18.6 | 14.9 | 18.4 | 17.3 | 12.9 |
+| step loop (`step_cycle`, `execute_cycle`, `run`) | 16.4 | 17.5 | 15.5 | 12.3 | 17.2 | 17.8 | 12.3 |
+| sound (SN76489 tick and anti-alias filter) | 8.3 | 6.3 | 11.1 | 6.1 | 8.1 | 5.9 | 5.2 |
+| serial ULA, cassette, ACIA (nothing attached) | 5.9 | 5.5 | 5.6 | 4.1 | 3.7 | 3.2 | 2.6 |
+| memory dispatch (`dispatch_read<N>` chain, `Master128Hardware::read`) | 4.6 | 5.0 | 4.3 | 4.1 | 8.7 | 9.7 | 6.7 |
+| IRQ fold (`fold_irqs`, five sources polled per cycle) | 3.6 | 3.9 | 3.4 | 3.0 | 3.7 | 3.6 | 3.5 |
+| 6502 core (the C library) | 2.0 | 1.6 | 2.0 | 1.2 | 1.1 | 1.4 | 1.2 |
+| Tube and coprocessor plugin | - | - | - | 20.9 | - | - | 25.7 |
+| disc controller tick (1770 fitted, no disc) | - | - | - | 0.7 | 0.6 | 0.9 | 0.5 |
+| render-loop thread (`FrameRenderer::process_unit`) | 8.3 | 7.5 | 7.9 | 6.3 | 8.4 | 7.0 | 5.7 |
+| pacing-timer thread | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
+
+The headline: the 6502 core is 1 to 2% of the time. Everything else is the
+machine around it, and almost all of that is flat per-cycle work that runs
+whether or not anything changed. gRPC, protobuf and abseil do not appear
+(no client), and no pacing or clock symbol reaches 0.2% at 10x.
+
+### The hottest lines
+
+From `perf report --sort sym,srcline` on the emulation thread (Model B idle;
+header-inlined code resolved to lines, `.cpp`-compiled bodies such as
+`Via6522.cpp` and `Sn76489.cpp` only to offsets):
+
+| % | Where | What |
+|---|---|---|
+| 2.84 | `VideoRenderer::deliver`, `VideoRenderer.hpp` | the 16-byte copy of a `PixelBatch` into the next ring slot |
+| 2.83 | `VideoRenderer::render`, `PixelBatch.hpp` `set_char_scanlines` | read-modify-write of two 4-bit fields inside pixel words that were just stored |
+| 1.46 | `fold_irqs` | the five-source IRQ poll |
+| 1.26 | `dispatch_read<6>` | the System VIA level of the region walk, through which RAM reads also pass |
+| 0.93 | `VideoRenderer::render`, `Saa5050.hpp` `blend()` | gamma blend lookups per half-character |
+| 0.77 | `Machine::step_cycle` | `++cycle_count; ++unpublished_steps_` |
+| 0.76 | `Machine::step_cycle`, `TypeAheadQueue::tick` | two relaxed atomic loads per cycle |
+
+With `set_type` and `set_flags` the batch metadata written as partial
+stores into pixel words, plus the per-batch copy, is about 7% of all samples
+on an idle screen: the two hottest lines in the profile. `step_cycle`'s own
+10% is a long list of per-cycle tests each under 1%: the type-ahead atomics,
+the empty Tube socket's time store, the Econet NMI level with no Econet, the
+IRQ level compare, the stretch test, the counters.
+
+### The Tube
+
+Model B `tube` (65C02 at 3 MHz, a BASIC loop on the second processor). The
+coprocessor costs 21.9% inclusive (`CoprocessorRunner::run_until`), the gap
+between 7.5x and 5.5x, but only about 7.5% of that is the 65C02 itself
+(`CoprocessorCpu::tick` with the M6502 step inlined, plus the C library's
+cycle functions). The rest is fixed cost per invocation:
+
+| Part | Share of all samples |
+|---|---|
+| the per-cycle budget loop (`run_until` self, `execute_one_cycle` self: crystal-tick budget, `cycles_due`, refresh timer, `++sequence_`) | 6.1 |
+| IRQ and NMI level pushed into the CPU every coprocessor cycle (`M6502_SetDeviceIRQ/NMI` through the PLT, the `TubeUla` thunks); the host tells its CPU only on a change | 3.5 |
+| `check_breakpoints` and `check_watchpoints` called per cycle with nothing set | 3.3 (3.8 with PLT stubs) |
+| PLT stubs: every hot call inside the plugin and into the 6502 library is an exported symbol (no `-fvisibility=hidden`, no `-Bsymbolic`, no LTO in the plugin) | 2.5 self, 4.3 inclusive |
+| Tube register traffic proper (`TubeUla::host_read`, `update_interrupts`) | about 1 |
+
+How the coprocessor is driven matters as much as what it costs: 92% of
+`run_until` calls come from `TubeSocket::read()` syncing the coprocessor
+before a host register read, under 0.2% from the batched `host_cycle()` path
+meant to run it every 8 host cycles. The host sits in the Tube idle loop
+polling the status registers, so the coprocessor runs in slivers of about one
+of its cycles per host register read, each sliver paying the whole fixed
+cost. The Master's 65C102 (4 MHz) is the same picture scaled by 4/3.
+
+### The Master against the Model B
+
+The Master executes about 10% more host instructions per emulated cycle
+idle, 13% in MODE 2. About half of the gap is `Master128Hardware::read` (2.4
+to 3.0%): the ROMSEL/ACCCON paging decision taken on every CPU read before
+the region dispatch. The other half is the longer region walk the Master's
+finer SHEILA map forces on every access: 22 regions to the B's 16 (SHEILA is
+cut into 4-byte regions at &FE20 to &FE3C), RAM at index 19 rather than 13,
+five non-inlined call levels rather than four. Smaller items: the Master's
+System VIA peripheral wraps the B's, two virtual layers per cycle (+1); the
+two Tube sockets and the 1770 tick in `step_cycle` (+1); and in MODE 2 the
+stale data bus means `VideoBinding::tick_falling` is told of every fetch.
+
+### MODE 2 against MODE 7
+
+On the Model B the video side of the emulation thread rises from 27.8% to
+29.3%: the SAA5050 decode disappears and the ULA's per-cycle work takes its
+place (`tick_falling` self nearly doubles, `emit_2_pixels_4bpp` appears).
+The render-loop thread gets cheaper (6.8% to 5.1%): teletext half-character
+batches are more work for `process_unit` than bitmap batches. Video costs
+more than the CPU side (step loop, 6502 core, memory dispatch: 23 to 24%) in
+both states. The CRTC's `Output` struct is built and copied every tick, the
+renderer is entered every tick whether or not a character is due, and the
+teletext end-of-line bookkeeping still runs in a bitmap mode.
+
+### Wake-ups at speed 1
+
+Idle Model B, no client, 10 s windows, from `perf stat --per-thread`, the
+per-task switch counters, sampled `/proc/<tid>/syscall` and context-switch
+stacks (tracepoints need root):
+
+| Thread | switches/s at 1x | switches/s at 10x | blocked in |
+|---|---|---|---|
+| `pacing-timer` | 4,861 | 4,895 | `clock_nanosleep` |
+| emulation (main) | 4,862 | 2.3 | `futex` (the tick condition variable) |
+| `render-loop` | 5,029 | 4,979 | `clock_nanosleep` |
+| all gRPC, `event_engine`, indicators, other | about 60 | about 60 | `futex`, `epoll_wait` |
+| total | 14,750 | 9,900 | |
+
+So the switch rate at 1x is the pacing slice and the render loop's poll in
+near-equal halves. It is not the audio ring (no consumer without a client),
+not the gRPC streams, not the heartbeat. With a client attached the frame
+stream, audio stream and heartbeat add their own, not measured here.
+
+What one pacing tick is: `PacingClock::timer_loop` sleeps the measured sleep
+quantum (`measure_sleep_quantum` reported 152 us on this machine) and
+signals the emulation thread, which runs the cycles the deficit controller
+owes for the wall time elapsed and parks again. The tick lands at 205 us,
+not 152, because Linux's default 50 us timer slack is added to a nanosleep
+of that length (the quantum measurement sleeps 100 us and sees 152; the loop
+sleeps 152 and sees about 205). The controller hands out cycles by elapsed
+time, so this costs no speed, only coarser ticks: one slice at 1x is about
+410 emulated cycles. `PacingConfig.pacing_hz` (200 in every hardware policy,
+nominally 10,000 cycles a tick) is not read by the timer loop. At 10x the
+emulation thread never blocks (`tick_ready_` is already set when it looks)
+while the timer keeps ticking at 4.9 kHz for bookkeeping alone.
+
+## The pacing question (open)
+
+The quantum-based pacing came in on 2026-04-04 ("Rewrite pacing with
+adaptive sleep quantum and deficit controller"), replacing the fixed 200 Hz,
+10,000-cycles-a-tick scheme with "run N cycles, then one minimum-length OS
+sleep", N from the deficit controller. Its stated goals were smooth pacing
+and catch-up without racing, measured in OSBYTE calls a second. The commit
+also made the timer "optionally interruptible by io_pending for Tube
+latency": at the time the coprocessors were separate processes talking
+through shared memory, which were removed three days later. The `io_pending`
+hook is still in `PacingClock.hpp` with no caller.
+
+The reason that still stands for a short slice is latency of stimuli from
+outside the emulated system that cannot be paced with it: Econet traffic,
+pointer input, bytes on a real serial port. Those arrive on host threads and
+are buffered until the emulation thread next runs a slice, so the slice
+length bounds their latency into the guest. It does not need to be the OS
+sleep floor for that:
+
+- Econet over AUN: the NFS ROM's handshake timeouts are in centiseconds, and
+  the other stations are themselves emulated or on a real network with
+  millisecond latencies.
+- Serial at 19200 baud is about half a millisecond a byte, but the bridge
+  buffers bytes and the ACIA receives them at emulated bit time, so a longer
+  slice delays the first byte slightly and loses none.
+- Pointer input: the quadrature engine paces counts in emulated time;
+  anything under about 10 ms is imperceptible.
+
+So a slice of about 1 ms would be safe for everything the server connects
+to today, and the `io_pending` mechanism exists to let a transport that
+genuinely needs it wake the timer early. What is not known is whether the
+present rate costs anything that matters. On the i9 the pacing timer is 0.3%
+of samples and the switches are cheap; the cost that would matter is kernel
+time on a Raspberry Pi at speed 1, which user-space sampling does not count.
+
+Decision deferred until the same wake-up characterisation (switches a second
+per thread, system time, 1x headroom) exists for the Pi 5, the Pi 400, an
+Intel Mac, an Apple Silicon Mac and Windows, so that one design can be
+chosen that works well everywhere rather than tuned to one host. Measure
+with the slice at the quantum and at about 1 ms; the slice is a single
+constant in the timer loop to change for the experiment. Record each host's
+numbers in this section.
+
+## The render loop's poll (to do)
+
+`Server::Impl::render_loop` (`src/service/include/beebium/service/Server.hpp`)
+drains the pixel ring with `frame_renderer.process(...)` and, when it finds
+the ring empty, sleeps 100 us, doubling up to 10 ms only while the machine
+is paused or has not started. While the machine runs batches always arrive
+within 100 us, so the loop wakes about 5,000 times a second at every speed:
+a third of the process's wake-ups at 1x and all of its idle wake-ups at 10x.
+Nothing depends on this cadence; the pixel ring holds far more than 10 ms of
+output and the frame is presented by the client on its own schedule.
+
+The emulation thread already publishes the ring's write position in
+`Machine::publish_progress()`, once per run and every 4,096 batches. Waking
+the render loop from that publication (a condition variable or a futex-style
+flag the render loop blocks on, with a timeout as a safety net) replaces the
+poll with one wake-up per publication, which at 1x is one per pacing tick
+and at 10x is one per run. This is independent of the pacing decision above
+and changes no behaviour: measure context switches a second per thread
+before and after, at speed 1 and speed 10, and check that the render loop
+still drains the ring promptly when the machine pauses and when it resumes.
+
+## The ranked opportunities
+
+A share s of the emulation thread removed raises the ceiling by about
+s / (1 - s); the shares below are of the thread (percent of all samples
+divided by 0.92). "Expected" assumes most, not all, of the share goes.
+
+1. **Event-driven VIAs.** Both 6522s are ticked on both edges of every cycle
+   and poll their peripherals through virtual calls each time
+   (`update_port_pins`, the phi2 edges, `SystemViaPeripheral::update_*`, the
+   Master's wrapping pair). About 21% of the thread in every scenario;
+   expected ceiling +12 to +16%. The inputs they poll (keyboard column,
+   light pen, analogue buttons, CA1 vsync, the RTC) change thousands of times
+   a second at most, the timers can count to their next expiry, and
+   `fold_irqs` (3.6%) re-asks five IRQ sources every cycle for a level that
+   changes a few hundred times a second. `performance.md` parked this because
+   every input source must then signal a change; the profile says it is the
+   largest flat cost left.
+
+2. **Pixel-batch metadata and the ring hand-off.** About 8 to 10% of the
+   thread; expected +9 to +12%. Build each batch in registers with its
+   metadata first, or carry the metadata in a side word rather than in the
+   pixel nibbles, and write it to the ring once; or emit a run of batches per
+   CRTC character row rather than per half-character. The SAA5050 decode
+   (`Saa5050::byte` 4.5% plus the glyph lines inlined in `render`) and the
+   per-tick `Output` struct are the next layer.
+
+3. **A page table for memory dispatch.** 4.6% on the B, 8.7% on the Master
+   with `Master128Hardware::read`; expected +4% on the B, +7 to +9% on the
+   Master, and the biggest single item in the Master gap. A 256-entry table
+   indexed by the address's high byte makes the common RAM or ROM read one
+   load and one indirect call. Every region is page-aligned except the
+   Master's 4-byte SHEILA cuts, which share the &FE page and can keep a small
+   second-level switch; the Master's paging decision folds into the entries
+   for &3000-&7FFF, &8000-&BFFF and &C000-&DFFF, rebuilt on a ROMSEL or
+   ACCCON write.
+
+4. **Idle peripherals ticking every cycle.** The serial ULA, cassette path
+   and ACIA with nothing attached (5.9%: the 16/13 divider, RTS and BREAK
+   polls, the rx/tx dividers, `deck_ != nullptr && deck_->clock(...)` every
+   ULA clock, `Mc6850::receive_clocks`), the silent SN76489 (7.5%: `tick` plus
+   `apply_lowpass` per 250 kHz sample), the Master's 1770 with no disc (0.6
+   to 0.9%). Expected +5% for the serial side (count down to the next ULA
+   event; skip the cassette and receive paths when nothing is attached) and
+   +3% more if the filter can rest. `performance.md` parks a silent sound
+   path because the LFSR, tone phases and filter state must stay exact; a
+   filter whose input and state are both at rest (the denormal snap of #342
+   already detects that case) can return early without changing any output.
+
+5. **The coprocessor plugin's fixed cost per sliver.** About 14 of the
+   plugin's 22 points are not the 65C02; expected tube ceiling 5.5x to about
+   6.1x, the same on the Master. In order of size: build the plugin with
+   `-fvisibility=hidden`, `-Bsymbolic` or LTO so its hot internal calls and
+   the 6502 library's setters stop going through the PLT; push the IRQ and
+   NMI level into the CPU only when it differs, as `Machine::update_irq`
+   does on the host; hoist breakpoint and watchpoint emptiness into one flag
+   tested in `run_until`; give `run_until` a fast exit when `cycles_due`
+   returns 0 and the budget cannot afford a read, before the refresh test.
+   The contract (exact sync before every register access, a skew of 8 host
+   cycles otherwise) is untouched by all four.
+
+Below the five, each 0.4 to 0.8% of all samples: the type-ahead queue's two
+atomic loads per cycle, `++unpublished_steps_`, the empty Tube socket's
+`host_cycle`, `EconetSocket::nmi_pending` with no Econet, `update_irq`'s
+compare. And, for the wake-up rate rather than the ceiling, the render loop
+above.
+
+## What the i9 does not tell us
+
+The machine is not representative of the users who report slowness: an
+i5-8250U laptop (Kaby Lake Refresh, 1.6 to 3.4 GHz, 15 W) manages about 1.3x
+of ceiling per GHz on that microarchitecture against about 1.6x per GHz
+here, so it sits near 4.4x boosted and about 2x at base clock, where
+background load and the wake-up rate start to matter at speed 1. The shares
+above transfer; the headroom does not. The Pi figures in `performance.md`
+are the other end of the range.
+
+Not measured anywhere yet: the cost of an attached client (frame stream,
+audio stream, heartbeat) at speed 1; kernel time per host; the Tube with a
+busy coprocessor rather than a host polling an idle one.
+
+## Where the raw data is
+
+The perf outputs, per-scenario symbol reports, caller graphs, srcline tables
+and the build and run scripts are kept outside the repository (they are
+large and name the host). Ask for the x86-64 profiling folders of
+2026-12-10 and 2026-12-11 by date. The method is `tools/perf/profile_server.py`
+with the three added scenarios described above; the build recipe for a
+symbolised static Linux server without Docker is: a Python venv with
+`cmake` and `ninja` from pip, vcpkg bootstrapped at the manifest baseline,
+the `x64-linux-static` triplet, and `-DCMAKE_CXX_FLAGS="-g
+-fno-omit-frame-pointer"` on a Release configure. Note `perf annotate` on
+perf 6.12 printed nothing for most symbols; `perf report --sort sym,srcline`
+gives the lines.

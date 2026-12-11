@@ -328,3 +328,8 @@ then stays off the other's cache line until it has to look.
 producer's own view, rather than asking `available()`, which reads both
 indices afresh. `size()`, `available()`, `empty()` and `full()` keep that
 fresh view for any other caller.
+
+## Beyond the Pi
+
+Symbol-level profiles on other hosts, the opportunities they rank and the
+open pacing question are collected in `performance-opportunities.md`.
