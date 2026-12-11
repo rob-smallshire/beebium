@@ -231,26 +231,41 @@ with the slice at the quantum and at about 1 ms; the slice is a single
 constant in the timer loop to change for the experiment. Record each host's
 numbers in this section.
 
-## The render loop's poll (to do)
+## The render loop's poll (done, 66e9a031)
 
 `Server::Impl::render_loop` (`src/service/include/beebium/service/Server.hpp`)
-drains the pixel ring with `frame_renderer.process(...)` and, when it finds
-the ring empty, sleeps 100 us, doubling up to 10 ms only while the machine
-is paused or has not started. While the machine runs batches always arrive
-within 100 us, so the loop wakes about 5,000 times a second at every speed:
-a third of the process's wake-ups at 1x and all of its idle wake-ups at 10x.
-Nothing depends on this cadence; the pixel ring holds far more than 10 ms of
-output and the frame is presented by the client on its own schedule.
+used to drain the pixel ring with `frame_renderer.process(...)` and, finding
+it empty, sleep 100 us, doubling to 10 ms only while the machine was paused
+or had not started. While the machine ran batches always arrived within
+100 us, so the loop woke about 5,000 times a second at every speed: a third
+of the process's wake-ups at 1x and nearly all of its idle wake-ups at 10x.
+Nothing depended on that cadence; the ring holds far more than 10 ms of
+output and clients present frames on their own schedule.
 
-The emulation thread already publishes the ring's write position in
-`Machine::publish_progress()`, once per run and every 4,096 batches. Waking
-the render loop from that publication (a condition variable or a futex-style
-flag the render loop blocks on, with a timeout as a safety net) replaces the
-poll with one wake-up per publication, which at 1x is one per pacing tick
-and at 10x is one per run. This is independent of the pacing decision above
-and changes no behaviour: measure context switches a second per thread
-before and after, at speed 1 and speed 10, and check that the render loop
-still drains the ring promptly when the machine pauses and when it resumes.
+Now the `Machine` owns a `WakeSignal` (`WakeSignal.hpp`), notified in
+`publish_progress()` after the pixel batches are published: once per run,
+and at a pause, a breakpoint, a watchpoint and a step, which all publish.
+The render loop drains the ring and, when it is empty, waits on the signal
+with a 10 ms timeout as a safety net; `Server::stop()` wakes the wait. The
+producer's cost is a fence and a relaxed load of a waiting flag; it takes
+the lock and notifies only when the consumer is waiting. The consumer sets
+the flag, fences, then rechecks the ring before sleeping: a Dekker pair, so
+no publication is lost between the last look and the sleep. The Machine
+still knows nothing of the Server.
+
+Measured on the i9 (idle Model B, no client, Release, voluntary switches a
+second over 10 s, two rounds each):
+
+| | render-loop before | render-loop after | process before | process after |
+|---|---|---|---|---|
+| speed 1 | 4,960 to 4,980 | 4,960 | 14,910 to 14,960 | 14,910 to 14,960 |
+| speed 10 | 4,960 to 5,050 | 93 | 9,950 to 10,070 | 5,090 |
+
+At 1x the loop wakes once per pacing tick, the rate the poll found anyway;
+the remaining 1x wake-ups are the pacing slice, which is the open question
+above. The 10x ceiling is unchanged within noise (7.50 to 7.60x before,
+7.65 to 7.74x after), and a client streaming 760 frames at 1x saw the same
+intervals (mean 40.00 ms, p99 41.6 ms) on both builds.
 
 ## The ranked opportunities
 
@@ -315,8 +330,8 @@ divided by 0.92). "Expected" assumes most, not all, of the share goes.
 Below the five, each 0.4 to 0.8% of all samples: the type-ahead queue's two
 atomic loads per cycle, `++unpublished_steps_`, the empty Tube socket's
 `host_cycle`, `EconetSocket::nmi_pending` with no Econet, `update_irq`'s
-compare. And, for the wake-up rate rather than the ceiling, the render loop
-above.
+compare. The render loop's poll, which was about the wake-up rate rather than the
+ceiling, is done (above).
 
 ## What the i9 does not tell us
 
