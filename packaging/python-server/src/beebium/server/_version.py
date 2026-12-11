@@ -12,4 +12,4 @@
 
 """Single source of truth for the beebium-server version (bumped by bump-my-version)."""
 
-__version__ = "0.25.4"
+__version__ = "0.26.0"
