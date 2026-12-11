@@ -23,6 +23,7 @@
 #include "Types.hpp"
 #include "Via6522.hpp"
 #include "VideoBinding.hpp"
+#include "WakeSignal.hpp"
 #include "econet/EconetConcepts.hpp"
 #include "serial/SerialConcepts.hpp"
 
@@ -262,6 +263,11 @@ public:
         }
     }
 
+    // Notified each time the machine publishes its progress (see
+    // publish_progress()), so a consumer of the video output, the server's
+    // render loop, can sleep until there is output to take.
+    WakeSignal& progress_signal() { return progress_signal_; }
+
     // Execute one CPU cycle, its count in the sequence number and its pixel
     // batches published at once.
     void step() {
@@ -450,8 +456,12 @@ private:
     // Between publishes the staged batches hold their slots; the renderer also
     // publishes every VideoRenderer::kMaxStagedBatches, so a long run holds
     // no more than that of the queue's 262,144.
+    //
+    // A consumer waiting on progress_signal() (the server's render loop) is
+    // woken by each publish; one that is not waiting costs a fence and a load.
     void publish_progress() {
         video_binding_.publish_output();
+        progress_signal_.notify();
         if (unpublished_steps_ == 0) return;
         sequence_.fetch_add(unpublished_steps_, std::memory_order_relaxed);
         unpublished_steps_ = 0;
@@ -1161,6 +1171,7 @@ private:
     // unpublished_steps_ (see publish_progress()), so the hot path pays a plain
     // increment, not an atomic read-modify-write, per cycle.
     std::atomic<uint64_t> sequence_{0};
+    WakeSignal progress_signal_;      // Notified by publish_progress()
     uint64_t unpublished_steps_ = 0;  // Cycles run but not yet in sequence_
 
     // Break key state (true when Break is held, CPU halted)

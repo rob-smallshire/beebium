@@ -294,31 +294,25 @@ private:
         // Background thread that consumes video_output queue and renders to frame_buffer
         void render_loop() {
             set_current_thread_name("render-loop");
-            // While the machine runs, batches arrive continuously and the
-            // shortest sleep keeps up. With none arriving (a paused machine,
-            // or one waiting for its first Run()) the sleep doubles, up to
-            // kMaxIdleSleep, so an idle server is not woken thousands of times
-            // a second; the first batch back restores the shortest sleep. The
-            // pixel queue holds far more than kMaxIdleSleep of output, so the
-            // longer sleep drops nothing.
-            constexpr auto kMinIdleSleep = std::chrono::microseconds(100);
-            constexpr auto kMaxIdleSleep = std::chrono::microseconds(10000);
-            auto idle_sleep = kMinIdleSleep;
+            // Drain the pixel queue, then sleep until the machine publishes
+            // more: Machine::publish_progress() notifies the progress signal,
+            // once per run() and wherever else it publishes (a pause, a
+            // breakpoint, a step), so the loop wakes once per publication and
+            // not on a timer. The timeout is a safety net only; the pixel
+            // queue holds far more than kIdleTimeout of output, so even a
+            // missed wake would drop nothing. stop() wakes the wait.
+            constexpr auto kIdleTimeout = std::chrono::milliseconds(10);
+            auto& signal = machine.progress_signal();
             while (running) {
-                if (machine.state().memory.video_output) {
-                    // Process available pixel batches
-                    size_t processed = frame_renderer.process(
-                        machine.state().memory.video_output.value(), 10000);
-
-                    if (processed == 0) {
-                        std::this_thread::sleep_for(idle_sleep);
-                        idle_sleep = std::min(idle_sleep * 2, kMaxIdleSleep);
-                    } else {
-                        idle_sleep = kMinIdleSleep;
+                auto& video_output = machine.state().memory.video_output;
+                if (video_output) {
+                    if (frame_renderer.process(video_output.value(), 10000) == 0) {
+                        signal.wait_for(kIdleTimeout,
+                                        [&] { return !running || !video_output->empty(); });
                     }
                 } else {
-                    // Video output not enabled, wait longer
-                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    // Video output not enabled: nothing to drain.
+                    signal.wait_for(kIdleTimeout, [&] { return !running; });
                 }
             }
         }
@@ -553,6 +547,8 @@ void Server<MachineType>::stop() {
     }
 
     impl_->running = false;
+    // End the render loop's wait now rather than at its timeout.
+    impl_->machine.progress_signal().wake();
 
     // Stop the description refresh first, so it cannot notify watchers of a
     // machine that is going away.

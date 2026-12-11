@@ -2678,6 +2678,11 @@ add_executable(test_output_queue test_output_queue.cpp)
 target_link_libraries(test_output_queue PRIVATE beebium_core Catch2::Catch2WithMain)
 catch_discover_tests(test_output_queue)
 
+# WakeSignal: a consumer's wait on a producer's publication, none lost
+add_executable(test_wake_signal test_wake_signal.cpp)
+target_link_libraries(test_wake_signal PRIVATE beebium_core Catch2::Catch2WithMain)
+catch_discover_tests(test_wake_signal)
+
 # Thread names for per-thread profiling (top -H, perf report --sort comm)
 add_executable(test_thread_name test_thread_name.cpp)
 target_link_libraries(test_thread_name PRIVATE beebium_core Catch2::Catch2WithMain)
