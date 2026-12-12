@@ -734,9 +734,11 @@ std::optional<int> load_disc_images(MachineType& machine, const ServerConfig<Mac
                                     const DiscPaths::CopyDestination& destination,
                                     const library::Library* floppy_library = nullptr) {
     if constexpr (HasDiscDrives<typename MachineType::Memory>) {
-        for (int n : {0, 1}) {
-            const auto& filepath = config.machine.floppy_filepaths[static_cast<size_t>(n)];
+        const auto& floppy_filepaths = config.machine.floppy_filepaths;
+        for (size_t index = 0; index < floppy_filepaths.size(); ++index) {
+            const auto& filepath = floppy_filepaths[index];
             if (filepath.empty()) continue;
+            const int n = static_cast<int>(index);
             auto* drive = machine.state().memory.disc_drive(n);
             if (!drive) {
                 // A machine without a disc controller has no drives (#292).
