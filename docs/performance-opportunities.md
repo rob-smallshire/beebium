@@ -293,15 +293,23 @@ divided by 0.92). "Expected" assumes most, not all, of the share goes.
    (`Saa5050::byte` 4.5% plus the glyph lines inlined in `render`) and the
    per-tick `Output` struct are the next layer.
 
-3. **A page table for memory dispatch.** 4.6% on the B, 8.7% on the Master
-   with `Master128Hardware::read`; expected +4% on the B, +7 to +9% on the
-   Master, and the biggest single item in the Master gap. A 256-entry table
-   indexed by the address's high byte makes the common RAM or ROM read one
-   load and one indirect call. Every region is page-aligned except the
-   Master's 4-byte SHEILA cuts, which share the &FE page and can keep a small
-   second-level switch; the Master's paging decision folds into the entries
-   for &3000-&7FFF, &8000-&BFFF and &C000-&DFFF, rebuilt on a ROMSEL or
-   ACCCON write.
+3. **A page table for memory dispatch (done, 0e1f39df, December 2026).**
+   The region bounds are template parameters, so `MemoryMap` now builds a
+   256-entry page table at compile time: each page belongs to the first
+   region in order that covers the whole page; a page several regions share
+   (&FE on every variant) walks the old chain; a page no region touches is
+   unmapped. Three handler tables (read, peek, write) make an access one
+   load and one call, mirror applied. First-match order, mirrors, open bus
+   and bus stretching are unchanged, and an exhaustive test checks every
+   address against the old rule. Every variant gets it. Measured on a
+   Raspberry Pi 5 at 10x, two runs each: Model B idle 3.04x to 3.29x (+8%),
+   mode2 2.91x to 3.17x (+9%); Master idle 2.66x to 3.01x (+13%), mode2
+   2.50x to 2.79x (+12%), above the estimate. The Master TU's peak compile
+   memory rose 2%. The Master's paging decision was not folded in: after
+   the change the only memory-dispatch symbol left in a Master profile is
+   the sideways read handler at 0.8%, and the paging checks are inlined
+   into the CPU binding, so a rebuilt paging table would risk exactness for
+   little.
 
 4. **Idle peripherals ticking every cycle (serial side done, December
    2026; sound found already done).** The x86-64 profile put the serial ULA,
