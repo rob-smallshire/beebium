@@ -91,14 +91,18 @@ void CoprocessorCpu::tick() {
     }
 
     // Route Tube interrupt lines to CPU.
-    // PIRQ is level-sensitive (directly drives IRQ).
-    M6502_SetDeviceIRQ(&cpu_, kPirqMask, tube_port_.pirq() ? 1 : 0);
+    // PIRQ is level-sensitive (directly drives IRQ). Each line is pushed only
+    // when it differs from the CPU's own record of it (device_irq_flags,
+    // device_nmi_flags), where M6502_SetDeviceIRQ/NMI would change nothing, as
+    // Machine::update_irq does on the host. The record is the CPU's, so it
+    // stays exact through a reset with no copy of ours to keep in step.
+    set_pirq(tube_port_.pirq());
 
     // Commit NMI entry: clear device_nmi_flags so that reasserting PNMI
     // after RTI produces a clean 0-to-1 edge in M6502_SetDeviceNMI.
     if (entering_nmi) {
         in_nmi_handler_ = true;
-        M6502_SetDeviceNMI(&cpu_, kPnmiMask, 0);
+        set_pnmi(false);
     }
 
     // Detect NMI handler exit: about to execute RTI (opcode $40).
@@ -112,7 +116,7 @@ void CoprocessorCpu::tick() {
     // handler completes.  When the handler returns (RTI), suppression ends
     // and the current PNMI level produces a clean edge if still asserted.
     if (!in_nmi_handler_) {
-        M6502_SetDeviceNMI(&cpu_, kPnmiMask, tube_port_.pnmi_level() ? 1 : 0);
+        set_pnmi(tube_port_.pnmi_level());
     }
 
     ++cycle_count_;

@@ -88,6 +88,19 @@ private:
     static constexpr M6502_DeviceIRQFlags kPirqMask = 1;
     static constexpr M6502_DeviceNMIFlags kPnmiMask = 1;
 
+    // Drive the CPU's PIRQ and PNMI inputs to `level`, calling into the 6502
+    // library only when the level differs from the CPU's record of the line.
+    void set_pirq(bool level) {
+        if (((cpu_.device_irq_flags & kPirqMask) != 0) != level) {
+            M6502_SetDeviceIRQ(&cpu_, kPirqMask, level ? 1 : 0);
+        }
+    }
+    void set_pnmi(bool level) {
+        if (((cpu_.device_nmi_flags & kPnmiMask) != 0) != level) {
+            M6502_SetDeviceNMI(&cpu_, kPnmiMask, level ? 1 : 0);
+        }
+    }
+
     CoprocessorMemoryMap& memory_;
     TubeCoprocessorBackend& tube_port_;
     M6502 cpu_;
