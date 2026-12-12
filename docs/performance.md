@@ -14,7 +14,8 @@ Three numbers describe a server's cost:
 
 - **The emulation thread's share of one core at 1x.** The emulation loop runs
   on the server's main thread, so this is the main thread's CPU time over a
-  window, from `/proc/<pid>/task/<pid>/stat`. Near 100% means the host only
+  window: from `/proc/<pid>/task/<pid>/stat` on Linux, from libproc's
+  `proc_pidinfo` on macOS. Near 100% means the host only
   just keeps up: anything else the host does makes the emulator miss real
   time.
 - **The ceiling**: the fastest the emulator runs on this host. Run at a
@@ -110,7 +111,16 @@ uv run --project clients/beebium-python-client \
 ```
 
 Without `--perf-stat` and `--perf-record` it measures only the per-thread CPU
-and the pacing statistics: the ceiling measurement. Use `--port` and
+and the pacing statistics: the ceiling measurement.
+
+The script runs on Linux, macOS and Windows. Per-thread CPU, by thread name,
+comes from `/proc` on Linux and from libproc's `proc_pidinfo`
+(`PROC_PIDTHREADINFO`, no root needed) on macOS, where the first thread
+listed is the main one; on Windows that part is skipped, with a note on the
+console and in `results.json`, and the pacing statistics and ceilings are
+measured as everywhere. `--perf-stat` and `--perf-record` run Linux `perf`
+and are refused elsewhere. A server outside the build tree needs `--rom-dir`
+pointing at the ROMs. Use `--port` and
 `BEEBIUM_USER_DIRPATH` to keep clear of other servers on a shared host; the
 script stops only the servers it started.
 

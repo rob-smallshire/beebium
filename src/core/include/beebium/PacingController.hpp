@@ -42,8 +42,8 @@ public:
     /// @param target_clock_hz  Target crystal frequency (e.g., 2000000)
     /// @param quantum_ns       Sleep quantum in nanoseconds (from measurement)
     /// @param max_ratio        Maximum cycles as multiple of nominal per-quantum
-    ///                         cycles. 1.015 = allow 1.5% overshoot for smooth
-    ///                         catch-up after deficits.
+    ///                         cycles: the default, 3.0, lets a tick that comes
+    ///                         late catch up three quanta's worth at once.
     PacingController(uint64_t target_clock_hz, int64_t quantum_ns,
                      double max_ratio = 3.0)
         : target_clock_hz_(target_clock_hz)

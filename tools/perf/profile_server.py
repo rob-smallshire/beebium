@@ -16,14 +16,16 @@
 For each scenario this starts its own server, drives the guest into the
 scenario's state, and at each requested speed measures, over a fixed window:
 
-- every server thread's CPU use, as a percentage of one core, from
-  /proc/<pid>/task (Linux only);
+- every server thread's CPU use, as a percentage of one core, by name: from
+  /proc/<pid>/task on Linux and from libproc's proc_pidinfo on macOS (no
+  root needed); on other platforms, Windows among them, this part is
+  skipped with a note and the rest runs;
 - the server's own pacing statistics: the speed achieved and the estimated
   ceiling. At a speed the host cannot reach (--speed 10 on a Pi), the
   achieved speed *is* the ceiling;
-- optionally `perf stat` over the same window, and a separate `perf record`
-  window whose report (top symbols, and the callers of chosen symbols) is
-  written beside it.
+- optionally, on Linux, `perf stat` over the same window, and a separate
+  `perf record` window whose report (top symbols, and the callers of chosen
+  symbols) is written beside it.
 
 Run it from the repository root with the Python client's environment:
 
@@ -40,6 +42,7 @@ and the baseline numbers.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import dataclasses
 import json
 import os
@@ -128,15 +131,13 @@ SCENARIOS = {
 }
 
 
-def clock_ticks_per_second() -> int:
-    return os.sysconf("SC_CLK_TCK")
+MAIN_THREAD_LABEL = "emulation (main)"
 
 
-def thread_cpu_ticks(pid: int) -> dict[int, tuple[str, int]]:
-    """Each thread's name and its user+system CPU time in clock ticks."""
+def _linux_thread_cpu_seconds(pid: int) -> dict[int, tuple[str, float]]:
+    ticks_per_second = os.sysconf("SC_CLK_TCK")
     result = {}
-    task_dirpath = Path(f"/proc/{pid}/task")
-    for entry in task_dirpath.iterdir():
+    for entry in Path(f"/proc/{pid}/task").iterdir():
         try:
             stat = (entry / "stat").read_text()
             name = (entry / "comm").read_text().strip()
@@ -146,19 +147,83 @@ def thread_cpu_ticks(pid: int) -> dict[int, tuple[str, int]]:
         # after the closing parenthesis are fixed.
         fields = stat[stat.rindex(")") + 2:].split()
         utime, stime = int(fields[11]), int(fields[12])
-        result[int(entry.name)] = (name, utime + stime)
+        tid = int(entry.name)
+        label = MAIN_THREAD_LABEL if tid == pid else name
+        result[tid] = (label, (utime + stime) / ticks_per_second)
     return result
 
 
-def thread_cpu_percent(pid: int, before, after, seconds: float) -> list[tuple[str, int, float]]:
+class _ProcThreadInfo(ctypes.Structure):
+    """struct proc_threadinfo from <sys/proc_info.h>."""
+    _fields_ = [
+        ("pth_user_time", ctypes.c_uint64),    # nanoseconds
+        ("pth_system_time", ctypes.c_uint64),  # nanoseconds
+        ("pth_cpu_usage", ctypes.c_int32),
+        ("pth_policy", ctypes.c_int32),
+        ("pth_run_state", ctypes.c_int32),
+        ("pth_flags", ctypes.c_int32),
+        ("pth_sleep_time", ctypes.c_int32),
+        ("pth_curpri", ctypes.c_int32),
+        ("pth_priority", ctypes.c_int32),
+        ("pth_maxpriority", ctypes.c_int32),
+        ("pth_name", ctypes.c_char * 64),
+    ]
+
+
+_PROC_PIDTHREADINFO = 5
+_PROC_PIDLISTTHREADS = 6
+_libproc = None
+
+
+def _macos_thread_cpu_seconds(pid: int) -> dict[int, tuple[str, float]]:
+    global _libproc
+    if _libproc is None:
+        _libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+        _libproc.proc_pidinfo.restype = ctypes.c_int
+        _libproc.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
+                                          ctypes.c_void_p, ctypes.c_int]
+    handles = (ctypes.c_uint64 * 1024)()
+    size = _libproc.proc_pidinfo(pid, _PROC_PIDLISTTHREADS, 0, handles, ctypes.sizeof(handles))
+    if size <= 0:
+        raise OSError(f"proc_pidinfo could not list the threads of process {pid}")
+    result = {}
+    # The list is in creation order, so the first thread is the main one.
+    for index in range(size // ctypes.sizeof(ctypes.c_uint64)):
+        info = _ProcThreadInfo()
+        if _libproc.proc_pidinfo(pid, _PROC_PIDTHREADINFO, handles[index], ctypes.byref(info),
+                                 ctypes.sizeof(info)) <= 0:
+            continue  # The thread ended between listing and reading.
+        name = info.pth_name.decode(errors="replace")
+        label = MAIN_THREAD_LABEL if index == 0 else (name or "(unnamed)")
+        result[handles[index]] = (label, (info.pth_user_time + info.pth_system_time) / 1e9)
+    return result
+
+
+if sys.platform.startswith("linux"):
+    _thread_cpu_seconds = _linux_thread_cpu_seconds
+elif sys.platform == "darwin":
+    _thread_cpu_seconds = _macos_thread_cpu_seconds
+else:
+    _thread_cpu_seconds = None
+
+THREAD_CPU_NOTE = (None if _thread_cpu_seconds else
+                   f"per-thread CPU is not measured on {sys.platform}; "
+                   "it needs /proc (Linux) or libproc (macOS)")
+
+
+def thread_cpu_seconds(pid: int) -> dict[int, tuple[str, float]]:
+    """Each thread's label and its user+system CPU time in seconds, keyed by
+    thread; the main thread is labelled MAIN_THREAD_LABEL. Empty where the
+    platform offers no reading (THREAD_CPU_NOTE says why)."""
+    return _thread_cpu_seconds(pid) if _thread_cpu_seconds else {}
+
+
+def thread_cpu_percent(before, after, seconds: float) -> list[tuple[str, int, float]]:
     """Per-thread CPU over a window, as a percentage of one core, busiest first."""
-    ticks = clock_ticks_per_second()
     rows = []
-    for tid, (name, end_ticks) in after.items():
-        start_ticks = before.get(tid, (name, end_ticks))[1]
-        percent = 100.0 * (end_ticks - start_ticks) / ticks / seconds
-        label = "emulation (main)" if tid == pid else name
-        rows.append((label, tid, percent))
+    for key, (label, end_seconds) in after.items():
+        start_seconds = before.get(key, (label, end_seconds))[1]
+        rows.append((label, key, 100.0 * (end_seconds - start_seconds) / seconds))
     rows.sort(key=lambda row: row[2], reverse=True)
     return rows
 
@@ -354,15 +419,15 @@ def measure(args, scenario: Scenario) -> list[dict]:
                                          "cache-misses,context-switches"],
                                         server.pid, args.seconds,
                                         output_dirpath / f"{stem}.perf-stat.txt")
-            before = thread_cpu_ticks(server.pid)
+            before = thread_cpu_seconds(server.pid)
             start = time.monotonic()
             time.sleep(args.seconds)
-            after = thread_cpu_ticks(server.pid)
+            after = thread_cpu_seconds(server.pid)
             elapsed = time.monotonic() - start
             pacing = bbc.system.get_pacing_stats()
             if stat_process:
                 stat_process.wait()
-            threads = thread_cpu_percent(server.pid, before, after, elapsed)
+            threads = thread_cpu_percent(before, after, elapsed)
             result = {
                 "scenario": scenario.name,
                 "speed": speed,
@@ -371,6 +436,8 @@ def measure(args, scenario: Scenario) -> list[dict]:
                 "threads": [{"name": n, "tid": t, "cpu_percent": round(p, 1)}
                             for n, t, p in threads if p >= 0.5],
             }
+            if THREAD_CPU_NOTE:
+                result["threads_note"] = THREAD_CPU_NOTE
             results.append(result)
             print(f"  speed {speed:g}: achieved {pacing.achieved_speed_multiplier:.3f}x, "
                   f"estimated ceiling {pacing.estimated_max_speed_multiplier:.2f}x")
@@ -421,8 +488,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     args.scenarios = args.scenarios or list(SCENARIOS)
     args.speeds = args.speeds or [1.0, 10.0]
-    if not sys.platform.startswith("linux"):
-        parser.error("per-thread CPU comes from /proc, so this runs on Linux only")
+    if (args.perf_stat or args.perf_record) and not sys.platform.startswith("linux"):
+        parser.error("--perf-stat and --perf-record run Linux perf, so they need Linux")
+    if THREAD_CPU_NOTE:
+        print(f"Note: {THREAD_CPU_NOTE}.")
     args.output_dirpath.mkdir(parents=True, exist_ok=True)
 
     all_results = []
