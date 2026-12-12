@@ -236,7 +236,10 @@ public:
                   [](const BreakpointEntry& a, const BreakpointEntry& b) {
                       return a.start < b.start;
                   });
-        with_execution_stopped([&] { breakpoint_entries_ = std::move(entries); });
+        with_execution_stopped([&] {
+            breakpoint_entries_ = std::move(entries);
+            note_debugger_entries();
+        });
     }
 
     const std::vector<BreakpointEntry>& breakpoint_entries() const override { return breakpoint_entries_; }
@@ -254,7 +257,10 @@ public:
                   [](const WatchpointEntry& a, const WatchpointEntry& b) {
                       return a.start < b.start;
                   });
-        with_execution_stopped([&] { watchpoint_entries_ = std::move(entries); });
+        with_execution_stopped([&] {
+            watchpoint_entries_ = std::move(entries);
+            note_debugger_entries();
+        });
     }
 
     void set_watchpoint_hit_callback(WatchpointHitCallback cb) override {
@@ -271,11 +277,15 @@ public:
                       [](const WatchpointEntry& a, const WatchpointEntry& b) {
                           return a.start < b.start;
                       });
+            note_debugger_entries();
         });
     }
 
     void clear_watchpoint_entries() {
-        with_execution_stopped([&] { watchpoint_entries_.clear(); });
+        with_execution_stopped([&] {
+            watchpoint_entries_.clear();
+            note_debugger_entries();
+        });
     }
 
     // --- Component access ---
@@ -314,6 +324,12 @@ private:
     bool refresh_hold_if_due();
     bool execute_one_cycle(bool check_breakpoints = true);
 
+    // Keep debugger_entries_set_ in step with the breakpoint and watchpoint
+    // lists; called wherever either changes, always with execution stopped.
+    void note_debugger_entries() {
+        debugger_entries_set_ = !breakpoint_entries_.empty() || !watchpoint_entries_.empty();
+    }
+
     TubeCoprocessorBackend& tube_port_;                     // reference to active port
     CoprocessorMemoryMap memory_;
     CoprocessorCpu cpu_;
@@ -344,6 +360,10 @@ private:
 
     // Set by finish_instruction() so the completing cycles fire no watchpoint.
     bool watchpoints_suppressed_ = false;
+
+    // Whether any breakpoint or watchpoint is set: with none, a cycle makes
+    // neither per-cycle check, which would each find an empty list.
+    bool debugger_entries_set_ = false;
 
     // Sequence counter
     uint64_t sequence_ = 0;

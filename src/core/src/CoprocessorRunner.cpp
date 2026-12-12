@@ -63,7 +63,10 @@ bool CoprocessorRunner::refresh_hold_if_due() {
 // the refresh timer, watchpoint check. Returns false if a breakpoint paused
 // before the cycle ran. Charges the tick budget unconditionally.
 bool CoprocessorRunner::execute_one_cycle(bool check_breakpoints) {
-    if (check_breakpoints && this->check_breakpoints()) return false;
+    // With no breakpoint or watchpoint set, both checks would find an empty
+    // list and do nothing, so neither is made.
+    const bool debugger_entries_set = debugger_entries_set_;
+    if (debugger_entries_set && check_breakpoints && this->check_breakpoints()) return false;
     cpu_.tick();
     const uint32_t cost =
         cpu_.cpu().read ? timing_.read_cycle_ticks : timing_.write_cycle_ticks;
@@ -74,7 +77,7 @@ bool CoprocessorRunner::execute_one_cycle(bool check_breakpoints) {
         refresh_timer_ += cost;
         if (refresh_timer_ >= timing_.refresh_period_ticks) refresh_pending_ = true;
     }
-    check_watchpoints();
+    if (debugger_entries_set) check_watchpoints();
     ++sequence_;
     return true;
 }
