@@ -370,7 +370,7 @@ divided by 0.92). "Expected" assumes most, not all, of the share goes.
    little.
 
 4. **Idle peripherals ticking every cycle (serial side done, December
-   2026; sound found already done).** The x86-64 profile put the serial ULA,
+   2026, four commits; sound found already done).** The x86-64 profile put the serial ULA,
    cassette path and ACIA with nothing attached at 5.9% and the silent
    SN76489 at 7.5%. b767d03e gives the serial ULA a quiet path: when nothing
    is attached or moving and the ACIA is idle, a ULA clock advances only
@@ -387,7 +387,15 @@ divided by 0.92). "Expected" assumes most, not all, of the share goes.
    exists (a4d8f37a, #342, in the profiled build), so the 2.9% seen in
    `apply_lowpass` is the at-rest test itself; caching it in a per-channel
    flag was exact but gained nothing measurable on the Pi, so it is not in.
-   The Master's 1770 with no disc (0.6 to 0.9%) is untouched.
+   Two further commits finished the serial side: 495cb509 reduces the
+   per-clock quiet test to one cached flag the ACIA and the deck clear on
+   any change, with the busy path out of line; 740deed4 makes a quiet tick a
+   counter and settles the ULA's phase, dividers, refresh and level counts
+   and the ACIA's bit counter in closed form before any change takes effect,
+   checked by a randomised test against a ULA settled every tick. Pi 5 at
+   10x: Model B idle 3.30x to 3.61x (+9%), Master idle 3.03x to 3.16x (+4%),
+   reaching the bound a do-nothing quiet tick measured. The Master's 1770
+   with no disc (0.6 to 0.9%) is untouched.
 
 5. **The coprocessor plugin's fixed cost per sliver (done, December 2026).**
    About 14 of the plugin's 22 points were not the 65C02. Four commits:
