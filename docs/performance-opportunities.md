@@ -188,7 +188,7 @@ nominally 10,000 cycles a tick) is not read by the timer loop. At 10x the
 emulation thread never blocks (`tick_ready_` is already set when it looks)
 while the timer keeps ticking at 4.9 kHz for bookkeeping alone.
 
-## The pacing question (data in, decision Rob's)
+## The pacing question (decided 2026-12-12: a calibrated target tick of about 1 ms)
 
 The quantum-based pacing came in on 2026-04-04 ("Rewrite pacing with
 adaptive sleep quantum and deficit controller"), replacing the fixed 200 Hz,
@@ -280,7 +280,7 @@ What the data says:
   points headless, user time down the same). A shift, not a net cost, and
   it shrinks with the slice.
 
-Recommendation, for Rob's decision: pace by a target tick of about 1 ms,
+Decision (Rob, 2026-12-12), as recommended: pace by a target tick of about 1 ms,
 calibrated at startup so that the request yields that tick on the host
 (request about 950 us on Linux x86-64, about 900 us on a Pi, about 650 us
 on macOS, and on Windows the present quantum already does), keeping the
