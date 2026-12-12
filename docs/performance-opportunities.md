@@ -315,17 +315,24 @@ divided by 0.92). "Expected" assumes most, not all, of the share goes.
    filter whose input and state are both at rest (the denormal snap of #342
    already detects that case) can return early without changing any output.
 
-5. **The coprocessor plugin's fixed cost per sliver.** About 14 of the
-   plugin's 22 points are not the 65C02; expected tube ceiling 5.5x to about
-   6.1x, the same on the Master. In order of size: build the plugin with
-   `-fvisibility=hidden`, `-Bsymbolic` or LTO so its hot internal calls and
-   the 6502 library's setters stop going through the PLT; push the IRQ and
-   NMI level into the CPU only when it differs, as `Machine::update_irq`
-   does on the host; hoist breakpoint and watchpoint emptiness into one flag
-   tested in `run_until`; give `run_until` a fast exit when `cycles_due`
-   returns 0 and the budget cannot afford a read, before the refresh test.
-   The contract (exact sync before every register access, a skew of 8 host
-   cycles otherwise) is untouched by all four.
+5. **The coprocessor plugin's fixed cost per sliver (done, December 2026).**
+   About 14 of the plugin's 22 points were not the 65C02. Four commits:
+   ff784f7a pushes the IRQ and NMI level into the coprocessor CPU only when
+   it differs from the CPU's own device flags (exact across reset, since
+   those flags survive one); d92dd0c0 keeps one "a breakpoint or watchpoint
+   is set" flag so the two per-cycle debugger checks vanish when nothing is
+   set; c9f6ec8d takes the integer division out of `cycles_due`'s common
+   steps and gives `run_until` an early exit when the budget cannot afford
+   a read; af2055c8 links every plugin with `-Bsymbolic-functions` and
+   compiles the core and the 6502 library with `-fno-semantic-interposition`
+   under GCC, so the plugin's hot calls into them no longer go through the
+   PLT (ELF only; Mach-O and Windows DLLs do not interpose). The contract
+   is untouched and no Tube test changed. Measured, tube scenario at 10x,
+   two runs each: on a Raspberry Pi 5 (GCC 14, ondemand at 2.4 GHz) 2.07x
+   before, 2.21x after the first three (+6.6%), 2.37x after all four
+   (+14%); on an Apple Silicon Mac (clang) 4.86x to 5.00x (+2.5%, nearly
+   all the IRQ/NMI change; the binding does nothing on Mach-O). Not yet
+   measured on x86-64 Linux, the host the estimate came from.
 
 Below the five, each 0.4 to 0.8% of all samples: the type-ahead queue's two
 atomic loads per cycle, `++unpublished_steps_`, the empty Tube socket's
