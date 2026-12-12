@@ -280,6 +280,15 @@ What the data says:
   points headless, user time down the same). A shift, not a net cost, and
   it shrinks with the slice.
 
+Done (988f0898, docs 7c17c102): `calibrate_sleep_request` starts at a 1 ms
+request and scales it by target over landed for up to five measurements,
+keeping the closest, clamped to the floor and twice the target; the server
+logs the tick, the request and the floor. Pi 5: tick 205 us to 1,053 us,
+switches 14,690/s to 2,917/s, process CPU at speed 1 46.7% to 42.9%, 10x
+ceiling unchanged. Apple Silicon: the running tick sits about 13% above the
+calibrated one (1,060 to 1,105 us). Stepped timers that cannot land within
+10% keep the closest request; coarse timers settle at the floor.
+
 Decision (Rob, 2026-12-12), as recommended: pace by a target tick of about 1 ms,
 calibrated at startup so that the request yields that tick on the host
 (request about 950 us on Linux x86-64, about 900 us on a Pi, about 650 us
