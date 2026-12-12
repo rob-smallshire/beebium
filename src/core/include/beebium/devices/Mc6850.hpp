@@ -300,6 +300,23 @@ public:
         return next_transmit_bit();
     }
 
+    // Whether clocking would change nothing but the transmit bit counter,
+    // given an idle-high RxD: in master reset; or the transmitter idle with
+    // nothing to send and no break, and the receiver hunting for a start bit.
+    // The Serial ULA's quiet path rests on this.
+    bool clocks_idle() const {
+        if (in_master_reset_) return true;
+        return tx_state_ == TxState::Idle && tx_tdre_ &&
+               tx_control() != TX_CTRL_RTS_LOW_BREAK && rx_state_ == RxState::Hunt;
+    }
+
+    // One transmit clock while clocks_idle(): exactly transmit_clock()'s
+    // effect there, whose result would be an idle mark bit or nothing.
+    void idle_transmit_clock() {
+        if (in_master_reset_) return;
+        if (++tx_count_ >= divide_ratio()) tx_count_ = 0;
+    }
+
     // --- IRQ output (wired to the shared CPU IRQ line) ---
 
     // True when an enabled interrupt condition is active. Master reset

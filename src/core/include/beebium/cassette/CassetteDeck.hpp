@@ -293,6 +293,13 @@ public:
 
     // One ULA clock with the relay as the machine has it. Returns true if an
     // edge of the tape falls on this clock.
+    // Whether clock(relay_closed) would do nothing at all: no live tape, the
+    // transport stopped and the relay as last clocked. The Serial ULA skips
+    // the call while this holds.
+    bool clock_idle(bool relay_closed) const {
+        return !live_ && transport_ == Transport::Stopped && relay_closed == relay_closed_;
+    }
+
     bool clock(bool relay_closed) {
         if (relay_closed != relay_closed_) {
             relay_closed_ = relay_closed;

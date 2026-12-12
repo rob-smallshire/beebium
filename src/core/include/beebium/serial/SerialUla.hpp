@@ -152,6 +152,7 @@ public:
 
     // Memory-mapped write (the latch ignores the address within its range).
     void write(uint16_t /*offset*/, uint8_t value) {
+        quiet_ = false;
         const bool motor_was_on = motor_on();
         control_ = value;
         if (motor_on() != motor_was_on) {
@@ -194,10 +195,16 @@ public:
             return;
         }
         ula_phase_ -= 13;
-        ula_clock();
+        if (quiet_ && quiet_outside()) {
+            quiet_ula_clock();
+        } else {
+            ula_clock();
+            quiet_ = quiet_inside();
+        }
     }
 
     void reset() {
+        quiet_ = false;
         const bool motor_was_on = motor_on();
         control_ = 0;
         if (motor_was_on) {
@@ -249,9 +256,13 @@ public:
     }
 
     // --- Transport wiring (non-owning; the SerialSocket owns the backend) ---
-    void set_source(SerialDataSource* source) { source_ = source; }
+    void set_source(SerialDataSource* source) {
+        source_ = source;
+        quiet_ = false;
+    }
     void set_sink(SerialDataSink* sink) {
         sink_ = sink;
+        quiet_ = false;
         refresh_cts();
         if (sink_ == nullptr) {
             return;
@@ -275,10 +286,16 @@ public:
 
     // --- The cassette side's attachments (non-owning) ---
     // The deck whose edges the data separator receives, clocked with the relay.
-    void set_deck(CassetteDeck* deck) { deck_ = deck; }
+    void set_deck(CassetteDeck* deck) {
+        deck_ = deck;
+        quiet_ = false;
+    }
     // Where the tone synthesiser's edges go: this sink, or else the deck while
     // it records; otherwise they are dropped.
-    void set_tape_sink(TapeSink* sink) { tape_sink_ = sink; }
+    void set_tape_sink(TapeSink* sink) {
+        tape_sink_ = sink;
+        quiet_ = false;
+    }
 
     // --- Accessors for tests / debugging ---
     uint8_t control() const { return control_; }
@@ -306,6 +323,50 @@ public:
 private:
     // Bytes-to-bits receive framing state.
     enum class RxByteState : uint8_t { Idle, Start, Data, Parity, Stop };
+
+    // --- The quiet path ---
+    //
+    // With no serial device and no tape sink, the deck stopped, the separator
+    // and detector at rest and the ACIA idle, a ULA clock changes nothing but
+    // counters: the transmitter sends idle mark bits, the RS423 receive line
+    // idles high into a receiver hunting for a start bit, /CTS stays low, and
+    // the cassette side has no edge, burst, pulse or tone, and a detector
+    // cell that finds nothing to clear. quiet_ula_clock() advances exactly
+    // those counters. quiet_ caches the conditions only this class changes
+    // (quiet_inside()), recomputed after each full clock and cleared by every
+    // method that changes them; the ACIA's and the deck's, which others can
+    // change, are tested on every clock (quiet_outside()).
+
+    bool quiet_inside() const {
+        return sink_ == nullptr && source_ == nullptr && tape_sink_ == nullptr &&
+               separator_timed_out_ && (burst_clocks_left_ | dcd_pulse_clocks_left_) == 0 &&
+               high_tone_cells_ == 0 && !dcd_output_ && tx_level_ && rx_level_ &&
+               rx_state_ == RxByteState::Idle && !rx_has_byte_;
+    }
+
+    bool quiet_outside() const {
+        return acia_.clocks_idle() && !acia_.not_cts() &&
+               (deck_ == nullptr || deck_->clock_idle(motor_on()));
+    }
+
+    // ula_clock()'s effect while quiet: the dividers, the /CTS refresh count,
+    // the ACIA's transmit bit counter and the RS423 level count advance; the
+    // receive clock goes to the ACIA only in RS423 mode, where an idle-high
+    // line into a hunting receiver changes nothing but the count of clocks.
+    void quiet_ula_clock() {
+        ++ula_clocks_;
+        if (++tx_div_count_ >= tx_divider_) {
+            tx_div_count_ = 0;
+            ++tx_clocks_;
+            if (++cts_refresh_count_ >= RS423_CLOCKS_PER_BIT) cts_refresh_count_ = 0;
+            acia_.idle_transmit_clock();
+        }
+        if (++rx_div_count_ >= rx_divider_) {
+            rx_div_count_ = 0;
+            if (++rx_level_clocks_ >= RS423_CLOCKS_PER_BIT) rx_level_clocks_ = 0;
+            if (rs423_selected()) ++rx_clocks_;
+        }
+    }
 
     // One ULA clock: run both dividers.
     void ula_clock() {
@@ -649,6 +710,7 @@ private:
 
     // The ULA clock and its dividers.
     uint32_t ula_phase_ = 0;          // eighths of a 2MHz tick, modulo 13
+    bool quiet_ = false;              // quiet_inside() held after the last full clock
     uint32_t tx_divider_ = 1;
     uint32_t rx_divider_ = 1;
     uint32_t tx_div_count_ = 0;
