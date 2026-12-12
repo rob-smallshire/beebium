@@ -1278,6 +1278,11 @@ target_compile_definitions(test_frame_cycle_stamp PRIVATE
 )
 catch_discover_tests(test_frame_cycle_stamp)
 
+# The pixel stream, golden: every delivered batch and edge stamp, hashed
+add_executable(test_pixel_stream_golden test_pixel_stream_golden.cpp)
+target_link_libraries(test_pixel_stream_golden PRIVATE beebium_core Catch2::Catch2WithMain)
+catch_discover_tests(test_pixel_stream_golden)
+
 # Machine-name templates (#153)
 add_executable(test_name_template test_name_template.cpp)
 target_link_libraries(test_name_template PRIVATE beebium_core Catch2::Catch2WithMain)
