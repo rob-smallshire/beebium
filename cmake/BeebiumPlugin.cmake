@@ -44,6 +44,19 @@ function(beebium_finalize_plugin)
     # which PluginLoader checks before loading it (#176).
     target_sources(${ARG_TARGET} PRIVATE "${_BEEBIUM_PLUGIN_ABI_SOURCE}")
 
+    # An ELF shared object lets any function with default visibility be
+    # interposed by another library, so its calls to its own functions go
+    # through the PLT. A plugin links the core and the 6502 library whole,
+    # with default visibility, and the coprocessor plugins call into them on
+    # every emulated cycle. Bind those calls within the plugin. Only function
+    # symbols are bound: typeinfo and vtables, which the server dynamic_casts
+    # across, and the exported entry points dlsym finds, are unchanged. Mach-O
+    # (two-level namespace) and Windows DLLs do not interpose, so this is ELF
+    # only.
+    if(NOT APPLE AND NOT WIN32)
+        target_link_options(${ARG_TARGET} PRIVATE "LINKER:-Bsymbolic-functions")
+    endif()
+
     # Plugins resolve the extension ABI (and the framework types they use) from
     # the linked beebium_extension_api dylib, and protobuf from the shared
     # libprotobuf, so they link cleanly with no undefined symbols. Extensions no

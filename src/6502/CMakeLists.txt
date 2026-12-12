@@ -32,3 +32,9 @@ set_target_properties(6502_lib PROPERTIES
     C_STANDARD 11
     C_STANDARD_REQUIRED ON
 )
+
+# Linked into every coprocessor plugin as well as the server: see the note on
+# -fno-semantic-interposition in src/core/CMakeLists.txt.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND NOT APPLE AND NOT WIN32)
+    target_compile_options(6502_lib PRIVATE -fno-semantic-interposition)
+endif()

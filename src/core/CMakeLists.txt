@@ -98,6 +98,16 @@ target_include_directories(beebium_core PUBLIC
 # Link to 6502 library
 target_link_libraries(beebium_core PUBLIC 6502_lib)
 
+# The core is linked whole into every plugin as well as the server. In an ELF
+# plugin, GCC treats each of its functions as one another library might
+# interpose, so it neither inlines nor calls them directly, and the
+# coprocessor's per-cycle path goes through the PLT. The plugins are linked
+# with -Bsymbolic-functions (beebium_finalize_plugin), so no interposition
+# can happen; this tells the compiler so. Clang already assumes it.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT APPLE AND NOT WIN32)
+    target_compile_options(beebium_core PRIVATE -fno-semantic-interposition)
+endif()
+
 # Link to extension API shared library (provides PeripheralExtension,
 # ExtensionContext, OneMHzBusPort, UserPort, PluginLoader, etc.)
 target_link_libraries(beebium_core PUBLIC beebium_extension_api)
