@@ -21,6 +21,7 @@
 
 #include <beebium/PacingClock.hpp>
 #include <beebium/PacingController.hpp>
+#include <beebium/SleepQuantum.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -357,4 +358,26 @@ TEST_CASE("PacingClock stop releases a paused timer thread promptly", "[pacing]"
     const auto before = std::chrono::steady_clock::now();
     clock.stop();
     CHECK(std::chrono::steady_clock::now() - before < std::chrono::milliseconds(50));
+}
+
+TEST_CASE("BEEBIUM_PACING_QUANTUM_US takes a whole number of microseconds", "[pacing]") {
+    CHECK(parse_pacing_quantum_us("1000") == std::chrono::microseconds(1000));
+    CHECK(parse_pacing_quantum_us("1") == std::chrono::microseconds(1));
+    CHECK(parse_pacing_quantum_us("1000000") == std::chrono::microseconds(1'000'000));
+    for (const char* malformed : {"", "0", "-5", "1000001", "1.5", "1000us", " 1000", "abc"}) {
+        INFO(malformed);
+        CHECK_FALSE(parse_pacing_quantum_us(malformed).has_value());
+    }
+}
+
+TEST_CASE("A pacing controller's catch-up ceiling follows the quantum it is given",
+          "[pacing]") {
+    // The quantum, measured or set by BEEBIUM_PACING_QUANTUM_US, fixes the
+    // cycles per tick and the ceiling on them, at the default ratio of 3.
+    const PacingController at_152_us(2'000'000, 152'000);
+    const PacingController at_1_ms(2'000'000, 1'000'000);
+    CHECK(at_152_us.nominal_cycles() == 304);
+    CHECK(at_152_us.max_cycles() == 912);
+    CHECK(at_1_ms.nominal_cycles() == 2000);
+    CHECK(at_1_ms.max_cycles() == 6000);
 }

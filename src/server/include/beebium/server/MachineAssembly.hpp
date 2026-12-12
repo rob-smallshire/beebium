@@ -931,9 +931,24 @@ void run_emulation_loop(MachineType& machine,
     // Check for BEEBIUM_NO_PACING environment variable for debugging
     bool use_pacing = !platform::get_env("BEEBIUM_NO_PACING").has_value();
 
-    // Create platform-specific sleep and measure its quantum
+    // Create platform-specific sleep and measure its quantum. For experiments
+    // with the pacing slice, BEEBIUM_PACING_QUANTUM_US replaces the measured
+    // quantum with a whole number of microseconds; the deficit controller
+    // derives its cycles per tick and their ceiling from whichever is used.
     PlatformSleep sleeper;
-    auto quantum = beebium::measure_sleep_quantum(sleeper);
+    const auto measured_quantum = beebium::measure_sleep_quantum(sleeper);
+    auto quantum = measured_quantum;
+    std::string quantum_source_note;
+    if (const auto requested = platform::get_env("BEEBIUM_PACING_QUANTUM_US")) {
+        if (const auto overridden = beebium::parse_pacing_quantum_us(*requested)) {
+            quantum = *overridden;
+            quantum_source_note = " (BEEBIUM_PACING_QUANTUM_US; measured " +
+                                  std::to_string(measured_quantum.count() / 1000) + " us)";
+        } else {
+            std::cout << "Pacing: ignoring BEEBIUM_PACING_QUANTUM_US=\"" << *requested
+                      << "\"; it must be a whole number of microseconds from 1 to 1000000.\n";
+        }
+    }
 
     auto pacing_config = Memory::default_pacing_config();
     if (config.machine.speed_multiplier_override.has_value()) {
@@ -946,6 +961,7 @@ void run_emulation_loop(MachineType& machine,
     if (use_pacing) {
         pacing_clock.start();
         std::cout << "Pacing: quantum " << quantum.count() / 1000 << " us"
+                  << quantum_source_note
                   << " (" << 1'000'000'000 / quantum.count() << " Hz)"
                   << ", nominal " << pacing_clock.config().base_clock_hz / 1'000'000 << " MHz"
                   << "\n";

@@ -15,8 +15,11 @@
 #include "PlatformSleep.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 namespace beebium {
@@ -69,6 +72,21 @@ inline std::chrono::nanoseconds measure_sleep_quantum(
     // Return the median (robust against outliers)
     std::sort(durations.begin(), durations.end());
     return nanoseconds(durations[static_cast<size_t>(samples / 2)]);
+}
+
+/// The pacing quantum asked for by the BEEBIUM_PACING_QUANTUM_US environment
+/// variable, which replaces the measured one for experiments with the pacing
+/// slice: a whole number of microseconds from 1 to 1,000,000, digits only.
+/// nullopt for anything else, which the caller reports and ignores.
+inline std::optional<std::chrono::nanoseconds> parse_pacing_quantum_us(std::string_view text) {
+    constexpr uint32_t kMaxUs = 1'000'000;
+    uint32_t us = 0;
+    const char* end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, us);
+    if (text.empty() || ec != std::errc() || ptr != end || us == 0 || us > kMaxUs) {
+        return std::nullopt;
+    }
+    return std::chrono::microseconds(us);
 }
 
 } // namespace beebium

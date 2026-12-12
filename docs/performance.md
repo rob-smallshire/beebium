@@ -52,6 +52,15 @@ The estimate at 1x and the achieved speed at 10x agree to within a few
 percent on the Pi 5 (2.30 and 2.25 for an idle prompt), so the estimate is
 a fair guide when a run at 10x is not practical.
 
+The pacing slice is the sleep quantum the server measures at startup, which
+its log reports ("Pacing: quantum 152 us (6578 Hz)"). For experiments only,
+`BEEBIUM_PACING_QUANTUM_US` replaces it with a whole number of microseconds,
+1 to 1000000, and the log says so ("Pacing: quantum 1000 us
+(BEEBIUM_PACING_QUANTUM_US; measured 152 us) (1000 Hz)"); the cycles per tick
+and their catch-up ceiling follow it. A malformed value is reported and
+ignored. It exists so that one build can be characterised at several slices
+on every host, and is not a setting for users.
+
 ## Thread names
 
 The server names its threads (`set_current_thread_name`) so that `top -H`,
