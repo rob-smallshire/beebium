@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -14,9 +14,12 @@
 
 #include "BusStretching.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <concepts>
 #include <tuple>
+#include <utility>
 #include <type_traits>
 
 namespace beebium {
@@ -57,6 +60,9 @@ struct Region {
 
     template<MemoryMappedDevice Device>
     struct Binding {
+        static constexpr uint16_t base = Base;
+        static constexpr uint16_t end = End;
+
         Device& device;
 
         constexpr bool contains(uint16_t addr) const noexcept {
@@ -141,6 +147,36 @@ void dispatch_write(Tuple& regions, uint16_t addr, uint8_t value) {
     // Unmapped write: silently ignored
 }
 
+// The page table: for each 256-byte page, which region serves every address
+// in it. Regions are tried in order and the first that contains an address
+// serves it, so a page belongs to one region when, in that order, the first
+// region that touches the page covers all of it. A page whose first touching
+// region covers only part of it (SHEILA's registers in &FE00-&FEFF) is
+// mixed, and dispatch there walks the regions as before; a page no region
+// touches is unmapped.
+inline constexpr uint8_t kPageMixed = 0xFF;
+inline constexpr uint8_t kPageUnmapped = 0xFE;
+
+template<typename... Bindings>
+constexpr std::array<uint8_t, 256> build_page_table() {
+    static_assert(sizeof...(Bindings) < kPageUnmapped, "too many regions for the page table");
+    constexpr uint16_t bases[] = {Bindings::base...};
+    constexpr uint16_t ends[] = {Bindings::end...};
+    std::array<uint8_t, 256> table{};
+    for (unsigned page = 0; page < 256; ++page) {
+        const unsigned low = page << 8;
+        const unsigned high = low | 0xFF;
+        uint8_t entry = kPageUnmapped;
+        for (size_t i = 0; i < sizeof...(Bindings); ++i) {
+            if (ends[i] < low || bases[i] > high) continue;  // does not touch the page
+            entry = (bases[i] <= low && ends[i] >= high) ? static_cast<uint8_t>(i) : kPageMixed;
+            break;
+        }
+        table[page] = entry;
+    }
+    return table;
+}
+
 } // namespace detail
 
 // MemoryMap: variadic template composing multiple region bindings
@@ -151,7 +187,77 @@ void dispatch_write(Tuple& regions, uint16_t addr, uint8_t value) {
 // on the bus speed characteristics (1MHz vs 2MHz) and the configured mode.
 template<typename... RegionBindings>
 class MemoryMap {
-    std::tuple<RegionBindings...> regions_;
+    using Regions = std::tuple<RegionBindings...>;
+    Regions regions_;
+
+    // Each page's handler, found with one load from the page table: a
+    // region's own read or write, the walk over the regions for a mixed page,
+    // or the unmapped value.
+    using ReadFn = uint8_t (*)(const Regions&, uint16_t, uint8_t, OpenBusMode);
+    using WriteFn = void (*)(Regions&, uint16_t, uint8_t);
+
+    template<size_t I>
+    static uint8_t read_region(const Regions& regions, uint16_t addr, uint8_t, OpenBusMode) {
+        return std::get<I>(regions).read(addr);
+    }
+    template<size_t I>
+    static uint8_t peek_region(const Regions& regions, uint16_t addr, uint8_t, OpenBusMode) {
+        return std::get<I>(regions).peek(addr);
+    }
+    template<size_t I>
+    static void write_region(Regions& regions, uint16_t addr, uint8_t value) {
+        std::get<I>(regions).write(addr, value);
+    }
+    static uint8_t read_mixed(const Regions& regions, uint16_t addr, uint8_t last, OpenBusMode mode) {
+        return detail::dispatch_read<0>(regions, addr, last, mode);
+    }
+    static uint8_t peek_mixed(const Regions& regions, uint16_t addr, uint8_t last, OpenBusMode mode) {
+        return detail::dispatch_peek<0>(regions, addr, last, mode);
+    }
+    static void write_mixed(Regions& regions, uint16_t addr, uint8_t value) {
+        detail::dispatch_write<0>(regions, addr, value);
+    }
+    static uint8_t read_unmapped(const Regions&, uint16_t addr, uint8_t last, OpenBusMode mode) {
+        return unmapped_read_value(addr, last, mode);
+    }
+    static void write_unmapped(Regions&, uint16_t, uint8_t) {}
+
+    template<typename Fn, size_t... I>
+    static constexpr std::array<Fn, 256> page_handlers(std::index_sequence<I...>,
+                                                       const Fn (&by_region)[sizeof...(I) + 1],
+                                                       Fn mixed, Fn unmapped) {
+        constexpr std::array<uint8_t, 256> table = detail::build_page_table<RegionBindings...>();
+        std::array<Fn, 256> handlers{};
+        for (size_t page = 0; page < 256; ++page) {
+            const uint8_t entry = table[page];
+            handlers[page] = entry == detail::kPageMixed ? mixed
+                           : entry == detail::kPageUnmapped ? unmapped
+                           : by_region[entry];
+        }
+        return handlers;
+    }
+
+    using Indices = std::index_sequence_for<RegionBindings...>;
+
+    template<size_t... I>
+    static constexpr std::array<ReadFn, 256> read_handlers(std::index_sequence<I...> indices) {
+        const ReadFn by_region[] = {&read_region<I>..., nullptr};
+        return page_handlers(indices, by_region, &read_mixed, &read_unmapped);
+    }
+    template<size_t... I>
+    static constexpr std::array<ReadFn, 256> peek_handlers(std::index_sequence<I...> indices) {
+        const ReadFn by_region[] = {&peek_region<I>..., nullptr};
+        return page_handlers(indices, by_region, &peek_mixed, &read_unmapped);
+    }
+    template<size_t... I>
+    static constexpr std::array<WriteFn, 256> write_handlers(std::index_sequence<I...> indices) {
+        const WriteFn by_region[] = {&write_region<I>..., nullptr};
+        return page_handlers(indices, by_region, &write_mixed, &write_unmapped);
+    }
+
+    static constexpr std::array<ReadFn, 256> kPageRead = read_handlers(Indices{});
+    static constexpr std::array<ReadFn, 256> kPagePeek = peek_handlers(Indices{});
+    static constexpr std::array<WriteFn, 256> kPageWrite = write_handlers(Indices{});
 
     // Last value driven on the data bus (for open bus emulation).
     // Marked mutable because tracking is internal bookkeeping, not observable state.
@@ -167,7 +273,7 @@ public:
     // Read from memory, tracking bus value for open bus emulation.
     // For unmapped addresses, the returned value depends on bus speed and mode.
     uint8_t read(uint16_t addr) const {
-        uint8_t value = detail::dispatch_read<0>(regions_, addr, last_bus_value_, open_bus_mode_);
+        uint8_t value = kPageRead[addr >> 8](regions_, addr, last_bus_value_, open_bus_mode_);
         last_bus_value_ = value;
         return value;
     }
@@ -175,14 +281,14 @@ public:
     // Read for inspection: no device side effects, and the bus value is left
     // as the CPU last drove it.
     uint8_t peek(uint16_t addr) const {
-        return detail::dispatch_peek<0>(regions_, addr, last_bus_value_, open_bus_mode_);
+        return kPagePeek[addr >> 8](regions_, addr, last_bus_value_, open_bus_mode_);
     }
 
     // Write to memory, updating the bus value.
     // The CPU drives the data bus during writes, which affects subsequent open bus reads.
     void write(uint16_t addr, uint8_t value) {
         last_bus_value_ = value;
-        detail::dispatch_write<0>(regions_, addr, value);
+        kPageWrite[addr >> 8](regions_, addr, value);
     }
 
     // Allow read-only access for debugging/inspection

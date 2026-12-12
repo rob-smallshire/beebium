@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -740,4 +740,100 @@ TEST_CASE("ModelBHardware open bus configuration", "[memory_map][open_bus][integ
         REQUIRE(hw.read(0xFD00) == 0xFF);
         REQUIRE(hw.read(0xFDFF) == 0xFF);
     }
+}
+
+namespace {
+
+// A device that answers every read with its own tag and records the last
+// write, so a test can see which region served an access.
+struct TagDevice {
+    uint8_t tag = 0;
+    int writes = 0;
+    uint16_t last_write_offset = 0;
+    uint8_t read(uint16_t) { return tag; }
+    uint8_t peek(uint16_t) const { return static_cast<uint8_t>(tag | 0x80); }
+    void write(uint16_t offset, uint8_t) {
+        ++writes;
+        last_write_offset = offset;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("Page table: whole pages, mixed pages and unmapped pages", "[memory_map][page_table]") {
+    using A = Region<0xFE00, 0xFE07>::Binding<TagDevice>;    // part of &FE
+    using B = Region<0x0000, 0x7FFF>::Binding<TagDevice>;    // pages &00-&7F
+    using C = Region<0xC000, 0xFFFF>::Binding<TagDevice>;    // &C0-&FF, behind A in &FE
+    using D = Region<0x8000, 0x80FF>::Binding<TagDevice>;    // exactly page &80
+    using E = Region<0x8100, 0x8180>::Binding<TagDevice>;    // part of &81
+    constexpr auto table = detail::build_page_table<A, B, C, D, E>();
+    STATIC_REQUIRE(table[0x00] == 1);
+    STATIC_REQUIRE(table[0x7F] == 1);
+    STATIC_REQUIRE(table[0x80] == 3);
+    STATIC_REQUIRE(table[0x81] == detail::kPageMixed);   // E covers only part
+    STATIC_REQUIRE(table[0x82] == detail::kPageUnmapped);
+    STATIC_REQUIRE(table[0xBF] == detail::kPageUnmapped);
+    STATIC_REQUIRE(table[0xC0] == 2);
+    STATIC_REQUIRE(table[0xFD] == 2);
+    STATIC_REQUIRE(table[0xFE] == detail::kPageMixed);   // A first, and partial
+    STATIC_REQUIRE(table[0xFF] == 2);
+    // A page an earlier region covers whole stays that region's, whatever a
+    // later region claims within it.
+    constexpr auto shadowed = detail::build_page_table<C, A>();
+    STATIC_REQUIRE(shadowed[0xFE] == 0);
+}
+
+TEST_CASE("Page table dispatch agrees with first match at every address", "[memory_map][page_table]") {
+    // Overlaps, partial pages, a one-byte region, gaps and a mirror: for each
+    // of the 65,536 addresses the region serving it is the first in order
+    // that contains it, for reads, peeks and writes alike.
+    TagDevice d0{1}, d1{2}, d2{3}, d3{4}, d4{5}, d5{6};
+    MemoryMap map{
+        make_region<0xFC00, 0xFDFF>(d0),
+        make_region<0xFE00, 0xFE07, Mirror<0x01>>(d1),
+        make_region<0xFE30, 0xFE30>(d2),
+        make_region<0x0000, 0x7FFF>(d3),
+        make_region<0x8000, 0x8F7F>(d4),
+        make_region<0xC000, 0xFFFF>(d5),
+    };
+    struct Span { uint16_t base, end; TagDevice* device; };
+    const Span spans[] = {
+        {0xFC00, 0xFDFF, &d0}, {0xFE00, 0xFE07, &d1}, {0xFE30, 0xFE30, &d2},
+        {0x0000, 0x7FFF, &d3}, {0x8000, 0x8F7F, &d4}, {0xC000, 0xFFFF, &d5},
+    };
+    bool all_agree = true;
+    for (uint32_t a = 0; a < 0x10000; ++a) {
+        const auto addr = static_cast<uint16_t>(a);
+        const Span* expected = nullptr;
+        for (const auto& span : spans) {
+            if (addr >= span.base && addr <= span.end) {
+                expected = &span;
+                break;
+            }
+        }
+        if (expected) {
+            const int writes_before = expected->device->writes;
+            map.write(addr, 0x5A);
+            all_agree = all_agree && map.read(addr) == expected->device->tag &&
+                        map.peek(addr) == (expected->device->tag | 0x80) &&
+                        expected->device->writes == writes_before + 1;
+        } else {
+            // Unmapped: no device sees the write, and the read is open bus.
+            int writes_before = 0;
+            for (const auto& span : spans) writes_before += span.device->writes;
+            map.write(addr, 0x5A);
+            int writes_after = 0;
+            for (const auto& span : spans) writes_after += span.device->writes;
+            all_agree = all_agree && writes_after == writes_before &&
+                        map.read(addr) == unmapped_read_value(addr, 0x5A, map.open_bus_mode());
+        }
+        if (!all_agree) {
+            FAIL_CHECK("address " << a);
+            break;
+        }
+    }
+    REQUIRE(all_agree);
+    // The mirror still applies within a region served from a mixed page.
+    map.write(0xFE05, 0);
+    REQUIRE(d1.last_write_offset == 0x01);
 }
