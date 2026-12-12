@@ -605,3 +605,65 @@ TEST_CASE("Break and power cycle leave the deck alone", "[cassette]") {
     CHECK(deck.position() == 12'345);
     CHECK(deck.transport() == CassetteDeck::Transport::Playing);
 }
+
+// =============================================================================
+// 11. The quiet path: idle clocks advance only counters, and anything that
+//     could make a clock do more ends it
+// =============================================================================
+
+TEST_CASE("Quiet clocks keep the ULA's counters exact", "[serial_ula][quiet]") {
+    Rig rig;
+    rig.ula.write(0, 0x05 | (0x02 << SerialUla::RX_BAUD_SHIFT));  // tx /64, rx /4
+    // 13,000 2 MHz ticks are 8,000 ULA clocks, quiet or not.
+    for (int i = 0; i < 13'000; ++i) rig.ula.tick();
+    CHECK(rig.ula.ula_clocks() == 8'000);
+    CHECK(rig.ula.tx_clocks() == 8'000 / 64);
+    CHECK(rig.ula.rx_clocks() == 0);  // cassette selected and no tape: no receive clocks
+}
+
+TEST_CASE("A quiet ULA wakes for a deck that starts playing", "[serial_ula][quiet]") {
+    Rig rig;
+    std::vector<TapeItem> items;
+    TapeTime t = 100;
+    add_edges(items, t, 208, 64);  // 2400 Hz
+    rig.deck.insert(std::make_unique<EdgeTape>(std::move(items)), "test");
+    rig.ula.write(0, ULA_CASSETTE_MOTOR_ON);
+    rig.run(10'000);  // stopped: quiet, and the deck stays put
+    CHECK(rig.deck.position() == 0);
+    rig.deck.play();
+    rig.run(2'000);
+    CHECK(rig.deck.position() == 2'000);
+    CHECK(rig.ula.rx_clocks() > 0);  // the separator's bursts reached the ACIA
+}
+
+TEST_CASE("A quiet ULA wakes for a motor switched on", "[serial_ula][quiet]") {
+    Rig rig;
+    rig.deck.insert(carrier_tape(1.0), "tone");
+    rig.deck.play();
+    rig.ula.write(0, ULA_CASSETTE_MOTOR_OFF);
+    rig.run(10'000);  // relay open: the deck does not move
+    CHECK(rig.deck.position() == 0);
+    rig.ula.write(0, ULA_CASSETTE_MOTOR_ON);
+    rig.run(1'000);
+    CHECK(rig.deck.position() == 1'000);
+}
+
+TEST_CASE("A quiet ULA wakes for a byte written to the ACIA", "[serial_ula][quiet]") {
+    Rig rig;
+    rig.acia.write_control(acia_8n1(Mc6850::COUNTER_DIVIDE_16));
+    rig.ula.write(0, ULA_CASSETTE_MOTOR_ON);
+    rig.run(10'000);  // idle transmitter: quiet
+    rig.acia.write_data(0x41);
+    CHECK_FALSE(rig.acia.tdre());
+    rig.run(3 * 1024);  // a bit or so at 1200 baud
+    CHECK(rig.acia.tdre());  // the byte moved to the shift register
+}
+
+TEST_CASE("A quiet ULA wakes for /CTS raised from outside", "[serial_ula][quiet]") {
+    Rig rig;
+    rig.run(10'000);
+    rig.acia.set_not_cts(true);
+    // Woken, the ULA's next /CTS refresh restores the cassette level, low.
+    rig.run(64 * 256 + 1);
+    CHECK_FALSE(rig.acia.not_cts());
+}

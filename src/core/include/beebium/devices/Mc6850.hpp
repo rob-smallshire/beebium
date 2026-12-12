@@ -142,6 +142,14 @@ public:
         return (offset & 0x01) ? read_data() : read_status();
     }
 
+    // A flag the ACIA clears on every register write, reset and change of
+    // /CTS: the Serial ULA's record that the ACIA was idle (clocks_idle())
+    // with /CTS low when it last looked. Nothing else changes what those
+    // read but the ULA's own clocking; a register read leaves the
+    // transmitter, the receiver's state and the control register as they
+    // were.
+    void set_quiet_flag(bool* flag) { quiet_flag_ = flag; }
+
     void write(uint16_t offset, uint8_t value) {
         if (offset & 0x01) {
             write_data(value);
@@ -153,6 +161,7 @@ public:
     // --- CPU-facing register operations ---
 
     void write_control(uint8_t value) {
+        if (quiet_flag_) *quiet_flag_ = false;
         if ((value & CR_COUNTER_DIVIDE_MASK) == COUNTER_DIVIDE_MASTER_RESET) {
             reset();
             control_ = 0;
@@ -165,6 +174,7 @@ public:
     }
 
     void write_data(uint8_t value) {
+        if (quiet_flag_) *quiet_flag_ = false;
         // Loading TDR clears TDRE. An idle transmitter (nothing in flight,
         // nothing waiting) restarts its bit-rate counter, so the transfer to
         // the shift register, the start bit and TDRE come one full bit time
@@ -223,7 +233,10 @@ public:
     }
 
     // /CTS: true = pin HIGH = not clear to send (TDRE reported as 0).
-    void set_not_cts(bool not_cts) { not_cts_ = not_cts; }
+    void set_not_cts(bool not_cts) {
+        if (not_cts != not_cts_ && quiet_flag_) *quiet_flag_ = false;
+        not_cts_ = not_cts;
+    }
 
     // /RTS output level requested by the Transmitter Control field.
     bool get_not_rts() const {
@@ -332,6 +345,7 @@ public:
     // register, leaving the /DCD and /CTS pin levels intact. The control
     // register is cleared by a master-reset write (write_control), not here.
     void reset() {
+        if (quiet_flag_) *quiet_flag_ = false;
         tx_state_ = TxState::Idle;
         tx_tdre_ = true;
         tx_count_ = 0;
@@ -576,6 +590,7 @@ private:
     // Control / status state
     uint8_t control_ = 0;
     bool in_master_reset_ = false;
+    bool* quiet_flag_ = nullptr;
     bool not_dcd_ = false;
     bool not_cts_ = false;
     bool dcd_latched_ = false;

@@ -20,6 +20,14 @@
 
 #include <cstdint>
 #include <functional>
+
+// Keeps a function out of line, so that its caller stays small enough to be
+// inlined itself.
+#if defined(_MSC_VER)
+#define BEEBIUM_NOINLINE __declspec(noinline)
+#else
+#define BEEBIUM_NOINLINE __attribute__((noinline))
+#endif
 #include <optional>
 
 namespace beebium {
@@ -143,6 +151,7 @@ public:
 
     explicit SerialUla(Mc6850& acia, Part part = Part::Ferranti)
         : acia_(acia), part_(part) {
+        acia_.set_quiet_flag(&quiet_);
         reset();
     }
 
@@ -180,27 +189,18 @@ public:
     }
 
     // Advance by one 2MHz tick (called from SerialSocket).
+    // The quiet case is inline; the rest is out of line (busy_tick()).
     void tick() {
-        // Forward RTS and BREAK transitions to the device. Both are line
-        // conditions rather than data, so they are polled every tick (a cheap
-        // bool compare) and delivered out of band: a control-register write that
-        // changes RTS must reach the device even while /CTS is holding the
-        // guest's transmit loop.
-        update_rts();
-        update_break();
-
-        // 16/13 MHz from 2 MHz: 8 ULA clocks every 13 ticks.
-        ula_phase_ += 8;
-        if (ula_phase_ < 13) {
+        if (quiet_) {
+            // 16/13 MHz from 2 MHz: 8 ULA clocks every 13 ticks.
+            ula_phase_ += 8;
+            if (ula_phase_ >= 13) {
+                ula_phase_ -= 13;
+                quiet_ula_clock();
+            }
             return;
         }
-        ula_phase_ -= 13;
-        if (quiet_ && quiet_outside()) {
-            quiet_ula_clock();
-        } else {
-            ula_clock();
-            quiet_ = quiet_inside();
-        }
+        busy_tick();
     }
 
     void reset() {
@@ -287,7 +287,9 @@ public:
     // --- The cassette side's attachments (non-owning) ---
     // The deck whose edges the data separator receives, clocked with the relay.
     void set_deck(CassetteDeck* deck) {
+        if (deck_ != nullptr) deck_->set_quiet_flag(nullptr);
         deck_ = deck;
+        if (deck_ != nullptr) deck_->set_quiet_flag(&quiet_);
         quiet_ = false;
     }
     // Where the tone synthesiser's edges go: this sink, or else the deck while
@@ -324,6 +326,27 @@ private:
     // Bytes-to-bits receive framing state.
     enum class RxByteState : uint8_t { Idle, Start, Data, Parity, Stop };
 
+    // A tick that is not quiet: the RTS and BREAK polls, and a full ULA clock
+    // when one falls due, after which the quiet state is found afresh.
+    BEEBIUM_NOINLINE void busy_tick() {
+        // Forward RTS and BREAK transitions to the device. Both are line
+        // conditions rather than data, so they are polled every tick (a cheap
+        // bool compare) and delivered out of band: a control-register write that
+        // changes RTS must reach the device even while /CTS is holding the
+        // guest's transmit loop. While quiet there is no device to tell.
+        update_rts();
+        update_break();
+
+        // 16/13 MHz from 2 MHz: 8 ULA clocks every 13 ticks.
+        ula_phase_ += 8;
+        if (ula_phase_ < 13) {
+            return;
+        }
+        ula_phase_ -= 13;
+        ula_clock();
+        quiet_ = quiet_now();
+    }
+
     // --- The quiet path ---
     //
     // With no serial device and no tape sink, the deck stopped, the separator
@@ -332,20 +355,21 @@ private:
     // idles high into a receiver hunting for a start bit, /CTS stays low, and
     // the cassette side has no edge, burst, pulse or tone, and a detector
     // cell that finds nothing to clear. quiet_ula_clock() advances exactly
-    // those counters. quiet_ caches the conditions only this class changes
-    // (quiet_inside()), recomputed after each full clock and cleared by every
-    // method that changes them; the ACIA's and the deck's, which others can
-    // change, are tested on every clock (quiet_outside()).
+    // those counters.
+    //
+    // quiet_ records that state, found by quiet_now() after each full clock,
+    // and holds until something changes it. This class clears it in every
+    // method that changes its own part; the ACIA clears it on a register
+    // write or reset, and the deck on a change of tape, transport or
+    // liveness (set_quiet_flag). The relay and /CTS change only through this
+    // class. So the quiet case tests one flag.
 
-    bool quiet_inside() const {
+    bool quiet_now() const {
         return sink_ == nullptr && source_ == nullptr && tape_sink_ == nullptr &&
                separator_timed_out_ && (burst_clocks_left_ | dcd_pulse_clocks_left_) == 0 &&
                high_tone_cells_ == 0 && !dcd_output_ && tx_level_ && rx_level_ &&
-               rx_state_ == RxByteState::Idle && !rx_has_byte_;
-    }
-
-    bool quiet_outside() const {
-        return acia_.clocks_idle() && !acia_.not_cts() &&
+               rx_state_ == RxByteState::Idle && !rx_has_byte_ &&
+               acia_.clocks_idle() && !acia_.not_cts() &&
                (deck_ == nullptr || deck_->clock_idle(motor_on()));
     }
 
@@ -710,7 +734,7 @@ private:
 
     // The ULA clock and its dividers.
     uint32_t ula_phase_ = 0;          // eighths of a 2MHz tick, modulo 13
-    bool quiet_ = false;              // quiet_inside() held after the last full clock
+    bool quiet_ = false;              // quiet_now() held after the last full clock, and nothing has changed since
     uint32_t tx_divider_ = 1;
     uint32_t rx_divider_ = 1;
     uint32_t tx_div_count_ = 0;
