@@ -303,17 +303,25 @@ divided by 0.92). "Expected" assumes most, not all, of the share goes.
    for &3000-&7FFF, &8000-&BFFF and &C000-&DFFF, rebuilt on a ROMSEL or
    ACCCON write.
 
-4. **Idle peripherals ticking every cycle.** The serial ULA, cassette path
-   and ACIA with nothing attached (5.9%: the 16/13 divider, RTS and BREAK
-   polls, the rx/tx dividers, `deck_ != nullptr && deck_->clock(...)` every
-   ULA clock, `Mc6850::receive_clocks`), the silent SN76489 (7.5%: `tick` plus
-   `apply_lowpass` per 250 kHz sample), the Master's 1770 with no disc (0.6
-   to 0.9%). Expected +5% for the serial side (count down to the next ULA
-   event; skip the cassette and receive paths when nothing is attached) and
-   +3% more if the filter can rest. `performance.md` parks a silent sound
-   path because the LFSR, tone phases and filter state must stay exact; a
-   filter whose input and state are both at rest (the denormal snap of #342
-   already detects that case) can return early without changing any output.
+4. **Idle peripherals ticking every cycle (serial side done, December
+   2026; sound found already done).** The x86-64 profile put the serial ULA,
+   cassette path and ACIA with nothing attached at 5.9% and the silent
+   SN76489 at 7.5%. b767d03e gives the serial ULA a quiet path: when nothing
+   is attached or moving and the ACIA is idle, a ULA clock advances only
+   counters (the ULA clock count, the dividers, the /CTS refresh count, the
+   RS423 level count, the ACIA's transmit bit counter); the ULA caches the
+   conditions only it can change, cleared by every setter, write and reset,
+   and asks the ACIA, /CTS and the deck on every clock. No serial or cassette
+   test changed. Measured on a Raspberry Pi 5, idle at 10x, five interleaved
+   runs each: 2.96x to 3.03x, about +2%, short of the +5% the x86-64 shares
+   suggested; the remaining per-tick polls cost a pointer test each, and
+   batching the quiet clocks under a countdown would mean catching the
+   counters up lazily on every ACIA access and deck change, judged not worth
+   it for what is left. The sound filter's early return at rest already
+   exists (a4d8f37a, #342, in the profiled build), so the 2.9% seen in
+   `apply_lowpass` is the at-rest test itself; caching it in a per-channel
+   flag was exact but gained nothing measurable on the Pi, so it is not in.
+   The Master's 1770 with no disc (0.6 to 0.9%) is untouched.
 
 5. **The coprocessor plugin's fixed cost per sliver (done, December 2026).**
    About 14 of the plugin's 22 points were not the 65C02. Four commits:
