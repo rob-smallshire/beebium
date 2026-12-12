@@ -188,7 +188,7 @@ nominally 10,000 cycles a tick) is not read by the timer loop. At 10x the
 emulation thread never blocks (`tick_ready_` is already set when it looks)
 while the timer keeps ticking at 4.9 kHz for bookkeeping alone.
 
-## The pacing question (open)
+## The pacing question (data in, decision Rob's)
 
 The quantum-based pacing came in on 2026-04-04 ("Rewrite pacing with
 adaptive sleep quantum and deficit controller"), replacing the fixed 200 Hz,
@@ -223,13 +223,71 @@ present rate costs anything that matters. On the i9 the pacing timer is 0.3%
 of samples and the switches are cheap; the cost that would matter is kernel
 time on a Raspberry Pi at speed 1, which user-space sampling does not count.
 
-Decision deferred until the same wake-up characterisation (switches a second
-per thread, system time, 1x headroom) exists for the Pi 5, the Pi 400, an
-Intel Mac, an Apple Silicon Mac and Windows, so that one design can be
-chosen that works well everywhere rather than tuned to one host. Measure
-with the slice at the quantum and at about 1 ms; the slice is a single
-constant in the timer loop to change for the experiment. Record each host's
-numbers in this section.
+### The wake-up data from every host (December 2026)
+
+The same characterisation was run on four more hosts on 2026-12-12, with the
+v0.26.0 bundle as the before and a Release build of d844037b (the render-loop
+change plus `BEEBIUM_PACING_QUANTUM_US`) as the after, Model B idle at speed
+1, no client, 10 s windows, one run per cell on the Pis and Windows, two on
+the Mac. The slice column is the request; the tick is what landed.
+
+| Host | Measured quantum | Tick at the quantum | Tick at 1 ms requested | Process switches/s at 1x, quantum / 1 ms | Pacing-timer system time, quantum / 1 ms | Whole process at 1x, quantum / 1 ms | 10x ceiling, quantum / 1 ms |
+|---|---|---|---|---|---|---|---|
+| i9-12900, Debian 13 | 152 us | 205 us | - | 14,750 / - | 0.3% of samples | - | 7.50x / - |
+| Raspberry Pi 5, Debian 13 | 151 us | 205 us | 1,052 us | 14,690 / 2,916 | 1.3% / 0.4% of a core | sys at most 1.4% / 0.6% | 2.83x / 2.86x |
+| Raspberry Pi 400, Raspberry Pi OS 13 (busy host) | 159 us | 244 us | 1,115 us | 9,375 / 2,487 | 5.3% / 2.0% | user+sys 99.1% / 90.1% | 1.40x / 1.44x |
+| Intel i7-8700B Mac mini, macOS 15 | 154 to 168 us | 258 us | 1,555 us | 11,700 / 2,005 | 1.6% / about 0.7% | sys 3.9% / 3.5% | 4.40x / 4.54 to 4.64x |
+| Intel i5-7500, Windows 10 | 495 us | 881 us | 1,157 to 1,193 us | 3,120 / 2,380 | 0.7% / 0.7% | 35% / 35.6% (exact cycle time) | 3.40 to 3.46x / 3.43 to 3.53x |
+
+Frame latency to one streaming Python client was unchanged by the slice on
+every host (mean 40.0 ms; p99 within a run's noise, on the Mac growing by
+about the slice length). The emulation thread's own user time did not move
+with the slice anywhere. Per-host reports and raw outputs are kept with the
+x86-64 data outside the repository.
+
+What the data says:
+
+- **The cost of the short slice is kernel time on the pacing timer and the
+  emulation thread's futex wake, and it matters only on the slow hosts.** On
+  the Pi 400 the quantum slice costs about nine points of a core at speed 1
+  over a 1 ms slice, half of it kernel time, on a host whose whole margin
+  above real speed is about thirty points. On the Pi 5 it is about one
+  point; on the Mac and the i9 a few points of kernel time; on Windows
+  nothing, because Windows already lands the 495 us request at 881 us, so
+  its slice is the 1 ms slice.
+- **A 1 ms slice loses nothing measurable anywhere**: ceilings unchanged
+  within noise (slightly up on the Mac and Windows), frame latency
+  unchanged, the emulation thread's work unchanged.
+- **The sleep overshoot differs by platform and is not monotonic**: Linux
+  x86-64 adds a constant 50 us (the default timer slack), the Pi kernels 85
+  to 140 us, macOS about 1.55 times the request at every length, and
+  Windows lands 250 us at 441 us but 495 us at 881 us. So a slice must be
+  specified as the tick it should yield and calibrated per host at startup,
+  the way the quantum is measured today, not as a sleep request.
+- **Two of the three numbers are blind to this.** The 1x headroom estimate
+  and the 10x ceiling are the emulation thread's single-core speed; they
+  never see the timer or render threads' cost, and the headroom estimate is
+  also unreliable under a frequency governor (Pi 5: 2.17x to 2.79x for one
+  scenario) and on a power-managed Mac with a long slice (a 1 ms slice
+  showed the emulation thread at 44% of a core instead of 25%, from the CPU
+  idling deeper between bursts; a spinner on another core made the same run
+  the cheapest measured). `performance.md` should say so. Compare 10x
+  ceilings, and read whole-process CPU for the cost of pacing.
+- **The render-loop change shifted one wake per tick onto the emulation
+  thread**: at speed 1 the render loop is always waiting when the tick
+  publishes, so every tick takes the signal's mutex and makes one futex
+  wake there (Pi 5: the emulation thread's system time up one to two
+  points headless, user time down the same). A shift, not a net cost, and
+  it shrinks with the slice.
+
+Recommendation, for Rob's decision: pace by a target tick of about 1 ms,
+calibrated at startup so that the request yields that tick on the host
+(request about 950 us on Linux x86-64, about 900 us on a Pi, about 650 us
+on macOS, and on Windows the present quantum already does), keeping the
+deficit controller as it is. The external-stimulus argument above allows
+it; the `io_pending` early wake exists for any transport that later needs
+sub-millisecond reaction. Nothing in the data argues for a shorter slice,
+and the only host that gains much is the one with the least to spare.
 
 ## The render loop's poll (done, 66e9a031)
 
