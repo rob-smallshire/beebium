@@ -667,3 +667,29 @@ TEST_CASE("A quiet ULA wakes for /CTS raised from outside", "[serial_ula][quiet]
     rig.run(64 * 256 + 1);
     CHECK_FALSE(rig.acia.not_cts());
 }
+
+TEST_CASE("Quiet clocks settled at once match the same clocks settled one by one",
+          "[serial_ula][quiet]") {
+    // One ULA is read after every tick, so each quiet tick is settled alone;
+    // the other is left to settle only when the latch is written. Through
+    // stretches of every length and baud rates changed between them, in
+    // cassette and RS423 modes, the counters agree.
+    Mc6850 acia_a, acia_b;
+    SerialUla a{acia_a}, b{acia_b};
+    uint32_t seed = 12345;
+    auto next = [&seed] { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+    for (int stretch = 0; stretch < 200; ++stretch) {
+        const auto latch = static_cast<uint8_t>(next() & 0x7F);  // any rates, either mode, motor off
+        a.write(0, latch);
+        b.write(0, latch);
+        const uint32_t ticks = next() % 5000;
+        for (uint32_t i = 0; i < ticks; ++i) {
+            a.tick();
+            (void)a.ula_clocks();
+            b.tick();
+        }
+        REQUIRE(b.ula_clocks() == a.ula_clocks());
+        REQUIRE(b.tx_clocks() == a.tx_clocks());
+        REQUIRE(b.rx_clocks() == a.rx_clocks());
+    }
+}

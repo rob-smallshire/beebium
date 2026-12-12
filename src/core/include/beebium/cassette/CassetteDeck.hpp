@@ -116,7 +116,7 @@ public:
     CassetteDeck(const CassetteDeck&) = delete;
     CassetteDeck& operator=(const CassetteDeck&) = delete;
     ~CassetteDeck() override {
-        quiet_flag_ = nullptr;  // the ULA may already be gone
+        wake_ = nullptr;  // the ULA may already be gone
         flush();
     }
 
@@ -296,11 +296,16 @@ public:
 
     // One ULA clock with the relay as the machine has it. Returns true if an
     // edge of the tape falls on this clock.
-    // A flag the deck clears whenever its tape, transport or liveness changes
-    // (each such change publishes): the Serial ULA's record that the deck
-    // was idle (clock_idle()) when it last looked. The relay changes only
-    // in clock(), which the ULA calls whenever it is not quiet.
-    void set_quiet_flag(bool* flag) { quiet_flag_ = flag; }
+    // Called whenever the deck's tape, transport or liveness changes (each
+    // such change publishes): the Serial ULA, whose record that the deck was
+    // idle (clock_idle()) when it last looked then no longer holds. The
+    // relay changes only in clock(), which the ULA calls whenever it is not
+    // quiet.
+    using WakeFn = void (*)(void* context);
+    void set_quiet_listener(WakeFn wake, void* context) {
+        wake_ = wake;
+        wake_context_ = context;
+    }
 
     // Whether clock(relay_closed) would do nothing at all: no live tape, the
     // transport stopped and the relay as last clocked. The Serial ULA skips
@@ -632,7 +637,7 @@ private:
 
     // Publish everything but the relay (which clock() publishes as it changes).
     void publish() {
-        if (quiet_flag_) *quiet_flag_ = false;
+        if (wake_) wake_(wake_context_);
         clocks_since_publish_ = 0;
         published_has_tape_.store(tape_ != nullptr, std::memory_order_relaxed);
         published_transport_.store(transport_, std::memory_order_relaxed);
@@ -640,7 +645,8 @@ private:
         published_sequence_.fetch_add(1, std::memory_order_release);
     }
 
-    bool* quiet_flag_ = nullptr;
+    WakeFn wake_ = nullptr;
+    void* wake_context_ = nullptr;
     std::unique_ptr<TapeSignal> tape_;
     std::string name_;
     std::string url_;

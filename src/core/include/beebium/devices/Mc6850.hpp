@@ -142,13 +142,18 @@ public:
         return (offset & 0x01) ? read_data() : read_status();
     }
 
-    // A flag the ACIA clears on every register write, reset and change of
-    // /CTS: the Serial ULA's record that the ACIA was idle (clocks_idle())
-    // with /CTS low when it last looked. Nothing else changes what those
-    // read but the ULA's own clocking; a register read leaves the
-    // transmitter, the receiver's state and the control register as they
-    // were.
-    void set_quiet_flag(bool* flag) { quiet_flag_ = flag; }
+    // Called before every register write, reset and change of /CTS: the
+    // Serial ULA, which while quiet holds back clocks it owes the ACIA
+    // (idle_transmit_clocks) and its own record that the ACIA was idle
+    // (clocks_idle()) with /CTS low. It applies the clocks before the change
+    // and looks afresh after it. Nothing else changes what those read but
+    // the ULA's own clocking; a register read leaves the transmitter, the
+    // receiver's state and the control register as they were.
+    using WakeFn = void (*)(void* context);
+    void set_quiet_listener(WakeFn wake, void* context) {
+        wake_ = wake;
+        wake_context_ = context;
+    }
 
     void write(uint16_t offset, uint8_t value) {
         if (offset & 0x01) {
@@ -161,7 +166,7 @@ public:
     // --- CPU-facing register operations ---
 
     void write_control(uint8_t value) {
-        if (quiet_flag_) *quiet_flag_ = false;
+        wake_listener();
         if ((value & CR_COUNTER_DIVIDE_MASK) == COUNTER_DIVIDE_MASTER_RESET) {
             reset();
             control_ = 0;
@@ -174,7 +179,7 @@ public:
     }
 
     void write_data(uint8_t value) {
-        if (quiet_flag_) *quiet_flag_ = false;
+        wake_listener();
         // Loading TDR clears TDRE. An idle transmitter (nothing in flight,
         // nothing waiting) restarts its bit-rate counter, so the transfer to
         // the shift register, the start bit and TDRE come one full bit time
@@ -234,7 +239,7 @@ public:
 
     // /CTS: true = pin HIGH = not clear to send (TDRE reported as 0).
     void set_not_cts(bool not_cts) {
-        if (not_cts != not_cts_ && quiet_flag_) *quiet_flag_ = false;
+        if (not_cts != not_cts_) wake_listener();
         not_cts_ = not_cts;
     }
 
@@ -323,11 +328,17 @@ public:
                tx_control() != TX_CTRL_RTS_LOW_BREAK && rx_state_ == RxState::Hunt;
     }
 
-    // One transmit clock while clocks_idle(): exactly transmit_clock()'s
-    // effect there, whose result would be an idle mark bit or nothing.
-    void idle_transmit_clock() {
-        if (in_master_reset_) return;
-        if (++tx_count_ >= divide_ratio()) tx_count_ = 0;
+    // `n` transmit clocks while clocks_idle(): exactly the effect of n calls
+    // of transmit_clock() there, each of whose results would be an idle mark
+    // bit or nothing. Only the bit-rate counter moves.
+    void idle_transmit_clocks(uint64_t n) {
+        if (in_master_reset_ || n == 0) return;
+        const uint32_t divide = divide_ratio();
+        if (tx_count_ + 1 >= divide) {  // the first clock completes a bit
+            tx_count_ = 0;
+            --n;
+        }
+        tx_count_ = static_cast<uint32_t>((tx_count_ + n) % divide);
     }
 
     // --- IRQ output (wired to the shared CPU IRQ line) ---
@@ -345,7 +356,7 @@ public:
     // register, leaving the /DCD and /CTS pin levels intact. The control
     // register is cleared by a master-reset write (write_control), not here.
     void reset() {
-        if (quiet_flag_) *quiet_flag_ = false;
+        wake_listener();
         tx_state_ = TxState::Idle;
         tx_tdre_ = true;
         tx_count_ = 0;
@@ -590,7 +601,12 @@ private:
     // Control / status state
     uint8_t control_ = 0;
     bool in_master_reset_ = false;
-    bool* quiet_flag_ = nullptr;
+    WakeFn wake_ = nullptr;
+    void* wake_context_ = nullptr;
+
+    void wake_listener() {
+        if (wake_) wake_(wake_context_);
+    }
     bool not_dcd_ = false;
     bool not_cts_ = false;
     bool dcd_latched_ = false;

@@ -151,9 +151,14 @@ public:
 
     explicit SerialUla(Mc6850& acia, Part part = Part::Ferranti)
         : acia_(acia), part_(part) {
-        acia_.set_quiet_flag(&quiet_);
+        acia_.set_quiet_listener(&SerialUla::wake_from, this);
         reset();
     }
+
+    // The ACIA, constructed first, outlives the ULA. An attached deck must
+    // be detached (set_deck(nullptr)) or destroyed before the ULA is; every
+    // machine declares its deck after its serial socket.
+    ~SerialUla() { acia_.set_quiet_listener(nullptr, nullptr); }
 
     // Non-copyable (holds a reference and transport pointers).
     SerialUla(const SerialUla&) = delete;
@@ -161,7 +166,7 @@ public:
 
     // Memory-mapped write (the latch ignores the address within its range).
     void write(uint16_t /*offset*/, uint8_t value) {
-        quiet_ = false;
+        wake();
         const bool motor_was_on = motor_on();
         control_ = value;
         if (motor_on() != motor_was_on) {
@@ -189,22 +194,18 @@ public:
     }
 
     // Advance by one 2MHz tick (called from SerialSocket).
-    // The quiet case is inline; the rest is out of line (busy_tick()).
+    // The quiet case, which only counts the tick, is inline; the rest is out
+    // of line (busy_tick()).
     void tick() {
         if (quiet_) {
-            // 16/13 MHz from 2 MHz: 8 ULA clocks every 13 ticks.
-            ula_phase_ += 8;
-            if (ula_phase_ >= 13) {
-                ula_phase_ -= 13;
-                quiet_ula_clock();
-            }
+            ++quiet_ticks_;
             return;
         }
         busy_tick();
     }
 
     void reset() {
-        quiet_ = false;
+        wake();
         const bool motor_was_on = motor_on();
         control_ = 0;
         if (motor_was_on) {
@@ -258,11 +259,11 @@ public:
     // --- Transport wiring (non-owning; the SerialSocket owns the backend) ---
     void set_source(SerialDataSource* source) {
         source_ = source;
-        quiet_ = false;
+        wake();
     }
     void set_sink(SerialDataSink* sink) {
         sink_ = sink;
-        quiet_ = false;
+        wake();
         refresh_cts();
         if (sink_ == nullptr) {
             return;
@@ -287,16 +288,16 @@ public:
     // --- The cassette side's attachments (non-owning) ---
     // The deck whose edges the data separator receives, clocked with the relay.
     void set_deck(CassetteDeck* deck) {
-        if (deck_ != nullptr) deck_->set_quiet_flag(nullptr);
+        wake();
+        if (deck_ != nullptr) deck_->set_quiet_listener(nullptr, nullptr);
         deck_ = deck;
-        if (deck_ != nullptr) deck_->set_quiet_flag(&quiet_);
-        quiet_ = false;
+        if (deck_ != nullptr) deck_->set_quiet_listener(&SerialUla::wake_from, this);
     }
     // Where the tone synthesiser's edges go: this sink, or else the deck while
     // it records; otherwise they are dropped.
     void set_tape_sink(TapeSink* sink) {
         tape_sink_ = sink;
-        quiet_ = false;
+        wake();
     }
 
     // --- Accessors for tests / debugging ---
@@ -318,9 +319,10 @@ public:
     uint32_t tx_divider() const { return tx_divider_; }
     uint32_t rx_divider() const { return rx_divider_; }
     // Running counts of ULA clocks and of the clocks delivered to the ACIA.
-    uint64_t ula_clocks() const { return ula_clocks_; }
-    uint64_t tx_clocks() const { return tx_clocks_; }
-    uint64_t rx_clocks() const { return rx_clocks_; }
+    // (Each first applies the clocks a quiet ULA holds back.)
+    uint64_t ula_clocks() { settle(); return ula_clocks_; }
+    uint64_t tx_clocks() { settle(); return tx_clocks_; }
+    uint64_t rx_clocks() { settle(); return rx_clocks_; }
 
 private:
     // Bytes-to-bits receive framing state.
@@ -354,15 +356,61 @@ private:
     // counters: the transmitter sends idle mark bits, the RS423 receive line
     // idles high into a receiver hunting for a start bit, /CTS stays low, and
     // the cassette side has no edge, burst, pulse or tone, and a detector
-    // cell that finds nothing to clear. quiet_ula_clock() advances exactly
-    // those counters.
+    // cell that finds nothing to clear.
     //
     // quiet_ records that state, found by quiet_now() after each full clock,
-    // and holds until something changes it. This class clears it in every
-    // method that changes its own part; the ACIA clears it on a register
-    // write or reset, and the deck on a change of tape, transport or
-    // liveness (set_quiet_flag). The relay and /CTS change only through this
-    // class. So the quiet case tests one flag.
+    // and holds until something could change it. Meanwhile tick() only
+    // counts the 2 MHz ticks (quiet_ticks_), and settle() applies them to
+    // the counters at once, exactly as the clocks one by one would have:
+    // the ULA's clock count and 16/13 phase, both dividers, the /CTS refresh
+    // count, the RS423 level count, the receive clock count in RS423 mode,
+    // and the ACIA's transmit bit counter. wake() settles and ends the quiet
+    // state. This class wakes in every method that changes its own part or
+    // reads a counter; the ACIA wakes it before a register write, a reset or
+    // a change of /CTS, and the deck on a change of tape, transport or
+    // liveness (set_quiet_listener), each before the change takes effect.
+    // The relay and /CTS otherwise change only through this class.
+
+    static void wake_from(void* context) { static_cast<SerialUla*>(context)->wake(); }
+
+    void wake() {
+        settle();
+        quiet_ = false;
+    }
+
+    // Per clock, a counter c below its divider d is incremented and wraps to
+    // 0 on reaching d. Advances c by `clocks` such steps and returns how many
+    // wrapped. A counter at or above d (its divider just lowered) wraps on
+    // the first step.
+    static uint64_t advance_counter(uint32_t& c, uint32_t d, uint64_t clocks) {
+        if (clocks == 0) return 0;
+        uint64_t wraps = 0;
+        if (c + 1 >= d) {
+            c = 0;
+            wraps = 1;
+            --clocks;
+        }
+        const uint64_t total = c + clocks;
+        c = static_cast<uint32_t>(total % d);
+        return wraps + total / d;
+    }
+
+    void settle() {
+        if (quiet_ticks_ == 0) return;
+        // 16/13 MHz from 2 MHz: 8 ULA clocks every 13 ticks.
+        const uint64_t eighths = ula_phase_ + 8 * quiet_ticks_;
+        quiet_ticks_ = 0;
+        ula_phase_ = static_cast<uint32_t>(eighths % 13);
+        const uint64_t clocks = eighths / 13;
+        ula_clocks_ += clocks;
+        const uint64_t tx = advance_counter(tx_div_count_, tx_divider_, clocks);
+        tx_clocks_ += tx;
+        advance_counter(cts_refresh_count_, RS423_CLOCKS_PER_BIT, tx);
+        acia_.idle_transmit_clocks(tx);
+        const uint64_t rx = advance_counter(rx_div_count_, rx_divider_, clocks);
+        advance_counter(rx_level_clocks_, RS423_CLOCKS_PER_BIT, rx);
+        if (rs423_selected()) rx_clocks_ += rx;
+    }
 
     bool quiet_now() const {
         return sink_ == nullptr && source_ == nullptr && tape_sink_ == nullptr &&
@@ -371,25 +419,6 @@ private:
                rx_state_ == RxByteState::Idle && !rx_has_byte_ &&
                acia_.clocks_idle() && !acia_.not_cts() &&
                (deck_ == nullptr || deck_->clock_idle(motor_on()));
-    }
-
-    // ula_clock()'s effect while quiet: the dividers, the /CTS refresh count,
-    // the ACIA's transmit bit counter and the RS423 level count advance; the
-    // receive clock goes to the ACIA only in RS423 mode, where an idle-high
-    // line into a hunting receiver changes nothing but the count of clocks.
-    void quiet_ula_clock() {
-        ++ula_clocks_;
-        if (++tx_div_count_ >= tx_divider_) {
-            tx_div_count_ = 0;
-            ++tx_clocks_;
-            if (++cts_refresh_count_ >= RS423_CLOCKS_PER_BIT) cts_refresh_count_ = 0;
-            acia_.idle_transmit_clock();
-        }
-        if (++rx_div_count_ >= rx_divider_) {
-            rx_div_count_ = 0;
-            if (++rx_level_clocks_ >= RS423_CLOCKS_PER_BIT) rx_level_clocks_ = 0;
-            if (rs423_selected()) ++rx_clocks_;
-        }
     }
 
     // One ULA clock: run both dividers.
@@ -735,6 +764,7 @@ private:
     // The ULA clock and its dividers.
     uint32_t ula_phase_ = 0;          // eighths of a 2MHz tick, modulo 13
     bool quiet_ = false;              // quiet_now() held after the last full clock, and nothing has changed since
+    uint64_t quiet_ticks_ = 0;        // 2 MHz ticks counted while quiet, not yet settled
     uint32_t tx_divider_ = 1;
     uint32_t rx_divider_ = 1;
     uint32_t tx_div_count_ = 0;
