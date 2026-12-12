@@ -74,13 +74,23 @@ public:
         const uint64_t delta = host_cycle - last_host_cycle_;
         last_host_cycle_ = host_cycle;
 
-        // cycles = floor((remainder_ + delta * num) / den), carrying the new
-        // remainder. Split delta by den first so no intermediate overflows for
-        // delta < 2^62 with num, den < 2^16: the whole-quotient term q * num
-        // never exceeds the true cumulative result (which the caller keeps in
-        // uint64), and the fractional term stays below 2^33.
+        // The common cases need no division: a whole ratio (both Acorn boards
+        // are N/1) multiplies, and a call so soon after the last that less
+        // than a cycle is due (a sync before a host register read) only adds
+        // to the remainder. Both give the same floor and remainder as below.
         const uint64_t num = ratio_.numerator;
         const uint64_t den = ratio_.denominator;
+        if (den == 1) return delta * num;
+        if (delta < kSmallDelta) {
+            const uint64_t partial = remainder_ + delta * num;
+            if (partial < den) {
+                remainder_ = partial;
+                return 0;
+            }
+            remainder_ = partial % den;
+            return partial / den;
+        }
+
         const uint64_t q = delta / den;
         const uint64_t r = delta % den;
         const uint64_t partial = remainder_ + r * num;  // < den + den * num
@@ -91,6 +101,10 @@ public:
     ClockRatio ratio() const { return ratio_; }
 
 private:
+    // Below this many host cycles since the last call, cycles_due() takes
+    // the remainder plus the new fraction in one step, with no overflow.
+    static constexpr uint64_t kSmallDelta = uint64_t{1} << 32;
+
     ClockRatio ratio_;
     uint64_t last_host_cycle_ = 0;
     uint64_t remainder_ = 0;    // fractional cycles carried, always < denominator

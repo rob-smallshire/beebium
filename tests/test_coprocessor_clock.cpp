@@ -214,3 +214,33 @@ TEST_CASE("CoprocessorClock: ratio() returns the constructed ratio",
     CHECK(clock.ratio().numerator == 3);
     CHECK(clock.ratio().denominator == 2);
 }
+
+TEST_CASE("CoprocessorClock: steps of any size, mixed, stay equal to floor(t*num/den)",
+          "[coprocessor][clock]") {
+    // Small steps take the no-division path, a step of 2^32 or more the
+    // general one, and a whole ratio its own; the cumulative count must not
+    // tell them apart.
+    const std::vector<uint64_t> steps = {0, 1, 1, 0, 2, 3, 7, 1, 0, 5, 64, 1, 4'294'967'296ULL,
+                                         1, 2, 0, 9, 4'294'967'295ULL, 3, 1, 1000};
+    for (const ClockRatio ratio : {ClockRatio{3, 2}, ClockRatio{6, 1}, ClockRatio{2, 1},
+                                   ClockRatio{7, 3}, ClockRatio{5, 11}, ClockRatio{1, 7}}) {
+        INFO("ratio " << ratio.numerator << "/" << ratio.denominator);
+        CoprocessorClock clock(ratio);
+        const uint64_t origin = 12345;
+        clock.cycles_due(origin);
+        uint64_t t = origin;
+        uint64_t total = 0;
+        for (int round = 0; round < 3; ++round) {
+            for (const uint64_t step : steps) {
+                t += step;
+                total += clock.cycles_due(t);
+                // floor(d * num / den), split so it cannot overflow.
+                const uint64_t d = t - origin;
+                const uint64_t expected = d / ratio.denominator * ratio.numerator +
+                                          d % ratio.denominator * ratio.numerator /
+                                              ratio.denominator;
+                REQUIRE(total == expected);
+            }
+        }
+    }
+}

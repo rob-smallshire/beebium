@@ -95,6 +95,16 @@ void CoprocessorRunner::run_until(uint64_t host_cycle) {
     }
     tick_budget_ += static_cast<int64_t>(due_ticks);
 
+    // A sync that comes before the budget can afford even a read (most calls
+    // are syncs before a host register read, close after the last) leaves
+    // here rather than in the loop. A pending refresh hold costs at least a
+    // read, so it cannot be afforded either: the loop would break at once.
+    const int64_t read_ticks = static_cast<int64_t>(timing_.read_cycle_ticks);
+    if (tick_budget_ < read_ticks &&
+        (timing_.refresh_hold_cycles != 0 || timing_.refresh_period_ticks == 0)) {
+        return;
+    }
+
     // Spend the tick budget cycle by cycle, gating each action on affordability.
     // A coprocessor cycle is no longer one fixed length (issue #70): reads and
     // writes cost different ticks, and a refresh hold executes nothing.
