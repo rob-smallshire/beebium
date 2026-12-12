@@ -17,14 +17,14 @@ with sub-millisecond latency.
 
 ### The loop
 
-Every iteration: run N cycles, then do one minimum-length OS sleep.
-N varies smoothly, controlled by a deficit calculation. The sleep
-duration is fixed at the platform's measured quantum.
+Every iteration: run N cycles, then do one OS sleep. N varies
+smoothly, controlled by a deficit calculation. The sleep request is
+fixed at startup, calibrated to give a tick of about a millisecond.
 
 ```cpp
 clock.start();
 while (running) {
-    clock.wait_for_tick();                    // one quantum sleep
+    clock.wait_for_tick();                    // one calibrated sleep
     uint64_t n = clock.cycles_for_next_tick(); // deficit controller
     machine.run(n);                           // execute n crystal ticks
     clock.report_cycles(machine.cycle_count()); // feed back
@@ -35,21 +35,21 @@ clock.stop();
 Progress is perfectly smooth: every iteration is identical in structure.
 Only N varies, and it changes gradually.
 
-### Adaptive sleep quantum
+### Calibrated sleep request
 
-The minimum reliable sleep varies by platform and hardware. It is
-measured empirically at emulator startup by firing 100 minimum-length
-`nanosleep` calls and taking the median actual duration.
+The pacing timer aims for a tick of about a millisecond. How long a
+sleep really takes differs by platform: a constant overshoot on Linux,
+a proportional one on macOS, a step that is not monotonic in the
+request on Windows. So at startup the server measures what a 1 ms
+request lands at (the median of 25), scales the request by target over
+landed, and repeats for up to five rounds or until the tick is within a
+tenth of the target, keeping the closest; the request never goes below
+the floor, what a 100 us request lands at (`calibrate_sleep_request`,
+`SleepQuantum.hpp`). docs/performance.md gives the figures.
 
-Typical measured values:
-- macOS Apple Silicon: ~100us
-- Linux with high-res timers: ~50-200us
-- Windows with timeBeginPeriod: ~1-2ms
-
-The deficit controller adapts to whatever quantum it gets. With a 100us
-quantum on macOS, the nominal cycles per tick are 200 (at 2 MHz). With
-a 1ms quantum on Windows, nominal is 2,000. The average rate converges
-to the target regardless of tick granularity.
+The deficit controller adapts to whatever slice it gets: with a 1 ms
+request, the nominal cycles per tick are 2,000 at 2 MHz. The average
+rate converges to the target regardless of tick granularity.
 
 ### Deficit controller
 
@@ -119,7 +119,7 @@ additional code complexity is minimal.
 
 | Component | File | Purpose |
 |-----------|------|---------|
-| SleepQuantum | `SleepQuantum.hpp` | Measure platform sleep quantum at startup |
+| SleepQuantum | `SleepQuantum.hpp` | Calibrate the sleep request for a 1 ms tick at startup |
 | PacingController | `PacingController.hpp` | Deficit computation (pure, testable) |
 | PacingClock | `PacingClock.hpp` | Timer thread + emulation thread coordination |
 | PacingConfig | `PacingConfig.hpp` | Target clock rate, speed multiplier |

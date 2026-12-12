@@ -53,14 +53,48 @@ The estimate at 1x and the achieved speed at 10x agree to within a few
 percent on the Pi 5 (2.30 and 2.25 for an idle prompt), so the estimate is
 a fair guide when a run at 10x is not practical.
 
-The pacing slice is the sleep quantum the server measures at startup, which
-its log reports ("Pacing: quantum 152 us (6578 Hz)"). For experiments only,
-`BEEBIUM_PACING_QUANTUM_US` replaces it with a whole number of microseconds,
-1 to 1000000, and the log says so ("Pacing: quantum 1000 us
-(BEEBIUM_PACING_QUANTUM_US; measured 152 us) (1000 Hz)"); the cycles per tick
-and their catch-up ceiling follow it. A malformed value is reported and
-ignored. It exists so that one build can be characterised at several slices
-on every host, and is not a setting for users.
+The pacing slice is a tick of about a millisecond: the wall time between two
+of the pacing timer's wake-ups. A sleep overshoots its request by an amount
+that differs by platform (a constant 50 us or so on x86-64 Linux, 85 to
+140 us on the Pi kernels, about 1.55 times the request on macOS, and on
+Windows a step that is not even monotonic in the request: 250 us lands at
+about 441 us, 495 us at 881 us), so the slice is specified as the tick it
+should give and the request found by measurement at startup
+(`calibrate_sleep_request` in `SleepQuantum.hpp`). The server measures its
+floor, what the shortest sleep (a 100 us request) lands at; sleeps a 1 ms
+request and measures what lands, the median of 25; scales the request by
+target over landed and measures again, for up to five rounds or until the
+tick is within a tenth of a millisecond; and keeps the closest. The request
+never goes below the floor. Its log reports the result ("Pacing: tick
+938 us (requested 697 us, floor 153 us) (1065 Hz)"). The cycles per tick
+and their catch-up ceiling follow the request.
+
+A millisecond loses nothing measurable on any host measured, and costs a
+slow host much less than the shortest sleep did: on a Pi 5 an idle Model B
+at 1x woke its three busy threads (emulation, pacing timer, render loop)
+about 4,900 times a second each at a 205 us tick, and 950 times at the
+calibrated 1,053 us, with context switches falling from about 14,700 a
+second to 2,900 and the 10x ceiling unchanged.
+
+For experiments only, `BEEBIUM_PACING_QUANTUM_US` sets the request instead,
+a whole number of microseconds, 1 to 1000000, and the log says so ("Pacing:
+tick 1380 us (requested 1000 us by BEEBIUM_PACING_QUANTUM_US, floor
+153 us) (724 Hz)", on Apple Silicon). A malformed value is reported and ignored. It exists so
+that one build can be characterised at several slices on every host, and is
+not a setting for users.
+
+### What the estimates do not see
+
+The 1x headroom estimate and the 10x ceiling are both the emulation
+thread's speed on one core. Neither sees what the pacing timer and the
+render loop cost, which a slower slice changes most; read the whole
+process's CPU time (user plus system) for the cost of pacing. The headroom
+estimate is also unreliable under a frequency governor or other power
+management, because a thread that sleeps most of the time runs on a core
+the governor has slowed: on a Pi 5 one scenario's estimate ranged from
+2.17x to 2.79x between runs, and on an idle Intel Mac at a 1 ms slice the
+emulation thread used 44% of a core instead of 25% until another core was
+kept busy. Compare 10x ceilings to judge a change to the emulation itself.
 
 ## Thread names
 
