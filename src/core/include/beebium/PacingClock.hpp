@@ -27,10 +27,10 @@ namespace beebium {
 
 /// Real-time pacing clock with smooth progress.
 ///
-/// Every tick: one fixed-duration minimum-length OS sleep, then the
-/// emulation thread runs a variable number of cycles computed by a
-/// deficit controller. The sleep quantum is measured at startup to
-/// adapt to the platform.
+/// Every tick: one fixed-duration OS sleep, then the emulation thread runs
+/// a variable number of cycles computed by a deficit controller. The sleep
+/// request is calibrated at startup (calibrate_sleep_request) so that the
+/// tick it gives is about a millisecond on this host.
 ///
 /// Progress is perfectly smooth: every tick is identical in structure
 /// (sleep + run). Only the cycle count varies, and it changes gradually.
@@ -52,7 +52,7 @@ public:
     using Duration = std::chrono::nanoseconds;
 
     /// @param config    Pacing configuration (target clock rate, speed).
-    /// @param quantum   Measured sleep quantum from measure_sleep_quantum().
+    /// @param quantum   The sleep request, from calibrate_sleep_request().
     /// @param sleeper   Platform-specific sleep implementation (moved in).
     /// @param io_pending Optional I/O pending flag for sub-quantum wakeup.
     PacingClock(const PacingConfig& config, Duration quantum,

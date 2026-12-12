@@ -381,3 +381,77 @@ TEST_CASE("A pacing controller's catch-up ceiling follows the quantum it is give
     CHECK(at_1_ms.nominal_cycles() == 2000);
     CHECK(at_1_ms.max_cycles() == 6000);
 }
+
+// =============================================================================
+// Calibrating the sleep request for the target tick
+// =============================================================================
+
+namespace {
+
+using std::chrono::microseconds;
+using std::chrono::nanoseconds;
+
+// What a sleep of `request` lands at, under several hosts' overshoot.
+nanoseconds constant_overshoot(nanoseconds request) { return request + microseconds(50); }
+nanoseconds proportional_overshoot(nanoseconds request) {
+    return nanoseconds(request.count() * 155 / 100);
+}
+// A timer that wakes only on its own steps: a request lands at the end of
+// the step it ends in (250 us lands at 441, 495 at 881, 1,000 at 1,322).
+nanoseconds stepped_overshoot(nanoseconds request) {
+    const int64_t step = 440'500;
+    return nanoseconds((request.count() + step - 1) / step * step);
+}
+
+bool within_a_tenth(nanoseconds tick) {
+    return tick >= microseconds(900) && tick <= microseconds(1100);
+}
+
+}  // namespace
+
+TEST_CASE("Calibration finds the request for a 1 ms tick under constant overshoot",
+          "[pacing][calibration]") {
+    int measurements = 0;
+    const auto result = calibrate_sleep_request(
+        [&](nanoseconds r) { ++measurements; return constant_overshoot(r); }, microseconds(150));
+    CHECK(within_a_tenth(result.tick));
+    CHECK(result.tick == constant_overshoot(result.request));
+    CHECK(result.floor == microseconds(150));
+    CHECK(measurements <= 5);
+}
+
+TEST_CASE("Calibration finds the request for a 1 ms tick under proportional overshoot",
+          "[pacing][calibration]") {
+    const auto result = calibrate_sleep_request(proportional_overshoot, microseconds(130));
+    CHECK(within_a_tenth(result.tick));
+    CHECK(result.request < microseconds(700));
+    CHECK(result.request >= microseconds(130));
+}
+
+TEST_CASE("Calibration under a stepped timer keeps the closest tick and never goes below the floor",
+          "[pacing][calibration]") {
+    // The floor is what a 100 us request lands at.
+    const nanoseconds floor = stepped_overshoot(microseconds(100));
+    std::vector<nanoseconds> requests;
+    const auto result = calibrate_sleep_request(
+        [&](nanoseconds r) { requests.push_back(r); return stepped_overshoot(r); }, floor);
+    for (const auto r : requests) CHECK(r >= floor);
+    CHECK(result.request >= floor);
+    CHECK(result.tick == stepped_overshoot(result.request));
+    // No request lands within a tenth of 1 ms here (881 us or 1,322 us), so
+    // the closest one measured is kept: 881 us.
+    CHECK(result.tick == nanoseconds(881'000));
+    CHECK(requests.size() <= 5);
+}
+
+TEST_CASE("Calibration on a coarse timer settles at the floor", "[pacing][calibration]") {
+    // 15.6 ms granularity: the shortest sleep is far longer than the target.
+    const auto coarse = [](nanoseconds r) {
+        const int64_t step = 15'600'000;
+        return nanoseconds(std::max<int64_t>(1, (r.count() + step - 1) / step) * step);
+    };
+    const nanoseconds floor = coarse(microseconds(100));
+    const auto result = calibrate_sleep_request(coarse, floor);
+    CHECK(result.request == floor);
+    CHECK(result.tick == nanoseconds(15'600'000));
+}

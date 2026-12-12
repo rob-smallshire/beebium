@@ -24,54 +24,88 @@
 
 namespace beebium {
 
-/// Measure the platform's actual sleep quantum.
-///
-/// Requests a short sleep (100us) using PlatformSleep and measures
-/// the actual wall-clock duration over many samples, returning the
-/// median. This captures the real minimum sleep duration including
-/// platform overhead and timer granularity:
-///
-/// - macOS: ~130us (nanosleep overshoots 100us slightly)
-/// - Linux: ~150us (similar)
-/// - Windows + HIGH_RES + NtSetTimerResolution: ~496us
-/// - Windows without HIGH_RES: ~15.6ms (system timer)
-///
-/// The pacing clock sleeps for this measured quantum each tick, and
-/// the deficit controller uses it to compute the correct number of
-/// cycles per tick. The measurement must reflect what the timer
-/// thread will actually experience.
-///
-/// Called once at emulator startup. Takes a fraction of a second.
-inline std::chrono::nanoseconds measure_sleep_quantum(
-        const PlatformSleep& sleeper, int samples = 100) {
+/// The median of what `samples` sleeps of `request` take by the steady
+/// clock, after a few unmeasured ones (the first sleeps may be slower).
+inline std::chrono::nanoseconds measure_sleep(const PlatformSleep& sleeper,
+                                              std::chrono::nanoseconds request,
+                                              int samples = 50) {
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono;
-
-    // Sleep for a short target duration. On all platforms this is
-    // within the "floor" zone where the actual duration is dominated
-    // by the platform's minimum sleep granularity, which is exactly
-    // the quantum we want to measure.
-    constexpr auto target = microseconds(100);
-
-    std::vector<int64_t> durations;
-    durations.reserve(samples);
-
-    // Warm up (first few sleeps may be slower)
     for (int i = 0; i < 5; i++) {
-        sleeper.sleep(target);
+        sleeper.sleep(request);
     }
-
+    std::vector<int64_t> durations;
+    durations.reserve(static_cast<size_t>(samples));
     for (int i = 0; i < samples; i++) {
-        auto before = Clock::now();
-        sleeper.sleep(target);
-        auto after = Clock::now();
-        auto ns = duration_cast<nanoseconds>(after - before).count();
-        durations.push_back(ns);
+        const auto before = Clock::now();
+        sleeper.sleep(request);
+        const auto after = Clock::now();
+        durations.push_back(duration_cast<nanoseconds>(after - before).count());
     }
-
-    // Return the median (robust against outliers)
     std::sort(durations.begin(), durations.end());
     return nanoseconds(durations[static_cast<size_t>(samples / 2)]);
+}
+
+/// The shortest sleep the platform gives: what a 100 us request lands at,
+/// the median of 100. It includes the platform's overhead and timer
+/// granularity: about 150 us on Linux (constant overshoot), 130 us on macOS,
+/// 500 us on Windows with the high-resolution timer, 15.6 ms on Windows
+/// without it.
+inline std::chrono::nanoseconds measure_sleep_quantum(const PlatformSleep& sleeper,
+                                                      int samples = 100) {
+    return measure_sleep(sleeper, std::chrono::microseconds(100), samples);
+}
+
+/// The pacing tick aimed for: the wall time between two of the pacing
+/// timer's wake-ups. A tick of a millisecond costs a slow host far less than
+/// the shortest sleep (about nine points of a core at 1x on a Pi 400) and
+/// loses nothing measurable in smoothness on any host measured.
+inline constexpr std::chrono::nanoseconds kPacingTargetTick = std::chrono::milliseconds(1);
+
+/// The sleep request found to give the target tick on this host, what it
+/// lands at, and the floor below which no request goes.
+struct SleepCalibration {
+    std::chrono::nanoseconds request;
+    std::chrono::nanoseconds tick;
+    std::chrono::nanoseconds floor;
+};
+
+/// Find the sleep request that lands at about `target`. A sleep overshoots
+/// its request by an amount that differs by platform: a constant on Linux, a
+/// proportion on macOS, and on Windows a step that is not even monotonic in
+/// the request. So the request is found by measurement: sleep it, see what
+/// lands, and scale it by target / landed, for up to `max_rounds`
+/// measurements or until the landed tick is within a tenth of the target. The request is
+/// never below `floor` (what the shortest sleep lands at), nor above twice
+/// the target. If no round comes within a tenth, the round that came
+/// closest is used.
+///
+/// `measure(request)` returns what a sleep of `request` lands at: in the
+/// server, measure_sleep on the platform's sleeper; in tests, a model.
+template <typename Measure>
+SleepCalibration calibrate_sleep_request(Measure&& measure, std::chrono::nanoseconds floor,
+                                         std::chrono::nanoseconds target = kPacingTargetTick,
+                                         int max_rounds = 5) {
+    using std::chrono::nanoseconds;
+    const auto clamp = [&](nanoseconds request) {
+        return std::clamp(request, floor, std::max(floor, 2 * target));
+    };
+    const auto error = [&](nanoseconds landed) {
+        return landed > target ? landed - target : target - landed;
+    };
+    nanoseconds request = clamp(target);
+    nanoseconds landed = measure(request);
+    SleepCalibration best{request, landed, floor};
+    for (int round = 1; round < max_rounds && error(landed) * 10 > target; ++round) {
+        const nanoseconds next = clamp(nanoseconds(static_cast<int64_t>(
+            static_cast<double>(request.count()) * static_cast<double>(target.count()) /
+            static_cast<double>(std::max<int64_t>(landed.count(), 1)))));
+        if (next == request) break;  // pinned at a bound
+        request = next;
+        landed = measure(request);
+        if (error(landed) < error(best.tick)) best = {request, landed, floor};
+    }
+    return best;
 }
 
 /// The pacing quantum asked for by the BEEBIUM_PACING_QUANTUM_US environment

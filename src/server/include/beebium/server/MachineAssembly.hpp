@@ -933,38 +933,47 @@ void run_emulation_loop(MachineType& machine,
     // Check for BEEBIUM_NO_PACING environment variable for debugging
     bool use_pacing = !platform::get_env("BEEBIUM_NO_PACING").has_value();
 
-    // Create platform-specific sleep and measure its quantum. For experiments
-    // with the pacing slice, BEEBIUM_PACING_QUANTUM_US replaces the measured
-    // quantum with a whole number of microseconds; the deficit controller
-    // derives its cycles per tick and their ceiling from whichever is used.
+    // Find the sleep request that gives a pacing tick of about a millisecond
+    // on this host (calibrate_sleep_request): the overshoot of a sleep differs
+    // by platform, so the request is measured, never below the shortest sleep
+    // the host gives. For experiments with the pacing slice,
+    // BEEBIUM_PACING_QUANTUM_US sets the request instead, in whole
+    // microseconds. The deficit controller derives its cycles per tick and
+    // their ceiling from the request.
     PlatformSleep sleeper;
-    const auto measured_quantum = beebium::measure_sleep_quantum(sleeper);
-    auto quantum = measured_quantum;
-    std::string quantum_source_note;
+    const auto sleep_floor = beebium::measure_sleep_quantum(sleeper);
+    const auto measure = [&sleeper](std::chrono::nanoseconds request) {
+        return beebium::measure_sleep(sleeper, request, 25);
+    };
+    std::optional<std::chrono::nanoseconds> requested_quantum;
     if (const auto requested = platform::get_env("BEEBIUM_PACING_QUANTUM_US")) {
-        if (const auto overridden = beebium::parse_pacing_quantum_us(*requested)) {
-            quantum = *overridden;
-            quantum_source_note = " (BEEBIUM_PACING_QUANTUM_US; measured " +
-                                  std::to_string(measured_quantum.count() / 1000) + " us)";
-        } else {
+        requested_quantum = beebium::parse_pacing_quantum_us(*requested);
+        if (!requested_quantum) {
             std::cout << "Pacing: ignoring BEEBIUM_PACING_QUANTUM_US=\"" << *requested
                       << "\"; it must be a whole number of microseconds from 1 to 1000000.\n";
         }
     }
+    const beebium::SleepCalibration pacing_sleep =
+        requested_quantum
+            ? beebium::SleepCalibration{*requested_quantum, measure(*requested_quantum), sleep_floor}
+            : beebium::calibrate_sleep_request(measure, sleep_floor);
+    const auto quantum = pacing_sleep.request;
 
     auto pacing_config = Memory::default_pacing_config();
     if (config.machine.speed_multiplier_override.has_value()) {
         pacing_config.speed_multiplier = *config.machine.speed_multiplier_override;
     }
 
-    // Create and start pacing clock with measured quantum
+    // Create and start the pacing clock, sleeping the calibrated request.
     PacingClock pacing_clock(pacing_config, quantum, std::move(sleeper));
 
     if (use_pacing) {
         pacing_clock.start();
-        std::cout << "Pacing: quantum " << quantum.count() / 1000 << " us"
-                  << quantum_source_note
-                  << " (" << 1'000'000'000 / quantum.count() << " Hz)"
+        std::cout << "Pacing: tick " << pacing_sleep.tick.count() / 1000 << " us (requested "
+                  << quantum.count() / 1000 << " us"
+                  << (requested_quantum ? " by BEEBIUM_PACING_QUANTUM_US" : "")
+                  << ", floor " << sleep_floor.count() / 1000 << " us) ("
+                  << 1'000'000'000 / std::max<int64_t>(pacing_sleep.tick.count(), 1) << " Hz)"
                   << ", nominal " << pacing_clock.config().base_clock_hz / 1'000'000 << " MHz"
                   << "\n";
     } else {
