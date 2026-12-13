@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -352,4 +352,44 @@ TEST_CASE("VideoUla read returns 0xFE", "[video_ula][read]") {
         REQUIRE(ula.read(0) == 0xFE);
         REQUIRE(ula.read(1) == 0xFE);
     }
+}
+
+TEST_CASE("VideoUla batches report Bitmap when drawn and Nothing when blanked, at every line width",
+          "[video_ula][type]") {
+    struct Case {
+        uint8_t control;
+        uint8_t pixel_count;
+    };
+    // Both clocks, every line width that draws; the 2 MHz clock at line
+    // width 0 has no mode and blanks.
+    const Case cases[] = {
+        {0x1C, 8}, {0x18, 4}, {0x14, 2},             // MODEs 0, 1, 2
+        {0x0C, 8}, {0x08, 8}, {0x04, 4}, {0x00, 2},  // 1 MHz: MODEs 3/4, 5, and 8
+    };
+    for (const Case& c : cases) {
+        VideoUla ula;
+        ula.reset();
+        ula.write(0, c.control);
+        for (uint8_t i = 0; i < 16; ++i) ula.write(1, static_cast<uint8_t>(i << 4 | (i & 7)));
+        INFO("control 0x" << std::hex << int{c.control});
+
+        PixelBatch drawn;
+        ula.byte(0xA5, false);
+        ula.emit_pixels(drawn);
+        CHECK(drawn.type() == PixelBatchType::Bitmap);
+        CHECK(drawn.pixel_count() == c.pixel_count);
+
+        PixelBatch blank;
+        ula.emit_blank(blank);
+        CHECK(blank.type() == PixelBatchType::Nothing);
+        CHECK(blank.pixel_count() == c.pixel_count);
+    }
+
+    VideoUla ula;
+    ula.reset();
+    ula.write(0, 0x10);  // 2 MHz, line width 0
+    PixelBatch batch;
+    ula.byte(0xA5, false);
+    ula.emit_pixels(batch);
+    CHECK(batch.type() == PixelBatchType::Nothing);
 }

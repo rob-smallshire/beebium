@@ -217,23 +217,24 @@ struct Expected {
     uint64_t master;
 };
 
-// Recorded from the stream as it was before the producer was rebuilt.
+// Recorded from the stream with bitmap batches typed Bitmap, before the
+// producer was rebuilt.
 const Expected kExpected[] = {
-    {"mode 0", 0x16f99a4e0c828891, 0x16f99a4e0c828891},
-    {"mode 1", 0x6232529fa7618081, 0x6232529fa7618081},
-    {"mode 2", 0x05b1b6dea86fc1ce, 0x05b1b6dea86fc1ce},
-    {"mode 3", 0xa21287b71ff5eaba, 0xa21287b71ff5eaba},
-    {"mode 4", 0x6fcbf4aca73ab172, 0x6fcbf4aca73ab172},
-    {"mode 5", 0xfd725cc4f5834166, 0xfd725cc4f5834166},
-    {"mode 6", 0xd2ab19965d4f6423, 0xd2ab19965d4f6423},
+    {"mode 0", 0x08be3d823b255831, 0x08be3d823b255831},
+    {"mode 1", 0x2b3de01f3abba3e1, 0x2b3de01f3abba3e1},
+    {"mode 2", 0x0c90e3d36b62024e, 0x0c90e3d36b62024e},
+    {"mode 3", 0x91c921eb073722da, 0x91c921eb073722da},
+    {"mode 4", 0x8ffd8706eca003f2, 0x8ffd8706eca003f2},
+    {"mode 5", 0xa9234dee343ee246, 0xa9234dee343ee246},
+    {"mode 6", 0xa47816c8788b1b43, 0xa47816c8788b1b43},
     {"mode 7", 0xfe8a6d93f6d39062, 0xfe8a6d93f6d39062},
-    {"custom width mode 2", 0x4f9dad334793a548, 0x4f9dad334793a548},
-    {"mode 1 not interlaced", 0xfbd5049583e416be, 0xfbd5049583e416be},
-    {"cursor in mode 1", 0xf7a902c76c1d83e9, 0xf7a902c76c1d83e9},
+    {"custom width mode 2", 0x974fc9ed93a02fc8, 0x974fc9ed93a02fc8},
+    {"mode 1 not interlaced", 0xa3b21feab048d91e, 0xa3b21feab048d91e},
+    {"cursor in mode 1", 0x34ecbc9dae83a949, 0x34ecbc9dae83a949},
     {"cursor in mode 7", 0x6b3df76be1eed615, 0x6b3df76be1eed615},
-    {"mid-frame R9 and ULA change", 0xbab893117ef8fd7f, 0xbab893117ef8fd7f},
-    {"mid-frame teletext to bitmap", 0xe7874af73b0d7289, 0xe7874af73b0d7289},
-    {"batches dropped from a full queue", 0x2080dab01345ddfb, 0x2080dab01345ddfb},
+    {"mid-frame R9 and ULA change", 0xadcd463fb916517f, 0xadcd463fb916517f},
+    {"mid-frame teletext to bitmap", 0xfb833dee15d868a9, 0xfb833dee15d868a9},
+    {"batches dropped from a full queue", 0x06be696d2e5d298b, 0x06be696d2e5d298b},
 };
 
 template <typename MachineType>
@@ -335,7 +336,87 @@ void check_scenes(const char* machine_name, uint64_t Expected::*expected) {
     }
 }
 
+// Step until the queue holds a batch, and return the first; the queue is
+// drained first, so it is the first batch after whatever came before.
+template <typename MachineType>
+PixelBatch next_batch(MachineType& machine) {
+    auto& pixels = *machine.memory().video_output;
+    pixels.consume(pixels.get_consumer_buffer().total());
+    for (int i = 0; i < 8; ++i) {
+        machine.step();
+        auto buffers = pixels.get_consumer_buffer();
+        if (!buffers.empty()) return buffers.a[0];
+    }
+    FAIL("no batch delivered");
+    return {};
+}
+
+// Step to the next batch that is displayed (or, with `displayed` false, not).
+template <typename MachineType>
+PixelBatch next_batch_displayed(MachineType& machine, bool displayed) {
+    for (int i = 0; i < 200; ++i) {
+        PixelBatch batch = next_batch(machine);
+        if (batch.display_enable() == displayed) return batch;
+    }
+    FAIL("no such batch");
+    return {};
+}
+
 }  // namespace
+
+TEST_CASE("Each batch carries the geometry and mode in effect when it is drawn",
+          "[video][metadata]") {
+    ModelB m;
+    boot_idle(m, OutputQueue<PixelBatch>::DEFAULT_CAPACITY);
+    fill_screen(m, 1);
+    crtc(m, kCrtcMode0);
+    ula(m, 0xD8);  // MODE 1
+    m.run(kField + 9000);
+
+    PixelBatch batch = next_batch_displayed(m, true);
+    CHECK(batch.type() == PixelBatchType::Bitmap);
+    CHECK(batch.char_scanlines() == 8);
+    CHECK(batch.display_clocks() == 8);
+    CHECK(batch.pixel_count() == 4);
+
+    SECTION("R9 changed mid-frame") {
+        crtc_register(m, 9, 9);
+        batch = next_batch(m);
+        CHECK(batch.char_scanlines() == 10);
+        crtc_register(m, 9, 18);
+        batch = next_batch(m);
+        CHECK(batch.char_scanlines() == 19);
+    }
+    SECTION("the ULA's clock and line width changed mid-frame") {
+        m.write(0xFE20, 0xC4);  // MODE 5: 1 MHz, four pixels
+        batch = next_batch_displayed(m, true);
+        CHECK(batch.display_clocks() == 16);
+        CHECK(batch.pixel_count() == 4);
+        m.write(0xFE20, 0x9C);  // MODE 0: 2 MHz, eight pixels
+        batch = next_batch_displayed(m, true);
+        CHECK(batch.display_clocks() == 8);
+        CHECK(batch.pixel_count() == 8);
+    }
+    SECTION("teletext turned on and off mid-frame") {
+        m.write(0xFE20, 0x4B);
+        batch = next_batch(m);
+        CHECK(batch.type() == PixelBatchType::Teletext);
+        CHECK(batch.display_clocks() == 8);
+        m.write(0xFE20, 0xD8);
+        batch = next_batch_displayed(m, true);
+        CHECK(batch.type() == PixelBatchType::Bitmap);
+        CHECK(batch.display_clocks() == 8);
+    }
+    SECTION("the type follows the display signal, line by line") {
+        for (int line = 0; line < 4; ++line) {
+            batch = next_batch_displayed(m, false);
+            CHECK(batch.type() == PixelBatchType::Nothing);
+            CHECK(batch.pixel_count() == 4);
+            batch = next_batch_displayed(m, true);
+            CHECK(batch.type() == PixelBatchType::Bitmap);
+        }
+    }
+}
 
 TEST_CASE("Pixel stream is unchanged on the Model B", "[video][golden]") {
     check_scenes<ModelB>("Model B", &Expected::model_b);

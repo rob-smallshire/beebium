@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -108,7 +108,8 @@ public:
             return;
         }
 
-        batch.set_type(PixelBatchType::Bitmap);
+        // Each emitter sets the type after its pixels: a pixel written as a
+        // whole carries its x nibble with it, and pixel 0's is the type.
 
         // Determine pixels per byte based on mode
         // line_width: 0=10 chars, 1=20 chars, 2=40 chars, 3=80 chars
@@ -299,6 +300,7 @@ private:
             batch.pixels.pixels[i] = get_pixel(idx);
         }
         batch.set_pixel_count(8);
+        batch.set_type(PixelBatchType::Bitmap);
     }
 
     // Mode 1 (fast): 4 pixels per byte, 2 bits per pixel
@@ -309,6 +311,7 @@ private:
             batch.pixels.pixels[i] = get_pixel(idx);
         }
         batch.set_pixel_count(4);
+        batch.set_type(PixelBatchType::Bitmap);
     }
 
     // Mode 2 (fast): 2 pixels per byte, 4 bits per pixel
@@ -319,6 +322,7 @@ private:
             batch.pixels.pixels[i] = get_pixel(idx);
         }
         batch.set_pixel_count(2);
+        batch.set_type(PixelBatchType::Bitmap);
     }
 
     uint8_t control_ = 0;
