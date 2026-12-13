@@ -340,17 +340,44 @@ A share s of the emulation thread removed raises the ceiling by about
 s / (1 - s); the shares below are of the thread (percent of all samples
 divided by 0.92). "Expected" assumes most, not all, of the share goes.
 
-1. **Event-driven VIAs.** Both 6522s are ticked on both edges of every cycle
-   and poll their peripherals through virtual calls each time
-   (`update_port_pins`, the phi2 edges, `SystemViaPeripheral::update_*`, the
-   Master's wrapping pair). About 21% of the thread in every scenario;
-   expected ceiling +12 to +16%. The inputs they poll (keyboard column,
-   light pen, analogue buttons, CA1 vsync, the RTC) change thousands of times
-   a second at most, the timers can count to their next expiry, and
-   `fold_irqs` (3.6%) re-asks five IRQ sources every cycle for a level that
-   changes a few hundred times a second. `performance.md` parked this because
-   every input source must then signal a change; the profile says it is the
-   largest flat cost left.
+1. **Event-driven VIAs (written up, not taken; decided 2026-12-13).** Both
+   6522s are ticked on both edges of every cycle and poll their peripherals
+   through virtual calls each time (`update_port_pins`, the phi2 edges,
+   `SystemViaPeripheral::update_*`, the Master's wrapping pair). About 21%
+   of the thread in every scenario, plus `fold_irqs` (3.6%), which re-asks
+   five IRQ sources every cycle for a level that changes a few hundred
+   times a second. The arithmetic says +12 to +16% on the ceiling; the
+   experience of this round says to expect +8 to +10% on the Pi, since the
+   x86-64 shares over-promised wherever the win was fewer instructions
+   rather than fewer dependent memory accesses (item 2 promised +9 to +12
+   and gave +6; the serial quiet path promised +5 and gave +2 until its
+   countdown redesign), and this is that kind of cost.
+
+   Not taken now, for three reasons. The gain is headroom, not speed a
+   user sees: at speed 1 every host we have runs the emulation thread well
+   inside a core, and a Raspberry Pi 5 idles at 3.8x. The cost is the
+   highest in the codebase: the VIAs are where cycle accuracy lives, and
+   #327 was three timing faults in exactly this code, fixed by rules about
+   which edge an access acts on; a timer that counts to its next expiry
+   and catches up lazily must return, at any cycle, what the ticked model
+   returns (the shift register, PB7, T1's reload, the IFR timing), so it is
+   a redesign needing an exact oracle, not an optimisation. And the one
+   configuration that might need it, the heaviest machine (a Master with a
+   coprocessor and the Music 5000) at real speed on the slowest host (a Pi
+   400), has not had its margin measured since the round began moved the
+   ceilings by 25 to 35%.
+
+   If it is taken up, in two bounded steps, each under the 2% rule. First,
+   measure: the VIAs' share in a Pi 5 and Pi 400 profile, and that
+   heaviest configuration's real-speed margin on the Pi 400; a comfortable
+   margin ends the item here. Second, the cheap half only: keep the timers
+   ticking every cycle, replace the per-edge virtual polls of inputs that
+   change rarely (the keyboard column, CA1 from vsync, the analogue
+   buttons, the RTC) with change flags their sources set, and recompute
+   the IRQ fold only when a source changes. That removes the cost of
+   polling without touching the timing model, so the existing VIA suites
+   are the oracle; expected +4 to +6%. The full event-driven timer
+   redesign is not proposed on the present evidence.
 
 2. **Pixel-batch metadata and the ring hand-off (done as far as it pays,
    057e4241, December 2026).** About 8 to 10% of the thread; expected +9 to
