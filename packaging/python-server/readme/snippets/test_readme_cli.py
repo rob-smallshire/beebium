@@ -29,7 +29,7 @@ from __future__ import annotations
 import socket
 import subprocess
 import sys
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -58,19 +58,41 @@ def test_console_script_starts_a_server():
         stderr=subprocess.STDOUT,
         text=True,
     )
-    try:
-        listening_line = None
-        deadline = time.monotonic() + 30.0
+    # Read on a thread, so the deadline holds even if the server goes quiet,
+    # and keep every line, so a failure shows what the server said. The wait
+    # ends when the server reports listening or its output ends.
+    output_lines: list[str] = []
+    listening = False
+    settled = threading.Event()
+
+    def read_output() -> None:
+        nonlocal listening
         assert process.stdout is not None
-        while time.monotonic() < deadline:
-            line = process.stdout.readline()
-            if line == "" and process.poll() is not None:
-                break
+        for line in process.stdout:
+            output_lines.append(line.rstrip("\n"))
             if "Listening on port" in line:
-                listening_line = line.strip()
-                break
-        assert listening_line is not None, "server never reported 'Listening on port'"
-        assert str(port) in listening_line
+                listening = True
+                settled.set()
+        settled.set()
+
+    reader = threading.Thread(target=read_output, daemon=True)
+    reader.start()
+    try:
+        settled.wait(timeout=30.0)
+
+        def server_output() -> str:
+            # Not listening: it ended its output or went quiet. Give it a
+            # moment to exit, so the message can say how it ended.
+            try:
+                status = process.wait(timeout=5) if not listening else process.poll()
+            except subprocess.TimeoutExpired:
+                status = None
+            ended = "still running" if status is None else f"exited with status {status}"
+            return f"the server ({ended}) printed:\n" + "\n".join(output_lines)
+
+        assert listening, f"server never reported 'Listening on port'; {server_output()}"
+        listening_line = next(line for line in output_lines if "Listening on port" in line)
+        assert str(port) in listening_line, server_output()
     finally:
         process.terminate()
         try:
