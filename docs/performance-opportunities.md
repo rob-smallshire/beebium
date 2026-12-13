@@ -491,6 +491,32 @@ atomic loads per cycle, `++unpublished_steps_`, the empty Tube socket's
 compare. The render loop's poll, which was about the wake-up rate rather than the
 ceiling, is done (above).
 
+## Release 0.26.1 against 0.26.0, measured (December 2026)
+
+The round above shipped as 0.26.1. The two release tarballs were run on four
+hosts on the day of release, scenarios interleaved before and after, two runs
+each, with `tools/perf/profile_server.py` at v0.26.1: ceilings at 10x
+(mean of two), and at speed 1 the idle Model B's process-wide context
+switches a second.
+
+| Host | B idle | B mode2 | Master idle | B + 65C02 | switches/s at 1x |
+|---|---|---|---|---|---|
+| Raspberry Pi 5, Debian 13 | 2.86x to 3.76x (+32%) | 2.74x to 3.46x (+26%) | 2.55x to 3.33x (+31%) | 2.06x to 2.71x (+32%) | 14,706 to 2,918 |
+| Raspberry Pi 400, Pi OS trixie, shared with a server at 1.2 cores | 1.43x to 1.83x (+28%) | 1.33x to 1.67x (+26%) | 1.27x to 1.57x (+23%) | 1.00x to 1.33x (+33%) | 11,172 to 3,024 |
+| Intel Mac, i7-8700B, macOS 15 | 4.45x to 5.97x (+34%) | 4.23x to 5.56x (+32%) | 4.07x to 5.13x (+26%) | 3.36x to 4.21x (+25%) | 13,109 to 3,059 |
+| Apple Silicon Mac, M1 Max, macOS 14 | 6.52x to 8.35x (+28%) | 6.10x to 7.76x (+27%) | 5.89x to 7.36x (+25%) | 4.79x to 5.90x (+23%) | 14,034 to 3,206 |
+
+The 0.26.0 Pi 400 tube figure is saturated: that build only just held real
+time with a second processor on the loaded host. Process CPU at speed 1 fell
+on the Pis (Pi 5 49.8% to 41.0%, Pi 400 97.8% to 76.6% of a core) but read
+higher on both Macs (Intel 33.8% to 42.6%, Apple Silicon 20.5% to 56 to 67%)
+with the named threads unchanged: the power-management artefact described
+in `performance.md`, confirmed on the Apple Silicon Mac by keeping another
+core busy (then 23.7% to 14.2%) and by forcing 0.26.1 back to the short
+slice (19.4%). Quote the Macs' ceilings and switch rates, not their speed-1
+CPU share. The reports and raw outputs are in the release-day folder beside
+the December profiling folders (see below).
+
 ## What the i9 does not tell us
 
 The machine is not representative of the users who report slowness: an
