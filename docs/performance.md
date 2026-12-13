@@ -384,5 +384,6 @@ fresh view for any other caller.
 
 ## Beyond the Pi
 
-Symbol-level profiles on other hosts, the opportunities they rank and the
-open pacing question are collected in `performance-opportunities.md`.
+Symbol-level profiles on other hosts, the opportunities they rank and what
+each delivered, and the pacing data behind the calibrated tick are collected
+in `performance-opportunities.md`.

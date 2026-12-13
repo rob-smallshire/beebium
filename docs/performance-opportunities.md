@@ -352,13 +352,46 @@ divided by 0.92). "Expected" assumes most, not all, of the share goes.
    every input source must then signal a change; the profile says it is the
    largest flat cost left.
 
-2. **Pixel-batch metadata and the ring hand-off.** About 8 to 10% of the
-   thread; expected +9 to +12%. Build each batch in registers with its
-   metadata first, or carry the metadata in a side word rather than in the
-   pixel nibbles, and write it to the ring once; or emit a run of batches per
-   CRTC character row rather than per half-character. The SAA5050 decode
-   (`Saa5050::byte` 4.5% plus the glyph lines inlined in `render`) and the
-   per-tick `Output` struct are the next layer.
+2. **Pixel-batch metadata and the ring hand-off (done as far as it pays,
+   057e4241, December 2026).** About 8 to 10% of the thread; expected +9 to
+   +12%, of which about +6% arrived. The ring's slot format is unchanged, so
+   the ring content itself was the oracle: 7d2f89c4 hashes every batch and
+   every vsync stamp over fifteen scenes on the Model B and the Master
+   (every MODE, a custom width, cursors, interlace off, the teletext
+   attributes, R9 and ULA changes mid-frame, a queue left full) and the
+   header gives the re-record procedure. The oracle found a latent fault
+   first: the Video ULA set a bitmap batch's type before writing pixel 0,
+   whose nibble carries it, so every drawn bitmap batch had been typed
+   Nothing since the emitters were written; only the frame renderer's
+   teletext test reads the type, so nothing visible depended on it.
+   31238dc5 sets the type after the pixels (as the SAA5050 already did) and
+   re-records the hashes; b38cc4ac fixes a diagnostic test that had relied
+   on the clobber. 057e4241 then does the hand-off: the metadata's four
+   nibbles are composed as two words (the flags and type per tick, the
+   geometry when its inputs change) and ORed into the batch, replacing
+   eight read-modify-writes of nibbles just stored; and `OutputQueue`
+   gains a slot cursor (`stage_slot`) that hands out and stages one slot at
+   a time from a held span, so a batch is written straight into the ring
+   instead of being copied from a stack batch after a per-batch span fetch.
+   `stage`, `reset` and a replaced queue drop the cursor. Hashes
+   byte-identical; full ctest 4,807. Measured on a Raspberry Pi 5 at 10x,
+   pairs of before and after runs: Model B idle 3.58x to 3.82x (+6.6%),
+   mode2 +0.8%, Master idle +1.5%. Two further steps were built, measured
+   and dropped under the 2% rule, patches kept outside the repo: the
+   emitters returning their pixels as two words built in registers (with
+   the cursor XOR one masked operation) gained +0.6% on idle over four
+   interleaved rounds and nothing on mode2, and the SAA5050 half alone
+   +0.3%: once the read-modify-writes and the copy are gone, the compiler
+   already keeps the stack batch in registers. A single decode of the
+   metadata per batch on the consumer side cut the render thread's CPU per
+   1x by 1 to 2% on idle but raised it 2.6% on mode2, with ceilings
+   unchanged; a perf profile of the render thread showed the accessors'
+   bitfield extractions already cheap, the thread's cost being the
+   per-pixel BGRA conversion and the frame-buffer stores. An untried next
+   lever there is a 4,096-entry table from the 12-bit colour to BGRA32 (16
+   KB, L1-resident) in place of the per-pixel shifts. Emitting a run of
+   batches per character row was not attempted: it needs CRTC lookahead or
+   a change in what a tick produces, for the share the cursor took.
 
 3. **A page table for memory dispatch (done, 0e1f39df, December 2026).**
    The region bounds are template parameters, so `MemoryMap` now builds a
