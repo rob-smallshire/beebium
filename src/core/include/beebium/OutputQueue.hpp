@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -36,6 +36,14 @@ namespace beebium {
 //
 // The buffer may wrap around, so both methods return up to two spans (A and B).
 // Fill/consume A first, then B.
+//
+// A producer that writes one item at a time can instead call stage_slot()
+// for each: it stages the next slot and returns it to be written, or null
+// when the ring is full. It keeps a cursor over the contiguous free slots it
+// last found, so most calls are a compare and two increments, with no index
+// arithmetic; the cursor stays valid because the consumer can only enlarge
+// the free space. Anything else that moves the producer's position (stage(),
+// and so produce() and push(), and reset()) drops the cursor.
 //
 // Thread safety: One producer thread and one consumer thread may operate
 // concurrently without external synchronization. The producer role may pass
@@ -135,6 +143,17 @@ public:
     // consumer: they hold their slots, and publish() releases them.
     void stage(size_t n) {
         staged_write_pos_ += n;
+        drop_slot_cursor();
+    }
+
+    // Stage the next slot and return it for the producer to write before it
+    // publishes; null when the ring is full (see the class comment).
+    T* stage_slot() {
+        if (slot_next_ == slot_end_) [[unlikely]] {
+            if (!refill_slot_cursor()) return nullptr;
+        }
+        ++staged_write_pos_;
+        return slot_next_++;
     }
 
     // Make every staged item visible to the consumer, with one release
@@ -234,9 +253,25 @@ public:
         cached_read_pos_ = 0;
         cached_write_pos_ = 0;
         staged_write_pos_ = 0;
+        drop_slot_cursor();
     }
 
 private:
+    // Point the slot cursor at the contiguous free slots from the staged
+    // position: up to the end of the buffer, or the first slot the consumer
+    // still holds. False when there are none.
+    bool refill_slot_cursor() {
+        const auto buffers = get_producer_buffer();
+        slot_next_ = buffers.a.data();
+        slot_end_ = buffers.a.data() + buffers.a.size();
+        return !buffers.a.empty();
+    }
+
+    void drop_slot_cursor() {
+        slot_next_ = nullptr;
+        slot_end_ = nullptr;
+    }
+
     const size_t capacity_;
     std::unique_ptr<T[]> buffer_;
 
@@ -252,6 +287,9 @@ private:
     alignas(64) std::atomic<uint64_t> write_pos_{0};
     uint64_t cached_read_pos_ = 0;
     uint64_t staged_write_pos_ = 0;
+    // stage_slot()'s cursor: the next free slot and the end of the run.
+    T* slot_next_ = nullptr;
+    T* slot_end_ = nullptr;
 };
 
 } // namespace beebium

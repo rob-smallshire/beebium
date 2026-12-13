@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -13,6 +13,7 @@
 #ifndef BEEBIUM_PIXEL_BATCH_HPP
 #define BEEBIUM_PIXEL_BATCH_HPP
 
+#include <bit>
 #include <cstdint>
 
 namespace beebium {
@@ -168,6 +169,32 @@ struct PixelBatch {
         return v != 0 ? v : 8;
     }
 
+    // The metadata as whole words. Pixel i's x nibble is bits
+    // 16 * (i % 4) + 12 to 16 * (i % 4) + 15 of pixels.values[i / 4], so each
+    // field above sits at a fixed place in one of the two words, and a
+    // producer can OR the metadata into pixels it has built with clear x
+    // nibbles, with no read-modify-write of the nibbles one by one. The
+    // accessors above read and write the same bits.
+    static constexpr uint64_t kMetadataBits = 0xF000'F000'F000'F000ull;
+    // The bits of word 0 that hold the flags.
+    static constexpr uint64_t kFlagsBits = 0xF000'0000'F000'0000ull;
+
+    // Word 0's flag nibbles (pixels 1 and 3), as set_flags() sets them.
+    static constexpr uint64_t flags_word(uint8_t flags) {
+        return (static_cast<uint64_t>(flags & 0x0F) << 28) |
+               (static_cast<uint64_t>((flags >> 4) & 0x0F) << 60);
+    }
+
+    // Word 1 in full: char_scanlines (pixels 4 and 5) and display_clocks
+    // (pixels 6 and 7), as set_char_scanlines() and set_display_clocks() set
+    // them.
+    static constexpr uint64_t geometry_word(uint8_t char_scanlines, uint8_t display_clocks) {
+        return (static_cast<uint64_t>(char_scanlines & 0x0F) << 12) |
+               (static_cast<uint64_t>((char_scanlines >> 4) & 0x0F) << 28) |
+               (static_cast<uint64_t>(display_clocks & 0x0F) << 44) |
+               (static_cast<uint64_t>((display_clocks >> 4) & 0x0F) << 60);
+    }
+
     // Fill all 8 pixels with a single color (for blanking, borders, etc.)
     void fill(VideoDataPixel color) {
         for (int i = 0; i < 8; ++i) {
@@ -181,6 +208,9 @@ struct PixelBatch {
         pixels.values[1] = 0;
     }
 };
+
+static_assert(std::endian::native == std::endian::little,
+              "PixelBatch's metadata words assume pixel 0 in the low bits of values[0]");
 
 #if BEEBIUM_VIDEO_TRACK_METADATA
 static_assert(sizeof(PixelBatch) == 24, "PixelBatch with metadata must be 24 bytes");

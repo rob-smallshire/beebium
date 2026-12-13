@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -65,26 +65,13 @@ public:
         // a bitmap band above the teletext, as on the real machine.
         begin_saa5050_clock(crtc_output);
 
-        // Generate PixelBatch
-        PixelBatch batch;
-
+        const uint8_t flags = video_flags(crtc_output);
         if (hardware_.video_ula.teletext_mode()) {
-            render_teletext(batch, crtc_output, screen_byte);  // pushes its own batches
+            render_teletext(crtc_output, screen_byte, flags);  // delivers two batches
         } else {
+            PixelBatch batch;
             render_bitmap(batch, crtc_output, screen_byte);
-
-            // Set sync flags
-            uint8_t flags = VIDEO_FLAG_NONE;
-            if (crtc_output.hsync) flags |= VIDEO_FLAG_HSYNC;
-            if (crtc_output.vsync) flags |= VIDEO_FLAG_VSYNC;
-            if (crtc_output.display) flags |= VIDEO_FLAG_DISPLAY;
-            if (crtc_output.interlace) flags |= VIDEO_FLAG_INTERLACE;
-            if (crtc_output.odd_field) flags |= VIDEO_FLAG_ODD_FIELD;
-            batch.set_flags(flags);
-            batch.set_char_scanlines(char_scanlines());
-            batch.set_display_clocks(display_clocks());
-
-            deliver(batch);
+            deliver(batch, flags, PixelBatch::geometry_word(char_scanlines(), display_clocks()));
         }
 
         end_saa5050_clock(crtc_output);
@@ -158,36 +145,30 @@ private:
         last_vsync_ = crtc_output.vsync;
     }
 
-    void render_teletext(PixelBatch& batch, const Crtc6845::Output& crtc_output, uint8_t screen_byte) {
-        // Feed byte to SAA5050
-        hardware_.saa5050.byte(screen_byte, crtc_output.display ? 1 : 0, crtc_output.cursor != 0);
-
-        // Emit first batch (left half of character)
-        hardware_.saa5050.emit_pixels(batch, bbc_colors::PALETTE);
-
-        // Set sync flags
+    static uint8_t video_flags(const Crtc6845::Output& crtc_output) {
         uint8_t flags = VIDEO_FLAG_NONE;
         if (crtc_output.hsync) flags |= VIDEO_FLAG_HSYNC;
         if (crtc_output.vsync) flags |= VIDEO_FLAG_VSYNC;
         if (crtc_output.display) flags |= VIDEO_FLAG_DISPLAY;
         if (crtc_output.interlace) flags |= VIDEO_FLAG_INTERLACE;
         if (crtc_output.odd_field) flags |= VIDEO_FLAG_ODD_FIELD;
-        batch.set_flags(flags);
-        batch.set_char_scanlines(char_scanlines());
+        return flags;
+    }
+
+    void render_teletext(const Crtc6845::Output& crtc_output, uint8_t screen_byte, uint8_t flags) {
+        hardware_.saa5050.byte(screen_byte, crtc_output.display ? 1 : 0, crtc_output.cursor != 0);
         // Teletext runs the 6845 at 1MHz but emits two half-character batches
         // per character period, so each half spans 8 of the 16 clocks -- the
         // same 8 as a 2MHz bitmap batch, which is why MODE 7 stays 640 wide.
-        batch.set_display_clocks(8);
+        const uint64_t geometry = PixelBatch::geometry_word(char_scanlines(), 8);
 
-        deliver(batch);
+        PixelBatch left;
+        hardware_.saa5050.emit_pixels(left, bbc_colors::PALETTE);
+        deliver(left, flags, geometry);
 
-        // Emit second batch (right half of character)
-        PixelBatch batch2;
-        hardware_.saa5050.emit_pixels(batch2, bbc_colors::PALETTE);
-        batch2.set_flags(flags);
-        batch2.set_char_scanlines(char_scanlines());
-        batch2.set_display_clocks(8);
-        deliver(batch2);
+        PixelBatch right;
+        hardware_.saa5050.emit_pixels(right, bbc_colors::PALETTE);
+        deliver(right, flags, geometry);
     }
 
     // Scanlines per character row, from CRTC R9 + 1.
@@ -224,31 +205,37 @@ private:
         }
     }
 
-    // Push a batch to the output queue, dropping it when the queue is full.
+    // Stage a batch in the output queue with its metadata, dropping it when
+    // the queue is full. The emitters leave the flag and geometry nibbles
+    // clear or stale, so the flags and the geometry (word 1's metadata in
+    // full; see PixelBatch::geometry_word) replace them as whole words.
     //
     // A vsync rising edge is judged over the DELIVERED batches, exactly as the
     // frame renderer judges it over the batches it receives, so the two agree
     // edge for edge even when batches are dropped. Its stamp is published
-    // before the batch: the slot is taken first, from the producer's own view
-    // of the queue (which the single consumer can only enlarge), then the
-    // stamp is pushed, then the batch is committed, so the renderer never
+    // before the batch: the slot is staged first, from the producer's own
+    // view of the queue (which the single consumer can only enlarge), then
+    // the stamp is pushed, then the batch is written, so the renderer never
     // meets an edge whose stamp is not yet visible: the stamp is published at
     // once, the batch only staged, so the stamp is visible no later than the
     // batch (see publish()). The edge is counted even if the stamp ring is
     // full (no renderer is collecting stamps), so the numbering the renderer
     // matches against stays right.
-    void deliver(const PixelBatch& batch) {
-        auto& queue = *hardware_.video_output;
-        auto slots = queue.get_producer_buffer();
-        if (slots.empty()) return;
-        const bool vsync = batch.vsync();
+    void deliver(const PixelBatch& batch, uint8_t flags, uint64_t geometry) {
+        PixelBatch* slot = hardware_.video_output->stage_slot();
+        if (!slot) return;
+        const bool vsync = (flags & VIDEO_FLAG_VSYNC) != 0;
         if (vsync && !last_delivered_vsync_) {
             field_cycles_.push(FieldCycle{next_edge_, cycle_source_ ? *cycle_source_ : 0,
                                           field_source_ ? *field_source_ : 0});
             ++next_edge_;
         }
-        slots.a[0] = batch;
-        queue.stage(1);
+        slot->pixels.values[0] = (batch.pixels.values[0] & ~PixelBatch::kFlagsBits) |
+                                 PixelBatch::flags_word(flags);
+        slot->pixels.values[1] = (batch.pixels.values[1] & ~PixelBatch::kMetadataBits) | geometry;
+#if BEEBIUM_VIDEO_TRACK_METADATA
+        slot->metadata = batch.metadata;
+#endif
         if (++staged_ == kMaxStagedBatches) publish();
         last_delivered_vsync_ = vsync;
     }

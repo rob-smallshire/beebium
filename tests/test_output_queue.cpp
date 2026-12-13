@@ -306,3 +306,78 @@ TEST_CASE("OutputQueue keeps order with a concurrent consumer when items are pub
     CHECK(violations == 0);
     CHECK(queue.empty());
 }
+
+TEST_CASE("OutputQueue stage_slot stages slot by slot across wraps until full",
+          "[output_queue][stage_slot]") {
+    OutputQueue<uint64_t> queue(kCapacity);
+    uint64_t next = 0;
+    uint64_t expected = 0;
+    for (int round = 0; round < 20; ++round) {
+        // Fill what is free, then one more, which must be refused.
+        while (uint64_t* slot = queue.stage_slot()) *slot = next++;
+        CHECK(queue.unpublished() + queue.size() == kCapacity);
+        CHECK(queue.stage_slot() == nullptr);
+        queue.publish();
+        CHECK(queue.full());
+        // Take a varying number, so the free run starts all round the ring.
+        auto buffers = queue.get_consumer_buffer();
+        const size_t take = 1 + static_cast<size_t>(round) % kCapacity;
+        size_t taken = 0;
+        for (const auto& span : {buffers.a, buffers.b}) {
+            for (uint64_t value : span) {
+                if (taken == take) break;
+                CHECK(value == expected);
+                ++expected;
+                ++taken;
+            }
+        }
+        queue.consume(taken);
+    }
+}
+
+TEST_CASE("OutputQueue stage_slot interleaves with stage and reset without reusing a slot",
+          "[output_queue][stage_slot]") {
+    OutputQueue<uint64_t> queue(kCapacity);
+    *queue.stage_slot() = 0;
+    *queue.stage_slot() = 1;
+    // A slot taken the other way moves the producer's position past the
+    // cursor's next slot; the cursor must not hand that slot out again.
+    auto slots = queue.get_producer_buffer();
+    slots.a[0] = 2;
+    queue.stage(1);
+    *queue.stage_slot() = 3;
+    queue.publish();
+    auto buffers = queue.get_consumer_buffer();
+    std::vector<uint64_t> seen(buffers.a.begin(), buffers.a.end());
+    seen.insert(seen.end(), buffers.b.begin(), buffers.b.end());
+    CHECK(seen == std::vector<uint64_t>{0, 1, 2, 3});
+    queue.consume(seen.size());
+
+    *queue.stage_slot() = 4;
+    queue.reset();
+    *queue.stage_slot() = 5;
+    queue.publish();
+    REQUIRE(queue.size() == 1);
+    CHECK(queue.get_consumer_buffer().a[0] == 5);
+}
+
+TEST_CASE("OutputQueue keeps order with a concurrent consumer when slots are staged one by one",
+          "[output_queue][stage_slot]") {
+    OutputQueue<uint64_t> queue(kCapacity);
+    std::atomic<uint64_t> violations{0};
+    std::thread consumer([&] { violations = consume_all(queue); });
+    for (uint64_t value = 0; value < kItemCount;) {
+        uint64_t* slot = queue.stage_slot();
+        if (!slot) {
+            queue.publish();
+            std::this_thread::yield();
+            continue;
+        }
+        *slot = value++;
+        if (value % 3 == 0) queue.publish();
+    }
+    queue.publish();
+    consumer.join();
+    CHECK(violations == 0);
+    CHECK(queue.empty());
+}
