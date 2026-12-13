@@ -80,6 +80,22 @@ def test_the_library_judges_each_disc_against_the_machine(bbc_b_plus: Beebium) -
     assert music.origin is LibraryItemOrigin.BUILTIN
 
 
+def test_could_fit_marks_what_the_machine_could_still_gain(bbc_b_plus: Beebium) -> None:
+    # The Music 5000 disc wants a board the B+ could be fitted with.
+    music = _item(bbc_b_plus, MUSIC_SYSTEM)
+    assert not music.usable
+    assert music.could_fit
+    items = bbc_b_plus.library.items()
+    # A usable item needs nothing, so nothing could be fitted for it; one
+    # not offered on the model cannot be made usable at all.
+    usable = [item for item in items if item.usable]
+    assert usable, "the B+ can use some library item"
+    assert not any(item.could_fit for item in usable)
+    for item in items:
+        if item.reason.startswith("Not offered on"):
+            assert not item.could_fit, item.id
+
+
 def test_a_borrowed_disc_is_this_users_working_copy(bbc_b_plus: Beebium,
                                                     user_dirpath: Path) -> None:
     item = _item(bbc_b_plus, MUSIC_SYSTEM)

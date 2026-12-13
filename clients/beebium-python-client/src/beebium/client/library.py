@@ -78,6 +78,11 @@ class LibraryItem:
     parts: int
     part_filenames: tuple[str, ...]
     origin: LibraryItemOrigin
+    # Unusable only for want of hardware or configuration the machine could
+    # still gain (an extension, a coprocessor, a disc controller, a ROM, a
+    # MOS, Econet); False when the model, what is already fitted or a lack
+    # of free sockets rules it out, and False when usable.
+    could_fit: bool
 
 
 class Library:
@@ -117,6 +122,7 @@ class Library:
                 parts=item.parts,
                 part_filenames=tuple(item.part_filenames),
                 origin=_ORIGIN_FROM_PROTO.get(item.origin, LibraryItemOrigin.BUILTIN),
+                could_fit=item.could_fit,
             )
             for item in response.items
         )
