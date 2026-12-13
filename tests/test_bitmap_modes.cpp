@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -319,7 +319,7 @@ TEST_CASE("Diagnostic: VideoUla emit_pixels produces correct colors", "[bitmap][
         INFO("Batch type: " << (int)batch.type());
         for (int i = 0; i < 8; ++i) {
             INFO("Pixel[" << i << "] = 0x" << std::hex << batch.pixels.pixels[i].value);
-            CHECK(batch.pixels.pixels[i].value != 0);
+            CHECK((batch.pixels.pixels[i].value & 0x0FFF) != 0);
         }
     }
 
@@ -335,11 +335,11 @@ TEST_CASE("Diagnostic: VideoUla emit_pixels produces correct colors", "[bitmap][
         PixelBatch batch;
         ula.emit_pixels(batch);
 
-        // Check color values (skip pixels[1] and pixels[2] which store flags/metadata)
+        // Check the colours; each pixel's x nibble is metadata (the type,
+        // the pixel count, ...), so it is masked off.
         for (int i = 0; i < 8; ++i) {
-            if (i == 1 || i == 2) continue;  // Skip metadata slots
             INFO("Pixel[" << i << "] = 0x" << std::hex << batch.pixels.pixels[i].value);
-            CHECK(batch.pixels.pixels[i].value == 0);
+            CHECK((batch.pixels.pixels[i].value & 0x0FFF) == 0);
         }
     }
 
@@ -373,7 +373,7 @@ TEST_CASE("Diagnostic: VideoUla emit_pixels produces correct colors", "[bitmap][
         // Let's just verify we get some variation
         size_t white_count = 0;
         for (int i = 0; i < 8; ++i) {
-            if (batch.pixels.pixels[i].value != 0) {
+            if ((batch.pixels.pixels[i].value & 0x0FFF) != 0) {
                 ++white_count;
             }
         }
