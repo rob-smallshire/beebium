@@ -1,0 +1,74 @@
+{
+    "name": "acorn-32016-coprocessor",
+    "version": "0.1.0",
+    "display_name": "Acorn 32016 Co-Processor",
+    "keywords": ["NS32016", "32016", "16032", "Cambridge", "Pandora", "Second Processor"],
+    "short_name": "32016",
+    "description": "An Acorn 32016 Second Processor: a 6 MHz National Semiconductor NS32016 with an NS32081 floating-point unit, up to 1 MB of its own memory and the Pandora ROM, connected through the Tube.",
+    "library": "acorn-32016-coprocessor",
+    "attaches_to": [
+        "tube"
+    ],
+    "cli": "tube-32016",
+    "roms": [
+        {
+            "key": "pandora-2-00",
+            "filename": "acorn-pandora_2_00.rom",
+            "size": 32768,
+            "display_name": "Acorn Pandora V2.00 (the measured board's ROM; SHA-256 81460fc6...626bbb, 4 KB of code then zeros in a 32 KB image)"
+        },
+        {
+            "key": "pandora-1-00",
+            "filename": "acorn-pandora_1_00.rom",
+            "size": 32768,
+            "display_name": "Acorn Pandora V1.00 (SHA-256 20756de1...04889; two copies of similar code, begins with a JUMP, not analysed)"
+        },
+        {
+            "key": "pandora-0-61",
+            "filename": "acorn-pandora_0_61.rom",
+            "size": 32768,
+            "display_name": "Acorn Pandora V0.61 (SHA-256 d16832e4...cab15; nearly full, Panos-like names, begins with a JUMP, not analysed)"
+        }
+    ],
+    "parameters": [
+        {
+            "key": "rom",
+            "label": "Pandora ROM",
+            "type": "filepath",
+            "bundled": "rom",
+            "description": "The Pandora ROM: a 32 KB image (two 27128 EPROMs), as a path, or the name of a ROM this coprocessor ships",
+            "default": "acorn-pandora_2_00.rom",
+            "required": false
+        },
+        {
+            "key": "ram",
+            "label": "Memory",
+            "type": "string",
+            "default": "1024",
+            "choices": [
+                {
+                    "value": "128",
+                    "label": "128 KB",
+                    "description": "One bank of 4164 chips (LK1 as drawn)."
+                },
+                {
+                    "value": "256",
+                    "label": "256 KB",
+                    "description": "Two banks of 4164 chips."
+                },
+                {
+                    "value": "512",
+                    "label": "512 KB",
+                    "description": "One bank of 41256 chips."
+                },
+                {
+                    "value": "1024",
+                    "label": "1 MB",
+                    "description": "Two banks of 41256 chips: the standard 1 MB board."
+                }
+            ],
+            "required": false,
+            "description": "How much dynamic RAM the board has."
+        }
+    ]
+}

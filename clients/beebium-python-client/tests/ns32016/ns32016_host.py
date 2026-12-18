@@ -1,0 +1,105 @@
+# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+#
+# This file is part of Beebium.
+#
+# Beebium is free software: you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version. Beebium is distributed in the hope that it will
+# be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+# FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+# You should have received a copy of the GNU General Public License along with Beebium.
+# If not, see <https://www.gnu.org/licenses/>.
+
+"""Drives a Beebium server with the Acorn 32016 Co-Processor plugin, for the Python tests.
+
+Nothing is discovered: the server under test is always named. A result here says what Beebium's
+server does with the plugin; it is not evidence of what a real 32016 board does. Paths go to this
+module through configure(), from conftest.py, never into os.environ, so a value set here cannot
+reach every other server the pytest run launches.
+"""
+import hashlib
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from beebium.client import Beebium
+
+# The plugin's directory in the checkout, and the firmware it ships.
+PLUGIN_FOLDER = Path(__file__).resolve().parents[4] / "src" / "extensions" / "acorn-32016-coprocessor"
+MANIFEST = PLUGIN_FOLDER / "manifest.json"
+ROMS_FOLDER = PLUGIN_FOLDER / "roms"
+# The bundled Pandora images, with the SHA-256 Rob approved for shipping (the brief of 18 Dec 2026).
+BUNDLED_PANDORA = {
+    "acorn-pandora_0_61.rom": "d16832e4d9edf32b7c823fb9df4a5e1629fc588fc102b0e8455bdef9905cab15",
+    "acorn-pandora_1_00.rom": "20756de1013856e9f581ddbc8490428d02c304572681ca059249081c42c04889",
+    "acorn-pandora_2_00.rom": "81460fc6b4596e0811afbed4a038ce84da30dd1d1ce6195ad3dee1091d626bbb",
+}
+DEFAULT_PANDORA = "acorn-pandora_2_00.rom"  # the measured board's ROM; the only one analysed.
+
+# Set by configure(), from conftest.py, before any test uses them.
+SERVER = ""
+ROMS = Path()  # the host's ROM folder (DFS and friends).
+SERVER_ENV = {"BEEBIUM_NO_PACING": "1"}  # full speed; emulated time is what the tests count.
+
+
+def configure(server_filepath, rom_dirpath):
+    """The server under test (or None), and the host's ROM folder."""
+    global SERVER, ROMS
+    ROMS = Path(rom_dirpath)
+    SERVER = "" if server_filepath is None else str(server_filepath)
+
+
+def dfs_filepath():
+    return ROMS / "acorn-dfs_2_26.rom"
+
+
+def missing(why):
+    """A test that cannot run says why. NS32016_REQUIRE_ALL makes that a failure, on the model of
+    Beebium's BEEBIUM_REQUIRE_MDNS; otherwise a skip, as Beebium's fixtures do."""
+    if "NS32016_REQUIRE_ALL" in os.environ:
+        pytest.fail(f"skipped under NS32016_REQUIRE_ALL: {why}")
+    pytest.skip(why)
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def server(*arguments):
+    """Runs the server under test with the given subcommand and returns the finished process."""
+    return subprocess.run([SERVER, *arguments], capture_output=True, text=True, timeout=30)
+
+
+def extension_available():
+    """True once this server carries the plugin: the board, the core and the beebium/ Tube side are
+    all built, so the shared plugin is deployed beside the server and list-extensions shows it. The
+    board slice builds first, so until the Tube side lands the server tests skip here."""
+    try:
+        return "tube-32016" in server("list-extensions").stdout
+    except Exception:
+        return False
+
+
+def need_extension():
+    if not Path(SERVER).is_file():
+        missing(f"no server at {SERVER!r}: build first, or give --beebium-server")
+    if not extension_available():
+        missing("this server has no tube-32016 extension yet (the plugin's Tube side lands in phase 4)")
+
+
+def host_args():
+    """A BBC with the 1770 DFS, so the host has the Tube client code its filing system ROM holds
+    (the shipped preset host is a Model B+, but any host with a filing system boots the banner)."""
+    return ["--fdc", "acorn-1770", "--sideways", f"slot=14:type=rom:image={dfs_filepath()}"]
+
+
+def tube_args(*settings):
+    """--tube-32016 with any extra settings; the ROM defaults to the bundled Pandora V2.00."""
+    return ["--tube-32016", ":".join(settings)] if settings else ["--tube-32016"]
+
+
+def launch(extra_args, **options):
+    return Beebium.launch(server=SERVER, extra_args=extra_args, startup_timeout=20.0,
+                          extra_env=SERVER_ENV, **options)
