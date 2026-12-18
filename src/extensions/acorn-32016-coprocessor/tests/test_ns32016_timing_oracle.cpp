@@ -17,7 +17,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdio>
-#include <fstream>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -25,38 +24,19 @@
 #include <utility>
 #include <vector>
 
+#include "Data.hpp"
 #include "Replay.hpp"
 
 using namespace ns32k;
-using ns32k::testing::Replay;
+using namespace ns32k::testing;
 
 namespace {
-
-const std::string kDataDirpath = NS32016_TEST_DATA_DIRPATH;
-
-std::ifstream open(const std::string& filename) {
-    std::ifstream stream(kDataDirpath + "/" + filename);
-    if (!stream) throw std::runtime_error("cannot open " + filename);
-    return stream;
-}
 
 template <typename T>
 T lookup(const std::map<std::string, T>& table, const std::string& key) {
     const auto found = table.find(key);
     if (found == table.end()) throw std::runtime_error("unknown name: " + key);
     return found->second;
-}
-
-const std::map<std::string, Operation>& operations() {
-    static const auto table = [] {
-        std::map<std::string, Operation> result;
-        for (int k = 0; k <= static_cast<int>(Operation::XORi); ++k) {
-            const auto operation = static_cast<Operation>(k);
-            result.emplace(name(operation), operation);
-        }
-        return result;
-    }();
-    return table;
 }
 
 const std::map<std::string, Mode> kModes = {
@@ -102,7 +82,7 @@ Step parse_step(std::istringstream& in) {
     const auto number = [&in] { int value = 0; in >> value; return static_cast<uint8_t>(value); };
     const auto address = [&word] { return static_cast<uint32_t>(std::stoull(word(), nullptr, 16)); };
     Step step;
-    step.operation = lookup(operations(), word());
+    step.operation = operation_named(word());
     step.address = address();
     step.basic = number();
     step.size = number();
@@ -151,18 +131,18 @@ struct Passes {
     }
 };
 
-struct Row {
+struct Loop {
     Passes acorn, ideal, waiting;
     std::vector<Step> steps;
 };
 
 using RowKey = std::pair<std::string, std::string>;     // probe and row
 
-const std::map<RowKey, Row>& rows() {
+const std::map<RowKey, Loop>& loops() {
     static const auto table = [] {
-        std::map<RowKey, Row> result;
+        std::map<RowKey, Loop> result;
         std::vector<Step> steps;
-        auto stream = open("timing-steps.txt");
+        auto stream = open_data("timing-steps.txt");
         for (std::string line; std::getline(stream, line);) {
             std::istringstream in(line);
             std::string kind;
@@ -172,7 +152,7 @@ const std::map<RowKey, Row>& rows() {
                 continue;
             }
             RowKey key;
-            Row row;
+            Loop row;
             in >> key.first >> key.second;
             for (Passes* passes : {&row.acorn, &row.ideal, &row.waiting}) in >> passes->count >> passes->start >> passes->end;
             for (size_t index; in >> index;) row.steps.push_back(steps.at(index));
@@ -183,36 +163,8 @@ const std::map<RowKey, Row>& rows() {
     return table;
 }
 
-struct OracleRow {
-    RowKey key;
-    std::string body, model, model_no_refresh;
-};
-
-std::vector<OracleRow> oracle() {
-    std::vector<OracleRow> result;
-    std::vector<std::string> header;
-    auto stream = open("timing-oracle.tsv");
-    for (std::string line; std::getline(stream, line);) {
-        std::vector<std::string> cells;
-        std::istringstream in(line);
-        for (std::string cell; std::getline(in, cell, '\t');) cells.push_back(cell);
-        if (header.empty()) {
-            header = cells;
-            continue;
-        }
-        const auto cell = [&](const std::string& column) -> std::string {
-            for (size_t k = 0; k < header.size(); ++k) {
-                if (header[k] == column) return k < cells.size() ? cells[k] : "";
-            }
-            throw std::runtime_error("no column " + column);
-        };
-        result.push_back({{cell("probe"), cell("row")}, cell("body"), cell("model"), cell("model_no_refresh")});
-    }
-    return result;
-}
-
 // Four passes to settle, then those that the Python timed, as its oracle.pass_clocks does.
-Passes replay(const Row& row, const BoardTiming& board, int passes, int& unmeasured) {
+Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeasured) {
     constexpr int kWarmUpPasses = 4;
     Replay chip(board, row.steps.front().address);
     const auto run = [&](int times) {
@@ -229,18 +181,18 @@ Passes replay(const Row& row, const BoardTiming& board, int passes, int& unmeasu
     return result;
 }
 
-void compare(const BoardTiming& board, Passes Row::* expected, std::string OracleRow::* column) {
+void compare(const BoardTiming& board, Passes Loop::* expected, const char* column) {
     int unmeasured = 0;
     size_t compared = 0;
-    for (const OracleRow& entry : oracle()) {
-        INFO("PROBE" << entry.key.first << " row " << entry.key.second << ": " << entry.body);
-        const auto found = rows().find(entry.key);
-        REQUIRE(found != rows().end());
+    for (const Row& entry : read_table("timing-oracle.tsv")) {
+        INFO("PROBE" << entry.at("probe") << " row " << entry.at("row") << ": " << entry.at("body"));
+        const auto found = loops().find({entry.at("probe"), entry.at("row")});
+        REQUIRE(found != loops().end());
         const Passes& wanted = found->second.*expected;
         const Passes actual = replay(found->second, board, wanted.count, unmeasured);
         CHECK(actual.start == wanted.start);
         CHECK(actual.end == wanted.end);
-        if (column) CHECK(actual.mean() == entry.*column);
+        if (column) CHECK(actual.mean() == entry.at(column));
         ++compared;
     }
     CHECK(compared == 2837);
@@ -250,14 +202,14 @@ void compare(const BoardTiming& board, Passes Row::* expected, std::string Oracl
 }  // namespace
 
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock on Acorn's board", "[timing]") {
-    compare(kAcorn32016Board, &Row::acorn, &OracleRow::model);
+    compare(kAcorn32016Board, &Loop::acorn, "model");
 }
 
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock without refresh", "[timing]") {
-    compare(kIdealBoard, &Row::ideal, &OracleRow::model_no_refresh);
+    compare(kIdealBoard, &Loop::ideal, "model_no_refresh");
 }
 
 // No such board was measured, and the published table has no column for one: this is the Python's word.
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock with a wait state", "[timing]") {
-    compare(BoardTiming{64, 1}, &Row::waiting, nullptr);
+    compare(BoardTiming{64, 1}, &Loop::waiting, nullptr);
 }

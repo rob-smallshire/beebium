@@ -1,6 +1,7 @@
 # The NS32016, the NS32081 and their bus. No Beebium dependency, so that the suites run without one.
 add_library(beebium_ns32k STATIC
     Bus.cpp
+    Decoder.cpp
     Step.cpp
     Timing.cpp
 )

@@ -1,6 +1,7 @@
 # The suites of the ns32k library. The data they read is described in data/SOURCES.md.
 add_executable(test_ns32016_core
     Replay.cpp
+    test_ns32016_decoder.cpp
     test_ns32016_timing_oracle.cpp
 )
 target_include_directories(test_ns32016_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
