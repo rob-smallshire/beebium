@@ -269,8 +269,9 @@ void Replay::integer(const Step& step) {
             operands(step);
             const uint32_t bounds = step.operands[0].address;
             read(bounds, step.size);
-            if (step.facts.bound <= 0) read(bounds + step.size, step.size);
-            wait(step.facts.bound > 0 ? CHECKi_high : step.facts.bound < 0 ? CHECKi_low : CHECKi_inside);
+            const bool high = step.facts.bound > 0;
+            if (!high || !check_reads_one_) read(bounds + step.size, step.size);
+            wait(high ? (check_reads_one_ ? CHECKi_high : kCheckHighClocks) : step.facts.bound < 0 ? CHECKi_low : CHECKi_inside);
             return;
         }
         case Operation::MOVSUi:

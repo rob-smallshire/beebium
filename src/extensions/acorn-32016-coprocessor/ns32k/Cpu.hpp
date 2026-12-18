@@ -36,7 +36,7 @@ struct RegisterInfo {
     Register id;
     std::string_view name;
     // 24 for PC, SP0, SP1, FP, SB and INTBASE: the NS32016 has no more, and the top eight bits always
-    // read as zero (DOC: ISR 2-2 and the datasheet; MEASURED for SP: PROBE6 test 303).
+    // read as zero (DOC: ISR 2-2 and the datasheet; MEASURED for SP: PROBE6 test 313).
     uint8_t width_bits;
 };
 
@@ -58,6 +58,10 @@ struct CpuOptions {
     // ROUNDfi, TRUNCfi and FLOORfi of some whole numbers report inexact (MEASURED, Rev. D; only the
     // values tried are known).
     bool fpu_false_inexact = true;
+    // A result whose destination is a constant is written to the stack
+    // pointer; a short one leaves the rest of it. (INFERRED, weakly: after PROBE6's operand.movd-immediate
+    // wrote H'12345678, SP was found to be H'345678, but ten tests later.) When false, it goes nowhere.
+    bool constant_destination_writes_sp = true;
     // Take an NMI at any instruction boundary, its own handler's included (DOC: the datasheet). When
     // false, an NMI that arrives in the NMI handler waits until RETT or RETI has finished.
     bool nmi_nests = true;

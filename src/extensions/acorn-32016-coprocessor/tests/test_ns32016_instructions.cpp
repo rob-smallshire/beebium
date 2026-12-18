@@ -276,8 +276,8 @@ void check_flags_and_traps(bool with_fpu) {
                 try_instruction(codes[static_cast<size_t>(trial) % codes.size()], random, seen);
             }
             const bool is_mmu = family == "LMR" || family == "SMR" || family == "RDVAL" || family == "WRVAL";
-            // There is no MMU. What a user program would get then is UNKNOWN; the core gives Trap (UND).
-            std::istringstream in(is_mmu ? "UND" : row.at("traps"));
+            // There is no MMU: Trap (UND), but for a user program, which gets Trap (ILL).
+            std::istringstream in(is_mmu ? "UND ILL" : row.at("traps"));
             std::set<std::string> wanted{std::istream_iterator<std::string>(in), {}};
             // The table has only the families that are privileged whatever their operands.
             if (family == "LPRi" || family == "SPRi") wanted.insert("ILL");

@@ -24,7 +24,10 @@ namespace ns32k::testing {
 // afterwards that the core drives them in the right order.
 class Replay {
 public:
-    explicit Replay(const BoardTiming& board, uint32_t start_address = 0) : bus_(board, start_address) {}
+    // CHECKi of a number above the upper bound reads both bounds here, as the core does. The Python reads
+    // only the upper: ask for that to compare with the oracle.
+    explicit Replay(const BoardTiming& board, uint32_t start_address = 0, bool check_reads_one = false)
+        : bus_(board, start_address), check_reads_one_(check_reads_one) {}
 
     void run(const Step& step);
     Clock time() const { return bus_.time(); }
@@ -53,6 +56,7 @@ private:
     void floating(const Step& step);
 
     Bus bus_;
+    bool check_reads_one_;
     bool was_long_ = false;
     int unmeasured_ = 0;
 };

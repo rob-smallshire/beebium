@@ -118,7 +118,7 @@ machine: data addresses wrap at 24 bits | MEASURED | MOVB 1(R0), R1 | R0=FFFFFF;
 machine: a double word wraps at 24 bits | INFERRED | MOVD 0(R0), R1 | R0=FFFFFE; W@FFFFFE=5678; W@0000=1234 | R1=12345678
 machine: a branch wraps at 24 bits | MEASURED | BR *-H'A000 | | PC=FFF000
 
-# The address registers have 24 bits. MEASURED for SP by PROBE6's operand.movd-immediate.
+# The address registers have 24 bits. MEASURED for SP by PROBE6's operand.jsr-register.
 width: LPR drops the high byte of FP | DOC | LPRD FP, R0 | R0=12345678 | FP=345678
 width: LPR drops the high byte of SP | MEASURED | LPRD SP, R0 | R0=12345678 | SP=345678
 width: LPR drops the high byte of SB | DOC | LPRD SB, R0 | R0=12345678 | SB=345678
@@ -167,3 +167,12 @@ fpu: the zeros are equal | DOC | CMPF F0, F1 | F0=80000000; F1=00000000 | Z=1; N
 fpu: CMPF sets N if the first is greater | DOC | CMPF F0, F1 | F0=3F800000; F1=BF800000 | Z=0; N=1; L=0
 fpu: an undefined operation that reaches the FPU | MEASURED | .byte H'BE, H'8D, H'00 | FSR=00000040 | trap=FPU; FSR=00000044
 fpu: CMPF of a NaN traps, and the flags stay | DOC | CMPF F0, F1 | F0=7FC00000; F1=3F800000; L=1 | L=1; trap=FPU; FSR=00000005
+
+# What the research settled after PROBE6
+arithmetic: DEI loses the top bit of a quotient that is too long | INFERRED | DEIW R2, R0 | R2=59A5; R0=929A; R1=BD05 | R0=34EE; R1=FF3C
+arithmetic: DEIB does as well | MEASURED | DEIB R2, R0 | R2=10; R0=21; R1=FF | R0=1; R1=F2
+arithmetic: CHECK above the upper bound subtracts the lower | MEASURED | CHECKD R0, 0(R3), R2 | R3=1000; D@1000=0000000A; D@1004=00000001; R2=14; R0=0 | R0=13; F=1
+trap: an MMU instruction in user mode | DOC | LMR PTB0, R0 | PSR=0100 | trap=ILL
+trap: an MMU instruction in supervisor mode | MEASURED | LMR PTB0, R0 | | trap=UND
+trap: MOVSU in user mode | DOC | MOVSUB 0(R1), 0(R2) | PSR=0100 | trap=ILL
+operand: a constant as the destination writes SP | INFERRED | .byte H'17, H'05, H'00, H'00, H'00, H'00 | R0=12345678 | SP=345678

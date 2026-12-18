@@ -167,9 +167,9 @@ const std::map<RowKey, Loop>& loops() {
 }
 
 // Four passes to settle, then those that the Python timed, as its oracle.pass_clocks does.
-Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeasured) {
+Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeasured, bool check_reads_one = true) {
     constexpr int kWarmUpPasses = 4;
-    Replay chip(board, row.steps.front().address);
+    Replay chip(board, row.steps.front().address, check_reads_one);
     const auto run = [&](int times) {
         for (int k = 0; k < times; ++k) {
             for (const Step& step : row.steps) chip.run(step);
@@ -302,4 +302,14 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
     }
     CHECK(compared == 2837);
     CHECK(unmeasured == 0);
+}
+
+// Our two reads for CHECKi above the upper bound, against the one loop that timed it, where the Python has
+// one read. Its clocks for a pass are the same.
+TEST_CASE("ns32016_timing: CHECK above the upper bound may read both bounds", "[timing]") {
+    const Loop& loop = loops().at({"3", "741"});
+    int unmeasured = 0;
+    for (const bool reads_one : {true, false}) {
+        CHECK(replay(loop, kAcorn32016Board, loop.acorn.count, unmeasured, reads_one).mean() == "284.00");
+    }
 }

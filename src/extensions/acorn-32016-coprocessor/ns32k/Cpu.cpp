@@ -409,9 +409,10 @@ struct Cpu::State {
                 }
                 return;
             case Mode::Immediate:
-                // MEASURED: a constant as the destination writes to SP (PROBE6 operand.movd-immediate).
-                // INFERRED: a short one leaves the rest of it.
-                if (!operand.scale) core.sp() = merge(core.sp(), value, operand.size) & kAddressMask;
+                // UNKNOWN: an option, with what is known of it.
+                if (options.constant_destination_writes_sp && !operand.scale) {
+                    core.sp() = merge(core.sp(), value, operand.size) & kAddressMask;
+                }
                 return;
             default:
                 if (pairs) {
@@ -578,16 +579,17 @@ struct Cpu::State {
             }
             return;
         }
-        // AGREED: no board of ours has an MMU, so its instructions trap as undefined, whatever CFG says.
-        // UNKNOWN: whether user mode would make that Trap (ILL).
+        // No board of ours has an MMU, so M is taken to be clear, whatever CFG says. In supervisor mode that is
+        // Trap (UND) (MEASURED: PROBE6). In user mode Trap (ILL) comes first (DOC: the notes before ISR 3.13,
+        // the only statement of priority found, and not a clear one).
+        if (is_user_mode() && (is_mmu(op) || is_privileged())) {
+            record.operand_count = 0;
+            refuse(Trap::ILL);
+            return;
+        }
         if (is_mmu(op) || (is_float(op) && !has_fpu())) {
             record.operand_count = 0;
             refuse(Trap::UND);
-            return;
-        }
-        if (is_user_mode() && is_privileged()) {
-            record.operand_count = 0;
-            refuse(Trap::ILL);
             return;
         }
         core.jump(start.pc + instruction.length);
@@ -963,17 +965,23 @@ struct Cpu::State {
     }
 
     uint64_t divide_extended(uint64_t divisor, uint64_t dividend) {
+        // INFERRED: a restoring divider that takes the bits one at a time. If the quotient needs another bit,
+        // that bit is lost, and the remainder may be too long for its register. This gives all nine points
+        // that were measured, with a high half equal to, above and far above the divisor at each length
+        // (PROBE6 dei*.*). A register of another width would do so as well.
         const int bits = 8 * instruction.size;
-        const uint64_t mask = mask_of(instruction.size), high = dividend >> bits;
-        uint64_t quotient = dividend / divisor, remainder = dividend % divisor;
-        // MEASURED: a fault of the Rev. K. One quotient that was too long by more than a bit, for each of
-        // DEIW and DEID, came out as all ones, with this remainder (PROBE6 deiw.far, deid.far). INFERRED:
-        // that every such one does.
-        if (instruction.size > 1 && high >= 2 * divisor) {
-            quotient = mask;
-            remainder = (dividend & mask) + divisor;
+        const uint64_t mask = mask_of(instruction.size);
+        uint64_t remainder = dividend >> bits, quotient = 0;
+        if (remainder >= divisor) remainder -= divisor;
+        for (int bit = bits; bit--;) {
+            remainder = (2 * remainder + (dividend >> bit & 1)) & (2 * mask + 1);
+            quotient *= 2;
+            if (remainder >= divisor) {
+                remainder -= divisor;
+                ++quotient;
+            }
         }
-        return (remainder & mask) | (quotient & mask) << bits;
+        return (remainder & mask) | quotient << bits;
     }
 
     // The base is shifted down, with its sign, so a start beyond it finds the sign (INFERRED from PROBE6's
@@ -991,23 +999,14 @@ struct Cpu::State {
         const int n = instruction.size;
         const uint32_t bounds = record.operands[0].address;
         const int64_t value = sign_extend(values[1], n);
+        // INFERRED: both bounds are always read. National counts two reads whatever the result (DOC: ISR
+        // Appendix B), and the lower is subtracted even when the number is above the upper (MEASURED: PROBE6
+        // edge.checkd.above).
         const int64_t upper = sign_extend(read(bounds, n), n);
-        int64_t lower;
-        if (value > upper) {
-            // MEASURED: the lower bound is subtracted even so (PROBE6 edge.checkd.above). The timing was
-            // fitted without a second read, so this one is not on the bus.
-            std::array<uint8_t, 4> bytes{};
-            memory.fetch((bounds + static_cast<uint32_t>(n)) & kAddressMask, std::span(bytes).first(static_cast<size_t>(n)));
-            uint64_t bits = 0;
-            for (int k = n; k--;) bits = bits << 8 | bytes[static_cast<size_t>(k)];
-            lower = sign_extend(bits, n);
-            record.facts.bound = 1;
-        } else {
-            lower = sign_extend(read(bounds + static_cast<uint32_t>(n), n), n);
-            record.facts.bound = value < lower ? -1 : 0;
-        }
+        const int64_t lower = sign_extend(read(bounds + static_cast<uint32_t>(n), n), n);
+        record.facts.bound = value > upper ? 1 : value < lower ? -1 : 0;
         const int bound = record.facts.bound;
-        wait(bound > 0 ? CHECKi_high : bound < 0 ? CHECKi_low : CHECKi_inside);
+        wait(bound > 0 ? kCheckHighClocks : bound < 0 ? CHECKi_low : CHECKi_inside);
         core.r[instruction.field] = low32(value - lower);
         set_flag(psr::F, bound != 0);
     }

@@ -47,6 +47,10 @@ Cost integer_cost(const Step& step);
 // What the NS32081 takes over an operation, without the passing of operands.
 Cost float_cost(const Step& step);
 
+// CHECKi of a number above the upper bound, after both bounds are read (INFERRED). The Python model has one
+// read and 18 clocks instead, CHECKi_high. On Acorn's board the two take as long as each other.
+inline constexpr int kCheckHighClocks = 10;
+
 // The trap that an instruction takes before it has changed anything, up to its first push.
 Cost trap_cost(Operation operation);
 

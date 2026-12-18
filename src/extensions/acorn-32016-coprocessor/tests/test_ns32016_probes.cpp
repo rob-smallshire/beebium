@@ -149,9 +149,9 @@ const Outcome& outcome(const std::string& name) {
         at->second.core = run({}, word(hardware, 56));
         if (name == "probe6" && at->second.core.size() == hardware.size()) {
             // The real machine stopped in operand.movqd-immediate. The program was run again, and went on
-            // from the next test. From then on SP was H'345678 within a test, as operand.jsr-register shows,
-            // and so four more at the entry. UNKNOWN: how it came to be that. It is the low part of what
-            // operand.movd-immediate wrote, but that test ends by putting the old SP back.
+            // from the next test. SP was H'345678 in operand.jsr-register, and so four more at the entry. This
+            // is to match the record: the cause is unknown. It is the low part of what operand.movd-immediate
+            // wrote, but the program and Pandora both put the old SP back after that.
             constexpr size_t kFirstOfLastRun = 306;
             std::vector<uint8_t> saved = at->second.core;
             std::fill(saved.begin() + kHeaderBytes + kRecordBytes * kFirstOfLastRun, saved.end(), uint8_t{0});
