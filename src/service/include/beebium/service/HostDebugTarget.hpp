@@ -107,8 +107,7 @@ public:
     }
     bool write_with_pc(uint32_t addr, uint8_t value, uint32_t pc) override {
         if constexpr (HostHasPcAwareMemory<decltype(machine_.memory())>) {
-            machine_.memory().write_with_pc(static_cast<uint16_t>(addr), value,
-                                            static_cast<uint16_t>(pc));
+            machine_.write_with_pc(static_cast<uint16_t>(addr), value, static_cast<uint16_t>(pc));
         } else {
             machine_.write(static_cast<uint16_t>(addr), value);
         }
@@ -126,7 +125,7 @@ public:
         return machine_.memory().read_region(name, address);
     }
     void write_region(std::string_view name, uint32_t address, uint8_t value) override {
-        machine_.memory().write_region(name, address, value);
+        machine_.write_region(name, address, value);
     }
     std::string_view machine_type() const override { return machine_.memory().machine_type(); }
     std::vector<DebugVariable> debug_variables() const override {

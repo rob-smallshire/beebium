@@ -324,7 +324,11 @@ private:
         grpc::Status status = grpc::Status::OK;
         machine_.with_execution_stopped([&] {
             std::lock_guard<std::mutex> lock(mutex_);
+            const bool was_mid_instruction = !at_instruction_boundary();
             status = body();
+            // A write advances the sequence number that the record goes by, but
+            // not the instruction, so the record is made again.
+            if (was_mid_instruction) note_step_end();
         });
         return status;
     }

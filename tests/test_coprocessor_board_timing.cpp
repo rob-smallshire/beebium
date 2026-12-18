@@ -206,7 +206,10 @@ TEST_CASE("Board timing: a debugger step across a due refresh charges the hold",
         const uint64_t cyc0 = runner.cycle_count();
         const uint64_t holds0 = runner.refresh_hold_count();
         const int64_t budget0 = runner.tick_budget();
+        const uint64_t sequence0 = runner.sequence();
         runner.step();
+        // A step that is only a hold is still a step (CpuDebugTarget::sequence()).
+        REQUIRE(runner.sequence() > sequence0);
         if (runner.refresh_hold_count() == holds0 + 1) {
             saw_hold = true;
             CHECK(runner.cycle_count() == cyc0);  // the hold executed no CPU cycle

@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <string_view>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -825,6 +826,15 @@ public:
     // Note: read() is non-const because some devices have read side effects (e.g., VIA interrupt flags)
     uint8_t read(uint16_t addr) { return state_.memory.read(addr); }
     void write(uint16_t addr, uint8_t value) { state_.memory.write(addr, value); ++sequence_; }
+    // For a memory policy whose routing depends on the program counter.
+    void write_with_pc(uint16_t addr, uint8_t value, uint16_t pc) {
+        state_.memory.write_with_pc(addr, value, pc);
+        ++sequence_;
+    }
+    void write_region(std::string_view name, uint32_t address, uint8_t value) {
+        state_.memory.write_region(name, address, value);
+        ++sequence_;
+    }
 
     // Side-effect-free read for debugger inspection
     uint8_t peek(uint16_t addr) const { return state_.memory.peek(addr); }

@@ -39,6 +39,7 @@ void CoprocessorRunner::reset() {
     tick_budget_ = 0;
     refresh_timer_ = 0;
     refresh_pending_ = false;
+    ++sequence_;
 }
 
 // A pending DRAM refresh lands on the next opcode fetch (SYNC): consume one
@@ -217,7 +218,11 @@ void CoprocessorRunner::step() {
     // Both charge the tick budget (which may go negative here; run_until then
     // waits for host time to catch up), so a debugger-stepped coprocessor keeps
     // the board's timing rather than being a second, faster path.
-    if (!refresh_hold_if_due()) execute_one_cycle();
+    if (refresh_hold_if_due()) {
+        ++sequence_;  // execute_one_cycle() counts its own
+    } else {
+        execute_one_cycle();
+    }
 }
 
 void CoprocessorRunner::pause() {

@@ -18,8 +18,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <beebium/Machines.hpp>
 #include <beebium/extension/CpuDebugTarget.hpp>
 #include <beebium/service/DebuggerService.hpp>
+#include <beebium/service/HostDebugTarget.hpp>
 #include <beebium/tube/CoprocessorRunner.hpp>
 #include <beebium/tube/TubeUla.hpp>
 
@@ -254,4 +256,89 @@ TEST_CASE("CoprocessorRunner stops land on instruction boundaries", "[coprocesso
         REQUIRE(lresp.watchpoints_size() == 1);
         CHECK(lresp.watchpoints(0).hit_count() == 1);
     }
+}
+
+// CpuDebugTarget::sequence() states what it must count. Each of these does one
+// of those things to a stopped target that runs no instruction between them.
+static void check_sequence_contract(CpuDebugTarget& target, std::string_view ram_region) {
+    const auto rises = [&](const char* what, auto&& action) {
+        const uint64_t before = target.sequence();
+        action();
+        INFO(what);
+        CHECK(target.sequence() > before);
+    };
+    rises("pause", [&] { target.pause(); });
+    rises("pause again", [&] { target.pause(); });
+    rises("resume", [&] { target.resume(); });
+    target.pause();
+    rises("reset", [&] { target.reset(); });
+    rises("step_instruction", [&] { target.step_instruction(); });
+    rises("set_register_value", [&] { target.set_register_value(0, 0x42); });
+    rises("write", [&] { target.write(0x0400, 0x12); });
+    rises("write_with_pc", [&] { target.write_with_pc(0x0400, 0x34, 0x1000); });
+    rises("write_region", [&] { target.write_region(ram_region, 0x0400, 0x56); });
+    CHECK(target.peek(0x0400) == 0x56);
+    rises("step", [&] { target.step(); });
+}
+
+TEST_CASE("sequence() counts every change made through a CpuDebugTarget", "[coprocessor][debugger][sequence]") {
+    SECTION("a 6502 coprocessor") {
+        TubeUla tube;
+        const auto rom = make_nop_rom();
+        CoprocessorRunner runner(tube, rom);
+        runner.reset();
+        runner.step_instruction();
+        check_sequence_contract(runner, "ram");
+    }
+    SECTION("a Model B") {
+        ModelB machine;
+        machine.reset();
+        HostDebugTarget<ModelB> target(machine);
+        check_sequence_contract(target, "main_ram");
+    }
+    SECTION("a Model B+, whose writes depend on the PC") {
+        ModelBPlus machine;
+        machine.reset();
+        HostDebugTarget<ModelBPlus> target(machine);
+        check_sequence_contract(target, "main_ram");
+    }
+}
+
+TEST_CASE("A memory write part-way through an instruction leaves it reported so",
+          "[coprocessor][debugger][boundary][sequence]") {
+    TubeUla tube;
+    const auto rom = make_nop_rom();
+    CoprocessorRunner runner(tube, rom);
+    runner.reset();
+    runner.step_instruction();
+    runner.pause();
+    service::DebuggerControlServiceImpl impl(runner);
+
+    StepRequest step;
+    step.set_count(1);
+    StepResponse stepped;
+    REQUIRE(impl.StepCycle(nullptr, &step, &stepped).ok());
+    REQUIRE(runner.mid_instruction());
+    REQUIRE_FALSE(stepped.state().at_instruction_boundary());
+
+    SECTION("by address") {
+        WriteMemoryRequest request;
+        request.set_address(0x0400);
+        request.set_data("x");
+        WriteMemoryResponse response;
+        REQUIRE(impl.WriteMemory(nullptr, &request, &response).ok());
+    }
+    SECTION("by region") {
+        WriteRegionRequest request;
+        request.set_region_name("ram");
+        request.set_address(0x0400);
+        request.set_data("x");
+        WriteRegionResponse response;
+        REQUIRE(impl.WriteRegion(nullptr, &request, &response).ok());
+        REQUIRE(response.success());
+    }
+    Empty request;
+    ExecutionState state;
+    REQUIRE(impl.GetState(nullptr, &request, &state).ok());
+    CHECK_FALSE(state.at_instruction_boundary());
 }

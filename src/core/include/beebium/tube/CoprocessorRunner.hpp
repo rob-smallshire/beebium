@@ -174,6 +174,7 @@ public:
     }
     void write_region(std::string_view name, uint32_t address, uint8_t value) override {
         memory_.write_region(name, address, value);
+        ++sequence_;
     }
     std::string_view machine_type() const override { return memory_.machine_type(); }
 
