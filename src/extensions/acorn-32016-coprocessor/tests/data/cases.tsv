@@ -148,3 +148,34 @@ trap: an MMU instruction in user mode	DOC	LMR PTB0, R0	1e0b06	1	PSR=0100	trap=IL
 trap: an MMU instruction in supervisor mode	MEASURED	LMR PTB0, R0	1e0b06	1		trap=UND
 trap: MOVSU in user mode	DOC	MOVSUB 0(R1), 0(R2)	ae8c4a0000	1	PSR=0100	trap=ILL
 operand: a constant as the destination writes SP	INFERRED	.byte H'17, H'05, H'00, H'00, H'00, H'00	170500000000	1	R0=12345678	SP=345678
+move: MOVZBW fills with zeros	DOC	MOVZBW R0, R1	ce5400	1	R0=000000FE; R1=AAAAAAAA	R1=AAAA00FE
+move: MOVXBW fills with the sign	DOC	MOVXBW R0, R1	ce5000	1	R0=000000FE; R1=AAAAAAAA	R1=AAAAFFFE
+move: MOVZWD fills with zeros	DOC	MOVZWD R0, R1	ce5900	1	R0=AAAA8001; R1=AAAAAAAA	R1=00008001
+move: MOVXWD fills with the sign	DOC	MOVXWD R0, R1	ce5d00	1	R0=AAAA8001; R1=AAAAAAAA	R1=FFFF8001
+move: MOVUS is a move without an MMU	MEASURED	MOVUSW 0(R1), 0(R2)	ae9d4a0000	1	R1=1000; R2=1100; W@1000=1234; W@1102=BEEF	W@1100=1234; W@1102=BEEF
+logic: NOT changes the lowest bit alone	DOC	NOTB R0, R1	4e6400	1	R0=000000FE; R1=AAAAAAAA	R1=AAAAAAFF
+bits: CBITI clears a bit	DOC	CBITIB 10, 0(R3)	4ecca20a00	1	R3=1000; B@1001=FF; F=0	B@1001=FB; F=1
+bits: SBITI sets a bit	DOC	SBITIB 10, 0(R3)	4edca20a00	1	R3=1000; B@1001=00; F=1	B@1001=04; F=0
+bits: a bit before the base	DOC	SBITB -1, 0(R3)	4ed8a2ff00	1	R3=1000; B@0FFF=00; F=1	B@0FFF=80; F=0
+control: CASE adds its source to the PC	DOC	CASEB 0(R3)	7c5f00	1	R3=1000; B@1000=F0	PC=8FF0
+control: JSR pushes the return address	DOC	JSR 4(R3)	7f5e04	1	R3=1000; SP=4000	PC=1004; SP=3FFC; D@3FFC=00009003
+control: CXPD takes a descriptor from memory	DOC	CXPD 0(R3)	7f5800	1	R3=1000; W@1000=0060; W@1002=0010; D@0060=00002200; D@0068=0000A000; MOD=40; SP=4000	PC=A010; MOD=60; SB=2200; SP=3FF8; D@3FF8=00009003; W@3FFC=0040
+control: DIA branches to itself	DOC	DIA	c2	1		PC=9000
+array: INDEX multiplies by the length and adds	DOC	INDEXB R0, 4, R1	2e44a004	1	R0=3; R1=2	R0=11
+array: INDEXD cuts the sum to 32 bits	DOC	INDEXD R0, R1, R2	2e8708	1	R0=80000000; R1=1; R2=7	R0=7
+blocks: CMPM finds equal blocks	DOC	CMPMB 0(R1), 0(R2), 4	ce844a000003	1	R1=1000; R2=1100; D@1000=44332211; D@1100=44332211; Z=0; N=1; L=1	Z=1; N=0; L=0
+blocks: CMPM stops at a difference	DOC	CMPMB 0(R1), 0(R2), 4	ce844a000003	1	R1=1000; R2=1100; D@1000=00805511; D@1100=00015511; Z=1; N=0; L=0	Z=0; N=0; L=1
+blocks: CMPM compares signed and unsigned	DOC	CMPMD 0(R1), 0(R2), 1	ce874a000000	1	R1=1000; R2=1100; D@1000=00000001; D@1100=FFFFFFFF; Z=1; N=0; L=1	Z=0; N=1; L=0
+strings: MOVST translates each byte	DOC	MOVST	0e8000	1	R0=3; R1=1000; R2=1100; R3=1200; D@1000=00020001; B@1200=A0; B@1201=A1; B@1202=A2; D@1100=FFFFFFFF; F=1	R0=0; R1=1003; R2=1103; D@1100=FFA2A0A1; F=0
+strings: MOVST stops on a translated byte	DOC	MOVST U	0e8006	1	R0=3; R1=1000; R2=1100; R3=1200; R4=A0; D@1000=00020001; B@1200=A0; B@1201=A1; B@1202=A2; D@1100=FFFFFFFF; F=0	R0=2; R1=1001; R2=1101; D@1100=FFFFFFA1; F=1
+strings: CMPST translates the first string only	DOC	CMPST	0e8400	1	R0=2; R1=1000; R2=1100; R3=1200; W@1000=0100; B@1200=A0; B@1201=A1; W@1100=A1A0; Z=0; F=1	R0=0; R1=1002; R2=1102; Z=1; F=0
+strings: CMPST stops at a difference	DOC	CMPST	0e8400	1	R0=2; R1=1000; R2=1100; R3=1200; W@1000=0100; B@1200=A0; B@1201=A1; W@1100=02A0; Z=1	R0=1; R1=1001; R2=1101; Z=0; N=0; L=1; F=0
+strings: SKPST skips while a translated byte matches	DOC	SKPST W	0e8c02	1	R0=3; R1=1000; R3=1200; R4=A0; D@1000=00010000; B@1200=A0; B@1201=A1; F=0	R0=1; R1=1002; F=1
+strings: SKPS goes to the limit	DOC	SKPSB	0e0c00	1	R0=3; R1=1000; F=1	R0=0; R1=1003; F=0
+strings: SKPS backwards until a match	DOC	SKPSW B, U	0e0d07	1	R0=5; R1=1004; R4=1234; W@1000=1234; W@1002=1111; W@1004=2222; F=0	R0=3; R1=1000; F=1
+fpu: NEGF turns the sign	DOC	NEGF F0, F1	be5500	1	F0=3FC00000; F1=0	F1=BFC00000
+fpu: NEGF of zero is minus zero	DOC	NEGF F0, F1	be5500	1	F0=00000000; F1=0	F1=80000000
+fpu: ABSF clears the sign	DOC	ABSF F0, F1	be7500	1	F0=BFC00000; F1=0	F1=3FC00000
+fpu: ABSL works on the high half	DOC	ABSL F0, F2	beb400	1	F0=00000001; F1=C0080000; F2=0; F3=0	F2=00000001; F3=40080000
+fpu: RM 1 truncates a quotient	DOC	DIVF F1, F0	be2108	1	FSR=00000080; F0=3F800000; F1=40400000	F0=3EAAAAAA
+arithmetic: SUBC uses the carry and sets it	DOC	SUBCD R1, R0; SUBCD R1, R0	33083308	2	R0=0; R1=0; C=1	R0=FFFFFFFE; C=0; F=0

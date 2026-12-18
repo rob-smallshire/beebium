@@ -901,7 +901,7 @@ struct Cpu::State {
                 break;
             // MEASURED: a double word works as a word does (PROBE6 psr.*).
             case Operation::BICPSRi: core.psr &= ~static_cast<uint32_t>(values[0]); stores = false; break;
-            case Operation::BISPSRi: core.psr |= values[0] & 0xFFFF; stores = false; break;
+            case Operation::BISPSRi: core.psr |= static_cast<uint32_t>(values[0] & 0xFFFF); stores = false; break;
             case Operation::ADJSPi: move_sp(0u - low32(sign_extend(values[0], n))); stores = false; break;
             default: stores = false; break;
         }

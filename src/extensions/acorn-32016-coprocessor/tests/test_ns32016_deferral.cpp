@@ -48,7 +48,7 @@ struct Run {
         };
         memory.load(kCodeAddress, code);
         std::mt19937 random(seed);
-        for (size_t n = 0; n < 8; ++n) machine.cpu.set(static_cast<Register>(n), random());
+        for (size_t n = 0; n < 8; ++n) machine.cpu.set(static_cast<Register>(n), static_cast<uint32_t>(random()));
         machine.cpu.set(Register::R0, random() & 7);            // strings count down from here
         machine.cpu.set(Register::PSR, random() & (psr::C | psr::F | psr::Z | psr::S));
         memory.log = &cycles;

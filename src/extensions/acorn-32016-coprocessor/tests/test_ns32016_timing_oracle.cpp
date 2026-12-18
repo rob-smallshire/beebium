@@ -20,6 +20,7 @@
 
 #include <cstdio>
 #include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -252,6 +253,8 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
     const BoardTiming board = GENERATE(kAcorn32016Board, kIdealBoard, BoardTiming{64, 1});
     INFO("refresh " << board.refresh_count << ", wait states " << board.bus_extra);
     const auto rows = read_table("timing-rows.tsv");
+    std::map<RowKey, std::string> bodies;
+    for (const Row& row : read_table("timing-oracle.tsv")) bodies[{row.at("probe"), row.at("row")}] = row.at("body");
     int compared = 0, unmeasured = 0;
     for (const Row& program : read_table("timing-programs.tsv")) {
         const std::string& probe = program.at("probe");
@@ -260,6 +263,7 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
         for (const Row& row : rows) {
             if (row.at("probe") != probe) continue;
             INFO("PROBE" << probe << " row " << row.at("row"));
+            const std::string& body = bodies.at({probe, row.at("row")});
             Cpu cpu(memory, board);
             Step step;
             cpu.record_to(&step);
@@ -271,6 +275,7 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             for (size_t n = 0; n < 8; ++n) {
                 cpu.set(static_cast<Register>(static_cast<size_t>(Register::F0) + n), hex(row, "f" + std::to_string(n)));
             }
+            cpu.set(Register::PSR, hex(row, "psr"));
             memory.poke(hex(program, "counter"), 4, kPasses);
             cpu.set(Register::PC, hex(row, "start"));
             Replay chip(board, hex(row, "start"));
@@ -288,6 +293,26 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
                 REQUIRE(cpu.clock() == chip.time());
                 if (pass == kPasses / 2 + 1) actual.steps.push_back(step);
             }
+            // The results too are the interpreter's, which is not our code. It leaves out some flags, so those
+            // are not compared, nor the F registers of a loop without floating point. For these it is wrong:
+            // it keeps no carry for SUBC, does not know that EXT stops at 32 bits (MEASURED: PROBE6), and
+            // always rounds to nearest. The named cases cover all three.
+            static const std::set<RowKey> kInterpreterIsWrong{{"7", "43"}, {"7", "44"}, {"3", "736"},
+                                                              {"3", "885"}, {"3", "888"}, {"3", "890"}};
+            const bool is_result_known = !kInterpreterIsWrong.contains({probe, row.at("row")});
+            const auto after = [&](Register id, const std::string& column) {
+                INFO(column << ": " << body);
+                CHECK((!is_result_known || cpu.get(id) == hex(row, column + "_after")));
+            };
+            for (size_t n = 0; n < 8; ++n) after(static_cast<Register>(n), "r" + std::to_string(n));
+            for (size_t n = 0; n < 8 && row.at("fpu") == "1"; ++n) {
+                after(static_cast<Register>(static_cast<size_t>(Register::F0) + n), "f" + std::to_string(n));
+            }
+            after(Register::SP0, "sp");
+            uint32_t hash = 0x811C9DC5;                 // FNV-1a
+            for (uint32_t k = 0; k < 512; ++k) hash = (hash ^ memory.at(hex(program, "buffers") + k)) * 0x01000193;
+            INFO("buffers: " << body);
+            CHECK(hash == hex(row, "buffers_after"));
             const Loop& wanted = loops().at({probe, row.at("row")});
             REQUIRE(actual.steps.size() == wanted.steps.size());
             for (size_t k = 0; k < wanted.steps.size(); ++k) {

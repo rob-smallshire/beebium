@@ -9,12 +9,8 @@ add_executable(test_ns32016_core
     test_ns32016_probes.cpp
     test_ns32016_timing_oracle.cpp
 )
-# What the core cannot do yet goes here, tagged [!shouldfail], so that the other stays green. Nothing does.
-add_executable(test_ns32016_pending test_ns32016_pending.cpp)
-foreach(target test_ns32016_core test_ns32016_pending)
-    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_definitions(${target} PRIVATE
-        NS32016_TEST_DATA_DIRPATH="${CMAKE_CURRENT_SOURCE_DIR}/data")
-    target_link_libraries(${target} PRIVATE beebium_ns32k Catch2::Catch2WithMain)
-    catch_discover_tests(${target})
-endforeach()
+target_include_directories(test_ns32016_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(test_ns32016_core PRIVATE
+    NS32016_TEST_DATA_DIRPATH="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_link_libraries(test_ns32016_core PRIVATE beebium_ns32k Catch2::Catch2WithMain)
+catch_discover_tests(test_ns32016_core)

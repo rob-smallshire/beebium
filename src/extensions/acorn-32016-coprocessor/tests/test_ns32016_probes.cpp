@@ -154,7 +154,8 @@ const Outcome& outcome(const std::string& name) {
             // wrote, but the program and Pandora both put the old SP back after that.
             constexpr size_t kFirstOfLastRun = 306;
             std::vector<uint8_t> saved = at->second.core;
-            std::fill(saved.begin() + kHeaderBytes + kRecordBytes * kFirstOfLastRun, saved.end(), uint8_t{0});
+            saved.resize(kHeaderBytes + kRecordBytes * kFirstOfLastRun);
+            saved.resize(hardware.size());      // with zeros
             saved[20] = 0;                  // not complete
             at->second.core = run(saved, 0x34567C);
         }
