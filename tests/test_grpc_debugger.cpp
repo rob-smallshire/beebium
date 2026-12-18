@@ -2762,6 +2762,7 @@ void check_steps_report_watchpoints(Stub& stub) {
         CHECK(event.watchpoint_hit().address() == 0x3000);
         CHECK(event.watchpoint_hit().value() == 0x42);
         CHECK(event.watchpoint_hit().is_write());
+        CHECK(event.watchpoint_hit().pc() == 0x2002);  // the STA
         // The event is of the machine as the step left it.
         CHECK_FALSE(event.state().is_running());
         CHECK(event.state().at_instruction_boundary());

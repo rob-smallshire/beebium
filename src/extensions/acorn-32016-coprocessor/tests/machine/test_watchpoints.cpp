@@ -52,6 +52,7 @@ struct WatchRig {
     Tube32016 tube{options, ula};
     Debug32016 debug{tube};
     std::vector<Hit> hits;
+    std::vector<uint32_t> hit_pcs;  // the instruction that made each access
     bool stops = true;
     uint64_t now = 0;
 
@@ -71,8 +72,9 @@ struct WatchRig {
         tube.cpu().set(ns32k::Register::R0, 0x44332211);
         debug.write(kByte, 0x5A);
         debug.set_watchpoint_hit_callback(
-            [this](const WatchpointEntry& wp, uint32_t address, uint8_t value, bool is_write) {
+            [this](const WatchpointEntry& wp, uint32_t address, uint8_t value, bool is_write, uint32_t pc) {
                 hits.push_back({wp.id, address, value, is_write});
+                hit_pcs.push_back(pc);
                 if (stops) debug.pause();
             });
     }
@@ -98,6 +100,7 @@ TEST_CASE("32016 watchpoint: a write stops the core after the instruction", "[ns
     // The double takes two bus cycles, but there is one stop, so one report: the first.
     CHECK(rig.hits == std::vector<Hit>{{1, kDouble, 0x11, true}});
     CHECK(rig.pc() == kLoadByte);
+    CHECK(rig.hit_pcs == std::vector<uint32_t>{kLoop});  // the store, which PC is now past
     CHECK(rig.debug.peek(kDouble + 3) == 0x44);  // the instruction finished
     SECTION("and the next run stops at the next access") {
         rig.run();
@@ -149,6 +152,7 @@ TEST_CASE("32016 watchpoint: a step reports its accesses once", "[ns32016][debug
     rig.watch(kDouble, kDouble + 4, WATCH_WRITE);
     rig.debug.step_instruction();
     CHECK(rig.pc() == kLoadByte);
+    CHECK(rig.hit_pcs == std::vector<uint32_t>(rig.hits.size(), kLoop));
     // Both bus cycles: the debugger, not the core, decides which of a step's hits stops it.
     CHECK(rig.hits == std::vector<Hit>{{1, kDouble, 0x11, true}, {1, kDouble + 2, 0x33, true}});
     rig.hits.clear();

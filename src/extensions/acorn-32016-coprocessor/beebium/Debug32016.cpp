@@ -115,6 +115,8 @@ void Debug32016::finish_instruction() {
 }
 
 uint64_t Debug32016::step_instruction() {
+    // A step does not ask about breakpoints, so it notes the instruction for itself.
+    if (!tube_.cpu().mid_instruction()) instruction_pc_ = tube_.cpu().get(ns32k::Register::PC);
     const uint64_t clocks = tube_.step_one();
     // The core is paused for a step already, so a pause says nothing about a hit: report them all,
     // and the debugger keeps the first that its condition lets stop.
@@ -198,6 +200,7 @@ void Debug32016::step_over_breakpoints_once() {
 }
 
 void Debug32016::before_instruction(uint32_t pc) {
+    instruction_pc_ = pc;
     if (skip_once_ && pc == skip_pc_) {
         skip_once_ = false;
         return;
@@ -231,7 +234,7 @@ void Debug32016::after_instruction() { report_watch_hits(/*until_paused=*/true);
 void Debug32016::report_watch_hits(bool until_paused) {
     if (watchpoint_hit_) {
         for (const WatchHit& hit : watch_hits_) {
-            watchpoint_hit_(watchpoints_[hit.watchpoint], hit.address, hit.value, hit.is_write);
+            watchpoint_hit_(watchpoints_[hit.watchpoint], hit.address, hit.value, hit.is_write, instruction_pc_);
             if (until_paused && is_paused()) break;
         }
     }

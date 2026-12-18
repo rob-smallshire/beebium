@@ -191,7 +191,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     // The loop clears pages 4-127, preserving byte 0 of each page
     bool ram_size_written = false;
     uint8_t ram_size_value = 0;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             ram_size_written = true;
             ram_size_value = val;
         });
@@ -222,7 +222,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     bool keyboard_scan_started = false;
     uint32_t orb_wp_id = next_wp_id++;
     uint32_t kb_scan_wp_id = next_wp_id++;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t /*addr*/, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t /*addr*/, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             if (wp.id == orb_wp_id) {
                 orb_writes.push_back(val);
             } else if (wp.id == kb_scan_wp_id) {
@@ -280,7 +280,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     uint32_t pa_read_wp_id = next_wp_id++;
     uint32_t reset_type_wp_id = next_wp_id++;
     uint32_t startup_opts_wp_id = next_wp_id++;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t /*addr*/, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t /*addr*/, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             if (wp.id == pa_read_wp_id) {
                 port_a_reads++;
                 port_a_values.push_back(val);
@@ -406,7 +406,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     // =========================================================================
     // Run until firstKeyPressedInternal is set (internal keycode for SPACE = $62)
     bool first_key_set = false;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             if (val == 0x62) first_key_set = true;
         });
     machine.add_watchpoint_entry({
@@ -433,7 +433,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
 
     uint32_t sys_ier_wp_id = next_wp_id++;
     uint32_t usr_ier_wp_id = next_wp_id++;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t /*addr*/, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t /*addr*/, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             if (val == 0x7F) {
                 if (wp.id == sys_ier_wp_id) system_via_ier_disabled = true;
                 if (wp.id == usr_ier_wp_id) user_via_ier_disabled = true;
@@ -476,7 +476,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     // IER = $F2, Timer 1 latch = $270E (9998 cycles = 100Hz)
 
     bool t1_configured = false;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             if (val == 0x27) {
                 t1_configured = true;
             }
@@ -508,7 +508,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     // Soft keys reset via OSBYTE 18 (if required based on reset type)
 
     bool serial_ula_written = false;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t /*val*/, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t /*val*/, bool /*is_write*/, uint32_t /*pc*/) {
             serial_ula_written = true;
         });
     machine.add_watchpoint_entry({
@@ -538,7 +538,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     // MOS scans ROMs 15->0, writing romTypeTable entries
     // When it finds a language ROM, it updates basicROMNumber ($024B)
     bool basic_found = false;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t /*val*/, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t /*val*/, bool /*is_write*/, uint32_t /*pc*/) {
             // basicROMNumber is written during ROM scan
             // Value 0xFF means no BASIC, 0-15 means BASIC found in that slot
             basic_found = true;
@@ -582,7 +582,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     // CRTC registers programmed for 40x25 teletext display
 
     bool crtc_mode_set = false;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t /*val*/, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t /*val*/, bool /*is_write*/, uint32_t /*pc*/) {
             crtc_mode_set = true;
         });
     machine.add_watchpoint_entry({
@@ -614,7 +614,7 @@ TEST_CASE("MOS 1.20 complete boot sequence", "[boot]") {
     // Sets defaultOSHWM ($0243) and currentOSHWM ($0244)
 
     bool oshwm_set = false;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t /*addr*/, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             if (val >= 0x0E) oshwm_set = true;  // Must be >= $0E00
         });
     machine.add_watchpoint_entry({

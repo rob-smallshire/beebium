@@ -172,7 +172,7 @@ bool CoprocessorRunner::check_watchpoints() {
         if (wp.start > addr) break;
         if (wp.matches(addr, is_write)) {
             if (on_watchpoint_hit_) {
-                on_watchpoint_hit_(wp, addr, cpu_.cpu().dbus, is_write);
+                on_watchpoint_hit_(wp, addr, cpu_.cpu().dbus, is_write, cpu_.cpu().opcode_pc.w);
             }
             return true;
         }

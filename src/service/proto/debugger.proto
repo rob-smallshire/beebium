@@ -189,6 +189,9 @@ message WatchpointHitInfo {
     uint32 address = 2;
     uint32 value = 3;
     bool is_write = 4;
+    // The address of the instruction that made the access. The stop comes after
+    // that instruction, so the CPU's own PC is already at the next one.
+    uint32 pc = 5;
 }
 
 message ReadMemoryRequest {

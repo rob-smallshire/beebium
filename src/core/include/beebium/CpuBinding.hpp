@@ -61,8 +61,10 @@ bool is_1mhz_access_for(const MemoryPolicy& memory, uint16_t addr) {
 // Instruction callback for PC histogram
 using CpuInstructionCallback = std::function<void(uint16_t pc)>;
 
-// Watchpoint hit callback type for CpuBinding inline checking
-using CpuWatchpointHitCallback = std::function<void(const WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write)>;
+// Watchpoint hit callback type for CpuBinding inline checking. `pc` is the address of the
+// instruction that made the access (CpuDebugTarget::WatchpointHitCallback).
+using CpuWatchpointHitCallback =
+    std::function<void(const WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write, uint32_t pc)>;
 
 // CpuBinding wraps M6502 + MemoryPolicy for clock subscription.
 //
@@ -280,7 +282,7 @@ private:
                 if (wp.start > addr) break;
                 if (wp.matches(addr, is_write)) {
                     if (on_watchpoint_hit_ && *on_watchpoint_hit_) {
-                        (*on_watchpoint_hit_)(wp, addr, value, is_write);
+                        (*on_watchpoint_hit_)(wp, addr, value, is_write, cpu.opcode_pc.w);
                     }
                     break;
                 }

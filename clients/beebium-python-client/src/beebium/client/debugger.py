@@ -175,12 +175,23 @@ def _wp_id(watchpoint: Watchpoint | int) -> int:
 
 @dataclass(frozen=True)
 class WatchpointHitInfo:
-    """Details of a watchpoint hit."""
+    """The access that fired a watchpoint.
+
+    ``pc`` is the address of the instruction that made the access. That
+    instruction has completed, so the CPU's own PC is at the next one.
+    """
 
     watchpoint_id: int
     address: int
     value: int
     is_write: bool
+    pc: int
+
+    def __repr__(self) -> str:
+        return (
+            f"WatchpointHitInfo(watchpoint_id={self.watchpoint_id}, address=0x{self.address:04X}, "
+            f"value=0x{self.value:02X}, is_write={self.is_write}, pc=0x{self.pc:04X})"
+        )
 
 
 @dataclass(frozen=True)
@@ -249,11 +260,16 @@ _CONDITION_VARIABLE_SCOPES = {
 
 @dataclass(frozen=True)
 class ExecutionStateEvent:
-    """An execution state change event from the server."""
+    """An execution state change event from the server.
+
+    ``watchpoint_hit`` describes the access when a watchpoint made the stop,
+    and is ``None`` otherwise.
+    """
 
     reason: int
     state: ExecutionState
     message: str
+    watchpoint_hit: WatchpointHitInfo | None = None
 
 
 def _to_execution_state(proto_state) -> ExecutionState:
@@ -267,10 +283,21 @@ def _to_execution_state(proto_state) -> ExecutionState:
 
 
 def _to_execution_state_event(proto_event) -> ExecutionStateEvent:
+    hit = None
+    if proto_event.HasField("watchpoint_hit"):
+        proto_hit = proto_event.watchpoint_hit
+        hit = WatchpointHitInfo(
+            watchpoint_id=proto_hit.watchpoint_id,
+            address=proto_hit.address,
+            value=proto_hit.value,
+            is_write=proto_hit.is_write,
+            pc=proto_hit.pc,
+        )
     return ExecutionStateEvent(
         reason=proto_event.reason,
         state=_to_execution_state(proto_event.state),
         message=proto_event.message,
+        watchpoint_hit=hit,
     )
 
 

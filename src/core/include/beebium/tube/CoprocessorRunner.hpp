@@ -251,7 +251,7 @@ public:
 
     // --- Watchpoint management (sorted by start, modified only while stopped) ---
 
-    using WatchpointHitCallback = std::function<void(const WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write)>;
+    using WatchpointHitCallback = CpuDebugTarget::WatchpointHitCallback;
 
     void set_watchpoint_entries(std::vector<WatchpointEntry> entries) override {
         std::sort(entries.begin(), entries.end(),

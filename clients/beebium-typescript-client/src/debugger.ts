@@ -45,6 +45,21 @@ export interface ExecutionStateEvent {
     reason: StopReason;
     state: ExecutionState;
     message: string;
+    /** The access that fired the watchpoint, when one made the stop. */
+    watchpointHit?: WatchpointHit;
+}
+
+/** An access that fired a watchpoint. */
+export interface WatchpointHit {
+    watchpointId: number;
+    address: number;
+    value: number;
+    isWrite: boolean;
+    /**
+     * The address of the instruction that made the access. It has completed,
+     * so the CPU's own PC is at the next one.
+     */
+    pc: number;
 }
 
 export type WatchpointType = "read" | "write" | "both";
@@ -111,6 +126,15 @@ function toExecutionStateEvent(proto: ProtoExecutionStateEvent): ExecutionStateE
             ? toExecutionState(proto.state)
             : { isRunning: false, cycleCount: 0, haltReason: "", sequence: 0, atInstructionBoundary: true },
         message: proto.message,
+        ...(proto.watchpointHit && {
+            watchpointHit: {
+                watchpointId: proto.watchpointHit.watchpointId,
+                address: proto.watchpointHit.address,
+                value: proto.watchpointHit.value,
+                isWrite: proto.watchpointHit.isWrite,
+                pc: proto.watchpointHit.pc,
+            },
+        }),
     };
 }
 

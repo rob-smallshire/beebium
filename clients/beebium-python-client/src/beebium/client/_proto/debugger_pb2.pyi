@@ -410,10 +410,15 @@ class WatchpointHitInfo(_message.Message):
     ADDRESS_FIELD_NUMBER: _builtins.int
     VALUE_FIELD_NUMBER: _builtins.int
     IS_WRITE_FIELD_NUMBER: _builtins.int
+    PC_FIELD_NUMBER: _builtins.int
     watchpoint_id: _builtins.int
     address: _builtins.int
     value: _builtins.int
     is_write: _builtins.bool
+    pc: _builtins.int
+    """The address of the instruction that made the access. The stop comes after
+    that instruction, so the CPU's own PC is already at the next one.
+    """
     def __init__(
         self,
         *,
@@ -421,10 +426,11 @@ class WatchpointHitInfo(_message.Message):
         address: _builtins.int = ...,
         value: _builtins.int = ...,
         is_write: _builtins.bool = ...,
+        pc: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address", "is_write", b"is_write", "value", b"value", "watchpoint_id", b"watchpoint_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["address", b"address", "is_write", b"is_write", "pc", b"pc", "value", b"value", "watchpoint_id", b"watchpoint_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

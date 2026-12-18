@@ -281,7 +281,7 @@ TEST_CASE("Bus trace of boot", "[boot][bustrace]") {
     // Watchpoints covering screen memory, System VIA, and KEYV vector
     auto false_expr = std::get<beebium::CompiledExpression>(beebium::compile("false", beebium::cpu6502_descriptor()));
 
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t addr, uint8_t value, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& wp, uint16_t addr, uint8_t value, bool /*is_write*/, uint32_t /*pc*/) {
             uint64_t cycle = machine.cycle_count();
 
             if (wp.id == 1) {

@@ -904,9 +904,9 @@ public:
         if (cb) {
             on_watchpoint_hit_ = [this, cb = std::move(cb)](const WatchpointEntry& wp,
                                                             uint32_t addr, uint8_t value,
-                                                            bool is_write) {
+                                                            bool is_write, uint32_t pc) {
                 publish_progress();
-                cb(wp, addr, value, is_write);
+                cb(wp, addr, value, is_write, pc);
             };
         } else {
             on_watchpoint_hit_ = nullptr;

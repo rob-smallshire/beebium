@@ -49,7 +49,7 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
     });
 
     machine_.set_watchpoint_hit_callback(
-        [this](const beebium::WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write) {
+        [this](const beebium::WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write, uint32_t pc) {
             if (stop_already_reported()) return;
 
             // Increment hit counter (available as `hits` in condition expression)
@@ -79,6 +79,7 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
             hit_info.set_address(addr);
             hit_info.set_value(value);
             hit_info.set_is_write(is_write);
+            hit_info.set_pc(pc);
             stop_on_hit({STOP_REASON_WATCHPOINT, oss.str(), hit_info}, wp.stop_counterpart);
         });
 }

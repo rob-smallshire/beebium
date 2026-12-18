@@ -527,7 +527,7 @@ Each event contains:
 - `reason` -- `StopReason` enum: BREAKPOINT, MANUAL, ERROR, STEP_COMPLETE, WATCHPOINT, COUNTERPART
 - `state` -- Current `ExecutionState` (is_running, cycle_count, sequence)
 - `message` -- Human-readable description (e.g. "breakpoint at $0402")
-- `watchpoint_hit` -- For WATCHPOINT stops: watchpoint_id, address, value, is_write
+- `watchpoint_hit` -- For WATCHPOINT stops: watchpoint_id, address, value, is_write, and `pc`, the address of the instruction that made the access (the CPU has completed it, so its own PC is at the next)
 
 #### Breakpoints
 

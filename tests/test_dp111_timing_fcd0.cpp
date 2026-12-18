@@ -97,7 +97,7 @@ SuiteResult run_timing_suite(const std::string& disc_filename,
 
     SuiteResult result;
     machine.set_watchpoint_hit_callback(
-        [&result](const WatchpointEntry&, uint32_t addr, uint8_t value, bool is_write) {
+        [&result](const WatchpointEntry&, uint32_t addr, uint8_t value, bool is_write, uint32_t /*pc*/) {
             if (is_write && addr == PASS_FAIL_REG) {
                 result.completed = true;
                 result.failures = value;

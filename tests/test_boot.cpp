@@ -80,7 +80,7 @@ AccessResult expect_access_at_cycle(ModelB& machine, const ExpectedAccess& expec
     auto false_expr = std::get<beebium::CompiledExpression>(beebium::compile("false", beebium::cpu6502_descriptor()));
 
     machine.clear_watchpoint_entries();
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t addr, uint8_t value, bool is_write) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t addr, uint8_t value, bool is_write, uint32_t /*pc*/) {
             if (addr == expected.addr && is_write == expected.is_write && !found) {
                 found = true;
                 found_cycle = machine.cycle_count();
@@ -476,7 +476,7 @@ TEST_CASE("Boot initialization sequence complete", "[boot][deterministic][sequen
     // Track all writes to $0000-$3FFF
     auto false_expr = std::get<beebium::CompiledExpression>(beebium::compile("false", beebium::cpu6502_descriptor()));
     std::vector<std::pair<uint16_t, uint8_t>> writes;
-    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t addr, uint8_t val, bool /*is_write*/) {
+    machine.set_watchpoint_hit_callback([&](const beebium::WatchpointEntry& /*wp*/, uint16_t addr, uint8_t val, bool /*is_write*/, uint32_t /*pc*/) {
             writes.push_back({addr, val});
         });
     machine.add_watchpoint_entry({

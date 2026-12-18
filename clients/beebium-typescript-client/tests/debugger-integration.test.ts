@@ -282,9 +282,13 @@ describe("Debugger: Watchpoints", () => {
             const wpId = await dbg.addWatchpoint(0x0500, 0x0501, "write");
             const stopPromise = dbg.waitForStop();
             await dbg.run();
-            await stopPromise;
+            const stop = await stopPromise;
 
             expect(await mem.address.peek.readByte(0x0500)).toBe(0x42);
+            // The STA is at &0402; the CPU's own PC is past it.
+            expect(stop.watchpointHit).toEqual({
+                watchpointId: wpId, address: 0x0500, value: 0x42, isWrite: true, pc: 0x0402,
+            });
             await dbg.removeWatchpoint(wpId);
         });
     });

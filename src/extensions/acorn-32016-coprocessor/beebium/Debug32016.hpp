@@ -108,6 +108,7 @@ private:
     BreakpointHitCallback breakpoint_hit_;
     WatchpointHitCallback watchpoint_hit_;
     std::vector<WatchHit> watch_hits_;
+    uint32_t instruction_pc_ = 0;  // of the instruction about to run, or running
     bool skip_once_ = false;
     uint32_t skip_pc_ = 0;
 };

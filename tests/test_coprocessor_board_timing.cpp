@@ -234,7 +234,7 @@ TEST_CASE("Board timing: watchpoints fire under step_instruction; breakpoints un
 
         int writes = 0;
         runner.set_watchpoint_hit_callback(
-            [&](const WatchpointEntry&, uint32_t, uint8_t, bool is_write) { if (is_write) ++writes; });
+            [&](const WatchpointEntry&, uint32_t, uint8_t, bool is_write, uint32_t /*pc*/) { if (is_write) ++writes; });
         runner.add_watchpoint_entry(WatchpointEntry{1, 0x70, 0x71, WatchType::WATCH_WRITE});
 
         for (int i = 0; i < 40 && writes == 0; ++i) runner.step_instruction();

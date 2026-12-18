@@ -28,6 +28,7 @@ struct Stops {
         uint32_t addr;
         uint8_t value;
         bool write;
+        uint32_t pc;  // of the instruction that made the access
     };
     std::vector<Watch> watches;
     void attach(AesDebug& debug) {
@@ -35,8 +36,8 @@ struct Stops {
             breaks.push_back(pc);
             debug.pause();
         });
-        debug.set_watchpoint_hit_callback([this, &debug](const beebium::WatchpointEntry&, uint32_t addr, uint8_t value, bool write) {
-            watches.push_back({addr, value, write});
+        debug.set_watchpoint_hit_callback([this, &debug](const beebium::WatchpointEntry&, uint32_t addr, uint8_t value, bool write, uint32_t pc) {
+            watches.push_back({addr, value, write, pc});
             debug.pause();
         });
     }
@@ -159,6 +160,7 @@ TEST(debug_watchpoints, "read, write and both, matched in 32 bits above 64 KB, e
         CHECK_EQ(stops.watches.empty() ? 0 : stops.watches[0].addr, c.addr);
         CHECK_EQ(stops.watches.empty() ? 2 : stops.watches[0].write, c.write);
         CHECK_EQ(stops.watches.empty() ? 0 : stops.watches[0].value, rig.debug.peek_region("ram", c.addr));
+        CHECK_EQ(stops.watches.empty() ? 0 : stops.watches[0].pc, c.stop_after - 4);  // R15 is past it
     }
 }
 

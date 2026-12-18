@@ -158,7 +158,7 @@ TEST_CASE("Machine sequence seen by a watchpoint callback counts the cycles befo
     const uint64_t cycles_before = machine.cycle_count();
     uint64_t sequence_at_hit = 0;
     uint64_t cycles_at_hit = 0;
-    machine.set_watchpoint_hit_callback([&](const WatchpointEntry&, uint32_t, uint8_t, bool) {
+    machine.set_watchpoint_hit_callback([&](const WatchpointEntry&, uint32_t, uint8_t, bool, uint32_t /*pc*/) {
         sequence_at_hit = machine.sequence();
         cycles_at_hit = machine.cycle_count();
     });
@@ -255,7 +255,7 @@ TEST_CASE("Machine publishes pixel batches before a watchpoint callback",
     load_nop_slide_with_store(machine);
     auto& queue = *machine.memory().video_output;
     size_t unpublished_at_hit = ~size_t{0};
-    machine.set_watchpoint_hit_callback([&](const WatchpointEntry&, uint32_t, uint8_t, bool) {
+    machine.set_watchpoint_hit_callback([&](const WatchpointEntry&, uint32_t, uint8_t, bool, uint32_t /*pc*/) {
         unpublished_at_hit = queue.unpublished();
     });
     machine.add_watchpoint_entry({

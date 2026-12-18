@@ -247,7 +247,8 @@ void AesDebug::data_access(uint32_t addr, uint32_t value, int bytes, bool is_wri
         const uint32_t at = addr + uint32_t(i);
         for (const beebium::WatchpointEntry& wp : watchpoints_) {
             if (at >= wp.start && at < wp.end && (wp.type & kind)) {
-                watchpoint_hit_(wp, at, uint8_t(value >> (8 * i)), is_write);
+                watchpoint_hit_(wp, at, uint8_t(value >> (8 * i)), is_write,
+                                tube_.core().instruction_address());
             }
         }
     }

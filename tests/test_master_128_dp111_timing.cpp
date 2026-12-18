@@ -104,7 +104,7 @@ TEST_CASE("Master 128: the dp111 65C12 timing suite writes 0 failures to &FCD0",
     bool completed = false;
     uint8_t failures = 0xFF;
     machine->set_watchpoint_hit_callback(
-        [&](const WatchpointEntry&, uint32_t addr, uint8_t value, bool is_write) {
+        [&](const WatchpointEntry&, uint32_t addr, uint8_t value, bool is_write, uint32_t /*pc*/) {
             if (is_write && addr == PASS_FAIL_REG && !completed) {
                 completed = true;
                 failures = value;

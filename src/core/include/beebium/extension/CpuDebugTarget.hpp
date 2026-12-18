@@ -42,8 +42,12 @@ public:
 
     using BreakpointHitCallback =
         std::function<void(const BreakpointEntry& bp, uint32_t pc)>;
+    // `pc` is the address of the instruction that made the access, which the
+    // stopped CPU's own PC is past by the time the stop is seen. An interrupt's
+    // entry is not an instruction: an access it makes gives the address of the
+    // last one fetched before it.
     using WatchpointHitCallback =
-        std::function<void(const WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write)>;
+        std::function<void(const WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write, uint32_t pc)>;
 
     // --- CPU description and register/signal access by index ---
 

@@ -101,6 +101,8 @@ public:
     uint32_t& reg_in_mode(int mode, int n);
     // R15 as the core holds it: the PC is the next fetch address (see ArmCore.cpp's map).
     uint32_t r15() const { return r15_; }
+    // The address of the instruction running, for the debugger's watch to name.
+    uint32_t instruction_address() const { return instruction_address_ & kPcMask; }
     // Sets R15 whole and fetches from there; the tests use it to start a program.
     void set_r15(uint32_t value);
     // The debugger's way to move the PC: the instruction at `at` runs next. Its word and the next

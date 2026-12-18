@@ -33,6 +33,7 @@ from beebium.client.debugger import (
     ExecutionStateEvent,
     ExecutionWaitTimeout,
     Watchpoint,
+    WatchpointHitInfo,
 )
 from beebium.client.exceptions import DebuggerError, InvalidConditionError
 
@@ -286,6 +287,14 @@ class TestWatchpoints:
         assert wp.start_address == 0x1000
         assert wp.type == "write"
         assert wp.enabled is True
+
+    def test_stop_event_names_the_access_and_its_instruction(self, bbc):
+        plant_and_run_from(bbc, bytes([0xA9, 0x42, 0x8D, 0x00, 0x30, 0xEA]), 0x2000)  # LDA #&42 : STA &3000 : NOP
+        wp = bbc.debugger.add_watchpoint(0x3000, 0x3001, type="write")
+        event = run_and_wait_for_stop(bbc)
+        assert event.watchpoint_hit == WatchpointHitInfo(
+            watchpoint_id=wp.id, address=0x3000, value=0x42, is_write=True, pc=0x2002)
+        assert bbc.cpu.pc == 0x2005
 
     def test_watchpoint_remove_method(self, bbc):
         """Watchpoint.remove() removes it from the emulator."""
