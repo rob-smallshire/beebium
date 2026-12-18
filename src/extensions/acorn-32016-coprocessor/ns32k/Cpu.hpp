@@ -35,7 +35,9 @@ enum class Register : uint8_t {
 struct RegisterInfo {
     Register id;
     std::string_view name;
-    uint8_t width_bits;     // 24 for the address registers, which read as zero above (DOC: ISR 2-2)
+    // 24 for PC, SP0, SP1, FP, SB and INTBASE: the NS32016 has no more, and the top eight bits always
+    // read as zero (DOC: ISR 2-2 and the datasheet; MEASURED for SP: PROBE6 test 303).
+    uint8_t width_bits;
 };
 
 // All of them, indexed by Register.

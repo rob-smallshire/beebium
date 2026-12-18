@@ -1,0 +1,63 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string_view>
+
+#include "Step.hpp"
+
+namespace ns32k {
+
+// The clocks that the chips spend inside an instruction, apart from finding, reading and writing its
+// operands: the rules of ns32k_probe/timing/chip.py, over the table in Timings.hpp.
+
+// An internal cost. `unmeasured` names the rule that stood in, where the probes measured nothing
+// (the design's section 4.3); otherwise it is empty.
+struct Cost {
+    int clocks = 0;
+    std::string_view unmeasured{};
+};
+
+// Which operands are in memory: none, none but with a constant, the source alone, the destination
+// alone, or both.
+enum class Form : uint8_t { Register, Immediate, Load, Store, Memory };
+Form form(const Step& step);
+
+// The operations that take a clock more after a shorter one (clocks::long_after_short).
+bool is_long(Operation operation);
+bool is_shift(Operation operation);
+bool is_divide(Operation operation);
+
+// An integer instruction's own work, between its last operand and its store. Not for bits, fields,
+// CHECKi, MOVSUi, blocks, strings, or anything that breaks the sequence.
+Cost integer_cost(const Step& step);
+
+// What the NS32081 takes over an operation, without the passing of operands.
+Cost float_cost(const Step& step);
+
+// The trap that an instruction takes before it has changed anything, up to its first push.
+Cost trap_cost(Operation operation);
+
+// The costs of a string instruction. `next` follows each element but one that ends the string early.
+struct StringCosts {
+    int base;
+    int element;
+    int next;
+    Cost stopped;
+    int zero;           // in place of everything, when R0 is 0
+};
+StringCosts string_costs(Operation operation, bool has_options);
+
+}  // namespace ns32k
