@@ -60,6 +60,20 @@ public:
 
     // --- Execution control ---
     virtual uint64_t cycle_count() const = 0;
+    // Numbers the states that this target passes through, so that a client can
+    // tell a new stop from one it has seen: a client reads it while the target
+    // is stopped, does something, and waits for a stop with a strictly higher
+    // number. It never goes down, not even across reset(). It is strictly
+    // greater than it was after each of these:
+    //  - any instruction run, by running or by stepping, and any single step();
+    //  - any pause() or resume(), even if no instruction runs between them: a
+    //    resume that stops at once, on a breakpoint at the current PC, is a
+    //    new stop;
+    //  - any reset();
+    //  - any register or memory write made through this interface.
+    // So a count of instructions or of cycles is not enough: nothing runs in
+    // most of those. It may go up by more than one, and only comparisons mean
+    // anything, not differences.
     virtual uint64_t sequence() const = 0;
     virtual bool is_paused() const = 0;
     virtual void pause() = 0;
