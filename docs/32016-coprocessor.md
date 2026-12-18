@@ -100,7 +100,7 @@ filing system line, then Pandora's `*` prompt. The banner names the firmware
 and the memory fitted:
 
 ```
-Pandora 32000 V2.00   1024 KB
+Pandora 32000 V2.00     1024 KB
 ```
 
 At the `*` prompt, star commands go to the host, and a bare name is a file
@@ -112,7 +112,8 @@ processors and Pandora returns to its banner and prompt.
 
 Programs for Pandora are written with the panasm assembler
 (`uv tool install panasm`; `panasm asm hello.s --disc hello.ssd --boot`
-writes a DFS disc whose `!BOOT` runs the program on Shift-Break). Pandora's
+writes a DFS disc whose `!BOOT` runs the program on Shift-Break; the 0.1.0
+release writes ADFS images only, so `.ssd` needs a newer panasm). Pandora's
 system calls are `SVC` with a call number, listed in panasm's
 `pandora.inc`; `OS_EXIT` returns to the prompt.
 

@@ -251,7 +251,7 @@ Two controllers for the Model B's FDC socket, chosen with `--fdc`:
 - `lifecycle-management.md` - Connection liveness (heartbeat, graceful/crash/unreachable), client teardown, window/server shutdown, and the rules behind them
 - `screen-text-library.md` - Reading text off the screen: the standalone recognition library and its CLI
 - `tube-subsystem.md` - The Tube as built: hardware reference, the coprocessor contract in summary, execution, debugger, plugins and firmware
-- `coprocessors-getting-started.md` - The user's path through the coprocessors (#52): the presets, library discs by id, where BASIC runs and Hi-BASIC by `*FX142`, the 65C102 support disc, the AES's `A*` prompt and its six discs, and how to get out
+- `coprocessors-getting-started.md` - The user's path through the coprocessors (#52): the presets, library discs by id, where BASIC runs and Hi-BASIC by `*FX142`, the 65C102 support disc, the AES's `A*` prompt and its six discs, Pandora's `*` prompt and a first panasm program on the 32016, and how to get out
 - `tube-coprocessor-contract.md` - The normative coprocessor contract and the step-by-step record of the architecture programme
 - `coprocessor-extension-guide.md` - How to add a new coprocessor (Z80, 6809, 80186...) as a plugin
 - `32016-coprocessor.md` - The Acorn 32016 Co-Processor as built: the plugin, flag and preset, what the measured core models (bus and prefetch queue, DRAM refresh, the board's three-line decoding and boot latch, interrupts, the NS32081 with its Rev. D faults, the Tube), the deliberate deviations, the `rom` and `ram` settings and the compile-time switches, Pandora's prompt and panasm, the debugger's names, the three firmware images, and the tests

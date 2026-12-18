@@ -182,6 +182,69 @@ Break resets both processors and returns to the Executive banner and `A*`. To
 run the machine with the AES switched off, use the ordinary preset for the
 model, or take `--tube-aes` out of your own configuration.
 
+## The Acorn 32016 Second Processor
+
+### The Pandora prompt
+
+The 32016 preset boots in about a second into Pandora, the board's ROM
+kernel, which prints its banner with the memory fitted above the host's own
+lines and then its prompt:
+
+```
+Pandora 32000 V2.00     1024 KB
+
+Acorn 1770 DFS
+
+BASIC
+
+*
+```
+
+The `*` is Pandora's prompt. Star commands go to the host, so `*HELP`
+lists the host's ROMs (Tube host 2.30, the DFS, SRAM, the OS) and `*CAT`
+catalogues the disc in drive 0; a bare name is a file on that disc, loaded
+into the 32016 and run. Because the prompt is itself a star and the host's
+command interpreter skips extra stars, `HELLO`, `*HELLO` and `*RUN HELLO` all
+run the same file, and a typed `*HELP` echoes on screen as `**HELP`. With no
+disc in the drive `*CAT` reports `Disc fault 18 at :0 00/00` and returns to
+the prompt. There is no BASIC in the 32016 as shipped: BASIC 32 and the
+other Acorn languages came on Panos discs, which are a later step. On a
+Master 128 host the filing-system line reads `Acorn ADFS`; on a Model B with
+`--tube-32016` and the 1770 DFS the screen is as above.
+
+### A first program
+
+Programs for Pandora are written with the panasm assembler. Its smallest
+example prints a greeting and returns to the prompt:
+
+```
+uv tool install panasm
+panasm asm examples/hello.s --disc hello.ssd --boot
+```
+
+Insert `hello.ssd` in drive 0 and press Shift-Break: the disc's `!BOOT`
+types `*RUN HELLO` at the prompt and the screen shows
+
+```
+**RUN HELLO
+Hello, panasm!
+*
+```
+
+after which `HELLO` at the prompt runs it again. (panasm 0.1.0 on PyPI
+writes ADFS images only; a DFS `.ssd` needs a newer release.) Each `SVC` in
+such a program is a call to Pandora, numbered by the byte after it and named
+in panasm's `pandora.inc`; `OS_EXIT` is the way back to the prompt. A program
+run from the prompt is entered in user mode at its catalogue load address
+with R1 = 1; one that is itself `!BOOT` on a `*OPT 4,2` disc is entered from
+a fresh stack with R1 = 0 (`32016-coprocessor.md`).
+
+### Getting out
+
+Break and Ctrl-Break reset both processors and return to the banner and the
+`*` prompt. To run the Model B+ without the board, use the plain
+`model-b-plus` preset or take `--tube-32016` out of your own configuration.
+
 ## Debugging a coprocessor
 
 The Python client's coprocessor debugger stops, steps and reads either second
