@@ -1,0 +1,14 @@
+# The programs of test_ns32016_interrupts.cpp, assembled at H'9000 by tools/generate_cases.py.
+#
+#   name | instructions, separated by ;
+
+nops | NOP; NOP; NOP; NOP
+copy | MOVSB; NOP
+wait | WAIT; NOP
+trace | BISPSRB 2; NOP; NOP
+trace-svc | BISPSRB 2; SVC
+trace-copy | BISPSRB 2; MOVSB; NOP
+rett | RETT 4
+reti | RETI
+setcfg | SETCFG [I, F]; NOP
+deferred | MOVD R0, TOS; MOVD TOS, R1

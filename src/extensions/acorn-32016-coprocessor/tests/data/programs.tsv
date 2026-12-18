@@ -1,0 +1,11 @@
+name	source	hex
+nops	NOP; NOP; NOP; NOP	a2a2a2a2
+copy	MOVSB; NOP	0e0000a2
+wait	WAIT; NOP	b2a2
+trace	BISPSRB 2; NOP; NOP	7ca302a2a2
+trace-svc	BISPSRB 2; SVC	7ca302e2
+trace-copy	BISPSRB 2; MOVSB; NOP	7ca3020e0000a2
+rett	RETT 4	4204
+reti	RETI	52
+setcfg	SETCFG [I, F]; NOP	0e8b01a2
+deferred	MOVD R0, TOS; MOVD TOS, R1	d70557b8

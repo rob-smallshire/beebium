@@ -12,10 +12,13 @@
 
 
 // The bus model and the clocks table against ns32k-probe's timing oracle: 2,837 loops that ran on a
-// real NS32016 with an NS32081, replayed here from the events that the probes' own programs gave.
+// real NS32016 with an NS32081, replayed here from the events that the probes' own programs gave. Then
+// the same programs on the core itself.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <sstream>
@@ -25,6 +28,7 @@
 #include <vector>
 
 #include "Data.hpp"
+#include "Machine.hpp"
 #include "Replay.hpp"
 
 using namespace ns32k;
@@ -181,6 +185,29 @@ Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeas
     return result;
 }
 
+std::string describe(const Step& step) {
+    // The Python gives 4 where the mnemonic has no length to choose, and no time depends on it.
+    const bool has_length = name(step.operation).find('i') != std::string_view::npos;
+    std::ostringstream out;
+    out << name(step.operation) << std::hex << " at " << step.address << " basic " << int{step.basic} << " size "
+        << (has_length ? int{step.size} : 0) << " float " << int{step.float_size} << " taken " << step.taken << " next "
+        << step.next_address;
+    for (size_t k = 0; k < step.operand_count; ++k) {
+        const Operand& operand = step.operands[k];
+        out << "; " << static_cast<int>(operand.mode) << "/" << static_cast<int>(operand.access) << " size "
+            << int{operand.size} << " scale " << int{operand.scale};
+        if (operand.in_memory()) out << " at " << (operand.address & kAddressMask);
+        for (const uint8_t size : operand.displacement_sizes) out << " +" << int{size};
+        for (size_t j = 0; j < operand.pointer_count; ++j) out << " @" << operand.pointers[j];
+    }
+    for (size_t k = 0; k < step.implied_count; ++k) out << "; implied " << int{step.implied[k]};
+    for (size_t k = 0; k < step.access_count; ++k) {
+        const ImpliedAccess& access = step.accesses[k];
+        out << (access.is_write ? "; write " : "; read ") << access.address << "/" << int{access.size};
+    }
+    return out.str();
+}
+
 void compare(const BoardTiming& board, Passes Loop::* expected, const char* column) {
     int unmeasured = 0;
     size_t compared = 0;
@@ -212,4 +239,80 @@ TEST_CASE("ns32016_timing: every oracle loop replays to the clock without refres
 // No such board was measured, and the published table has no column for one: this is the Python's word.
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock with a wait state", "[timing]") {
     compare(BoardTiming{64, 1}, &Loop::waiting, nullptr);
+}
+
+// The programs on the core, as ns32k_probe.timing.kernels runs them on its interpreter: every loop in
+// order, since they share two buffers, for four passes. At each instruction the core's clock must be that
+// of the Replay of what it did. What it did on the third pass must be what the oracle was made from, and
+// take as long.
+TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]") {
+    constexpr int kPasses = 4;
+    const auto hex = [](const Row& row, const std::string& column) {
+        return static_cast<uint32_t>(std::stoul(row.at(column), nullptr, 16));
+    };
+    const BoardTiming board = GENERATE(kAcorn32016Board, kIdealBoard, BoardTiming{64, 1});
+    INFO("refresh " << board.refresh_count << ", wait states " << board.bus_extra);
+    const auto rows = read_table("timing-rows.tsv");
+    int compared = 0, skipped = 0, unmeasured = 0;
+    for (const Row& program : read_table("timing-programs.tsv")) {
+        const std::string& probe = program.at("probe");
+        // Without the FPU, what its loops leave in the buffers is missing, and CMPS stops elsewhere.
+        bool is_memory_right = true;
+        TestMemory memory;
+        memory.load(hex(program, "origin"), read_bytes("timing" + probe + ".bin"));
+        for (const Row& row : rows) {
+            if (row.at("probe") != probe) continue;
+            if (!NS32016_TEST_FPU && row.at("fpu") == "1") {
+                is_memory_right = false;
+                continue;
+            }
+            INFO("PROBE" << probe << " row " << row.at("row"));
+            Cpu cpu(memory, board);
+            Step step;
+            cpu.record_to(&step);
+            cpu.set(Register::CFG, 2);
+            cpu.set(Register::SP0, hex(program, "stack"));
+            for (size_t n = 0; n < 7; ++n) {
+                cpu.set(static_cast<Register>(n), hex(row, "r" + std::to_string(n)));
+            }
+            for (size_t n = 0; n < 8; ++n) {
+                cpu.set(static_cast<Register>(static_cast<size_t>(Register::F0) + n), hex(row, "f" + std::to_string(n)));
+            }
+            memory.poke(hex(program, "counter"), 4, kPasses);
+            cpu.set(Register::PC, hex(row, "start"));
+            Replay chip(board, hex(row, "start"));
+            int pass = 0;
+            Loop actual;
+            for (int steps = 0; cpu.get(Register::PC) != hex(program, "end"); ++steps) {
+                REQUIRE(steps < 10000);
+                if (cpu.get(Register::PC) == hex(row, "loop")) ++pass;
+                StepStatus status;
+                do status = cpu.step(kNoDeadline);
+                while (status == StepStatus::BetweenElements);
+                REQUIRE(status == StepStatus::Completed);
+                chip.run(step);
+                INFO(describe(step));
+                REQUIRE(cpu.clock() == chip.time());
+                if (pass == kPasses / 2 + 1) actual.steps.push_back(step);
+            }
+            const auto compares = [](const Step& done) { return done.operation == Operation::CMPSi; };
+            if (!is_memory_right && std::any_of(actual.steps.begin(), actual.steps.end(), compares)) {
+                ++skipped;
+                continue;
+            }
+            const Loop& wanted = loops().at({probe, row.at("row")});
+            REQUIRE(actual.steps.size() == wanted.steps.size());
+            for (size_t k = 0; k < wanted.steps.size(); ++k) {
+                REQUIRE(describe(actual.steps[k]) == describe(wanted.steps[k]));
+            }
+            const Passes time = replay(actual, kAcorn32016Board, wanted.acorn.count, unmeasured);
+            CHECK(time.start == wanted.acorn.start);
+            CHECK(time.end == wanted.acorn.end);
+            CHECK(cpu.unmeasured_paths().empty());
+            ++compared;
+        }
+    }
+    CHECK(compared + skipped == (NS32016_TEST_FPU ? 2837 : 1865));
+    CHECK(skipped == (NS32016_TEST_FPU ? 0 : 14));
+    CHECK(unmeasured == 0);
 }

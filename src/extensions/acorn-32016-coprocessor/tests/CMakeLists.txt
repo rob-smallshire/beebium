@@ -2,7 +2,9 @@
 add_executable(test_ns32016_core
     Replay.cpp
     test_ns32016_decoder.cpp
+    test_ns32016_deferral.cpp
     test_ns32016_instructions.cpp
+    test_ns32016_interrupts.cpp
     test_ns32016_probes.cpp
     test_ns32016_timing_oracle.cpp
 )
