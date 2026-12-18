@@ -633,6 +633,31 @@ optimised until the plugin is measured on the Raspberry Pi 5 with
 `tools/perf/profile_server.py`; if that asks for it, the Step copy goes
 first, and a decode cache must handle writes to code.
 
+### The plugin on the Raspberry Pi 5 (19 December 2026)
+
+Branch at 95d20e5c, Release build as the Pi runner builds, headless, Model
+B+ host, 60 s windows, real time held in every case (achieved 1.000x, no
+skipped ticks):
+
+| Configuration | Server CPU | Emulation thread | Ceiling (at 10x) |
+|---|---|---|---|
+| Model B+ alone, BASIC prompt | 40.8 % | 34.6 % | 3.76x |
+| B+ with the 32016 idle at Pandora's prompt | 51.7 % | 46.6 % | 2.18x |
+| B+ with the 32016 busy (ADDD/MULD loop) | 47.5 % | 41.7 % | 2.81x |
+| B+ with the 65C102 idle at BASIC | 46.9 % | 41.3 % | 2.77x |
+
+The 32016 at its prompt costs about twice what the 65C102 costs over the
+bare host, and the busy loop is cheaper than the idle prompt: Pandora's
+polling loop is short instructions fetched one after another, MULD is a long
+instruction with few fetches, so the cost is fetch and decode per bus cycle,
+not arithmetic. The plugin is 15 % of all samples busy and 34 % idle at
+10x; `Board::fetch_byte` alone is 25 to 30 % of the plugin's samples (a
+byte-at-a-time fetch path under `Bus::prefetch_until`), then decode,
+`sample_interrupts`, `Bus::take`. Decision: ship as is; the Pi holds real
+time with about 2x headroom. The first optimisation, if one is ever wanted,
+is the fetch path (a word fetch from the board and the decode cache), not
+the Step copy the core-alone profile suggested.
+
 ## 5b. Phase 6 results so far (19 December 2026)
 
 - **PROBE** (build 614A46EE, rebuilt from ns32k-probe commit 206ce43 and
