@@ -303,8 +303,10 @@ family needs more, segment registers say, add the role to
 agreed way roles grow.
 
 Client-side disassembly is per family and lives in the clients. The Python
-client ships a 6502 disassembler; a new family brings its own when someone
-wants one, and nothing else depends on it.
+client ships a 6502 disassembler and an NS32016 one, and
+`beebium.client.disassemble.disassembler_for(family)` chooses between them by
+the descriptor's family. A new family brings its own when someone wants one,
+and adds it to the table there; nothing else depends on it.
 
 ## 6. The CPU core
 

@@ -22,9 +22,18 @@ Usage::
     # Disassemble raw bytes at a given start address
     for line in disassemble(data, start=0xF800, length=32):
         print(line)
+
+Other CPU families have disassemblers of their own, called in the same way.
+:func:`disassembler_for` gives the one for a CPU, by the family in its descriptor::
+
+    disassemble = disassembler_for(bbc.cpu.descriptor.family)
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
+
+from beebium.client import disassemble_ns32016
 
 # Opcode table: opcode -> (mnemonic_template, byte_count).
 #
@@ -289,3 +298,22 @@ def disassemble(data: bytes | list[int], start: int = 0, length: int | None = No
         lines.append(f"${addr:04X}: {raw:<8s}  {detail}")
         offset += size
     return lines
+
+
+_DISASSEMBLERS: dict[str, Callable[..., list[str]]] = {
+    "6502": disassemble,
+    "ns32016": disassemble_ns32016.disassemble,
+}
+
+
+def disassembler_for(family: str) -> Callable[..., list[str]]:
+    """The disassembler for a CPU family, as ``bbc.cpu.descriptor.family`` names it.
+
+    Raises:
+        ValueError: If there is no disassembler for the family.
+    """
+    try:
+        return _DISASSEMBLERS[family]
+    except KeyError:
+        known = ", ".join(sorted(_DISASSEMBLERS))
+        raise ValueError(f"No disassembler for the CPU family {family!r}. There are some for: {known}.") from None

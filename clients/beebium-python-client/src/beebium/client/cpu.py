@@ -15,8 +15,8 @@
 The CPU describes its own registers and interrupt signals, so this layer names
 no CPU family. ``cpu.registers`` is an ordered mapping of register name to
 value, also reachable as lowercase attributes (``regs.a``, ``regs.pc``, and a
-Z80's ``regs.hl``), built from ``cpu.descriptor``. The disassembler stays
-6502-only; only the register model is family-agnostic.
+Z80's ``regs.hl``), built from ``cpu.descriptor``. A disassembler
+is chosen by ``cpu.descriptor.family``: see :func:`beebium.client.disassemble.disassembler_for`.
 """
 
 from __future__ import annotations

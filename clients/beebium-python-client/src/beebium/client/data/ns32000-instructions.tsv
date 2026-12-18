@@ -1,0 +1,194 @@
+# Copied from ns32000-guide, data/instructions.tsv, at commit 9e151fffc3ea6f0c98568f5e653fd7177a85de15.
+# Below this notice the file is unchanged. It is under this licence:
+#
+# MIT License
+#
+# Copyright (c) 2026 Robert Smallshire and contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
+# NS32000 instruction table: the normative data behind 03-instructions.md.
+#
+# One row per instruction family. Columns are tab-separated:
+#   mnemonic  ISR generic mnemonic; lower-case i, f or cond mark a suffix chosen by the programmer.
+#   format    Instruction format number, as numbered in the CPU datasheets' Appendix A (32C032DS 61-64).
+#   suffixes  Allowed values of each suffix: i=BWD, i=BW, f=FL, cond, or - for none.
+#   encoding  Basic Instruction fields, most significant bit first. A token is either literal bits
+#             or name:width. The name is an operand name from the operands column, or i, f, or one of
+#             the special fields described in 02-encoding.md. A name of the form operand.part is a
+#             further field of that operand, whose meaning its kind defines: cfglist.de, the DE bit
+#             of the NS32CG160's SETCFG; options.da and options.ns, the BB instructions' options.
+#             The basic instruction is stored least significant byte first.
+#   operands  The operands in assembly-language order: name:kind[:access]. Kinds:
+#               gen          general operand; access class and length follow, e.g. read.i
+#               reg          3-bit register field (R0-R7)
+#               quick        4-bit signed immediate, -8..7
+#               short.KIND   4-bit field: cond, procreg, mmureg or cfglist
+#               short.options  3-bit string-option field (UW, B); the T bit is part of the opcode
+#               short.cinv   3-bit CINV option field (A, I, D)
+#               opts.bb      BB graphics options, in the parts .da (DA) and .ns (inverted source)
+#               bit          1-bit field written 0 or 1 (TBITS)
+#               disp         displacement extension (signed), appended after addressing extensions
+#               disp.pc      displacement extension holding a PC-relative branch target
+#               disp.KIND    displacement holding an encoded value: movm (length), cxp (link index)
+#               imm.KIND     one implied immediate byte: reglist.save, reglist.restore, offlen
+#             Implied disp and imm operands are appended in the order listed, after all addressing
+#             extensions (ISR 4-14).
+#   since     The earliest processor or slave that defines the instruction: 32016 (with 32081
+#             FPU and 32082 MMU), or 32332, 32532, 32381, 32580; or an embedded part's own
+#             extension: 32CG16 (graphics), 32CG160 (SETCFG DE), 32GX320 (format 18). Which
+#             instructions a part removes is part of its processor set (README.md), not this table.
+#   isr       Printed page of the definition in the 1984 ISR, or of ISM21 for later instructions;
+#             for instructions in neither, a datasheet citation such as "32532DS pdf 23".
+#
+# Sources: ISR chapter 5; formats from 32C032DS and 32532DS Appendix A. Cross-checked by
+# tools/spec/crosscheck.py against both ISR extractions, GNU binutils 2.17 and National's GENIX
+# assembler mnemonic table.
+mnemonic	format	suffixes	encoding	operands	since	isr
+Bcond	0	cond	cond:4 1010	dest:disp.pc	32016	5-27
+BR	0	-	1110 1010	dest:disp.pc	32016	5-33
+BSR	1	-	0000 0010	dest:disp.pc	32016	5-34
+RET	1	-	0001 0010	constant:disp	32016	5-128
+CXP	1	-	0010 0010	index:disp.cxp	32016	5-50
+RXP	1	-	0011 0010	constant:disp	32016	5-138
+RETT	1	-	0100 0010	constant:disp	32016	5-132
+RETI	1	-	0101 0010		32016	5-130
+SAVE	1	-	0110 0010	reglist:imm.reglist.save	32016	5-142
+RESTORE	1	-	0111 0010	reglist:imm.reglist.restore	32016	5-126
+ENTER	1	-	1000 0010	reglist:imm.reglist.save,constant:disp	32016	5-60
+EXIT	1	-	1001 0010	reglist:imm.reglist.restore	32016	5-62
+NOP	1	-	1010 0010		32016	5-119
+WAIT	1	-	1011 0010		32016	5-168
+DIA	1	-	1100 0010		32016	5-56
+FLAG	1	-	1101 0010		32016	5-70
+SVC	1	-	1110 0010		32016	5-163
+BPT	1	-	1111 0010		32016	5-32
+ADDQi	2	i=BWD	dest:5 src:4 000 11 i:2	src:quick,dest:gen:rmw.i	32016	5-21
+CMPQi	2	i=BWD	src2:5 src1:4 001 11 i:2	src1:quick,src2:gen:read.i	32016	5-44
+SPRi	2	i=BWD	dest:5 procreg:4 010 11 i:2	procreg:short.procreg,dest:gen:write.i	32016	5-153
+Scondi	2	cond i=BWD	dest:5 cond:4 011 11 i:2	dest:gen:write.i	32016	5-140
+ACBi	2	i=BWD	index:5 inc:4 100 11 i:2	inc:quick,index:gen:rmw.i,dest:disp.pc	32016	5-11
+MOVQi	2	i=BWD	dest:5 src:4 101 11 i:2	src:quick,dest:gen:write.i	32016	5-103
+LPRi	2	i=BWD	src:5 procreg:4 110 11 i:2	procreg:short.procreg,src:gen:read.i	32016	5-86
+CXPD	3	-	desc:5 0000 11111 11	desc:gen:addr	32016	5-53
+BICPSRi	3	i=BW	src:5 0010 11111 i:2	src:gen:read.i	32016	5-30
+JUMP	3	-	dest:5 0100 11111 11	dest:gen:addr	32016	5-82
+BISPSRi	3	i=BW	src:5 0110 11111 i:2	src:gen:read.i	32016	5-31
+ADJSPi	3	i=BWD	src:5 1010 11111 i:2	src:gen:read.i	32016	5-23
+JSR	3	-	dest:5 1100 11111 11	dest:gen:addr	32016	5-81
+CASEi	3	i=BWD	src:5 1110 11111 i:2	src:gen:read.i	32016	5-35
+ADDi	4	i=BWD	src:5 dest:5 0000 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-15
+CMPi	4	i=BWD	src1:5 src2:5 0001 i:2	src1:gen:read.i,src2:gen:read.i	32016	5-41
+BICi	4	i=BWD	src:5 dest:5 0010 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-29
+ADDCi	4	i=BWD	src:5 dest:5 0100 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-17
+MOVi	4	i=BWD	src:5 dest:5 0101 i:2	src:gen:read.i,dest:gen:write.i	32016	5-96
+ORi	4	i=BWD	src:5 dest:5 0110 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-121
+SUBi	4	i=BWD	src:5 dest:5 1000 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-157
+ADDR	4	-	src:5 dest:5 1001 11	src:gen:addr,dest:gen:write.D	32016	5-22
+ANDi	4	i=BWD	src:5 dest:5 1010 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-24
+SUBCi	4	i=BWD	src:5 dest:5 1100 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-159
+TBITi	4	i=BWD	offset:5 base:5 1101 i:2	offset:gen:read.i,base:gen:regaddr	32016	5-164
+XORi	4	i=BWD	src:5 dest:5 1110 i:2	src:gen:read.i,dest:gen:rmw.i	32016	5-170
+MOVSi	5	i=BWD	00000 options:3 0 0 0000 i:2 0000 1110	options:short.options	32016	5-104
+MOVST	5	-	00000 options:3 1 0 0000 00 0000 1110	options:short.options	32016	5-104
+CMPSi	5	i=BWD	00000 options:3 0 0 0001 i:2 0000 1110	options:short.options	32016	5-45
+CMPST	5	-	00000 options:3 1 0 0001 00 0000 1110	options:short.options	32016	5-45
+SETCFG	5	-	00000 cfglist:4 0 0010 11 0000 1110	cfglist:short.cfglist	32016	5-146
+SKPSi	5	i=BWD	00000 options:3 0 0 0011 i:2 0000 1110	options:short.options	32016	5-149
+SKPST	5	-	00000 options:3 1 0 0011 00 0000 1110	options:short.options	32016	5-149
+SETCFG	5	-	cfglist.de:1 0000 cfglist:4 0 0010 11 0000 1110	cfglist:short.cfglist	32CG160	32CG160DS pdf 87
+BBAND	5	-	000000 options.da:1 1 options.ns:1 0 1010 11 0000 1110	options:opts.bb	32CG16	32CG160DS pdf 27
+BBOR	5	-	000000 options.da:1 0 options.ns:1 0 0110 01 0000 1110	options:opts.bb	32CG16	32CG160DS pdf 27
+BBXOR	5	-	000000 options.da:1 0 options.ns:1 0 1110 01 0000 1110	options:opts.bb	32CG16	32CG160DS pdf 27
+BBSTOD	5	-	000000 options.da:1 0 options.ns:1 0 0100 01 0000 1110	options:opts.bb	32CG16	32CG160DS pdf 27
+BBFOR	5	-	0000000000 1100 01 0000 1110		32CG16	32CG160DS pdf 27
+BITWT	5	-	0000000000 1000 01 0000 1110		32CG16	32CG160DS pdf 27
+EXTBLT	5	-	0000000000 0101 11 0000 1110		32CG16	32CG160DS pdf 28
+MOVMPi	5	i=BWD	0000000000 0111 i:2 0000 1110		32CG16	32CG160DS pdf 28
+TBITS	5	-	00000000 polarity:1 0 1001 11 0000 1110	polarity:bit	32CG16	32CG160DS pdf 28
+SBITS	5	-	0000000000 1101 11 0000 1110		32CG16	32CG160DS pdf 29
+SBITPS	5	-	0000000000 1011 11 0000 1110		32CG16	32CG160DS pdf 29
+ROTi	6	i=BWD	count:5 dest:5 0000 i:2 0100 1110	count:gen:read.B,dest:gen:rmw.i	32016	5-134
+ASHi	6	i=BWD	count:5 dest:5 0001 i:2 0100 1110	count:gen:read.B,dest:gen:rmw.i	32016	5-25
+CBITi	6	i=BWD	offset:5 base:5 0010 i:2 0100 1110	offset:gen:read.i,base:gen:regaddr	32016	5-36
+CBITIi	6	i=BWD	offset:5 base:5 0011 i:2 0100 1110	offset:gen:read.i,base:gen:regaddr	32016	5-36
+LSHi	6	i=BWD	count:5 dest:5 0101 i:2 0100 1110	count:gen:read.B,dest:gen:rmw.i	32016	5-88
+SBITi	6	i=BWD	offset:5 base:5 0110 i:2 0100 1110	offset:gen:read.i,base:gen:regaddr	32016	5-144
+SBITIi	6	i=BWD	offset:5 base:5 0111 i:2 0100 1110	offset:gen:read.i,base:gen:regaddr	32016	5-144
+NEGi	6	i=BWD	src:5 dest:5 1000 i:2 0100 1110	src:gen:read.i,dest:gen:write.i	32016	5-117
+NOTi	6	i=BWD	src:5 dest:5 1001 i:2 0100 1110	src:gen:read.i,dest:gen:write.i	32016	5-120
+SUBPi	6	i=BWD	src:5 dest:5 1011 i:2 0100 1110	src:gen:read.i,dest:gen:rmw.i	32016	5-161
+ABSi	6	i=BWD	src:5 dest:5 1100 i:2 0100 1110	src:gen:read.i,dest:gen:write.i	32016	5-9
+COMi	6	i=BWD	src:5 dest:5 1101 i:2 0100 1110	src:gen:read.i,dest:gen:write.i	32016	5-48
+IBITi	6	i=BWD	offset:5 base:5 1110 i:2 0100 1110	offset:gen:read.i,base:gen:regaddr	32016	5-73
+ADDPi	6	i=BWD	src:5 dest:5 1111 i:2 0100 1110	src:gen:read.i,dest:gen:rmw.i	32016	5-19
+MOVMi	7	i=BWD	block1:5 block2:5 0000 i:2 1100 1110	block1:gen:addr,block2:gen:addr,length:disp.movm	32016	5-102
+CMPMi	7	i=BWD	block1:5 block2:5 0001 i:2 1100 1110	block1:gen:addr,block2:gen:addr,length:disp.movm	32016	5-42
+INSSi	7	i=BWD	src:5 base:5 0010 i:2 1100 1110	src:gen:read.i,base:gen:regaddr,offset+length:imm.offlen	32016	5-79
+EXTSi	7	i=BWD	base:5 dest:5 0011 i:2 1100 1110	base:gen:regaddr,dest:gen:write.i,offset+length:imm.offlen	32016	5-66
+MOVXBW	7	-	src:5 dest:5 0100 00 1100 1110	src:gen:read.B,dest:gen:write.W	32016	5-109
+MOVZBW	7	-	src:5 dest:5 0101 00 1100 1110	src:gen:read.B,dest:gen:write.W	32016	5-111
+MOVZiD	7	i=BW	src:5 dest:5 0110 i:2 1100 1110	src:gen:read.i,dest:gen:write.D	32016	5-111
+MOVXiD	7	i=BW	src:5 dest:5 0111 i:2 1100 1110	src:gen:read.i,dest:gen:write.D	32016	5-109
+MULi	7	i=BWD	src:5 dest:5 1000 i:2 1100 1110	src:gen:read.i,dest:gen:rmw.i	32016	5-115
+MEIi	7	i=BWD	src:5 dest:5 1001 i:2 1100 1110	src:gen:read.i,dest:gen:rmw.2i	32016	5-91
+DEIi	7	i=BWD	src:5 dest:5 1011 i:2 1100 1110	src:gen:read.i,dest:gen:rmw.2i	32016	5-55
+QUOi	7	i=BWD	src:5 dest:5 1100 i:2 1100 1110	src:gen:read.i,dest:gen:rmw.i	32016	5-122
+REMi	7	i=BWD	src:5 dest:5 1101 i:2 1100 1110	src:gen:read.i,dest:gen:rmw.i	32016	5-124
+MODi	7	i=BWD	src:5 dest:5 1110 i:2 1100 1110	src:gen:read.i,dest:gen:rmw.i	32016	5-93
+DIVi	7	i=BWD	src:5 dest:5 1111 i:2 1100 1110	src:gen:read.i,dest:gen:rmw.i	32016	5-59
+EXTi	8	i=BWD	base:5 dest:5 offset:3 0 i:2 00 101110	offset:reg,base:gen:regaddr,dest:gen:write.i,length:disp	32016	5-64
+CVTP	8	-	base:5 dest:5 offset:3 0 11 01 101110	offset:reg,base:gen:addr,dest:gen:write.D	32016	5-49
+INSi	8	i=BWD	src:5 base:5 offset:3 0 i:2 10 101110	offset:reg,src:gen:read.i,base:gen:regaddr,length:disp	32016	5-77
+CHECKi	8	i=BWD	bounds:5 src:5 dest:3 0 i:2 11 101110	dest:reg,bounds:gen:addr,src:gen:read.i	32016	5-38
+INDEXi	8	i=BWD	length:5 index:5 accum:3 1 i:2 00 101110	accum:reg,length:gen:read.i,index:gen:read.i	32016	5-75
+FFSi	8	i=BWD	base:5 offset:5 000 1 i:2 01 101110	base:gen:read.i,offset:gen:rmw.B	32016	5-68
+MOVSUi	8	i=BWD	src:5 dest:5 001 1 i:2 10 101110	src:gen:addr,dest:gen:addr	32016	5-107
+MOVUSi	8	i=BWD	src:5 dest:5 011 1 i:2 10 101110	src:gen:addr,dest:gen:addr	32016	5-108
+MOVif	9	i=BWD f=FL	src:5 dest:5 000 f:1 i:2 0011 1110	src:gen:read.i,dest:gen:write.f	32016	5-97
+LFSR	9	-	src:5 00000 001 1 11 0011 1110	src:gen:read.D	32016	5-83
+MOVLF	9	-	src:5 dest:5 010 1 10 0011 1110	src:gen:read.L,dest:gen:write.F	32016	5-100
+MOVFL	9	-	src:5 dest:5 011 0 11 0011 1110	src:gen:read.F,dest:gen:write.L	32016	5-99
+ROUNDfi	9	f=FL i=BWD	src:5 dest:5 100 f:1 i:2 0011 1110	src:gen:read.f,dest:gen:write.i	32016	5-136
+TRUNCfi	9	f=FL i=BWD	src:5 dest:5 101 f:1 i:2 0011 1110	src:gen:read.f,dest:gen:write.i	32016	5-166
+SFSR	9	-	00000 dest:5 110 1 11 0011 1110	dest:gen:write.D	32016	5-148
+FLOORfi	9	f=FL i=BWD	src:5 dest:5 111 f:1 i:2 0011 1110	src:gen:read.f,dest:gen:write.i	32016	5-71
+ADDf	11	f=FL	src:5 dest:5 0000 0 f:1 1011 1110	src:gen:read.f,dest:gen:rmw.f	32016	5-13
+MOVf	11	f=FL	src:5 dest:5 0001 0 f:1 1011 1110	src:gen:read.f,dest:gen:write.f	32016	5-95
+CMPf	11	f=FL	src1:5 src2:5 0010 0 f:1 1011 1110	src1:gen:read.f,src2:gen:read.f	32016	5-40
+SUBf	11	f=FL	src:5 dest:5 0100 0 f:1 1011 1110	src:gen:read.f,dest:gen:rmw.f	32016	5-155
+NEGf	11	f=FL	src:5 dest:5 0101 0 f:1 1011 1110	src:gen:read.f,dest:gen:write.f	32016	5-116
+DIVf	11	f=FL	src:5 dest:5 1000 0 f:1 1011 1110	src:gen:read.f,dest:gen:rmw.f	32016	5-57
+MULf	11	f=FL	src:5 dest:5 1100 0 f:1 1011 1110	src:gen:read.f,dest:gen:rmw.f	32016	5-113
+ABSf	11	f=FL	src:5 dest:5 1101 0 f:1 1011 1110	src:gen:read.f,dest:gen:write.f	32016	5-8
+POLYf	12	f=FL	src1:5 src2:5 0010 0 f:1 1111 1110	src1:gen:read.f,src2:gen:read.f	32381	5-124
+DOTf	12	f=FL	src1:5 src2:5 0011 0 f:1 1111 1110	src1:gen:read.f,src2:gen:read.f	32381	5-61
+SCALBf	12	f=FL	src:5 dest:5 0100 0 f:1 1111 1110	src:gen:read.f,dest:gen:rmw.f	32381	5-149
+LOGBf	12	f=FL	src:5 dest:5 0101 0 f:1 1111 1110	src:gen:read.f,dest:gen:write.f	32381	5-88
+SQRTf	12	f=FL	src:5 dest:5 0001 0 f:1 1111 1110	src:gen:read.f,dest:gen:write.f	32580	32532DS pdf 23
+MACf	12	f=FL	src1:5 src2:5 1010 0 f:1 1111 1110	src1:gen:read.f,src2:gen:read.f	32580	32532DS pdf 23
+RDVAL	14	-	loc:5 0000 0 0000 11 0001 1110	loc:gen:addr	32016	5-123
+WRVAL	14	-	loc:5 0000 0 0001 11 0001 1110	loc:gen:addr	32016	5-169
+LMR	14	-	src:5 mmureg:4 0 0010 11 0001 1110	mmureg:short.mmureg,src:gen:read.D	32016	5-84
+SMR	14	-	dest:5 mmureg:4 0 0011 11 0001 1110	mmureg:short.mmureg,dest:gen:write.D	32016	5-151
+CINV	14	-	src:5 0 options:3 0 1001 11 0001 1110	options:short.cinv,src:gen:read.D	32532	5-40
+MULWD	18	-	src:5 dest:5 0000 11 1000 1110	src:gen:read.W,dest:gen:rmw.D	32GX320	32GX320DS pdf 103
+CMULD	18	-	src1:5 src2:5 0001 11 1000 1110	src1:gen:read.D,src2:gen:read.D	32GX320	32GX320DS pdf 103
+CMACD	18	-	src1:5 src2:5 0010 11 1000 1110	src1:gen:read.D,src2:gen:read.D	32GX320	32GX320DS pdf 104
+MACTD	18	-	src1:5 src2:5 0011 11 1000 1110	src1:gen:read.D,src2:gen:read.D	32GX320	32GX320DS pdf 104

@@ -322,5 +322,27 @@ And when you are done:
 - With a Tube coprocessor fitted, `bbc.coprocessor()` yields a second client
   whose `debugger` and `memory` are the coprocessor's, and
   `stop_counterpart=True` on a breakpoint stops both sides together.
+- `disassemble` is for the 6502 family. `disassembler_for` gives the one for
+  any CPU that has one. This is the Acorn 32016 Co-Processor at Pandora's `*`
+  prompt, waiting for a key:
+
+  ```python
+  >>> from beebium.client.disassemble import disassembler_for
+  >>> with bbc.coprocessor() as copro:
+  ...     copro.debugger.stop()
+  ...     disassemble = disassembler_for(copro.cpu.descriptor.family)
+  ...     pc = copro.cpu.pc
+  ...     print("\n".join(disassemble(copro.memory.address.peek[pc:pc + 12], start=pc)))
+  ...
+  $F00A20: 1C A8 74                 CMPQB 0, @-12  ; H'FFFFF4
+  $F00A23: 7A 7D                    BLE *-3  ; H'F00A20
+  $F00A25: 14 A8 76                 MOVB @-10, R0  ; H'FFFFF6
+  $F00A28: 1C 00                    CMPQB 0, R0
+  $F00A2A: 7A 0C                    BLE *+12  ; H'F00A36
+  ```
+
+  The NS32016 is shown in National's syntax, so the panasm assembler takes the
+  text to the right of the bytes back to the same bytes. `*+12` is 12 bytes on
+  from the instruction, and the comment gives the address.
 - For scripted, repeatable debugging the same calls work under pytest. The
   Python client's README and `readme/snippets/` show the launch-and-test form.

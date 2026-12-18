@@ -148,7 +148,7 @@ ignore = ["UP046", "UP047"]
 # beside the tests. Classify them as local so they sort into their own group
 # after first-party beebium imports, rather than being mistaken for
 # third-party packages, which leaves the import order stable.
-known-local-folder = ["firetrack", "tube_test_helpers", "prestel_helpers", "_snippet_guard"]
+known-local-folder = ["firetrack", "tube_test_helpers", "prestel_helpers", "_snippet_guard", "ns32016_host", "ns32016_disassembly_vectors"]
 
 [tool.pyright]
 include = ["src", "examples"]
