@@ -37,6 +37,7 @@ BUNDLED_PANDORA = {
     "acorn-pandora_2_00.rom": "81460fc6b4596e0811afbed4a038ce84da30dd1d1ce6195ad3dee1091d626bbb",
 }
 DEFAULT_PANDORA = "acorn-pandora_2_00.rom"  # the measured board's ROM; the only one analysed.
+HOST_VARIANT = "model-b-plus"  # the shipped preset's host; any host with a filing system boots the banner.
 
 # Set by configure(), from conftest.py, before any test uses them.
 SERVER = ""
@@ -68,8 +69,13 @@ def sha256(path):
 
 
 def server(*arguments):
-    """Runs the server under test with the given subcommand and returns the finished process."""
-    return subprocess.run([SERVER, *arguments], capture_output=True, text=True, timeout=30)
+    """Runs the server under test with the given subcommand and returns the finished process. The
+    one multi-call executable needs the model as its first argument; a per-model link does not, so
+    prepend the host variant only when the executable is the bare beebium-server dispatcher."""
+    command = [SERVER]
+    if Path(SERVER).name in ("beebium-server", "beebium-server.exe"):
+        command.append(HOST_VARIANT)
+    return subprocess.run([*command, *arguments], capture_output=True, text=True, timeout=30)
 
 
 def extension_available():
@@ -101,5 +107,5 @@ def tube_args(*settings):
 
 
 def launch(extra_args, **options):
-    return Beebium.launch(server=SERVER, extra_args=extra_args, startup_timeout=20.0,
-                          extra_env=SERVER_ENV, **options)
+    return Beebium.launch(server=SERVER, variant=HOST_VARIANT, extra_args=extra_args,
+                          startup_timeout=20.0, extra_env=SERVER_ENV, **options)

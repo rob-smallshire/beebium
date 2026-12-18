@@ -23,33 +23,33 @@ file(READ ${CMAKE_CURRENT_SOURCE_DIR}/manifest.json NS32016_MANIFEST)
 string(JSON NS32016_VERSION GET "${NS32016_MANIFEST}" version)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/manifest.json)
 
+# The NS32016 core (ns32k/): the chips, with no Beebium dependency. The core developer owns this
+# subdirectory and its CMakeLists, which defines the static library beebium_ns32k; the board and the
+# plugin link it. It lands from phase 2 on, so build it only once the subdirectory exists, keeping
+# this tree buildable in the meantime.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/ns32k/CMakeLists.txt)
+    add_subdirectory(ns32k)
+endif()
+
 # The board's own code (address decoding, the boot latch, the memory map, the options): a static
-# library the plugin and the board suite both link. It depends on beebium_core for TubeUla and on
-# ns32k/Bus.hpp's header-only interface, nothing more.
+# library the plugin and the board suite both link. It depends on beebium_core for TubeUla and, once
+# the core is present, on beebium_ns32k for the bus interface it implements.
 add_library(beebium_ext_ns32016_board STATIC
     Board.cpp
     Options.cpp
 )
 target_include_directories(beebium_ext_ns32016_board PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(beebium_ext_ns32016_board PUBLIC beebium_core)
+if(TARGET beebium_ns32k)
+    target_link_libraries(beebium_ext_ns32016_board PUBLIC beebium_ns32k)
+endif()
 target_compile_definitions(beebium_ext_ns32016_board PUBLIC NS32016_VERSION="${NS32016_VERSION}")
 set_target_properties(beebium_ext_ns32016_board PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The NS32016 core (ns32k/): the chips, with no Beebium dependency. The sources are the core
-# developer's and land from phase 2 on; build the library only once they exist, so this tree stays
-# buildable in the meantime.
-file(GLOB NS32016_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ns32k/*.cpp)
-if(NS32016_CORE_SOURCES)
-    add_library(beebium_ext_ns32016_core STATIC ${NS32016_CORE_SOURCES})
-    target_include_directories(beebium_ext_ns32016_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    set_target_properties(beebium_ext_ns32016_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_link_libraries(beebium_ext_ns32016_board PUBLIC beebium_ext_ns32016_core)
-endif()
-
 # The beebium/ Tube side (Tube32016, Debug32016, Extension): the plugin as Beebium sees it. It needs
-# the core, so build the shared plugin only once both the core and these sources exist.
+# the core, so build the shared plugin only once both the core library and these sources exist.
 file(GLOB NS32016_BEEBIUM_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/beebium/*.cpp)
-if(BEEBIUM_BUILD_SERVICE AND NS32016_CORE_SOURCES AND NS32016_BEEBIUM_SOURCES
+if(BEEBIUM_BUILD_SERVICE AND TARGET beebium_ns32k AND NS32016_BEEBIUM_SOURCES
         AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/plugin_entry.cpp)
     add_library(beebium_ext_ns32016 STATIC ${NS32016_BEEBIUM_SOURCES})
     target_include_directories(beebium_ext_ns32016 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -72,6 +72,13 @@ endif()
 # rule against ns32k::Bus (tagged pending until the core's Bus implementation lands). One executable,
 # registered with ctest as ns32016_board.
 if(BEEBIUM_BUILD_TESTS)
+    # The core's own suites (test_ns32016_core, test_ns32016_pending) live in tests/CMakeLists.txt,
+    # the core developer's; it registers them with ctest itself through catch_discover_tests. Add it
+    # once it exists so the two suites build and run beside the board suite below.
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt)
+        add_subdirectory(tests)
+    endif()
+
     file(GLOB NS32016_BOARD_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/board/*.cpp)
     add_executable(test_ns32016_board ${NS32016_BOARD_TEST_SOURCES})
     target_link_libraries(test_ns32016_board PRIVATE beebium_ext_ns32016_board Catch2::Catch2WithMain)

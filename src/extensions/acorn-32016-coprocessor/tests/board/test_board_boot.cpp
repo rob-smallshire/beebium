@@ -80,8 +80,10 @@ TEST_CASE("RAM is off while booting, so a first write there is not stored", "[bo
 
     REQUIRE(board.booting());
     // A write aimed at RAM during the boot overlay is decoded while RAM is still off, so it is not
-    // stored; it does clear the latch. (Pandora never does this; the hardware never settled it,
-    // and the overlay-faithful choice is taken [I].)
+    // stored; it does clear the latch. Whether the real board stores such a first write is not
+    // known (acorn-32016-coprocessor.md section 11); Pandora never does one (its first write is to
+    // F90000), so nothing depends on it, and the overlay-faithful choice is taken [UNKNOWN]. This
+    // test names the undecided case so a later hardware answer can change it in one place.
     board.write(write_cycle(0x000040), 0x7B);
     CHECK_FALSE(board.booting());
     CHECK(board.peek(0x000040) == 0x00);  // nothing stored.

@@ -1,0 +1,189 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+// Debug32016 (Debug32016.hpp): the debugger's link to the NS32016.
+
+#include "Debug32016.hpp"
+
+#include <beebium/MemoryRegion.hpp>
+
+#include <stdexcept>
+#include <string>
+
+namespace {
+using beebium::cpu::RegisterRole;
+
+// The debugger's memory regions, at the CPU's own addresses (one copy of each, though the board
+// repeats them): RAM from 0, the links at F90000, the Tube's 16 bytes at FFFFF0, the ROM at F00000.
+constexpr uint32_t kRomBase = 0xF00000, kLinksBase = 0xF90000, kTubeBase = 0xFFFFF0, kTubeBytes = 16;
+
+RegisterRole role_of(ns32k::Register id) {
+    switch (id) {
+        case ns32k::Register::PC: return RegisterRole::ProgramCounter;
+        case ns32k::Register::SP: return RegisterRole::StackPointer;
+        case ns32k::Register::PSR: return RegisterRole::Flags;
+        default: return RegisterRole::None;
+    }
+}
+
+// The PSR's flag names, bit 0 first (design 3.8: C T L - - F Z N U S P I), to the register's width.
+std::vector<std::string> psr_flags(uint8_t width_bits) {
+    std::vector<std::string> names(width_bits);
+    auto put = [&](uint32_t mask, const char* name) {
+        for (uint8_t bit = 0; bit < width_bits; ++bit) {
+            if (mask == (1u << bit)) names[bit] = name;
+        }
+    };
+    put(ns32k::psr::C, "C"); put(ns32k::psr::T, "T"); put(ns32k::psr::L, "L");
+    put(ns32k::psr::F, "F"); put(ns32k::psr::Z, "Z"); put(ns32k::psr::N, "N");
+    put(ns32k::psr::U, "U"); put(ns32k::psr::S, "S"); put(ns32k::psr::P, "P");
+    put(ns32k::psr::I, "I");
+    return names;
+}
+
+beebium::cpu::CpuDescriptor describe() {
+    beebium::cpu::CpuDescriptor d;
+    d.family = "ns32016";
+    d.address_bits = 24;
+    d.little_endian = true;
+    for (const ns32k::RegisterInfo& info : ns32k::registers()) {
+        beebium::cpu::RegisterDescriptor reg;
+        reg.name = std::string(info.name);
+        reg.width_bits = info.width_bits;
+        reg.role = role_of(info.id);
+        if (info.id == ns32k::Register::PSR) reg.flag_names = psr_flags(info.width_bits);
+        d.registers.push_back(std::move(reg));
+    }
+    d.signals = {"INT", "NMI"};
+    return d;
+}
+
+}  // namespace
+
+const beebium::cpu::CpuDescriptor& Debug32016::cpu_descriptor() const {
+    static const beebium::cpu::CpuDescriptor d = describe();
+    return d;
+}
+
+uint64_t Debug32016::register_value(size_t index) const {
+    const auto regs = ns32k::registers();
+    if (index >= regs.size()) return 0;
+    return tube_.cpu().get(regs[index].id);
+}
+
+void Debug32016::set_register_value(size_t index, uint64_t value) {
+    const auto regs = ns32k::registers();
+    if (index >= regs.size()) return;
+    tube_.cpu().set(regs[index].id, static_cast<uint32_t>(value));
+}
+
+// INT is a maskable level (pending when asserted and PSR.I lets it through); NMI is latched until
+// it is taken, and the core says when it is in the NMI handler.
+beebium::cpu::SignalStateValue Debug32016::signal_state(size_t index) const {
+    const ns32k::Cpu& cpu = tube_.cpu();
+    if (index == 0) {
+        const bool asserted = cpu.int_asserted();
+        const bool enabled = (cpu.get(ns32k::Register::PSR) & ns32k::psr::I) != 0;
+        return {asserted, asserted && enabled, false};
+    }
+    if (index == 1) {
+        return {cpu.nmi_pending(), cpu.nmi_pending(), cpu.in_nmi_handler()};
+    }
+    return {};
+}
+
+void Debug32016::finish_instruction() {
+    if (tube_.cpu().mid_instruction()) tube_.step_one();
+}
+
+void Debug32016::with_execution_stopped(const std::function<void()>& fn) {
+    if (quiescer_) {
+        quiescer_(fn);
+    } else {
+        fn();
+    }
+}
+
+std::vector<beebium::MemoryRegionDescriptor> Debug32016::get_memory_regions() const {
+    using F = beebium::RegionFlags;
+    const Board& board = tube_.board();
+    const F shown = F::Readable | F::Populated;
+    // RAM is shown as not active while the boot latch is set: the CPU's reads at low addresses then
+    // reach the ROM, not RAM.
+    return {
+        {"ram", 0, board.ram_bytes(), shown | F::Writable | (board.booting() ? F::None : F::Active)},
+        {"rom", kRomBase, Board::kRomBytes, shown | F::Active},
+        {"links", kLinksBase, 1, shown | F::Active},
+        {"tube", kTubeBase, kTubeBytes, shown | F::Active},
+    };
+}
+
+uint8_t Debug32016::peek_region(std::string_view name, uint32_t address) const {
+    const Board& board = tube_.board();
+    if (name == "ram") {
+        beebium::validate_region_address({name, 0, board.ram_bytes()}, address);
+        return board.peek_ram(address);  // RAM itself, boot latch or not.
+    }
+    if (name == "rom") {
+        beebium::validate_region_address({name, kRomBase, Board::kRomBytes}, address);
+    } else if (name == "links") {
+        beebium::validate_region_address({name, kLinksBase, 1}, address);
+    } else if (name == "tube") {
+        beebium::validate_region_address({name, kTubeBase, kTubeBytes}, address);
+    } else {
+        throw std::invalid_argument("no region '" + std::string(name) + "' on the 32016 board");
+    }
+    return board.peek(address);
+}
+
+void Debug32016::write_region(std::string_view name, uint32_t address, uint8_t value) {
+    if (name != "ram") {
+        peek_region(name, address);  // reports a wrong name or address
+        throw std::invalid_argument("region '" + std::string(name) +
+                                    "' cannot be written by the debugger");
+    }
+    beebium::validate_region_address({name, 0, tube_.board().ram_bytes()}, address);
+    tube_.board().poke_ram(address, value);
+}
+
+void Debug32016::set_breakpoint_entries(std::vector<beebium::BreakpointEntry> entries) {
+    breakpoints_ = std::move(entries);
+    attach_hooks();
+}
+
+void Debug32016::set_watchpoint_entries(std::vector<beebium::WatchpointEntry> entries) {
+    watchpoints_ = std::move(entries);
+    attach_hooks();
+}
+
+// Ask to be called before each instruction while anything is set. Watchpoints keep the hook
+// attached so they are not silently dropped, but they do not fire yet (see the header).
+void Debug32016::attach_hooks() {
+    const bool any = !breakpoints_.empty() || !watchpoints_.empty();
+    tube_.set_stops(any ? this : nullptr);
+}
+
+void Debug32016::step_over_breakpoints_once() {
+    skip_once_ = true;
+    skip_pc_ = tube_.cpu().get(ns32k::Register::PC);
+}
+
+void Debug32016::before_instruction(uint32_t pc) {
+    if (skip_once_ && pc == skip_pc_) {
+        skip_once_ = false;
+        return;
+    }
+    if (!breakpoint_hit_) return;
+    for (const beebium::BreakpointEntry& bp : breakpoints_) {
+        if (pc >= bp.start && pc < bp.end) breakpoint_hit_(bp, pc);
+    }
+}

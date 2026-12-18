@@ -124,8 +124,10 @@ void Board::write(const ns32k::BusCycle& cycle, uint16_t value) {
     // Decode with the boot latch as it stands for this cycle, then clear it: any CPU write clears
     // the latch [R]. Pandora's clearing write (MOVQB 0, @H'F90000) is aimed at the links, which
     // ignore writes, so whether the clearing cycle is decoded before or after makes no difference
-    // for it; a first write aimed at RAM is decoded while still booting, so it is not stored, which
-    // is the faithful-to-the-overlay choice for a case the hardware never settled [I].
+    // for it; a first write aimed at RAM is decoded while still booting, so it is not stored. The
+    // real board never settled this -- whether a first write aimed at RAM is stored is listed as
+    // not known (acorn-32016-coprocessor.md section 11) -- and Pandora's first write goes to
+    // F90000, so nothing depends on it; the overlay-faithful choice is taken [UNKNOWN].
     const Decoded d = decode(cycle.address, cycle.status, true);
     switch (d.device) {
         case Device::Ram:
@@ -173,6 +175,14 @@ uint8_t Board::peek(uint32_t address) const {
         case Device::None: return opt_.undriven_byte;
     }
     return opt_.undriven_byte;
+}
+
+bool Board::poke(uint32_t address, uint8_t value) {
+    // A data write with the latch as it stands, but with no timing and without clearing the latch:
+    // the debugger must change nothing but the one byte. RAM only; everything else refuses.
+    if (decode(address, ns32k::BusStatus::Data, true).device != Device::Ram) return false;
+    ram_[ram_offset(address)] = value;
+    return true;
 }
 
 uint8_t Board::config_byte() const {

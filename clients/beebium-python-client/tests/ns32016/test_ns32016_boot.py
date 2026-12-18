@@ -12,10 +12,10 @@
 
 """Pandora boots to its banner and the `*` prompt. The boot is checked against V2.00, the measured
 board's ROM and the only one analysed; V0.61 and V1.00 start with a JUMP rather than SETCFG [F] and
-are not analysed, so a per-version banner test waits until V2.00 boots (the brief of 18 Dec 2026).
+are not analysed, so only V2.00's banner is asserted (the brief of 18 Dec 2026).
 
-These skip until the plugin's Tube side runs on the NS32016 core (phase 4); the board slice builds
-first. They light up automatically once --tube-32016 boots a machine.
+The banner the NS32016 core prints is `Pandora 32000 V2.00` and the fitted RAM, over the host's
+filing-system line and the `*` prompt. The chip names itself 32000 (the family), not 32016.
 """
 from beebium.client.screen import read_mode7_screen, screen_contains
 
@@ -46,12 +46,11 @@ def test_host_has_a_filing_system():
 
 
 def test_bundled_v2_boots_to_the_prompt():
-    """The shipped default (Pandora V2.00) boots to the `*` prompt with no rom= setting. The exact
-    banner text is pinned once V2.00 is seen on the real core (phase 4)."""
+    """The shipped default (Pandora V2.00) boots to its banner with no rom= setting."""
     host.need_extension()
     if not host.dfs_filepath().is_file():
         host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
-    assert _banner_shows(host.host_args() + host.tube_args(), "32016")
+    assert _banner_shows(host.host_args() + host.tube_args(), "Pandora 32000 V2.00")
 
 
 def test_rom_override_names_another_image():
@@ -61,4 +60,4 @@ def test_rom_override_names_another_image():
     if not host.dfs_filepath().is_file():
         host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
     image = host.ROMS_FOLDER / host.DEFAULT_PANDORA
-    assert _banner_shows(host.host_args() + host.tube_args(f"rom={image}"), "32016")
+    assert _banner_shows(host.host_args() + host.tube_args(f"rom={image}"), "Pandora 32000 V2.00")

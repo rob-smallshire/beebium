@@ -95,6 +95,10 @@ public:
     // The debugger's side-effect-free read of one byte (Debug32016 uses it; ns32k::Memory has no
     // peek by design). The Tube window is read through TubePort::peek.
     uint8_t peek(uint32_t address) const;
+    // The debugger's write of one byte at a CPU address, with no timing and no boot-latch effect:
+    // it lands only where the CPU could store it, which on this board is RAM; false otherwise (the
+    // ROM, the links, the Tube and undriven space), so the debugger reports a refused write.
+    bool poke(uint32_t address, uint8_t value);
 
     // The board calls this, if set, just after a Tube register is read or written, with the cycle's
     // clock, so that Tube32016 can resample PIRQ and PNMI through the one-clock synchroniser and

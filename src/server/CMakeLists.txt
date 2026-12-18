@@ -404,6 +404,11 @@ if(BEEBIUM_BUILD_SERVICE)
         beebium_ext_host_parallel_printer_plugin
         beebium_ext_hybrid_music_5000_plugin
     )
+    # The Acorn 32016 Co-Processor plugin builds only once its NS32016 core has landed, so add it to
+    # the aggregate only when its target exists, keeping the tree buildable before then.
+    if(TARGET beebium_ext_ns32016_plugin)
+        list(APPEND BEEBIUM_SERVERS_DEPS beebium_ext_ns32016_plugin)
+    endif()
 endif()
 if(WIN32)
     list(APPEND BEEBIUM_SERVERS_DEPS ${BEEBIUM_MODEL_LAUNCHER_TARGETS})
