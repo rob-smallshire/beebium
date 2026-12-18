@@ -12,20 +12,17 @@
 
 """What the NS32016 disassembler writes, panasm assembles back to the same bytes.
 
-panasm is not a dependency of the client. To run these tests: uv run --with panasm==0.1.0 pytest tests/ns32016
+panasm is a dependency of the tests only, not of the client.
 """
 
 import random
 
 import pytest
+from panasm.assembler import Assembler
 
 from beebium.client.disassemble_ns32016 import disassemble
 
 from ns32016_disassembly_vectors import Vector, all_vectors, text_of
-
-pytest.importorskip("panasm", reason="panasm is not installed")
-
-from panasm.assembler import Assembler  # noqa: E402
 
 START = 0x100000
 LONGEST = 32  # more bytes than any instruction has

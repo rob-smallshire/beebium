@@ -53,6 +53,8 @@ test = [
     # round-trip tests check the emulator's image files against (#247).
     "oaknut-dfs>=12.9.0",
     "oaknut-adfs>=12.9.0",
+    # Assembles what the NS32016 disassembler writes, to check it gives the same bytes.
+    "panasm>=0.1.0",
 ]
 dev = [
     { include-group = "test" },
