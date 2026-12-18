@@ -18,8 +18,10 @@
 // skew contract across a whole boot, and what Beebium does on a held Break. Built by
 // acorn-aes-coprocessor/CMakeLists.txt in the Beebium tree. Tied to the working ROM.
 
+#include "../beebium/AesDebug.hpp"
 #include "../beebium/AesTube.hpp"
 #include "RomCheck.hpp"
+#include "sequence_contract.hpp"
 
 #include <beebium/Machines.hpp>
 #include <beebium/tube/TubeSocket.hpp>
@@ -174,6 +176,13 @@ TEST_CASE("AES: what a held Break does (Beebium's behaviour, recorded)", "[aes]"
 
 // The version on the plugin's start-up line comes from the build (CMakeLists.txt), from
 // manifest.json.
+TEST_CASE("AES: sequence() counts every change made through the debugger", "[aes][debugger][sequence]") {
+    need_rom();  // Its first instructions clear the boot latch, so that RAM can be written.
+    AesMachine m;
+    AesDebug debug(*m.tube);
+    check_sequence_contract(debug, "ram");
+}
+
 TEST_CASE("AES: built with its own version", "[aes]") {
     const std::string aes = AES_VERSION;
     printf("plugin version line: AESulator %s\n", aes.c_str());
