@@ -1,0 +1,183 @@
+# The Acorn 32016 Co-Processor
+
+The Acorn 32016 Second Processor (sold first as the 16032 Second Processor,
+and the board inside the Acorn Cambridge Co-Processor and the Cambridge
+Workstation) as built in Beebium: a National Semiconductor NS32016 at 6 MHz
+with an NS32081 floating-point unit, up to 1 MB of dynamic RAM, and the
+Pandora ROM, connected to a BBC Micro through the Tube. This document is the
+user's and maintainer's view of what was built. The design, with the evidence
+behind every decision, is `discussion/ns32016-coprocessor-design.md`; the
+Tube itself, the coprocessor contract and the debugger are
+`tube-subsystem.md`; the first steps at the keyboard are in
+`coprocessors-getting-started.md`.
+
+## What it is
+
+| | |
+|---|---|
+| Plugin | `acorn-32016-coprocessor`, in `src/extensions/acorn-32016-coprocessor/` |
+| Command-line flag | `--tube-32016` on any model with a Tube (Model B, B+, Master 128) |
+| Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with its integral 1770 DFS, 1 MB and Pandora V2.00 |
+| Processor | NS32016 at 6 MHz (the board's 12 MHz crystal halved), no memory management unit |
+| Floating point | NS32081, on the coprocessor bus, with the Rev. D faults the real chip has |
+| Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default |
+| Firmware | Pandora V2.00 by default; V1.00 and V0.61 also ship (`rom`) |
+| Debugger name | `32016`, through `CoprocessorDebuggerControl` and the Python client's `connect_coprocessor()` |
+
+Pandora is the ROM-based kernel. It owns the Tube protocol, loads and runs
+programs the host sends, and gives the `*` prompt; it is what the board does
+before Panos, the disc-based operating system, is loaded. Panos and the
+languages Acorn supplied on disc (BASIC 32, C, Pascal, FORTRAN 77, Lisp) are
+a later step for Beebium; the board as shipped here is Pandora's board.
+
+## Fidelity
+
+The core was built from measurements of a real board, not from another
+emulator. The research project behind it timed about 2,800 instruction forms
+on a working Acorn 32016 Second Processor, and the emulated core reproduces
+those timings exactly in replay and to the same mean error as the research
+model (0.55 % mean, 0.16 % median) when run freely. Every record of the
+research's PROBE and PROBE6 test programs, floating point included, matches
+the hardware byte for byte; the two tests that hang the real machine are the
+only ones skipped.
+
+What is modelled:
+
+- **The bus and prefetch queue.** Every bus cycle takes its four clocks plus
+  any wait the board adds; the 8-byte instruction queue is filled and
+  flushed as the chip does it, so a branch costs what it costs.
+- **Dynamic RAM refresh.** The board's refresh counter takes the bus for
+  3 clocks in every 71 busy clocks, as the circuit does; that is the
+  largest single difference between a datasheet model and the real board,
+  and it is why plain loops run a few per cent slower than the datasheet
+  says.
+- **The address decoding.** Only A23, A19 and A18 are decoded, as on the
+  board, so RAM, ROM, the configuration links and the Tube registers repeat
+  through the 16 MB map exactly as they do in hardware, and the boot latch
+  (ROM at address 0 until the first write) behaves as Pandora expects.
+- **Interrupts.** The Tube's PIRQ is the chip's INT in non-vectored mode and
+  PNMI is its NMI, sampled a clock late as the chip samples them; the
+  interrupt-acknowledge read goes to the address the chip uses, not to the
+  Tube.
+- **The NS32081.** All instructions, both precisions, IEEE rounding modes
+  and traps, on Berkeley SoftFloat; the Rev. D faults (a MOVLF of zero
+  reports underflow, some exact conversions report inexact) are on by
+  default because the real chip has them.
+- **The Tube.** The same `TubeUla` as every other coprocessor, with the
+  measured penalty of a Tube read over a RAM read.
+
+What is known not to be measured and is modelled from the datasheet with a
+stated fallback is listed by the core itself (`Cpu::all_unmeasured_paths()`,
+twenty paths), and the in-process machine test reports which of them a
+Pandora boot touches (SETCFG and the INT entry). The design document's
+section 4.3 gives each fallback and its reasoning.
+
+### Deviations, deliberate
+
+- **Self-modifying code within the prefetch queue** is executed as the
+  emulated queue holds it, which for the Tube-ordering rule can differ from
+  the chip by a byte or two of queue state; no Acorn software does this.
+- **The clock pause** when host and coprocessor select the Tube together is
+  not yet built (the board's LK13 turns it off); the research found no
+  software that depends on it.
+- **NMI nesting** follows the datasheet (an NMI arriving during a handler is
+  taken at once). No hardware evidence decides this; the PROBE5 transfer
+  measurements in phase 6 of the programme will say which setting fits.
+- **A forgiving Tube** is available as a build-time option for people whose
+  ADFS hard-disc transfers corrupt as they do on the real board with ADFS
+  1.30; it is off, so the emulation is faithful.
+
+## Using it
+
+```
+beebium-model-b-plus start --preset model-b-plus-32016-copro
+beebium-model-b start --tube-32016 --fdc acorn-1770 ...
+beebium-master-128 start --tube-32016
+```
+
+The coprocessor boots with the host and prints its banner above the host's
+filing system line, then Pandora's `*` prompt. The banner names the firmware
+and the memory fitted:
+
+```
+Pandora 32000 V2.00   1024 KB
+```
+
+At the `*` prompt, star commands go to the host, and a bare name is a file
+on the current disc to load and run in the 32016 (`*RUN NAME` and `NAME`
+do the same). A raw program is loaded at the address in its catalogue entry
+and entered there in user mode, with the stacks Pandora sets; a program with
+a 32016 language header becomes the current language. Break resets both
+processors and Pandora returns to its banner and prompt.
+
+Programs for Pandora are written with the panasm assembler
+(`uv tool install panasm`; `panasm asm hello.s --disc hello.ssd --boot`
+writes a DFS disc whose `!BOOT` runs the program on Shift-Break). Pandora's
+system calls are `SVC` with a call number, listed in panasm's
+`pandora.inc`; `OS_EXIT` returns to the prompt.
+
+### Settings
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `rom` | a path, or a shipped ROM's filename | `acorn-pandora_2_00.rom` | The Pandora image, 32 KB (two 27128 EPROMs). V1.00 and V0.61 are `acorn-pandora_1_00.rom` and `acorn-pandora_0_61.rom` |
+| `ram` | `128`, `256`, `512`, `1024` | `1024` | Kilobytes of dynamic RAM, as the board's link and bank count allow |
+
+On the command line: `--tube-32016 ram=512`, `--tube-32016 rom=/path/to/pandora.rom`.
+In the macOS and Linux apps the same two settings are in New Machine's Tube step.
+
+The remaining switches (NMI nesting, the Tube read penalty, the undriven
+byte, the clock pause, the forgiving Tube, the two Rev. D faults) are
+compile-time defaults in the plugin's `Options.hpp`, each with its evidence
+label, and are changed by editing and rebuilding.
+
+## Debugging
+
+The family-agnostic coprocessor debugger sees the 32016 by its own names:
+`R0`-`R7`, `PC`, `SP` (the stack the PSR selects), `SP0`, `SP1`, `FP`, `SB`,
+`MOD`, `INTBASE`, `PSR`, `CFG`, and the FPU's `FSR` and `F0`-`F7`. The
+Python client's `connect_coprocessor()` stops, steps, reads and writes it,
+sets execution breakpoints and data watchpoints, and
+`disassembler_for("ns32016")` shows its code in National's syntax, which
+panasm reassembles to the same bytes (`python-debugger-repl.md` has a
+session at Pandora's prompt loop). A single step is one instruction; a step
+across a string instruction is the whole string. Memory is read and written
+through the board, so the debugger sees RAM, ROM, the links and the Tube
+registers exactly as the chip does, with the boot latch honoured.
+
+## Firmware
+
+Three Pandora images ship with the plugin, in its `roms/` directory, declared
+in `manifest.json` with their sizes and SHA-256 digests:
+
+| Image | Notes |
+|---|---|
+| V2.00 | The ROM of the measured board; 4 KB of code in a 32 KB image. The default |
+| V1.00 | Two copies of similar code; starts with a jump. Not analysed |
+| V0.61 | Nearly full, with Panos-like names; starts with a jump. Not analysed |
+
+The host needs no special ROM: the Tube host code in the DFS (or the Master's
+MOS) drives the board as it drives any coprocessor.
+
+## Tests
+
+| Where | What |
+|---|---|
+| `src/extensions/acorn-32016-coprocessor/tests/` (`test_ns32016_core`) | The core alone: decoding and every instruction family's results, the clocks table against the research's fitted model, the 2,837-loop timing oracle in replay and run freely with the registers checked against the research's own interpreter, interrupts, cycle-level deferral at the Tube, the NS32081 against the hardware's PROBE records |
+| `tests/board/` (`test_ns32016_board`) | The board: decoding, the boot latch, the links, RAM sizes and Pandora's size probe, the Tube window |
+| `tests/machine/` (`ns32016_machine`) | An in-process Model B+ with the plugin: Pandora boots to its banner, the unmeasured paths a boot touches, the debugger's sequence contract |
+| `clients/beebium-python-client/tests/ns32016/` | Through a real server: the plugin loads, Pandora boots on all three hosts, the Tube status row, the clock ratio, the entry stack pointer by both launch paths (slow, needs panasm and oaknut), the debugger and the disassembler |
+
+The PROBE, PROBE6 and PROBE5 comparisons against the hardware's result files
+are slow Python tests, skipped in CI lanes and when the research checkout is
+absent.
+
+## References
+
+- `discussion/ns32016-coprocessor-design.md`: the design and the research
+  peer's answers.
+- The NS32000 Guide (https://rob-smallshire.github.io/ns32000-guide/) for the
+  processors; panasm (https://rob-smallshire.github.io/panasm/) for the
+  assembler and running programs under Pandora.
+- ns32k-probe (https://github.com/rob-smallshire/ns32k-probe): the
+  measurement programs and the hardware results the core is held to.

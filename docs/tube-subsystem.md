@@ -28,22 +28,29 @@ known to the core, the server or the clients: the 6502 second processors are
 plugins like any other, and their debugger is served from a description the
 coprocessor supplies.
 
-Three coprocessors ship: `tube-65c02`, the Acorn 6502 Second Processor (65C02
+Four coprocessors ship: `tube-65c02`, the Acorn 6502 Second Processor (65C02
 at 3 MHz, 64 KB, Tube client v1.10); `tube-65c102`, the 65C102
 Co-processor from the Master Turbo (65C02-family at 4 MHz, 64 KB, client
-v1.20); and `tube-aes`, the Acorn ARM Evaluation System (an ARM1 at
+v1.20); `tube-aes`, the Acorn ARM Evaluation System (an ARM1 at
 6.67 MHz with 2 or 4 MB of its own memory, running the Executive 1.00 ROM of
-14 August 1986). The first two are one class constructed with different board
+14 August 1986); and `tube-32016`, the Acorn 32016 Second Processor (an
+NS32016 at 6 MHz with an NS32081 floating-point unit, 128 KB to 1 MB of
+dynamic RAM with its refresh modelled, and the Pandora ROM, V2.00 by default).
+The first two are one class constructed with different board
 timing (see Board timing, below) and firmware. The third is a separate plugin,
 `src/extensions/acorn-aes-coprocessor/`, contributed by James Sargent from
 his AESulator project (#313); its own README describes the ARM1 core, the
-board and its tests.
+board and its tests. The fourth is `src/extensions/acorn-32016-coprocessor/`,
+a core written from measurements of a real board (`32016-coprocessor.md`;
+the design and evidence are `discussion/ns32016-coprocessor-design.md`).
 
 ```
 beebium-model-b start --tube-65c02  ...      # 6502 Second Processor, 3 MHz
 beebium-model-b start --tube-65c102 ...      # 65C102 Co-processor, 4 MHz
 beebium-model-b start --tube-aes    ...      # ARM Evaluation System, 4 MB
 beebium-model-b start --tube-aes ram=2 abort=strict ...   # 2 MB, aborts on unmapped access
+beebium-model-b-plus start --tube-32016 ...  # 32016 Second Processor, 6 MHz, 1 MB, Pandora V2.00
+beebium-model-b-plus start --tube-32016 ram=512 rom=acorn-pandora_1_00.rom   # 512 KB, Pandora V1.00
 beebium-model-b start --tube-65c02 rom=/path/to/client.rom   # alternative client ROM
 ```
 
@@ -53,7 +60,9 @@ is refused.
 Two system presets fit the AES: `model-b-disc-aes-copro` on a Model B with
 ADFS 1.30 as the default filing system (the AES system discs are ADFS) and
 the 1770 DFS beside it, and `master-128-aes-copro` on a Master 128's external Tube,
-where the AES's own box was cabled (not the internal one).
+where the AES's own box was cabled (not the internal one). One fits the
+32016: `model-b-plus-32016-copro`, a Model B+ 64K with its integral DFS, the
+host Acorn sold the board with in the Cambridge Co-Processor.
 
 How a user gets going with any of them, preset by preset, is
 `coprocessors-getting-started.md`.

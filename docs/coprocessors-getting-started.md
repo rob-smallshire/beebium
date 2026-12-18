@@ -24,6 +24,7 @@ system preset:
 | `master-128-65c102-copro` | Master 128, MOS 3.20 | 65C102 Co-processor, 4 MHz, internal Tube | BASIC IV (bank 12), Hi-BASIC 4.01 (bank 8) |
 | `model-b-disc-aes-copro` | Model B, ADFS 1.30 and 1770 DFS | ARM Evaluation System, ARM1 at 6.67 MHz, 4 MB | BASIC II |
 | `master-128-aes-copro` | Master 128, MOS 3.20 | ARM Evaluation System, external Tube | BASIC IV |
+| `model-b-plus-32016-copro` | Model B+ 64K, integral 1770 DFS | Acorn 32016 Second Processor, NS32016 at 6 MHz, 1 MB, Pandora V2.00 | BASIC II |
 
 From the command line:
 
@@ -34,7 +35,8 @@ beebium-master-128 start --preset master-128-aes-copro
 
 In the macOS and Linux apps the same presets are in the New Machine window's
 preset library. A coprocessor can also be added
-to any machine of your own with `--tube-65c02`, `--tube-65c102` or `--tube-aes`
+to any machine of your own with `--tube-65c02`, `--tube-65c102`, `--tube-aes`
+or `--tube-32016`
 (`cli.md`), or in New Machine's Tube step.
 
 ## Discs from the library
