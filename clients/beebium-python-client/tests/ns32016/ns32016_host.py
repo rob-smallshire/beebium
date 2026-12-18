@@ -19,12 +19,16 @@ reach every other server the pytest run launches.
 """
 import hashlib
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from beebium.client import Beebium
+
+# The panasm source the entry-SP test assembles (a 2-byte NS32016 program at H'1000).
+ENTRY_SOURCE_FILEPATH = Path(__file__).resolve().parent / "entry.s"
 
 # The plugin's directory in the checkout, and the firmware it ships.
 PLUGIN_FOLDER = Path(__file__).resolve().parents[4] / "src" / "extensions" / "acorn-32016-coprocessor"
@@ -113,3 +117,49 @@ def tube_args(*settings):
 def launch(extra_args, variant=HOST_VARIANT, **options):
     return Beebium.launch(server=SERVER, variant=variant, extra_args=extra_args,
                           startup_timeout=20.0, extra_env=SERVER_ENV, **options)
+
+
+def _run_tool(command, cwd):
+    """Runs a build tool, returning True on success. Any failure -- the tool missing, a non-zero
+    exit, a timeout -- returns False so the caller skips rather than fails: panasm and oaknut-disc
+    are developer tools, not a test dependency."""
+    try:
+        subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=180, check=True)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def build_entry_disc(tmp_dirpath, boot=False):
+    """Assembles entry.s (a 2-byte program at H'1000) with panasm and puts it on a DFS SSD with
+    oaknut-disc, both run through uvx. Returns the SSD path, or None when the tools are not there or
+    fail (the caller skips). With boot, the disc also gets a !BOOT that *RUNs ENTRY and *OPT4,3, so
+    SHIFT-BREAK launches the program."""
+    if shutil.which("uvx") is None:
+        return None
+    work = Path(tmp_dirpath)
+    build = work / "build"
+    files = work / "files"
+    build.mkdir(parents=True, exist_ok=True)
+    files.mkdir(parents=True, exist_ok=True)
+    # panasm writes its output beside the source, so assemble a copy in a build directory (not the
+    # committed entry.s in the test tree), then put only the program and its .inf on the disc.
+    shutil.copy(ENTRY_SOURCE_FILEPATH, build / "entry.s")
+    if not _run_tool(["uvx", "panasm", "asm", "entry.s", "--name", "ENTRY"], build):
+        return None
+    shutil.copy(build / "entry", files / "entry")
+    shutil.copy(build / "entry.inf", files / "entry.inf")
+    if boot:
+        (files / "!BOOT").write_bytes(b"*RUN ENTRY\r")
+        (files / "!BOOT.inf").write_text("$.!BOOT    00000000 00000000\r\n")
+    ssd_filepath = work / ("entryboot.ssd" if boot else "entry.ssd")
+    oaknut = ["uvx", "--from", "oaknut-disc", "oaknut-disc"]
+    if not _run_tool(oaknut + ["create", str(ssd_filepath), "--format", "ssd",
+                               "--tracks", "40", "--title", "NS32016"], work):
+        return None
+    if not _run_tool(oaknut + ["import", str(ssd_filepath), str(files),
+                               "--meta-format", "inf-trad"], work):
+        return None
+    if boot and not _run_tool(oaknut + ["opt", str(ssd_filepath), "3"], work):
+        return None
+    return ssd_filepath
