@@ -24,11 +24,9 @@ distinct stacks:
 - started by a $.!BOOT that *is* the raw program (load and exec H'1000), loaded over the Tube by
   the DFS boot service with *OPT 4,2 during SHIFT-BREAK: this takes Pandora's fresh-stack entry
   (F002ED/F00337), SP1 = H'FF9BC, R1 = 0 -- four bytes above the prompt path, and distinct from it.
-  This case is parked: the boot-service transfer of a native program to the NS32016 is dropped in
-  the SHIFT-BREAK reset window (the host side is sound -- the identical disc lands the program in a
-  6502 coprocessor), so Pandora never runs the program and the fresh-stack entry cannot be read.
-  The disc build and its catalogue are still checked, then the launch is skipped; the case is
-  re-enabled asserting PC = H'1000, SP1 = H'FF9BC, R1 = 0 once the boot-service bug is fixed.
+  Never measured on hardware, so it is recorded; the pointer and R1 reproduce exactly and match the
+  ROM reading, so they are asserted as a regression guard against the prompt path's H'FF9B8. R0 is
+  the INTBASE Pandora loads for the program (H'FFE64 on a 1 MB board), not a typed character.
 
 Slow and skipped in CI: each case boots a machine and builds a disc with panasm and oaknut-disc
 (run through uvx); without those tools the test skips. Run with `pytest -m slow`.
@@ -43,6 +41,7 @@ import ns32016_host as host
 BOOT_SECONDS = 30.0
 ENTRY_ADDRESS = 0x1000
 HARDWARE_PROMPT_SP = 0xFF9B8  # the measured record for the prompt path, 1 MB board.
+FRESH_STACK_SP = 0xFF9BC  # the ROM reading's fresh-stack entry for the !BOOT path, 1 MB board.
 
 
 @pytest.mark.slow
@@ -80,19 +79,27 @@ def test_entry_sp_from_the_pandora_prompt(tmp_path, record_property):
 def test_entry_sp_from_a_boot_disc(tmp_path):
     """SHIFT-BREAK of a disc whose $.!BOOT is the raw program, loaded at H'1000 over the Tube by
     the DFS boot service (*OPT 4,2). This takes Pandora's fresh-stack entry -- distinct from the
-    prompt path -- so that once it runs it should be entered at H'1000 with SP1 = H'FF9BC, R1 = 0.
+    prompt path -- entering the program at H'1000 with SP1 = H'FF9BC, R1 = 0.
 
-    Parked: the boot-service transfer of a native program to the NS32016 is dropped in the
-    SHIFT-BREAK reset window, so Pandora never runs the program (an execution breakpoint on H'1000
-    never fires and copro RAM at H'1000 stays empty). The host side is sound -- the identical disc
-    lands the program in a 6502 coprocessor -- so the fault is 32016-specific (Pandora's readiness
-    handshake, or our Tube's interrupt delivery across the reset). Until it is fixed, this case
-    checks that the disc is built correctly (so a bad .inf cannot masquerade as the emulator fault)
-    and then skips the launch; re-enable it asserting PC = H'1000, SP1 = H'FF9BC, R1 = 0."""
+    The entry is read without a breakpoint: the program is BR *+0, so once Pandora hands control to
+    it the coprocessor loops at H'1000, and stopping it after the boot has settled finds it there,
+    on the user stack it was entered with and has not moved. (The disc is also checked before the
+    launch, so a bad .inf cannot masquerade as an emulator fault.)"""
     host.need_extension()
     ssd_filepath = host.build_entry_disc(tmp_path, boot=True)
     if ssd_filepath is None:
         host.missing("panasm and oaknut-disc (via uvx) are needed to build the entry-SP disc")
     assert host.disc_file_load_exec(ssd_filepath, "!BOOT") == (ENTRY_ADDRESS, ENTRY_ADDRESS)
-    pytest.skip("boot-service !BOOT transfer to the NS32016 is dropped in the SHIFT-BREAK reset "
-                "window; re-enable asserting PC=H'1000, SP1=H'FF9BC, R1=0 when it is fixed")
+    args = ["--fdc", "acorn-1770", "--floppy", f"0:{ssd_filepath}", "--auto-boot"] + host.tube_args()
+    with host.launch(args) as bbc:
+        assert bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
+                                        emulated_seconds=BOOT_SECONDS)
+        bbc.run_until_or_timeout(lambda: False, emulated_seconds=3.0)  # let the boot run the program
+        copro = bbc.connect_coprocessor()
+        copro.debugger.ensure_stopped()
+        regs = copro.cpu.registers
+        print(f"[entry-SP !BOOT fresh stack] PC={regs['PC']:#x} SP={regs['SP']:#x} "
+              f"R0={regs['R0']:#x} R1={regs['R1']}")
+        assert regs["PC"] == ENTRY_ADDRESS
+        assert regs["SP"] == FRESH_STACK_SP
+        assert regs["R1"] == 0
