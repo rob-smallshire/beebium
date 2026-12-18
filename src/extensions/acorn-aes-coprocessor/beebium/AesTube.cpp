@@ -91,6 +91,7 @@ void AesTube::restart() {
     core_.set_reset(true);
     memory_.reset();
     core_.set_reset(false);
+    count_event();
 }
 
 // Follows the Tube chip's PRST line, which the host sets through the Tube's P flag (the only PRST
@@ -161,7 +162,10 @@ bool AesTube::must_wait_for_tube() {
 // what is due, and the next batch pays them off. Returns the ticks the instruction cost. While
 // PRST holds the ARM, nothing runs.
 uint64_t AesTube::step_one() {
-    if (ula_.coprocessor_reset_active() && opt_.tube_prst_level == AesOptions::TubePrstLevel::Holds) return 0;
+    if (ula_.coprocessor_reset_active() && opt_.tube_prst_level == AesOptions::TubePrstLevel::Holds) {
+        count_event();
+        return 0;
+    }
     const uint64_t before = timing_.ticks();
     core_.set_irq(ula_.pirq());
     core_.set_fiq(ula_.pnmi_level());

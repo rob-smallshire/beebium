@@ -85,6 +85,7 @@ endif()
 if(BEEBIUM_BUILD_TESTS)
     add_executable(test_aes_machine tests/machine_test.cpp)
     target_link_libraries(test_aes_machine PRIVATE beebium_ext_aes Catch2::Catch2WithMain)
+    target_include_directories(test_aes_machine PRIVATE ${CMAKE_SOURCE_DIR}/tests)
     # The tests fall back on the bundled ROM only where one ships (Beebium's tree); without it,
     # and with BEEBIUM_AES_ROM_FILEPATH unset, the tests tied to a ROM skip and say why.
     set(AES_BUNDLED_ROM_FILEPATH ${CMAKE_CURRENT_SOURCE_DIR}/roms/acorn-aes-executive_1_00.rom)
