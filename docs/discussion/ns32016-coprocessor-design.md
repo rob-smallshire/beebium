@@ -679,6 +679,29 @@ the Step copy the core-alone profile suggested.
   unbuilt). Under test in a scratch build, not in the repository: whether
   the guessed Tube write penalty (2 clocks, [G]) accounts for it. No PROBE5
   test lands until the criterion is met or the research peer revises it.
+- **Outcome of the PROBE5 work.** The Tube penalty is one clock on reads
+  and one on writes (the quiet "reading the Tube" row, 5.772 us on the
+  board, is matched at 1 and 2 and not at 0; the research model puts 1 as the
+  best single value and withdraws its "at least 1.7"), NMI nesting stays on,
+  and every edge meets its criterion; the PROBE5 edge test holds them. Open:
+  "R3 by NMI, answered on R1" reads 34.4 to 35.8 us (varying about 1 us run
+  to run) against the board's 32.0, two raw R3 rows are 0.5 us slow, and the
+  polled streams to the BBC run 13.5 against 12.3 us a byte.
+- **The NMI entry cost is unmeasured.** The split of the measured trap
+  entry plus RETT (the ISR's Appendix B gives 40 and 35, sum 75, against
+  the fitted 68) was tried moved by the datasheet-scaled 24 clocks: the six
+  PROBE7 trap rows that return by RETT leave exact replay and five of six
+  get worse (SVC board 1420.96, today 1425.00, moved 1416.00; FLAG 1454.24
+  / 1454.00 / 1449.50), so the fitted split stands. The research peer then
+  corrected itself: the 146-clock sum was measured for traps only, NMI
+  entry has never been timed, and charging it as an UND trap is a guess. A
+  cheaper NMI entry alone (14 to 23 clocks less, if the whole echo error is
+  there) would fix the echo row, move the paced edges in both modes, and
+  might let the bytes fit without nesting. So "nesting on fits best" rests on
+  that unmeasured constant; nesting stays on as the datasheet's behaviour and
+  is marked provisional in `Options.hpp`. Only hardware settles it (NMI entry
+  alone, and whether a second NMI is taken before RETT): both are on the
+  research list for PROBE8.
 - **PROBE6**: running.
 
 ## 6. Testing conventions for this plugin
