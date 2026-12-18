@@ -81,10 +81,11 @@ def test_entry_sp_from_a_boot_disc(tmp_path):
     the DFS boot service (*OPT 4,2). This takes Pandora's fresh-stack entry -- distinct from the
     prompt path -- entering the program at H'1000 with SP1 = H'FF9BC, R1 = 0.
 
-    The entry is read without a breakpoint: the program is BR *+0, so once Pandora hands control to
-    it the coprocessor loops at H'1000, and stopping it after the boot has settled finds it there,
-    on the user stack it was entered with and has not moved. (The disc is also checked before the
-    launch, so a bad .inf cannot masquerade as an emulator fault.)"""
+    The program is BR *+0, so it loops at its entry and the registers it was entered with can be
+    read after the boot has settled. A program counter of H'1000 alone would not show that the
+    program runs, so the coprocessor is then resumed: it must spend clocks and come back round the
+    loop to a breakpoint on H'1000. The coprocessor has a run state of its own, so resuming only the
+    host after stopping it would leave it stopped; run_counterpart resumes both."""
     host.need_extension()
     ssd_filepath = host.build_entry_disc(tmp_path, boot=True)
     if ssd_filepath is None:
@@ -103,3 +104,11 @@ def test_entry_sp_from_a_boot_disc(tmp_path):
         assert regs["PC"] == ENTRY_ADDRESS
         assert regs["SP"] == FRESH_STACK_SP
         assert regs["R1"] == 0
+
+        copro.debugger.add_breakpoint(ENTRY_ADDRESS)
+        before = copro.debugger.get_state()
+        bbc.debugger.run(run_counterpart=True)
+        copro.debugger.wait_for_stop(timeout=BOOT_SECONDS, since=before.sequence)
+        after = copro.debugger.get_state()
+        assert after.cycle_count > before.cycle_count
+        assert copro.cpu.registers["PC"] == ENTRY_ADDRESS

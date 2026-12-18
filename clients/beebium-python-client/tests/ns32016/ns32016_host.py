@@ -133,8 +133,8 @@ def _run_tool(command, cwd):
 def build_entry_disc(tmp_dirpath, boot=False):
     """Assembles entry.s (a 2-byte program at H'1000) with panasm and puts it on a DFS SSD with
     oaknut-disc, both run through uvx. Returns the SSD path, or None when the tools are not there or
-    fail (the caller skips). With boot, the disc also gets a !BOOT that *RUNs ENTRY and *OPT4,3, so
-    SHIFT-BREAK launches the program."""
+    fail (the caller skips). With boot, the program is the disc's $.!BOOT instead, with *OPT 4,2, so
+    SHIFT-BREAK launches it."""
     if shutil.which("uvx") is None:
         return None
     work = Path(tmp_dirpath)
