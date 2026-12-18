@@ -36,15 +36,18 @@
 #include <cstdint>
 #include <vector>
 
-// The debugger's breakpoints, as an interface so that Tube32016 needs nothing from the debugger.
-// Debug32016 implements it; Tube32016 asks it before each instruction while any breakpoint or
-// watchpoint is set.
+// The debugger's breakpoints and watchpoints, as an interface so that Tube32016 needs nothing from
+// the debugger. Debug32016 implements it; Tube32016 calls it around each instruction it runs while
+// any breakpoint or watchpoint is set. A debugger's step does not call it.
 class TubeStops {
 public:
     virtual ~TubeStops() = default;
     // Called with the address of the instruction about to run. A breakpoint that fires pauses the
     // core through the hit callback; Tube32016 then sees is_paused() and stops the batch.
     virtual void before_instruction(uint32_t pc) = 0;
+    // Called when the instruction has finished (or one element of a string, or an interrupt entry),
+    // not when it is deferred part-way. It may pause the core in the same way.
+    virtual void after_instruction() = 0;
 };
 
 // The 32016 as Beebium runs it: a Coprocessor Beebium drives against the host clock, and a TubePort

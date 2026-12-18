@@ -51,6 +51,15 @@ public:
     }
 };
 
+// Told of each data cycle as the board performs it, for the debugger's watchpoints. An interface, so
+// that the board needs nothing from the debugger: Debug32016 implements it.
+class DataWatch {
+public:
+    virtual ~DataWatch() = default;
+    // `value` is what was read or written, right-justified as ns32k::Memory has it.
+    virtual void data_cycle(const ns32k::BusCycle& cycle, uint16_t value) = 0;
+};
+
 // The board. It implements ns32k::Memory, so the core drives it one bus cycle at a time.
 class Board : public ns32k::Memory {
 public:
@@ -105,6 +114,10 @@ public:
     // tell the core. Left empty in the board suite.
     void on_tube_access(std::function<void(ns32k::Clock)> observer) { tube_observer_ = std::move(observer); }
 
+    // Who is told of data cycles; null, as it starts, for nobody. Instruction fetches are not data
+    // cycles, and neither are the interrupt acknowledge cycles, which select no device.
+    void set_data_watch(DataWatch* watch) { data_watch_ = watch; }
+
     // State the tests and Tube32016 read.
     bool booting() const { return boot_latch_; }
     uint32_t ram_bytes() const { return fitted_bytes_; }
@@ -121,6 +134,8 @@ private:
     static int tube_register(uint32_t address) { return (address >> 1) & 7; }
     // The byte an instruction fetch sees, boot overlay included; no side effect.
     uint8_t fetch_byte(uint32_t address) const;
+    // What the selected device gives for a read, its side effects included.
+    uint16_t read_device(const ns32k::BusCycle& cycle);
     // One read or write of the Tube window, with the lane rules of design 3.3.
     uint16_t read_tube(const ns32k::BusCycle& cycle, int reg);
     void write_tube(const ns32k::BusCycle& cycle, int reg, uint16_t value);
@@ -134,6 +149,7 @@ private:
     uint32_t fitted_bytes_;
     bool boot_latch_ = true;    // While set, RAM is off and the ROM answers wherever A19 is low.
     std::function<void(ns32k::Clock)> tube_observer_;
+    DataWatch* data_watch_ = nullptr;
 
     // The links as the board was drawn: link H made (FPU present), link G open (no MMU) [T]. Named
     // here so a future board with other links changes one line; Pandora V2.00 never reads them [R].

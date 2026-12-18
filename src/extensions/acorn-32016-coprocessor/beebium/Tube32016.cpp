@@ -144,6 +144,7 @@ bool Tube32016::step_watched(ns32k::Clock deadline) {
     }
     const ns32k::StepStatus status = cpu_.step(deadline);
     ++instructions_;
+    if (status != ns32k::StepStatus::Deferred) stops_->after_instruction();
     if (paused_) {
         ticks_due_ = std::min(ticks_due_, static_cast<uint64_t>(cpu_.clock()) * 2);
         return false;

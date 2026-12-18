@@ -92,6 +92,12 @@ ns32k::CycleTraits Board::traits(uint32_t address, ns32k::BusStatus status, bool
 }
 
 uint16_t Board::read(const ns32k::BusCycle& cycle) {
+    const uint16_t value = read_device(cycle);
+    if (data_watch_ && ns32k::st3(cycle.status)) data_watch_->data_cycle(cycle, value);
+    return value;
+}
+
+uint16_t Board::read_device(const ns32k::BusCycle& cycle) {
     const Decoded d = decode(cycle.address, cycle.status, false);
     const uint32_t hi = (opt_.undriven_byte << 8);
     switch (d.device) {
@@ -143,6 +149,7 @@ void Board::write(const ns32k::BusCycle& cycle, uint16_t value) {
             break;
     }
     boot_latch_ = false;
+    if (data_watch_ && ns32k::st3(cycle.status)) data_watch_->data_cycle(cycle, value);
 }
 
 void Board::fetch(uint32_t address, std::span<uint8_t> bytes) const {

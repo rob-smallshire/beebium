@@ -109,7 +109,13 @@ beebium::cpu::SignalStateValue Debug32016::signal_state(size_t index) const {
 }
 
 void Debug32016::finish_instruction() {
-    if (tube_.cpu().mid_instruction()) tube_.step_one();
+    if (tube_.cpu().mid_instruction()) step_instruction();
+}
+
+uint64_t Debug32016::step_instruction() {
+    const uint64_t clocks = tube_.step_one();
+    watch_hits_.clear();
+    return clocks;
 }
 
 void Debug32016::with_execution_stopped(const std::function<void()>& fn) {
@@ -170,14 +176,16 @@ void Debug32016::set_breakpoint_entries(std::vector<beebium::BreakpointEntry> en
 
 void Debug32016::set_watchpoint_entries(std::vector<beebium::WatchpointEntry> entries) {
     watchpoints_ = std::move(entries);
+    watch_hits_.clear();  // they index the old list
     attach_hooks();
 }
 
-// Ask to be called before each instruction while anything is set. Watchpoints keep the hook
-// attached so they are not silently dropped, but they do not fire yet (see the header).
+// Ask to be called around each instruction while anything is set, and told of data cycles while any
+// watchpoint is, so that the core pays one test of a null pointer for each when nothing is.
 void Debug32016::attach_hooks() {
     const bool any = !breakpoints_.empty() || !watchpoints_.empty();
     tube_.set_stops(any ? this : nullptr);
+    tube_.board().set_data_watch(watchpoints_.empty() ? nullptr : this);
 }
 
 void Debug32016::step_over_breakpoints_once() {
@@ -194,4 +202,32 @@ void Debug32016::before_instruction(uint32_t pc) {
     for (const beebium::BreakpointEntry& bp : breakpoints_) {
         if (pc >= bp.start && pc < bp.end) breakpoint_hit_(bp, pc);
     }
+}
+
+// A watched range may hold only part of a word, and a double is two or three cycles, so each cycle
+// is matched byte by byte. One cycle is one access to a watchpoint however many of its bytes match.
+void Debug32016::data_cycle(const ns32k::BusCycle& cycle, uint16_t value) {
+    const uint8_t kind = cycle.is_write ? beebium::WATCH_WRITE : beebium::WATCH_READ;
+    for (size_t i = 0; i < watchpoints_.size(); ++i) {
+        const beebium::WatchpointEntry& wp = watchpoints_[i];
+        if (!(wp.type & kind)) continue;
+        for (uint32_t byte = 0; byte < cycle.size; ++byte) {
+            const uint32_t address = (cycle.address + byte) & ns32k::kAddressMask;
+            if (address < wp.start || address >= wp.end) continue;
+            watch_hits_.push_back({i, address, static_cast<uint8_t>(value >> (8 * byte)), cycle.is_write});
+            break;
+        }
+    }
+}
+
+// The callback counts the hit, tests any condition and pauses the core. Once one has paused it the
+// rest of the instruction's are dropped, as on the 6502 coprocessors: there is one stop to report.
+void Debug32016::after_instruction() {
+    if (watchpoint_hit_) {
+        for (const WatchHit& hit : watch_hits_) {
+            watchpoint_hit_(watchpoints_[hit.watchpoint], hit.address, hit.value, hit.is_write);
+            if (is_paused()) break;
+        }
+    }
+    watch_hits_.clear();
 }

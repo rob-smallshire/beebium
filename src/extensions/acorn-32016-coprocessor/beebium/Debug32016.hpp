@@ -12,11 +12,13 @@
 
 // Debug32016: Beebium's debugger reads and sets the NS32016 through this -- the registers and
 // signals (from ns32k::registers()), memory, steps and reset, and breakpoints. It implements
-// Beebium's CpuDebugTarget and TubeStops (Tube32016.hpp, asked before each instruction while any
-// breakpoint is set). Extension makes it over the Tube32016.
+// Beebium's CpuDebugTarget, TubeStops (Tube32016.hpp, called around each instruction while any
+// breakpoint or watchpoint is set) and DataWatch (Board.hpp, told of each data cycle while any
+// watchpoint is set). Extension makes it over the Tube32016.
 //
-// Watchpoints are stored but not yet fired: the core's interface exposes no per-access hook, so
-// data watchpoints wait for phase 7, when the Step record the core already produces can be scanned.
+// A watchpoint is matched against the bus cycles, at the addresses the CPU drives, but reported when
+// the instruction has finished: the core cannot stop between an instruction's cycles. So the core
+// stops with PC at the next instruction, and the report carries the address and value of the access.
 
 #pragma once
 
@@ -28,7 +30,7 @@
 #include <string_view>
 #include <vector>
 
-class Debug32016 : public beebium::CpuDebugTarget, public TubeStops {
+class Debug32016 : public beebium::CpuDebugTarget, public TubeStops, public DataWatch {
 public:
     explicit Debug32016(Tube32016& tube) : tube_(tube) {}
 
@@ -52,8 +54,9 @@ public:
     // A step runs one whole instruction or string element, so a cycle step is an instruction step.
     // mid_instruction is true only after a deferred step; finish_instruction completes it.
     void reset() override { tube_.reset(); }
-    void step() override { tube_.step_one(); }
-    uint64_t step_instruction() override { return tube_.step_one(); }
+    // A step reports no watchpoint: the debugger asked for the instruction and is waiting for it.
+    void step() override { step_instruction(); }
+    uint64_t step_instruction() override;
     bool mid_instruction() const override { return tube_.cpu().mid_instruction(); }
     void finish_instruction() override;
     void prepare_for_step() override {}
@@ -71,7 +74,7 @@ public:
     void write_region(std::string_view name, uint32_t address, uint8_t value) override;
     std::string_view machine_type() const override { return "Tube32016"; }
 
-    // Breakpoints fire before an instruction. Watchpoints are stored only (see the file comment).
+    // Breakpoints fire before an instruction, watchpoints after it (see the file comment).
     const std::vector<beebium::BreakpointEntry>& breakpoint_entries() const override { return breakpoints_; }
     void set_breakpoint_entries(std::vector<beebium::BreakpointEntry> entries) override;
     void set_breakpoint_hit_callback(BreakpointHitCallback cb) override { breakpoint_hit_ = std::move(cb); }
@@ -79,10 +82,22 @@ public:
     void set_watchpoint_entries(std::vector<beebium::WatchpointEntry> entries) override;
     void set_watchpoint_hit_callback(WatchpointHitCallback cb) override { watchpoint_hit_ = std::move(cb); }
 
-    // TubeStops: asked before each instruction while any breakpoint is set.
+    // TubeStops: called around each instruction while anything is set.
     void before_instruction(uint32_t pc) override;
+    void after_instruction() override;
+    // DataWatch: told of each data cycle while any watchpoint is set.
+    void data_cycle(const ns32k::BusCycle& cycle, uint16_t value) override;
 
 private:
+    // A watched access, kept until its instruction finishes: the first byte of the bus cycle that is
+    // in the watchpoint's range, with its own address and value.
+    struct WatchHit {
+        size_t watchpoint;  // index into watchpoints_
+        uint32_t address;
+        uint8_t value;
+        bool is_write;
+    };
+
     void attach_hooks();
 
     Tube32016& tube_;
@@ -91,6 +106,7 @@ private:
     std::vector<beebium::WatchpointEntry> watchpoints_;
     BreakpointHitCallback breakpoint_hit_;
     WatchpointHitCallback watchpoint_hit_;
+    std::vector<WatchHit> watch_hits_;
     bool skip_once_ = false;
     uint32_t skip_pc_ = 0;
 };
