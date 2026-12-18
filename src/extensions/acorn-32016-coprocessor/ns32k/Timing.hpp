@@ -23,11 +23,34 @@ namespace ns32k {
 // The clocks that the chips spend inside an instruction, apart from finding, reading and writing its
 // operands: the rules of ns32k_probe/timing/chip.py, over the table in Timings.hpp.
 
-// An internal cost. `unmeasured` names the rule that stood in, where the probes measured nothing
-// (the design's section 4.3); otherwise it is empty.
+// Every rule that stands in where the probes measured nothing (the design's section 4.3).
+inline constexpr std::string_view kUnmeasuredPaths[] = {
+    "trace", "NMI", "INT", "inert", "RETI", "DIA", "WAIT", "SETCFG", "BICPSRi.4",
+    "operation.form", "float.operation", "to_integer.zero", "FPU.trap", "divide.trap", "trap",
+    "MOVSi.stopped", "MOVSi.options.stopped", "MOVST.stopped", "CMPST.stopped", "SKPST.stopped",
+};
+
+// One of them, or none. A name that is not in the table does not compile, so the table is complete.
+class UnmeasuredPath {
+public:
+    constexpr UnmeasuredPath() = default;
+    consteval UnmeasuredPath(const char* name) : name_(name) {
+        for (const std::string_view known : kUnmeasuredPaths) {
+            if (known == name_) return;
+        }
+        throw "not in kUnmeasuredPaths";
+    }
+    constexpr bool empty() const { return name_.empty(); }
+    constexpr std::string_view name() const { return name_; }
+
+private:
+    std::string_view name_;
+};
+
+// An internal cost. `unmeasured` names the rule that stood in for a measurement; otherwise it is empty.
 struct Cost {
     int clocks = 0;
-    std::string_view unmeasured{};
+    UnmeasuredPath unmeasured{};
 };
 
 // Which operands are in memory: none, none but with a constant, the source alone, the destination

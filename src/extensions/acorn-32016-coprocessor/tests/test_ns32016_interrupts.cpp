@@ -16,7 +16,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Data.hpp"
@@ -311,6 +313,11 @@ TEST_CASE("ns32016_interrupts: what was never timed is named", "[interrupts]") {
     m.cpu.signal_nmi();
     m.step();
     CHECK(m.cpu.unmeasured_paths().size() == 2);
+    const auto all = Cpu::all_unmeasured_paths();
+    for (const std::string_view name : m.cpu.unmeasured_paths()) {
+        CAPTURE(name);
+        CHECK(std::count(all.begin(), all.end(), name) == 1);
+    }
     m.cpu.clear_unmeasured_paths();
     CHECK(m.cpu.unmeasured_paths().empty());
 }

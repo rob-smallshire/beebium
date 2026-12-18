@@ -131,6 +131,8 @@ public:
     // A name for each path with modelled, not measured, timing that has run since the last clear.
     std::span<const std::string_view> unmeasured_paths() const;
     void clear_unmeasured_paths();
+    // Every name that unmeasured_paths() can give, on any core: the complete set.
+    static std::span<const std::string_view> all_unmeasured_paths();
 
 private:
     struct State;

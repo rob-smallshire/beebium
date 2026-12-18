@@ -169,8 +169,8 @@ struct Cpu::State {
     void wait(const Cost& cost) {
         core.bus.wait(cost.clocks);
         if (!cost.unmeasured.empty() && !deferred &&
-            std::find(unmeasured.begin(), unmeasured.end(), cost.unmeasured) == unmeasured.end()) {
-            unmeasured.push_back(cost.unmeasured);
+            std::find(unmeasured.begin(), unmeasured.end(), cost.unmeasured.name()) == unmeasured.end()) {
+            unmeasured.push_back(cost.unmeasured.name());
         }
     }
 
@@ -533,7 +533,7 @@ struct Cpu::State {
                 vector = table_status(*controller, BusStatus::InterruptAcknowledgeCascaded);
             }
         }
-        wait(Cost{clocks::decode + clocks::UND_trap, is_nmi ? "NMI" : "INT"});
+        wait(Cost{clocks::decode + clocks::UND_trap, is_nmi ? UnmeasuredPath("NMI") : UnmeasuredPath("INT")});
         // A string stops between elements, at its own address. Its trace trap waits until it is done.
         if (core.in_string) core.psr &= ~psr::P;
         core.in_string = false;
@@ -1489,6 +1489,7 @@ void Cpu::set(Register id, uint32_t value) {
 
 void Cpu::record_to(Step* step) { state_->recorded_to = step; }
 std::span<const std::string_view> Cpu::unmeasured_paths() const { return state_->unmeasured; }
+std::span<const std::string_view> Cpu::all_unmeasured_paths() { return kUnmeasuredPaths; }
 void Cpu::clear_unmeasured_paths() { state_->unmeasured.clear(); }
 
 }  // namespace ns32k
