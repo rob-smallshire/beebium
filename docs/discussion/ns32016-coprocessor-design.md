@@ -256,16 +256,38 @@ tested by PROBE5's contention rows.
 
 ### 3.6 The Tube-ordering rule
 
-As the AES: before each instruction, `Tube32016` decides whether it could
-touch the Tube window (any computed operand address, or any implied stack,
-module or dispatch access, with A23, A19 and A18 high). With the bus inline
-the time of that access is known before anything is committed: if it would
-fall past the ticks due, the batch stops before the instruction. The
-decision uses the decoded operands of step 2 above, so no heuristic over
-the opcode is needed. Instructions that cannot touch the Tube may overshoot
-by one, the overshoot carried into the next batch; strings stop between
-elements. Interrupt and trap entries are sequences of bus cycles like any
-other and obey the same rule for the dispatch and descriptor reads.
+Finer than the AES's stop-before-the-instruction rule, because one
+instruction can make several Tube accesses (`MOVD` across two registers,
+`ADDB` to one) and the later ones could fall past the ticks due. The core
+owns the rule, at bus-cycle granularity (core developer's proposal of
+18 December 2026, accepted): `Cpu::step(deadline)` asks the board, through
+`Memory::traits()`, whether each data cycle is time-ordered (the board
+answers from its decoding and `st3`); if a time-ordered cycle's clock
+would fall after the deadline, `step()` returns `Deferred` with the
+registers and the clock unmoved, and the next call resumes at that cycle.
+Cycles already performed are answered from a log, never repeated (reads
+and writes alike), the bus model's state is restored to the instruction's
+start so the resumed instruction times identically, and no interrupt is
+recognised while an instruction is deferred. Every Tube access is thus at
+or before its deadline; instructions without one may overshoot, the
+overshoot carried into the next batch; strings stop between elements.
+Interrupt and trap entries are sequences of bus cycles like any other and
+obey the same rule. The board sees bus cycles of one or two bytes, each
+with its own clock (the start of T4, when the strobe ends [D], taken as
+the moment a Tube register acts [I]), so a double word at FFFFF0 arrives as
+two word reads, as on the real bus.
+
+The Tube read penalty and the undriven byte are the board's, applied
+through `traits().extra_clocks` and the value `read()` returns; the chips
+know nothing of the Tube. The board applies the one-clock interrupt
+synchroniser and, if the clock pause is built, stops converting ticks to
+CPU clocks for its duration, which also stops the refresh counter.
+
+Known deviation: the core decodes from the bytes in memory at decode time
+while the bus model times prefetches without seeing bytes, so code that
+modifies itself within the 8-byte queue runs the new bytes where the real
+chip could run the old. Pandora and the probes do not do this. Recorded
+here so a future bug report can be matched to it.
 
 ### 3.7 The FPU
 
@@ -416,7 +438,16 @@ Manuals and ROMs are not covered: copies live in the gitignored
 `docs/datasheets/`. The peer advises not reading B-Em's or MAME's CPU
 source if the design is to be fresh; it consulted neither.
 
-### 4.10 Traps the peer put at the top
+### 4.10 Open: the width of the address registers
+
+`Cpu.hpp` gives SP, FP, SB, PC and INTBASE 24 bits, reading as zero above,
+citing ISR 2-2. The open-behaviour table says an address above 2^24 wraps
+at 24 bits however it was reached while `ADDR` keeps all 32, which is about
+a general register. Whether `LPRD SP` with a high byte set followed by
+`SPRD SP` returns it is a gap put to the research peer; the header's choice
+is marked [G] until answered.
+
+### 4.11 Traps the peer put at the top
 
 Pandora's NMI descriptor at H'30 is live variables (3.4); the boot overlay
 ends at the third instruction (3.3); displacements and immediates are high
@@ -426,7 +457,7 @@ even SVC, and Pandora steps over it; with ADFS 1.30, 1.50 or 2.03 faithful
 timing should corrupt some hard-disc transfers [I, never tried on
 hardware], so a forgiving-Tube option is offered and documented.
 
-### 4.11 What the peer wants back
+### 4.12 What the peer wants back
 
 1. The PROBE5 edges with nesting on and off.
 2. Whether the pair cost comes out near 36 clocks from the Tube's own
