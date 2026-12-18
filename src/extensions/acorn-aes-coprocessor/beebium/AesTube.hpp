@@ -62,8 +62,8 @@ public:
     // Beebium's Coprocessor interface: run up to the host's time, pause, resume, reset.
     void run_until(uint64_t host_cycle) override;
     // paused_ is atomic because the debugger pauses from its own thread.
-    void pause() override { count_event(); paused_ = true; }
-    void resume() override { count_event(); paused_ = false; }
+    void pause() override { paused_ = true; }
+    void resume() override { paused_ = false; }
     bool is_paused() const override { return paused_; }
     void reset() override;
     uint64_t step_one();  // The debugger's step: one instruction; returns the ticks it cost.
@@ -82,11 +82,6 @@ public:
     uint64_t ticks_due() const { return ticks_due_; }
     uint64_t ticks_spent() const { return timing_.ticks(); }
     uint64_t instructions() const { return instructions_; }
-    // The debugger's sequence number: the instructions run plus the control events (pause, resume,
-    // restart, a step PRST held, and the debugger's register and memory writes). A stop with no
-    // instruction run since the last is therefore still a new one to a client waiting for it.
-    uint64_t sequence() const { return instructions_ + events_; }
-    void count_event() { ++events_; }
     ArmCore& core() { return core_; }
     AesMemory& memory() { return memory_; }
 
@@ -115,8 +110,7 @@ private:
     // The ticks the ARM may run to: the host's time so far, less what was dropped.
     uint64_t ticks_due_ = 0;
     bool prst_was_active_ = false;
-    uint64_t instructions_ = 0;  // Steps of the core, for sequence().
-    std::atomic<uint64_t> events_{0};  // Control events, for sequence(); atomic as paused_ is.
+    uint64_t instructions_ = 0;  // Steps of the core, for the debugger's sequence().
     TubeStops* stops_ = nullptr;
     std::atomic<bool> paused_ = false;
 };

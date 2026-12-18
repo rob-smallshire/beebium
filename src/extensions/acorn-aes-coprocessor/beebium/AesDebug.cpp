@@ -99,20 +99,10 @@ void AesDebug::set_register_value(size_t index, uint64_t value) {
         const uint32_t at = v & ArmCore::kPcMask;
         core.load_pipeline(at, peek_word(at), peek_word(at + 4));
     } else if (index == kPsr) {
-        return;  // Read-only: the flags change only by running code.
+        // Read-only: the flags change only by running code.
     } else if (index < kFirstBank + std::size(kBanks)) {
         bank_register(index) = v;
-    } else {
-        return;
     }
-    tube_.count_event();
-}
-
-// Writes one byte of RAM through the flat map; false, with nothing changed, anywhere else.
-bool AesDebug::write(uint32_t addr, uint8_t value) {
-    if (!tube_.memory().poke(addr, value)) return false;
-    tube_.count_event();
-    return true;
 }
 
 // IRQ and FIQ as the debugger shows them: the line as run_until last set it, once an
@@ -167,7 +157,6 @@ void AesDebug::write_region(std::string_view name, uint32_t address, uint8_t val
     }
     beebium::validate_region_address({name, 0, tube_.memory().ram_bytes()}, address);
     tube_.memory().poke_ram(address, value);
-    tube_.count_event();
 }
 
 // A word as the core would read it, with nothing changed, lowest address in the low byte; for

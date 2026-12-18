@@ -55,8 +55,8 @@ public:
 
     // In crystal ticks, the board's own clock, because the ARM's cycles have no fixed length here.
     uint64_t cycle_count() const override { return tube_.ticks_spent(); }
-    // Instructions run and control events together, so every run and every stop advances it.
-    uint64_t sequence() const override { return tube_.sequence(); }
+    // Instructions run, as the debugger's sequence count.
+    uint64_t sequence() const override { return tube_.instructions(); }
     // Pausing and resuming the AES, passed to AesTube.
     bool is_paused() const override { return tube_.is_paused(); }
     void pause() override { tube_.pause(); }
@@ -89,7 +89,7 @@ public:
     // region write outside ram throws, which Beebium reports. The regions are ram, tube and rom.
     uint8_t read(uint32_t addr) override { return peek(addr); }
     uint8_t peek(uint32_t addr) const override { return tube_.memory().peek(addr); }
-    bool write(uint32_t addr, uint8_t value) override;
+    bool write(uint32_t addr, uint8_t value) override { return tube_.memory().poke(addr, value); }
     std::vector<beebium::MemoryRegionDescriptor> get_memory_regions() const override;
     uint8_t peek_region(std::string_view name, uint32_t address) const override;
     uint8_t read_region(std::string_view name, uint32_t address) override { return peek_region(name, address); }
