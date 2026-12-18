@@ -48,10 +48,14 @@ struct Options {
     // report which setting fits once PROBE5 runs (design 3.4).
     bool nmi_nesting = true;
 
-    // Clocks a Tube read costs beyond a RAM read. At least 1.7 was measured with the host quiet and
-    // the cause is unknown; writes were not measured and are given the same by guess [M, G]. A
-    // named constant so it can be turned off (set to 0).
-    int tube_read_penalty = 2;
+    // Clocks a Tube access costs beyond a RAM access, the same for a read and a write. That a read
+    // costs something is measured: PROBE5's loop of Tube reads with the BBC quiet takes 5.772 us a
+    // turn on the board, 5.772 here at 1 or 2, and 5.484 at 0 [M, build 0C062F77]. The value 1 is
+    // inferred: at 2, page transfers to the 32016 fail at the 9 us a byte that the board keeps up
+    // with, and ns32k-research's own model of PROBE5's loops finds 2 too slow and 1 the best [I].
+    // Nothing shows what a write costs; that model allows 0 to 2, so it is charged as a read [I].
+    // The cause is unknown.
+    int tube_access_penalty = 1;
 
     // What every undriven data line reads as: the configuration link's spare bits, the Tube's
     // undriven high byte, and anything no device answers. The real value is unknown; the board's
@@ -81,7 +85,7 @@ struct Options {
     uint32_t ram_bytes() const { return static_cast<uint32_t>(ram_kbytes) * 1024u; }
 };
 
-// One row per switch, named by its dotted name (tube.read_penalty): how to set it from text and
+// One row per switch, named by its dotted name (tube.access_penalty): how to set it from text and
 // read it back. See Options.cpp for why the switches are a table. Two are also in manifest.json.
 struct OptionRow {
     std::string key;

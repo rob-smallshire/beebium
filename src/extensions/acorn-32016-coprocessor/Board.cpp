@@ -82,11 +82,10 @@ ns32k::CycleTraits Board::traits(uint32_t address, ns32k::BusStatus status, bool
     ns32k::CycleTraits t;
     if (decode(address, status, is_write).device == Device::Tube) {
         // A Tube access is time-ordered: its register acts when the strobe ends, so the core must
-        // perform it at or before the batch's deadline (design 3.6). It costs the read penalty
-        // beyond a RAM cycle: at least 1.7 clocks measured for a read, cause unknown [M]; writes
-        // were not measured and are given the same by guess [G]. The option turns it off (0).
+        // perform it at or before the batch's deadline (design 3.6). It also costs a little more
+        // than a RAM cycle; Options.hpp has the evidence.
         t.is_time_ordered = true;
-        t.extra_clocks = static_cast<uint8_t>(opt_.tube_read_penalty);
+        t.extra_clocks = static_cast<uint8_t>(opt_.tube_access_penalty);
     }
     return t;
 }

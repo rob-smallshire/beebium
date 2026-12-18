@@ -17,6 +17,8 @@ the core, the board, Pandora, the Tube and Beebium's own host and disc.
 Slow and skipped in CI; they also skip without the ns32k-probe checkout (ns32016_probe.py). Run with
 `pytest -m slow`.
 """
+import re
+
 import pytest
 
 import ns32016_probe as probe
@@ -39,3 +41,38 @@ def test_probe_gives_the_boards_results(tmp_path):
     print("header bytes that differ:", [(hex(i), hex(b), hex(o)) for i, (b, o) in
                                         enumerate(zip(board[:HEADER_BYTES], ours)) if b != o])
     assert ours[HEADER_BYTES:] == board[HEADER_BYTES:]
+
+
+def _slowest_safe_paces(report):
+    """The rows of a PROBE5 report that find the fastest pace at which nothing is lost, as
+    {heading: microseconds a byte, or a pair}."""
+    paces, heading = {}, ""
+    for line in report.splitlines():
+        if line and not line.startswith(" "):
+            heading = line
+        elif found := re.search(r"right from +\d+ host cycles \(([\d.]+) us\)", line):
+            paces[heading] = float(found[1])
+    return paces
+
+
+@pytest.mark.slow
+def test_probe5_finds_the_boards_transfer_edges(tmp_path):
+    """PROBE5, build 0C062F77: how fast the host may pace each of Pandora's transfer types before
+    bytes are lost. The limits are the design's (4.7). The other rows are printed and not asserted:
+    some vary from run to run with the phase of the two clocks."""
+    program = probe.rebuilt_program("PROBE5", "build5", tmp_path)
+    results_filepath = probe.run_probe("PROBE5", program, "RESULT5", tmp_path, emulated_seconds=1200.0)
+    manifest = ("--manifest", BOARD_DIRPATH / "manifest5-0C062F77.json")
+    report = probe.probe_tool("report", results_filepath, *manifest)
+    print(report)
+    board = _slowest_safe_paces(probe.probe_tool("report", BOARD_DIRPATH / "RESULT5", *manifest))
+    ours = _slowest_safe_paces(report)
+    edges = {heading: (board[heading], ours[heading]) for heading in board if heading.startswith("Pandora's type ")}
+    print("edges, board and ours:", edges)
+    assert len(edges) == 6
+    for heading, (board_us, our_us) in edges.items():
+        kind = int(heading.removeprefix("Pandora's type ")[0])
+        if kind == 7:  # the board kept up at the fastest pace there is, so its edge is not known
+            assert our_us <= 9.0, heading
+        else:
+            assert abs(our_us - board_us) <= (1.0 if kind == 6 else 2.5), heading

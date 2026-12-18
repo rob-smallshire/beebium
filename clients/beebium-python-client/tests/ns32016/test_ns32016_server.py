@@ -34,5 +34,5 @@ def test_described():
     assert keys == ["rom", "ram"]
     for key in keys:
         assert f"\n{key}\t" in text
-    assert "tube.read_penalty" not in text
+    assert "tube.access_penalty" not in text
     assert "nmi.nesting" not in text

@@ -202,7 +202,7 @@ TEST_CASE("Every option default would itself be accepted", "[options]") {
     Options target;
     CHECK_FALSE(set_option(target, "no.such.switch", "1"));
     CHECK_FALSE(set_option(target, "ram", "999"));
-    CHECK_FALSE(set_option(target, "tube.read_penalty", "-1"));
+    CHECK_FALSE(set_option(target, "tube.access_penalty", "-1"));
     CHECK_FALSE(set_option(target, "undriven.byte", "256"));
     CHECK(set_option(target, "ram", "512"));
     CHECK(target.ram_kbytes == 512);

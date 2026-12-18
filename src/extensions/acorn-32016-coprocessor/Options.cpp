@@ -108,8 +108,8 @@ OptionRow path(const std::string& key) {
 
 }  // namespace
 
-// The table itself. The keys are the switches' dotted names: tube.read_penalty for
-// tube_read_penalty. Beebium offers two of these (manifest.json); the rest are changed by editing
+// The table itself. The keys are the switches' dotted names: tube.access_penalty for
+// tube_access_penalty. Beebium offers two of these (manifest.json); the rest are changed by editing
 // their defaults. The table is built once, on first use. FIELD(name) makes the small function that
 // finds that field in an Options.
 #define FIELD(name) [](O& o) -> auto& { return o.name; }
@@ -119,7 +119,7 @@ const std::vector<OptionRow>& option_table() {
         path("rom"),
 
         boolean("nmi.nesting", FIELD(nmi_nesting)),
-        number("tube.read_penalty", FIELD(tube_read_penalty), 0, 1000),
+        number("tube.access_penalty", FIELD(tube_access_penalty), 0, 1000),
         byte_number("undriven.byte", FIELD(undriven_byte)),
         boolean("tube.clock_pause", FIELD(clock_pause)),
         boolean("tube.forgiving", FIELD(forgiving_tube)),

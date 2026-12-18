@@ -118,10 +118,40 @@ def read_disc_file(ssd_filepath, name):
     raise KeyError(f"no file {name!r} on {ssd_filepath}")
 
 
-def run_probe(name, program, results_name, work_dirpath, emulated_seconds, progress=print):
+# A probe prints something for each test, at most some tens of emulated seconds apart.
+STUCK_SECONDS = 120.0
+
+
+def _run_once(bbc, name, screen, emulated_seconds):
+    """Starts the program at Pandora's prompt and runs it until it finishes (True), or until it is
+    stuck, when nothing new has appeared for STUCK_SECONDS or it has started itself again (False)."""
+    assert bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
+                                    emulated_seconds=30.0), screen()
+    bbc.run_until_or_timeout(lambda: False, emulated_seconds=1.0)
+    bbc.keyboard.type("*DISC\n")
+    bbc.run_until_or_timeout(lambda: False, emulated_seconds=2.0)
+    bbc.keyboard.type(f"{name}\n")
+    used, unchanged, last, step = 0.0, 0.0, "", 10.0
+    while used < emulated_seconds and unchanged < STUCK_SECONDS:
+        if bbc.run_until_or_timeout(lambda: screen_contains(bbc, "inished"), emulated_seconds=step,
+                                    chunk_seconds=1.0):
+            return True
+        used += step
+        now = screen()
+        if now.count("probe (PROBE") > 1:
+            return False
+        unchanged = unchanged + step if now == last else 0.0
+        last = now
+    return False
+
+
+def run_probe(name, program, results_name, work_dirpath, emulated_seconds, starts=1, progress=print):
     """Runs the program to its end on a Master 128, as the board's own host was, from DFS in the
     Master's MOS 3.20, and returns the path of its results file. The program is started by typing
-    its name alone, as the tester did, because it records the registers it was entered with."""
+    its name alone, as the tester did, because it records the registers it was entered with.
+
+    `starts` is how many times it may be started. Some of PROBE6's tests crash the real machine, so
+    its instructions are to press BREAK and start it again; it then skips the test it died in."""
     host.need_extension()
     ssd_filepath = Path(work_dirpath) / f"{name}.ssd"
     write_probe_disc(ssd_filepath, name, program)
@@ -129,18 +159,16 @@ def run_probe(name, program, results_name, work_dirpath, emulated_seconds, progr
         def screen():
             return "\n".join(line.rstrip() for line in read_mode7_screen(bbc) if line.strip())
 
-        assert bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
-                                        emulated_seconds=30.0), screen()
-        bbc.run_until_or_timeout(lambda: False, emulated_seconds=1.0)
-        bbc.keyboard.type("*DISC\n")
-        bbc.run_until_or_timeout(lambda: False, emulated_seconds=2.0)
-        bbc.keyboard.type(f"{name}\n")
-        # The programs end with "Finished" or "finished" and a full stop's worth of summary.
-        finished = bbc.run_until_or_timeout(lambda: screen_contains(bbc, "inished"),
-                                            emulated_seconds=emulated_seconds, chunk_seconds=1.0)
+        for start in range(1, starts + 1):
+            finished = _run_once(bbc, name, screen, emulated_seconds)
+            progress(f"--- {name}, start {start}\n{screen()}")
+            if finished or start == starts:
+                break
+            bbc.debugger.ensure_running()
+            bbc.keyboard.press_break()
+            bbc.run_until_or_timeout(lambda: False, emulated_seconds=1.0)
         bbc.run_until_or_timeout(lambda: False, emulated_seconds=5.0)  # back to the prompt
-        progress(screen())
-        assert finished, f"{name} did not finish in {emulated_seconds} emulated seconds\n{screen()}"
+        assert finished, f"{name} did not finish in {starts} starts\n{screen()}"
     results_filepath = Path(work_dirpath) / results_name
     results_filepath.write_bytes(read_disc_file(ssd_filepath, results_name))
     return results_filepath

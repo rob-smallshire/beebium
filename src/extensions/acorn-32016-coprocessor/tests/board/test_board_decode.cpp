@@ -109,7 +109,7 @@ TEST_CASE("The interrupt-acknowledge cycles never select the Tube", "[decode][tu
     CHECK(device_at(board, 0xFFFF00, BusStatus::EndOfInterrupt) == Device::None);
 }
 
-TEST_CASE("A Tube cycle is time-ordered and costs the read penalty", "[decode][tube][timing]") {
+TEST_CASE("A Tube cycle is time-ordered and costs the access penalty", "[decode][tube][timing]") {
     FakeTube tube;
     Options options;
     Board board(options, tube);
@@ -118,7 +118,7 @@ TEST_CASE("A Tube cycle is time-ordered and costs the read penalty", "[decode][t
     SECTION("a Tube data cycle is time-ordered with the penalty") {
         const auto traits = board.traits(0xFFFFF0, BusStatus::Data, false);
         CHECK(traits.is_time_ordered);
-        CHECK(traits.extra_clocks == 2);  // the default tube.read_penalty.
+        CHECK(traits.extra_clocks == 1);  // the default tube.access_penalty.
     }
     SECTION("RAM and ROM cycles are free and not time-ordered") {
         CHECK_FALSE(board.traits(0x000000, BusStatus::Data, false).is_time_ordered);
@@ -132,7 +132,7 @@ TEST_CASE("A Tube cycle is time-ordered and costs the read penalty", "[decode][t
     }
     SECTION("the penalty turns off") {
         Options off = options;
-        off.tube_read_penalty = 0;
+        off.tube_access_penalty = 0;
         Board plain(off, tube);
         clear_boot_latch(plain);
         CHECK(plain.traits(0xFFFFF0, BusStatus::Data, false).extra_clocks == 0);
