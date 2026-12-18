@@ -438,14 +438,22 @@ Manuals and ROMs are not covered: copies live in the gitignored
 `docs/datasheets/`. The peer advises not reading B-Em's or MAME's CPU
 source if the design is to be fresh; it consulted neither.
 
-### 4.10 Open: the width of the address registers
+### 4.10 The width of the address registers
 
-`Cpu.hpp` gives SP, FP, SB, PC and INTBASE 24 bits, reading as zero above,
-citing ISR 2-2. The open-behaviour table says an address above 2^24 wraps
-at 24 bits however it was reached while `ADDR` keeps all 32, which is about
-a general register. Whether `LPRD SP` with a high byte set followed by
-`SPRD SP` returns it is a gap put to the research peer; the header's choice
-is marked [G] until answered.
+Settled by the peer the same day: PC, SB, SP0, SP1, FP and INTBASE hold
+24 bits, the top eight permanently zero [D: ISR 2-2 and the NS32016
+datasheet], and for SP measured [M: PROBE6 test 303 wrote H'12345678 to SP
+through `MOVD R0, <constant>`; `SPRD SP` later returned H'00345678]. Rules
+that follow: `LPRi` discards high bits and zero-fills a short source (so
+Pandora's `LPRB SP, -128` gives H'000080); every write to these registers
+is masked, pushes, pops and `ADJSP` included, so a push from SP = 0 gives
+H'FFFFFC [I]; `ADDR` keeps the whole 32-bit sum from a zero-extended base
+plus a sign-extended displacement, masked only when an address goes to the
+bus or into a dedicated register [M for general bases, I for dedicated];
+PC is pushed as a double word with a zero top byte, MOD and PSR as words;
+values popped or read from a module descriptor take the low 24 bits [I].
+The peer will propose an `LPRD`/`SPRD` test of each register for the next
+hardware probe.
 
 ### 4.11 Traps the peer put at the top
 
