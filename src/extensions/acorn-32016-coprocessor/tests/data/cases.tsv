@@ -1,0 +1,118 @@
+name	evidence	source	hex	count	before	after
+decode: instructions are low byte first	DOC	ADDD R1, R2	8308	1	R1=1; R2=2	R2=3
+decode: displacements are high byte first	DOC	ADDR 1000(R1), R0	274883e8	1	R1=0	R0=3E8
+decode: constants are high byte first	DOC	MOVD H'12345678, R0	17a012345678	1		R0=12345678
+decode: both index bytes come before any displacement	DOC	MOVD 4(R1)[R2:D], 8(R3)[R4:B]	17f74a5c0408	1	R1=1000; R2=2; D@100C=89ABCDEF; R3=2000; R4=1	D@2009=89ABCDEF
+decode: a branch is relative to its own start	DOC	BR *+16	ea10	1		PC=9010
+decode: a PC-relative operand is relative to the instruction's start	DOC	MOVQD 0, R0; ADDR *+16, R0	5f0027d810	2		R0=9012
+decode: a displacement of two bytes may be small	DOC	.byte H'67, H'48, H'80, H'04	67488004	1	R1=1000	R1=1004
+decode: a displacement of four bytes may be small	DOC	.byte H'67, H'48, H'C0, 0, 0, H'04	6748c0000004	1	R1=1000	R1=1004
+decode: a constant is as long as its operand, not the instruction	DOC	ASHD 3, R0; MOVQD 1, R1	4e07a003df08	2	R0=5	R0=28; R1=1
+decode: RESTORE undoes SAVE with the list reversed	DOC	SAVE [R1, R7]; MOVQD 0, R1; MOVQD 0, R7; RESTORE [R1, R7]	62825f085f387241	4	R1=11111111; R7=77777777	R1=11111111; R7=77777777
+decode: EXIT undoes ENTER with the list reversed	DOC	ENTER [R0, R6], 8; MOVQD 0, R0; MOVQD 0, R6; EXIT [R0, R6]	8241085f005f309282	4	R0=11111111; R6=66666666; SP=4000; FP=3000	R0=11111111; R6=66666666; SP=4000; FP=3000
+decode: an undefined format traps	DOC	.byte H'FE, 0, 0	fe0000	1		trap=UND
+decode: an undefined operation traps	MEASURED	.byte H'7F, H'80, 0	7f8000	1		trap=UND
+operand: a byte leaves the rest of a register	DOC	MOVB R0, R1	5400	1	R0=11223344; R1=AAAAAAAA	R1=AAAAAA44
+operand: a word leaves the rest of a register	DOC	MOVW R0, R1	5500	1	R0=11223344; R1=AAAAAAAA	R1=AAAA3344
+operand: TOS pops a source	DOC	MOVD TOS, R0	17b8	1	SP=4000; D@4000=12345678	R0=12345678; SP=4004
+operand: TOS pushes a destination	DOC	MOVD R0, TOS	d705	1	SP=4000; R0=12345678	D@3FFC=12345678; SP=3FFC
+operand: TOS stays for a read and write	DOC	ADDD R0, TOS	c305	1	SP=4000; D@4000=00000005; R0=3	D@4000=00000008; SP=4000
+operand: TOS stays when only its address is used	DOC	ADDR TOS, R0	27b8	1	SP=4000	R0=4000; SP=4000
+operand: TOS stays under an index	DOC	MOVB TOS[R1:B], R0	14e0b9	1	SP=4000; R1=2; B@4002=77; R0=0	R0=77; SP=4000
+operand: TOS pushes a byte as a byte	DOC	MOVB R0, TOS	d405	1	SP=4000; R0=AB	B@3FFF=AB; SP=3FFF
+operand: two TOS, read then modified	DOC	ADDD TOS, TOS	c3bd	1	SP=4000; D@4000=00000002; D@4004=00000003	SP=4004; D@4004=00000005
+operand: two TOS, popped then pushed	DOC	NEGB TOS, TOS	4ee0bd	1	SP=4000; B@4000=01	SP=4000; B@4000=FF; C=1; F=0
+operand: two TOS, popped twice	DOC	CMPB TOS, TOS	c4bd	1	SP=4000; B@4000=01; B@4001=01	SP=4002; Z=1; N=0; L=0
+operand: SP as a base sees the first pop	INFERRED	MOVD TOS, 0(SP)	57be00	1	SP=4000; D@4000=12345678	SP=4004; D@4004=12345678
+operand: a register is the address for JUMP	MEASURED	JUMP R3	7f1a	1	R3=00001234	PC=1234
+operand: a register is the address for MOVM	DOC	MOVMB R1, R2, 4	ce800803	1	R1=1000; R2=2000; D@1000=12345678	D@2000=12345678
+operand: a register as the base of an index is memory	DOC	MOVB R3[R4:B], R0	14e01c	1	R3=1000; R4=5; B@1005=77; R0=0	R0=77
+operand: an index is signed and scaled	DOC	MOVD 0(R3)[R4:Q], R0	17f85c00	1	R3=1000; R4=FFFFFFFF; D@0FF8=12345678	R0=12345678
+operand: external mode goes through the link table	DOC	MOVD EXT(2)+4, R0	17b00204	1	MOD=0040; D@0044=00005000; D@5008=00006000; D@6004=12345678	R0=12345678
+operand: memory relative adds its second displacement last	DOC	MOVD 4(8(FP)), R0	17800804	1	FP=3000; D@3008=00006000; D@6004=12345678	R0=12345678
+operand: a bit number is signed and reaches any byte	DOC	TBITD R0, 0(R1)	770200	1	R0=FFFFFFFF; R1=1000; B@0FFF=80; F=0	F=1
+operand: a bit number is as long as the operation	DOC	TBITB R0, 0(R1)	740200	1	R0=000000FF; R1=1000; B@0FFF=80; F=0	F=1
+operand: a bit number in a register is modulo 32	MEASURED	SBITD R0, R1	4e5b00	1	R0=21; R1=0; F=1	R1=2; F=0
+flags: CMP sets N and L when the second is less	DOC	CMPB R0, R1	4400	1	R0=2; R1=1	N=1; L=1; Z=0
+flags: CMP clears them when the second is greater	DOC	CMPB R0, R1	4400	1	R0=1; R1=2	N=0; L=0; Z=0
+flags: CMP takes N as signed and L as unsigned	DOC	CMPB R0, R1	4400	1	R0=1; R1=FF	N=1; L=0; Z=0
+flags: ADD leaves Z, N and L	DOC	ADDD R0, R1	4300	1	R0=1; R1=FFFFFFFF; Z=0; N=1; L=1	R1=0; C=1; F=0
+flags: SUB sets C on a borrow	DOC	SUBD R0, R1	6300	1	R0=1; R1=0; Z=1; N=0; L=0	R1=FFFFFFFF; C=1; F=0
+flags: division by zero changes none	MEASURED	QUOD R0, R1	ce7300	1	R0=0; R1=5; C=1; F=1; Z=1	R1=5; trap=DVZ
+flags: division by zero restores a popped source	DOC	QUOD TOS, R1	ce73b8	1	SP=4000; D@4000=00000000; R1=5	SP=4000; trap=DVZ
+flags: MOV and shifts change none	DOC	MOVQD 0, R0; ANDD R0, R1; LSHD 1, R2; ASHD -1, R3; ROTD 1, R4	5f006b004e97a0014ec7a0ff4e03a101	5	R1=FF; R2=80000000; R3=80000000; R4=80000000; C=0; Z=0; N=0	R0=0; R1=0; R2=0; R3=C0000000; R4=1
+fpu: CMPF clears L	DOC	CMPF F0, F1	be4900	1	F0=3F800000; F1=3F800000; L=1	Z=1; N=0; L=0
+flags: a string ended by U sets F	DOC	MOVSB U	0e0006	1	R0=3; R1=1000; R2=2000; R4=22; B@1000=11; B@1001=22; F=0	R0=2; R1=1001; R2=2001; B@2000=11; F=1
+flags: a string ended by W sets F	DOC	SKPSB W	0e0c02	1	R0=3; R1=1000; R4=11; B@1000=11; B@1001=22; F=0	R0=2; R1=1001; F=1
+flags: a string that runs out clears F	DOC	MOVSB U	0e0006	1	R0=1; R1=1000; R2=2000; R4=22; B@1000=11; F=1	R0=0; R1=1001; R2=2001; B@2000=11; F=0
+flags: CMPS sets Z, N and L at a difference	DOC	CMPSB	0e0400	1	R0=3; R1=1000; R2=2000; B@1000=11; B@1001=FF; B@2000=11; B@2001=01; F=1	R0=2; R1=1001; R2=2001; F=0; Z=0; N=0; L=1
+flags: CMPS sets Z when the strings are equal	DOC	CMPSB	0e0400	1	R0=1; R1=1000; R2=2000; B@1000=11; B@2000=11; N=1; L=1	R0=0; R1=1001; R2=2001; F=0; Z=1; N=0; L=0
+flags: CMPS ended by U sets F and Z	DOC	CMPSB U	0e0406	1	R0=2; R1=1000; R2=2000; R4=0; B@1000=00; B@2000=55	F=1; Z=1; N=0; L=0
+arithmetic: QUO rounds towards zero	DOC	QUOD R0, R1	ce7300	1	R0=14; R1=FFFFFF9F	R1=FFFFFFFC
+arithmetic: REM has the dividend's sign	DOC	REMD R0, R1	ce7700	1	R0=14; R1=FFFFFF9F	R1=FFFFFFEF
+arithmetic: DIV rounds down	DOC	DIVD R0, R1	ce7f00	1	R0=14; R1=FFFFFF9F	R1=FFFFFFFB
+arithmetic: MOD has the divisor's sign	DOC	MODD R0, R1	ce7b00	1	R0=14; R1=FFFFFF9F	R1=3
+arithmetic: ADDP takes in and gives the carry	DOC	ADDPB R0, R1; ADDPB R2, R3	4e7c004efc10	2	R0=99; R1=1; R2=0; R3=0; C=0	R1=0; R3=1; C=0; F=0
+arithmetic: SUBP takes in and gives the borrow	DOC	SUBPB R0, R1; SUBPB R2, R3	4e6c004eec10	2	R0=1; R1=0; R2=0; R3=5; C=0	R1=99; R3=4; C=0; F=0
+arithmetic: MEI's low half is in the even register	DOC	MEID R2, R0	ce2710	1	R2=10000; R0=20003; R1=0	R0=30000; R1=2
+arithmetic: DEI's remainder is low and quotient high	DOC	DEID R2, R0	ce2f10	1	R2=7; R0=64; R1=0	R0=2; R1=E
+arithmetic: FFS counts from bit 0	DOC	FFSD R1, R0	6e0708	1	R1=11; R0=1; F=1	R0=4; F=0
+arithmetic: a shift of a byte by 33 is a shift by 1	MEASURED	LSHB 33, R0	4e14a021	1	R0=01	R0=02
+arithmetic: CHECK subtracts the lower bound	DOC	CHECKB R0, 0(R3), R2	ee805800	1	R3=1000; B@1000=0A; B@1001=01; R2=3; R0=AAAAAAAA; F=1	R0=2; F=0
+arithmetic: INDEX multiplies by the length plus one	DOC	INDEXB R0, 16, R2	2e84a010	1	R0=2; R2=3	R0=25
+control: SVC traps to its own address	DOC	SVC	e2	1		trap=SVC
+control: BPT traps to its own address	DOC	BPT	f2	1		trap=BPT
+control: FLAG traps if F is set	DOC	FLAG	d2	1	F=1	trap=FLG
+control: FLAG does nothing if F is clear	DOC	FLAG	d2	1	F=0	PC=9001
+control: a trap uses SP0 and clears S, U, P and T, not I	DOC	SVC	e2	1	PSR=0B05; SP1=4000; SP0=2000	trap=SVC; PSR=0805; SP0=1FF8; SP1=4000; D@1FF8=00009000; W@1FFC=0040; W@1FFE=0B05
+control: CXP saves MOD and loads SB	DOC	CXP EXT(1)	2201	1	MOD=0040; SP=4000; D@0044=00005000; D@5004=00100060; D@0060=00007000; D@0068=00008000	PC=8010; MOD=0060; SB=7000; SP=3FF8; D@3FF8=00009002
+control: RXP restores MOD and SB	DOC	RXP 4	3204	1	SP=4000; D@4000=00001234; D@4004=00000060; D@0060=00007000	PC=1234; MOD=0060; SB=7000; SP=400C
+control: RETT loads SB again and drops from the stack it returns to	DOC	RETT 4	4204	1	PSR=0000; SP0=2000; SP1=4000; D@2000=00001234; W@2004=0060; W@2006=0300; D@0060=00007000	PC=1234; MOD=0060; SB=7000; PSR=0300; SP0=2008; SP1=4004
+control: RETI loads SB again	DOC	RETI	52	1	PSR=0000; SP0=2000; SP1=4000; D@2000=00001234; W@2004=0060; W@2006=0300; D@0060=00007000	PC=1234; MOD=0060; SB=7000; PSR=0300; SP0=2008; SP1=4000
+control: S chooses the stack pointer	DOC	BISPSRW H'200; MOVD R0, TOS; BICPSRW H'200; MOVD R0, TOS	7da30200d7057da10200d705	4	PSR=0000; SP0=2000; SP1=4000; R0=1	SP0=1FFC; SP1=3FFC; PSR=0000
+control: an FPU instruction traps until SETCFG turns it on	DOC	SETCFG []; MOVF F0, F1	0e0b00be4500	2		trap=UND
+control: a privileged instruction traps in user mode	DOC	SETCFG [F]	0e0b01	1	PSR=0300	trap=ILL
+control: the PSR's high byte is privileged	DOC	BISPSRW 1	7da30001	1	PSR=0300	trap=ILL
+control: the PSR's low byte is not	DOC	BISPSRB 1	7ca301	1	PSR=0300	PSR=0301
+control: reading INTBASE is privileged	DOC	SPRD INTBASE, R0	2f07	1	PSR=0300	trap=ILL
+control: CASE adds a signed table entry	DOC	CASEB 0(R1)[R2:B]	7ce74a00	1	R1=1000; R2=1; B@1001=F0	PC=8FF0
+control: ACB to zero does not branch	DOC	ACBB -1, R0, *-3	cc077d	1	R0=AAAAAA01	R0=AAAAAA00; PC=9003
+control: T traps after the instruction that follows	DOC	BISPSRB 2; NOP	7ca302a2	2	PSR=0000	PSR=0000; D@1FF8=00009003; W@1FFE=0002; SP0=1FF8; PC=F090
+control: branch condition 1111 never branches	MEASURED	BUF *+16	fa10	1		PC=9002
+control: Scond 1110 stores 1 and 1111 stores 0	MEASURED	SUTB R0; SUFB R1	3c07bc0f	2	R0=FF; R1=FF	R0=1; R1=0
+fpu: a double has its low half in the even register	DOC	MOVFL F4, F0	3e1b20	1	F4=3F800000	F0=00000000; F1=3FF00000
+fpu: an underflow gives zero	DOC	MULF F0, F1	be7100	1	F0=00800000; F1=00800000	F1=00000000; FSR=00000011
+fpu: an underflow traps if it is enabled	DOC	LFSR R0; MULF F0, F1	3e0f00be7100	2	R0=8; F0=00800000; F1=00800000	F1=00800000; trap=FPU
+fpu: an overflow traps	DOC	MULF F0, F1	be7100	1	F0=7F000000; F1=7F000000	F1=7F000000; trap=FPU; FSR=00000002
+fpu: a division by zero traps	DOC	DIVF F0, F1	be6100	1	F0=00000000; F1=3F800000	F1=3F800000; trap=FPU; FSR=00000003
+fpu: a NaN operand traps	DOC	ADDF F0, F1	be4100	1	F0=7FC00000; F1=3F800000	F1=3F800000; trap=FPU; FSR=00000005
+fpu: a denormal operand traps	DOC	ADDF F0, F1	be4100	1	F0=00000001; F1=3F800000	F1=3F800000; trap=FPU; FSR=00000005
+fpu: MOVF copies a reserved operand	DOC	MOVF F0, F1	be4500	1	F0=7FC00000	F1=7FC00000
+fpu: ROUND of a half goes to even	DOC	ROUNDFB F0, R0	3e2400	1	F0=40200000; R0=0	R0=2
+fpu: TRUNC goes towards zero	DOC	TRUNCFB F0, R0	3e2c00	1	F0=C0200000; R0=0	R0=FE
+fpu: FLOOR goes down	DOC	FLOORFB F0, R0	3e3c00	1	F0=C0200000; R0=0	R0=FD
+fpu: single precision rounds once	DOC	ADDF F0, F1	be4100	1	F0=33800001; F1=3F800000	F1=3F800001; FSR=00000046
+machine: data addresses wrap at 24 bits	MEASURED	MOVB 1(R0), R1	544001	1	R0=FFFFFF; B@0000=77; R1=0	R1=77
+machine: a double word wraps at 24 bits	INFERRED	MOVD 0(R0), R1	574000	1	R0=FFFFFE; W@FFFFFE=5678; W@0000=1234	R1=12345678
+machine: a branch wraps at 24 bits	MEASURED	BR *-H'A000	eaffff6000	1		PC=FFF000
+width: LPR drops the high byte of FP	DOC	LPRD FP, R0	6f04	1	R0=12345678	FP=345678
+width: LPR drops the high byte of SP	MEASURED	LPRD SP, R0	ef04	1	R0=12345678	SP=345678
+width: LPR drops the high byte of SB	DOC	LPRD SB, R0	6f05	1	R0=12345678	SB=345678
+width: LPR drops the high byte of INTBASE	DOC	LPRD INTBASE, R0	6f07	1	R0=12345678	INTBASE=345678
+width: a short LPR fills with zeros, not the sign	DOC	LPRB SP, -128	eca480	1	SP=4000	SP=80
+width: a short LPR of a word fills with zeros	DOC	LPRW FP, H'8000	6da48000	1	FP=123456	FP=8000
+width: SPR gives a zero top byte	DOC	LPRD FP, R0; SPRD FP, R1	6f042f0c	2	R0=FFFFFFFF	FP=FFFFFF; R1=00FFFFFF
+width: a push from 0 wraps	INFERRED	MOVD R0, TOS	d705	1	SP=0; R0=12345678	SP=FFFFFC; D@FFFFFC=12345678
+width: a pop at the top wraps	INFERRED	MOVD TOS, R0	17b8	1	SP=FFFFFC; D@FFFFFC=12345678	SP=0; R0=12345678
+width: ADJSP wraps	INFERRED	ADJSPB 4	7ca504	1	SP=0	SP=FFFFFC
+width: ADDR keeps 32 bits from a general register	MEASURED	ADDR 8(R0), R1	674008	1	R0=FFFFFFFC	R1=4
+width: ADDR keeps the high byte of a general register	MEASURED	ADDR 4(R0), R1	674004	1	R0=12345678	R1=1234567C
+width: ADDR below 0 from FP gives 32 bits	INFERRED	ADDR -8(FP), R0	27c078	1	FP=4	R0=FFFFFFFC
+width: ADDR above 2 to the 24th from SB gives 32 bits	INFERRED	ADDR 8(SB), R0	27d008	1	SB=FFFFFC	R0=01000004
+width: ADDR below 0 from the PC gives 32 bits	INFERRED	ADDR *-H'A000, R0	27d8ffff6000	1		R0=FFFFF000
+width: a pushed PC has a zero top byte	INFERRED	BSR *+16	0210	1	SP=4000	SP=3FFC; D@3FFC=00009002; PC=9010
+width: ENTER pushes FP with a zero top byte	INFERRED	LPRD FP, R0; ENTER [], 0	6f04820000	2	R0=FF123456; SP=4000	D@3FFC=00123456; FP=3FFC; SP=3FFC
+width: RET takes 24 bits	INFERRED	RET 0	1200	1	SP=4000; D@4000=FF001234	PC=1234; SP=4004
+width: EXIT takes 24 bits	INFERRED	EXIT []	9200	1	FP=4000; D@4000=FF001234	FP=1234; SP=4004
+width: CXP takes 24 bits from the descriptor	INFERRED	CXP EXT(0)	2200	1	MOD=0040; SP=4000; D@0044=00005000; D@5000=00100060; D@0060=FF007000; D@0068=FF008000	PC=8010; MOD=0060; SB=7000; SP=3FF8
+width: RXP takes 24 bits	INFERRED	RXP 0	3200	1	SP=4000; D@4000=FF001234; D@4004=00000060; D@0060=FF007000	PC=1234; MOD=0060; SB=7000; SP=4008

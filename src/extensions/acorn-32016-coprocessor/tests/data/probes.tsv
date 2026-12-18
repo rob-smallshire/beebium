@@ -1,0 +1,423 @@
+probe	index	id	fpu	code
+probe	0	basics.movq	0	MOVQD 5, R0
+probe	1	basics.add-carry	0	ADDQD 1, R0
+probe	2	basics.add-overflow	0	ADDD 1, R0
+probe	3	basics.cmp-isr	0	CMPB R0, R1
+probe	4	basics.cmp-equal	0	CMPD R0, R1
+probe	5	basics.sandbox	0	MOVD H'12345678, sandbox; MOVD sandbox, R1
+probe	6	basics.meiw-isr	0	MEIW R2, R0
+probe	7	basics.deiw-even	0	DEIW R2, R0
+probe	8	traps.svc-unknown	0	SVC; .byte 100
+probe	9	traps.bpt	0	BPT
+probe	10	traps.flag-set	0	FLAG
+probe	11	traps.flag-clear	0	FLAG; MOVQD 1, R0
+probe	12	traps.dvz	0	DIVD R1, R0
+probe	13	traps.und-format10	0	.byte H'7E, 0, 0
+probe	14	cond.buf	0	MOVQD 0, R0; BUF {t}skip; MOVQD 1, R0; {t}skip:
+probe	15	cond.buf-flags	0	MOVQD 0, R0; BUF {t}skip; MOVQD 1, R0; {t}skip:
+probe	16	cond.sutb	0	SUTB R0
+probe	17	cond.sufb	0	SUFB R0
+probe	18	cond.sutw	0	SUTW R0
+probe	19	cond.sufw	0	SUFW R0
+probe	20	cond.sutd	0	SUTD R0
+probe	21	cond.sufd	0	SUFD R0
+probe	22	ext.deiw-r2-r1	0	DEIW R2, R1
+probe	23	ext.deiw-r4-r1	0	DEIW R4, R1
+probe	24	ext.meiw-r2-r1	0	MEIW R2, R1
+probe	25	ext.deid-r4-r1	0	DEID R4, R1
+probe	26	ext.meid-r4-r1	0	MEID R4, R1
+probe	27	psr.bicpsrw	0	BICPSRW 0; MOVQD 1, R0
+probe	28	psr.bicpsrd	0	.byte H'7F, H'A1, 0, 0, 0, 0; MOVQD 1, R0
+probe	29	psr.bispsrd	0	.byte H'7F, H'A3, 0, 0, 0, 0; MOVQD 1, R0
+probe	30	fpu.movf	1	MOVF F0, F1
+probe	31	fpu.movl-even	1	MOVL F0, F2
+probe	32	fpu.movl-odd-source	1	.byte H'BE, H'84, H'08    ; MOVL F1, F2
+probe	33	fpu.movl-odd-dest	1	.byte H'BE, H'C4, H'00    ; MOVL F0, F3
+probe	34	disp.abs-control	0	.byte H'17, H'A8, H'C0, H'00, H'01, H'00    ; MOVD @H'100, R0
+probe	35	disp.abs-2p28	0	.byte H'17, H'A8, H'D0, H'00, H'01, H'00    ; MOVD @H'10000100, R0
+probe	36	disp.abs-e0	0	.byte H'17, H'A8, H'E0, H'00, H'01, H'00    ; MOVD @H'E0000100, R0
+probe	37	disp.br-2p28	0	MOVQD 0, R0; {t}a: .byte H'EA, H'C0 OR ((H'10000000 + ({t}b - {t}a)) SHR 24 AND H'3F), (H'10000000 + ({t}b - {t}a)) SHR 16 AND H'FF, (H'10000000 + ({t}b - {t}a)) SHR 8 AND H'FF, (H'10000000 + ({t}b - {t}a)) AND H'FF; MOVQD 1, R0; BR {t}end; {t}b: MOVQD 2, R0; {t}end:
+probe	38	disp.br-e0	0	MOVQD 0, R0; {t}a: .byte H'EA, H'C0 OR ((-H'20000000 + ({t}b - {t}a)) SHR 24 AND H'3F), (-H'20000000 + ({t}b - {t}a)) SHR 16 AND H'FF, (-H'20000000 + ({t}b - {t}a)) SHR 8 AND H'FF, (-H'20000000 + ({t}b - {t}a)) AND H'FF; MOVQD 1, R0; BR {t}end; {t}b: MOVQD 2, R0; {t}end:
+probe	39	und.format13	0	.byte H'9E, 0, 0
+probe	40	und.format16	0	.byte H'5E, 0, 0
+probe	41	und.format17	0	.byte H'DE, 0, 0
+probe	42	und.format18	0	.byte H'8E, 0, 0
+probe	43	und.format19-06	0	.byte H'06, 0, 0
+probe	44	und.format19-a6	0	.byte H'A6, 0, 0
+probe6	0	basics.movq	0	MOVQD 5, R0
+probe6	1	basics.add-carry	0	ADDQD 1, R0
+probe6	2	basics.add-overflow	0	ADDD 1, R0
+probe6	3	basics.cmp-isr	0	CMPB R0, R1
+probe6	4	basics.cmp-equal	0	CMPD R0, R1
+probe6	5	basics.sandbox	0	MOVD H'12345678, sandbox; MOVD sandbox, R1
+probe6	6	basics.meiw-isr	0	MEIW R2, R0
+probe6	7	basics.deiw-even	0	DEIW R2, R0
+probe6	8	shift.ashb.1	0	ASHB R1, R0
+probe6	9	shift.ashb.-1	0	ASHB R1, R0
+probe6	10	shift.ashb.7	0	ASHB R1, R0
+probe6	11	shift.ashb.-7	0	ASHB R1, R0
+probe6	12	shift.ashb.8	0	ASHB R1, R0
+probe6	13	shift.ashb.-8	0	ASHB R1, R0
+probe6	14	shift.ashb.9	0	ASHB R1, R0
+probe6	15	shift.ashb.-9	0	ASHB R1, R0
+probe6	16	shift.ashb.32	0	ASHB R1, R0
+probe6	17	shift.ashb.-32	0	ASHB R1, R0
+probe6	18	shift.ashb.33	0	ASHB R1, R0
+probe6	19	shift.ashb.64	0	ASHB R1, R0
+probe6	20	shift.ashb.-64	0	ASHB R1, R0
+probe6	21	shift.ashb.127	0	ASHB R1, R0
+probe6	22	shift.ashb.-128	0	ASHB R1, R0
+probe6	23	shift.ashw.1	0	ASHW R1, R0
+probe6	24	shift.ashw.-1	0	ASHW R1, R0
+probe6	25	shift.ashw.15	0	ASHW R1, R0
+probe6	26	shift.ashw.-15	0	ASHW R1, R0
+probe6	27	shift.ashw.16	0	ASHW R1, R0
+probe6	28	shift.ashw.-16	0	ASHW R1, R0
+probe6	29	shift.ashw.17	0	ASHW R1, R0
+probe6	30	shift.ashw.-17	0	ASHW R1, R0
+probe6	31	shift.ashw.32	0	ASHW R1, R0
+probe6	32	shift.ashw.-32	0	ASHW R1, R0
+probe6	33	shift.ashw.33	0	ASHW R1, R0
+probe6	34	shift.ashw.64	0	ASHW R1, R0
+probe6	35	shift.ashw.-64	0	ASHW R1, R0
+probe6	36	shift.ashw.127	0	ASHW R1, R0
+probe6	37	shift.ashw.-128	0	ASHW R1, R0
+probe6	38	shift.ashd.1	0	ASHD R1, R0
+probe6	39	shift.ashd.-1	0	ASHD R1, R0
+probe6	40	shift.ashd.31	0	ASHD R1, R0
+probe6	41	shift.ashd.-31	0	ASHD R1, R0
+probe6	42	shift.ashd.32	0	ASHD R1, R0
+probe6	43	shift.ashd.-32	0	ASHD R1, R0
+probe6	44	shift.ashd.33	0	ASHD R1, R0
+probe6	45	shift.ashd.-33	0	ASHD R1, R0
+probe6	46	shift.ashd.64	0	ASHD R1, R0
+probe6	47	shift.ashd.-64	0	ASHD R1, R0
+probe6	48	shift.ashd.127	0	ASHD R1, R0
+probe6	49	shift.ashd.-128	0	ASHD R1, R0
+probe6	50	shift.ashb.positive	0	ASHB R1, R0
+probe6	51	shift.ashw.positive	0	ASHW R1, R0
+probe6	52	shift.ashd.positive	0	ASHD R1, R0
+probe6	53	shift.lshb.1	0	LSHB R1, R0
+probe6	54	shift.lshb.-1	0	LSHB R1, R0
+probe6	55	shift.lshb.7	0	LSHB R1, R0
+probe6	56	shift.lshb.-7	0	LSHB R1, R0
+probe6	57	shift.lshb.8	0	LSHB R1, R0
+probe6	58	shift.lshb.-8	0	LSHB R1, R0
+probe6	59	shift.lshb.9	0	LSHB R1, R0
+probe6	60	shift.lshb.-9	0	LSHB R1, R0
+probe6	61	shift.lshb.32	0	LSHB R1, R0
+probe6	62	shift.lshb.-32	0	LSHB R1, R0
+probe6	63	shift.lshb.33	0	LSHB R1, R0
+probe6	64	shift.lshb.64	0	LSHB R1, R0
+probe6	65	shift.lshb.-64	0	LSHB R1, R0
+probe6	66	shift.lshb.127	0	LSHB R1, R0
+probe6	67	shift.lshb.-128	0	LSHB R1, R0
+probe6	68	shift.lshw.1	0	LSHW R1, R0
+probe6	69	shift.lshw.-1	0	LSHW R1, R0
+probe6	70	shift.lshw.15	0	LSHW R1, R0
+probe6	71	shift.lshw.-15	0	LSHW R1, R0
+probe6	72	shift.lshw.16	0	LSHW R1, R0
+probe6	73	shift.lshw.-16	0	LSHW R1, R0
+probe6	74	shift.lshw.17	0	LSHW R1, R0
+probe6	75	shift.lshw.-17	0	LSHW R1, R0
+probe6	76	shift.lshw.32	0	LSHW R1, R0
+probe6	77	shift.lshw.-32	0	LSHW R1, R0
+probe6	78	shift.lshw.33	0	LSHW R1, R0
+probe6	79	shift.lshw.64	0	LSHW R1, R0
+probe6	80	shift.lshw.-64	0	LSHW R1, R0
+probe6	81	shift.lshw.127	0	LSHW R1, R0
+probe6	82	shift.lshw.-128	0	LSHW R1, R0
+probe6	83	shift.lshd.1	0	LSHD R1, R0
+probe6	84	shift.lshd.-1	0	LSHD R1, R0
+probe6	85	shift.lshd.31	0	LSHD R1, R0
+probe6	86	shift.lshd.-31	0	LSHD R1, R0
+probe6	87	shift.lshd.32	0	LSHD R1, R0
+probe6	88	shift.lshd.-32	0	LSHD R1, R0
+probe6	89	shift.lshd.33	0	LSHD R1, R0
+probe6	90	shift.lshd.-33	0	LSHD R1, R0
+probe6	91	shift.lshd.64	0	LSHD R1, R0
+probe6	92	shift.lshd.-64	0	LSHD R1, R0
+probe6	93	shift.lshd.127	0	LSHD R1, R0
+probe6	94	shift.lshd.-128	0	LSHD R1, R0
+probe6	95	shift.lshb.positive	0	LSHB R1, R0
+probe6	96	shift.lshw.positive	0	LSHW R1, R0
+probe6	97	shift.lshd.positive	0	LSHD R1, R0
+probe6	98	shift.rotb.1	0	ROTB R1, R0
+probe6	99	shift.rotb.-1	0	ROTB R1, R0
+probe6	100	shift.rotb.7	0	ROTB R1, R0
+probe6	101	shift.rotb.-7	0	ROTB R1, R0
+probe6	102	shift.rotb.8	0	ROTB R1, R0
+probe6	103	shift.rotb.-8	0	ROTB R1, R0
+probe6	104	shift.rotb.9	0	ROTB R1, R0
+probe6	105	shift.rotb.-9	0	ROTB R1, R0
+probe6	106	shift.rotb.32	0	ROTB R1, R0
+probe6	107	shift.rotb.-32	0	ROTB R1, R0
+probe6	108	shift.rotb.33	0	ROTB R1, R0
+probe6	109	shift.rotb.64	0	ROTB R1, R0
+probe6	110	shift.rotb.-64	0	ROTB R1, R0
+probe6	111	shift.rotb.127	0	ROTB R1, R0
+probe6	112	shift.rotb.-128	0	ROTB R1, R0
+probe6	113	shift.rotw.1	0	ROTW R1, R0
+probe6	114	shift.rotw.-1	0	ROTW R1, R0
+probe6	115	shift.rotw.15	0	ROTW R1, R0
+probe6	116	shift.rotw.-15	0	ROTW R1, R0
+probe6	117	shift.rotw.16	0	ROTW R1, R0
+probe6	118	shift.rotw.-16	0	ROTW R1, R0
+probe6	119	shift.rotw.17	0	ROTW R1, R0
+probe6	120	shift.rotw.-17	0	ROTW R1, R0
+probe6	121	shift.rotw.32	0	ROTW R1, R0
+probe6	122	shift.rotw.-32	0	ROTW R1, R0
+probe6	123	shift.rotw.33	0	ROTW R1, R0
+probe6	124	shift.rotw.64	0	ROTW R1, R0
+probe6	125	shift.rotw.-64	0	ROTW R1, R0
+probe6	126	shift.rotw.127	0	ROTW R1, R0
+probe6	127	shift.rotw.-128	0	ROTW R1, R0
+probe6	128	shift.rotd.1	0	ROTD R1, R0
+probe6	129	shift.rotd.-1	0	ROTD R1, R0
+probe6	130	shift.rotd.31	0	ROTD R1, R0
+probe6	131	shift.rotd.-31	0	ROTD R1, R0
+probe6	132	shift.rotd.32	0	ROTD R1, R0
+probe6	133	shift.rotd.-32	0	ROTD R1, R0
+probe6	134	shift.rotd.33	0	ROTD R1, R0
+probe6	135	shift.rotd.-33	0	ROTD R1, R0
+probe6	136	shift.rotd.64	0	ROTD R1, R0
+probe6	137	shift.rotd.-64	0	ROTD R1, R0
+probe6	138	shift.rotd.127	0	ROTD R1, R0
+probe6	139	shift.rotd.-128	0	ROTD R1, R0
+probe6	140	shift.rotb.positive	0	ROTB R1, R0
+probe6	141	shift.rotw.positive	0	ROTW R1, R0
+probe6	142	shift.rotd.positive	0	ROTD R1, R0
+probe6	143	deib.fits	0	DEIB R1, R2
+probe6	144	deib.equal	0	DEIB R1, R2
+probe6	145	deib.above	0	DEIB R1, R2
+probe6	146	deib.far	0	DEIB R1, R2
+probe6	147	deiw.fits	0	DEIW R1, R2
+probe6	148	deiw.equal	0	DEIW R1, R2
+probe6	149	deiw.above	0	DEIW R1, R2
+probe6	150	deiw.far	0	DEIW R1, R2
+probe6	151	deid.fits	0	DEID R1, R2
+probe6	152	deid.equal	0	DEID R1, R2
+probe6	153	deid.above	0	DEID R1, R2
+probe6	154	deid.far	0	DEID R1, R2
+probe6	155	quob.lowest	0	QUOB R1, R0
+probe6	156	quow.lowest	0	QUOW R1, R0
+probe6	157	quod.lowest	0	QUOD R1, R0
+probe6	158	remb.lowest	0	REMB R1, R0
+probe6	159	remw.lowest	0	REMW R1, R0
+probe6	160	remd.lowest	0	REMD R1, R0
+probe6	161	divb.lowest	0	DIVB R1, R0
+probe6	162	divw.lowest	0	DIVW R1, R0
+probe6	163	divd.lowest	0	DIVD R1, R0
+probe6	164	modb.lowest	0	MODB R1, R0
+probe6	165	modw.lowest	0	MODW R1, R0
+probe6	166	modd.lowest	0	MODD R1, R0
+probe6	167	quod.zero	0	QUOD R1, R0
+probe6	168	quod.zero-memory	0	QUOD R1, sandbox
+probe6	169	remd.zero	0	REMD R1, R0
+probe6	170	remd.zero-memory	0	REMD R1, sandbox
+probe6	171	divd.zero	0	DIVD R1, R0
+probe6	172	divd.zero-memory	0	DIVD R1, sandbox
+probe6	173	modd.zero	0	MODD R1, R0
+probe6	174	modd.zero-memory	0	MODD R1, sandbox
+probe6	175	deid.zero	0	DEID R1, R2
+probe6	176	deid.zero-memory	0	DEID R1, sandbox
+probe6	177	meib.r2	0	MEIB R0, R2
+probe6	178	deib.r2	0	DEIB R0, R2
+probe6	179	meib.r1	0	MEIB R4, R1
+probe6	180	deib.r1	0	DEIB R4, R1
+probe6	181	meib.r3	0	MEIB R0, R3
+probe6	182	deib.r3	0	DEIB R0, R3
+probe6	183	meib.r5	0	MEIB R0, R5
+probe6	184	deib.r5	0	DEIB R0, R5
+probe6	185	meib.r7	0	MEIB R0, R7
+probe6	186	deib.r7	0	DEIB R0, R7
+probe6	187	meiw.r2	0	MEIW R0, R2
+probe6	188	deiw.r2	0	DEIW R0, R2
+probe6	189	meiw.r1	0	MEIW R4, R1
+probe6	190	deiw.r1	0	DEIW R4, R1
+probe6	191	meiw.r3	0	MEIW R0, R3
+probe6	192	deiw.r3	0	DEIW R0, R3
+probe6	193	meiw.r5	0	MEIW R0, R5
+probe6	194	deiw.r5	0	DEIW R0, R5
+probe6	195	meiw.r7	0	MEIW R0, R7
+probe6	196	deiw.r7	0	DEIW R0, R7
+probe6	197	meid.r2	0	MEID R0, R2
+probe6	198	deid.r2	0	DEID R0, R2
+probe6	199	meid.r1	0	MEID R4, R1
+probe6	200	deid.r1	0	DEID R4, R1
+probe6	201	meid.r3	0	MEID R0, R3
+probe6	202	deid.r3	0	DEID R0, R3
+probe6	203	meid.r5	0	MEID R0, R5
+probe6	204	deid.r5	0	DEID R0, R5
+probe6	205	meid.r7	0	MEID R0, R7
+probe6	206	deid.r7	0	DEID R0, R7
+probe6	207	meid.tos	0	MOVD 0, TOS; MOVD 65537, TOS; SPRD SP, R2; MEID R1, TOS; SPRD SP, R3; MOVD 0(SP), R4; MOVD 4(SP), R5; LPRD SP, R2
+probe6	208	deid.tos	0	MOVD 5, TOS; MOVD 33, TOS; SPRD SP, R2; DEID R1, TOS; SPRD SP, R3; MOVD 0(SP), R4; MOVD 4(SP), R5; LPRD SP, R2
+probe6	209	addr.b.123456	0	ADDR 0(R0)[R0:B], R0
+probe6	210	addr.b.1234567	0	ADDR 0(R0)[R0:B], R0
+probe6	211	addr.b.12345678	0	ADDR 0(R0)[R0:B], R0
+probe6	212	addr.b.fffffffd	0	ADDR 0(R0)[R0:B], R0
+probe6	213	addr.w.123456	0	ADDR 0(R0)[R0:W], R0
+probe6	214	addr.w.1234567	0	ADDR 0(R0)[R0:W], R0
+probe6	215	addr.w.12345678	0	ADDR 0(R0)[R0:W], R0
+probe6	216	addr.w.fffffffd	0	ADDR 0(R0)[R0:W], R0
+probe6	217	addr.d.123456	0	ADDR 0(R0)[R0:D], R0
+probe6	218	addr.d.1234567	0	ADDR 0(R0)[R0:D], R0
+probe6	219	addr.d.12345678	0	ADDR 0(R0)[R0:D], R0
+probe6	220	addr.d.fffffffd	0	ADDR 0(R0)[R0:D], R0
+probe6	221	addr.q.123456	0	ADDR 0(R0)[R0:Q], R0
+probe6	222	addr.q.1234567	0	ADDR 0(R0)[R0:Q], R0
+probe6	223	addr.q.12345678	0	ADDR 0(R0)[R0:Q], R0
+probe6	224	addr.q.fffffffd	0	ADDR 0(R0)[R0:Q], R0
+probe6	225	addr.register-base.1234567	0	ADDR R0[R0:W], R0
+probe6	226	addr.register-base.fffffffd	0	ADDR R0[R0:W], R0
+probe6	227	addr.sum.2000002.1fffffe	0	ADDR 4(R0), R1
+probe6	228	addr.sum.2.fffffffe	0	ADDR 4(R0), R1
+probe6	229	addr.sum.fffffffc.4	0	ADDR -8(R0), R1
+probe6	230	addr.sum.fffffffc.0	0	ADDR @-4, R1
+probe6	231	addr.cvtp	0	CVTP R1, 0(R0), R2
+probe6	232	addr.length.0	0	.byte H'64, H'40; .byte 4
+probe6	233	addr.length.1	0	.byte H'65, H'40; .byte 4
+probe6	234	edge.absb	0	ABSB R1, R0
+probe6	235	edge.absw	0	ABSW R1, R0
+probe6	236	edge.absd	0	ABSD R1, R0
+probe6	237	edge.negb	0	NEGB R1, R0
+probe6	238	edge.negw	0	NEGW R1, R0
+probe6	239	edge.negd	0	NEGD R1, R0
+probe6	240	edge.addqd-0	0	ADDQD 0, R0
+probe6	241	edge.ffsd.5.1f	0	FFSD R1, R0
+probe6	242	edge.ffsd.5.21f	0	FFSD R1, R0
+probe6	243	edge.ffsd.5.20	0	FFSD R1, R0
+probe6	244	edge.ffsd.31.80000000	0	FFSD R1, R0
+probe6	245	edge.ffsd.32.1	0	FFSD R1, R0
+probe6	246	edge.ffsd.40.ffffffff	0	FFSD R1, R0
+probe6	247	edge.checkd.above	0	CHECKD R0, sandbox, R1
+probe6	248	edge.checkd.below	0	CHECKD R0, sandbox, R1
+probe6	249	edge.extd.33	0	EXTD R1, R2, R0, 8
+probe6	250	edge.extsd.long	0	EXTSD R2, R0, 7, 32
+probe6	251	edge.extsd.long-memory	0	EXTSD sandbox, R0, 7, 32
+probe6	252	edge.inssd.long-memory	0	INSSD R2, sandbox, 7, 32
+probe6	253	edge.tbitd.33	0	TBITD R1, R2
+probe6	254	edge.movmd-6	0	BR {t}go; .align 4; {t}s: .double 1, 2, 3, 4, 5, 6; {t}go: MOVMD {t}s, sandbox, 6
+probe6	255	edge.movsud	0	MOVSUD sandbox, sandbox+8
+probe6	256	edge.movusd	0	MOVUSD sandbox, sandbox+8
+probe6	257	errata.index-b.aligned	0	ADDR sandbox, R3; ; MOVD 2000, R7; MOVQD 0, R6; {t}l:; ADDD R1, 0(R3); ADDR R2[R4:B], R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	258	errata.index-d.aligned	0	ADDR sandbox, R3; ; MOVD 2000, R7; MOVQD 0, R6; {t}l:; ADDD R1, 0(R3); ADDR R2[R4:D], R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	259	errata.ashd.aligned	0	ADDR sandbox, R3; SPRD SP, R2; ADDQD 0, R2; LPRD SP, R2; MOVD 2000, R7; MOVQD 0, R6; {t}l:; MOVD R1, TOS; ASHD R4, TOS; MOVD TOS, R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	260	errata.lshd.aligned	0	ADDR sandbox, R3; SPRD SP, R2; ADDQD 0, R2; LPRD SP, R2; MOVD 2000, R7; MOVQD 0, R6; {t}l:; MOVD R1, TOS; LSHD R4, TOS; MOVD TOS, R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	261	errata.index-b.odd	0	ADDR sandbox, R3; ; MOVD 2000, R7; MOVQD 0, R6; {t}l:; ADDD R1, 1(R3); ADDR R2[R4:B], R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	262	errata.index-d.odd	0	ADDR sandbox, R3; ; MOVD 2000, R7; MOVQD 0, R6; {t}l:; ADDD R1, 1(R3); ADDR R2[R4:D], R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	263	errata.ashd.odd	0	ADDR sandbox, R3; SPRD SP, R2; ADDQD -1, R2; LPRD SP, R2; MOVD 2000, R7; MOVQD 0, R6; {t}l:; MOVD R1, TOS; ASHD R4, TOS; MOVD TOS, R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	264	errata.lshd.odd	0	ADDR sandbox, R3; SPRD SP, R2; ADDQD -1, R2; LPRD SP, R2; MOVD 2000, R7; MOVQD 0, R6; {t}l:; MOVD R1, TOS; LSHD R4, TOS; MOVD TOS, R0; CMPD R0, R5; BEQ {t}ok; ADDQD 1, R6; {t}ok:; ACBD -1, R7, {t}l
+probe6	265	psr.bispsrd-low	0	.byte H'7F, H'A3; .byte 0, 0, 0, H'41
+probe6	266	psr.bicpsrd-low	0	.byte H'7F, H'A1; .byte 0, 0, 0, H'41
+probe6	267	psr.bispsrd-high	0	.byte H'7F, H'A3; .byte H'FF, H'FF, 0, 0
+probe6	268	psr.bicpsrd-high	0	.byte H'7F, H'A1; .byte H'FF, H'FF, 0, 0
+probe6	269	psr.bispsrd-register	0	.byte H'7F, H'0B
+probe6	270	beyond.register.2p24	0	ADDR sandbox, R3; ADDD H'1000000, R3; MOVD 0(R3), R0; MOVD 4(R3), R1
+probe6	271	beyond.displacement.2p24	0	ADDR sandbox, R3; MOVD H'1000000:D(R3), R0; MOVD (H'1000000 + 4):D(R3), R1
+probe6	272	beyond.absolute.2p24	0	MOVD @(sandbox + H'1000000), R0; MOVD @(sandbox + H'1000000 + 4), R1
+probe6	273	beyond.store.2p24	0	ADDR sandbox, R3; ADDD H'1000000, R3; MOVD R1, 8(R3)
+probe6	274	beyond.register.2p28	0	ADDR sandbox, R3; ADDD H'10000000, R3; MOVD 0(R3), R0; MOVD 4(R3), R1
+probe6	275	beyond.displacement.2p28	0	ADDR sandbox, R3; MOVD H'10000000:D(R3), R0; MOVD (H'10000000 + 4):D(R3), R1
+probe6	276	beyond.absolute.2p28	0	MOVD @(sandbox + H'10000000), R0; MOVD @(sandbox + H'10000000 + 4), R1
+probe6	277	beyond.store.2p28	0	ADDR sandbox, R3; ADDD H'10000000, R3; MOVD R1, 8(R3)
+probe6	278	beyond.register.-2p28	0	ADDR sandbox, R3; ADDD -H'10000000, R3; MOVD 0(R3), R0; MOVD 4(R3), R1
+probe6	279	beyond.displacement.-2p28	0	ADDR sandbox, R3; MOVD -H'10000000:D(R3), R0; MOVD (-H'10000000 + 4):D(R3), R1
+probe6	280	beyond.absolute.-2p28	0	MOVD @(sandbox + -H'10000000), R0; MOVD @(sandbox + -H'10000000 + 4), R1
+probe6	281	beyond.store.-2p28	0	ADDR sandbox, R3; ADDD -H'10000000, R3; MOVD R1, 8(R3)
+probe6	282	beyond.index	0	ADDR sandbox, R3; MOVD 0(R3)[R4:Q], R0
+probe6	283	fodd.movl.f0-f2	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'84, H'00    ; MOVL F0, F2
+probe6	284	fodd.movl.f1-f2	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'84, H'08    ; MOVL F1, F2
+probe6	285	fodd.movl.f3-f4	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'04, H'19    ; MOVL F3, F4
+probe6	286	fodd.movl.f7-f0	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'04, H'38    ; MOVL F7, F0
+probe6	287	fodd.movl.f0-f3	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'C4, H'00    ; MOVL F0, F3
+probe6	288	fodd.movl.f0-f5	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'44, H'01    ; MOVL F0, F5
+probe6	289	fodd.movl.f0-f7	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'C4, H'01    ; MOVL F0, F7
+probe6	290	fodd.movl.f1-f5	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'44, H'09    ; MOVL F1, F5
+probe6	291	fodd.addl.f0-f2	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'80, H'00    ; ADDL F0, F2
+probe6	292	fodd.addl.f1-f2	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'80, H'08    ; ADDL F1, F2
+probe6	293	fodd.addl.f0-f3	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'C0, H'00    ; ADDL F0, F3
+probe6	294	fodd.movl.f1-16(r3)	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'C4, H'0A, H'10    ; MOVL F1, 16(R3)
+probe6	295	fodd.movl.f3-16(r3)	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'C4, H'1A, H'10    ; MOVL F3, 16(R3)
+probe6	296	fodd.movl.8(r3)-f1	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'44, H'58, H'08    ; MOVL 8(R3), F1
+probe6	297	fodd.movl.8(r3)-f3	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'BE, H'C4, H'58, H'08    ; MOVL 8(R3), F3
+probe6	298	fodd.truncld.f1-r0	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'3E, H'2B, H'08    ; TRUNCLD F1, R0
+probe6	299	fodd.movlf.f1-f0	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'3E, H'16, H'08    ; MOVLF F1, F0
+probe6	300	fodd.movfl.f0-f3	1	ADDR sandbox, R3; MOVF 0(R3), F0; MOVF 4(R3), F1; MOVF 8(R3), F2; MOVF 12(R3), F3; MOVF 16(R3), F4; MOVF 20(R3), F5; MOVF 24(R3), F6; MOVF 28(R3), F7; .byte H'3E, H'DB, H'00    ; MOVFL F0, F3
+probe6	301	operand.movb-immediate	0	.byte H'14, H'05; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	302	operand.movw-immediate	0	.byte H'15, H'05; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	303	operand.movd-immediate	0	.byte H'17, H'05; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	304	operand.addd-immediate	0	.byte H'03, H'05; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	305	operand.movqd-immediate	0	.byte H'DF, H'A1; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	306	operand.addr-immediate	0	ADDR {t}i, R2; .byte H'67, H'A0; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	307	operand.addr-register	0	ADDR R2, R1
+probe6	308	operand.mode-10011	0	.byte H'57, H'98; .byte 0, 0; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	309	operand.index-immediate	0	.byte H'57, H'E0; .byte 164; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	310	operand.index-index	0	ADDR sandbox, R3; .byte H'57, H'E0; .byte 228, 93, 0; {t}i: .byte H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2, H'A2; MOVD {t}i, R6
+probe6	311	operand.movsb-10	0	.byte H'0E, H'00, H'04
+probe6	312	operand.jump-register	0	ADDR {t}x, R3; MOVQD 0, R0; JUMP R3; MOVQD 1, R0; {t}x:
+probe6	313	operand.jsr-register	0	ADDR {t}x, R3; SPRD SP, R4; MOVQD 0, R0; JSR R3; MOVQD 1, R0; {t}x: SPRD SP, R5; MOVD 0(SP), R6; LPRD SP, R4
+probe6	314	operand.spr-1	0	.byte H'AF, H'00
+probe6	315	operand.spr-2	0	.byte H'2F, H'01
+probe6	316	operand.spr-3	0	.byte H'AF, H'01
+probe6	317	operand.spr-4	0	.byte H'2F, H'02
+probe6	318	operand.spr-5	0	.byte H'AF, H'02
+probe6	319	operand.spr-6	0	.byte H'2F, H'03
+probe6	320	operand.spr-7	0	.byte H'AF, H'03
+probe6	321	operand.spr-11	0	.byte H'AF, H'05
+probe6	322	operand.spr-12	0	.byte H'2F, H'06
+probe6	323	und.3.1000	0	.byte H'7F, H'04
+probe6	324	und.3.0001	0	.byte H'FF, H'00
+probe6	325	und.3.0011	0	.byte H'FF, H'01
+probe6	326	und.3.0101	0	.byte H'FF, H'02
+probe6	327	und.3.0111	0	.byte H'FF, H'03
+probe6	328	und.3.1001	0	.byte H'FF, H'04
+probe6	329	und.3.1011	0	.byte H'FF, H'05
+probe6	330	und.3.1101	0	.byte H'FF, H'06
+probe6	331	und.3.1111	0	.byte H'FF, H'07
+probe6	332	und.5.0100	0	.byte H'0E, H'13, H'00
+probe6	333	und.5.0101	0	.byte H'0E, H'17, H'00
+probe6	334	und.5.0110	0	.byte H'0E, H'1B, H'00
+probe6	335	und.5.0111	0	.byte H'0E, H'1F, H'00
+probe6	336	und.5.1000	0	.byte H'0E, H'23, H'00
+probe6	337	und.5.1001	0	.byte H'0E, H'27, H'00
+probe6	338	und.5.1010	0	.byte H'0E, H'2B, H'00
+probe6	339	und.5.1011	0	.byte H'0E, H'2F, H'00
+probe6	340	und.5.1100	0	.byte H'0E, H'33, H'00
+probe6	341	und.5.1101	0	.byte H'0E, H'37, H'00
+probe6	342	und.5.1110	0	.byte H'0E, H'3B, H'00
+probe6	343	und.5.1111	0	.byte H'0E, H'3F, H'00
+probe6	344	und.6.0100	0	.byte H'4E, H'13, H'00
+probe6	345	und.6.1010	0	.byte H'4E, H'2B, H'00
+probe6	346	und.7.1010	0	.byte H'CE, H'2B, H'00
+probe6	347	und.14.0000	0	.byte H'1E, H'03, H'00
+probe6	348	und.14.0001	0	.byte H'1E, H'07, H'00
+probe6	349	und.14.0010	0	.byte H'1E, H'0B, H'00
+probe6	350	und.14.0011	0	.byte H'1E, H'0F, H'00
+probe6	351	und.14.0100	0	.byte H'1E, H'13, H'00
+probe6	352	und.14.1001	0	.byte H'1E, H'27, H'00
+probe6	353	und.14.1111	0	.byte H'1E, H'3F, H'00
+probe6	354	und.15.16	0	.byte H'16, H'00, H'00
+probe6	355	und.15.b6	0	.byte H'B6, H'00, H'00
+probe6	356	und.19.26	0	.byte H'26, H'00, H'00
+probe6	357	und.19.46	0	.byte H'46, H'00, H'00
+probe6	358	und.19.66	0	.byte H'66, H'00, H'00
+probe6	359	und.19.86	0	.byte H'86, H'00, H'00
+probe6	360	und.19.c6	0	.byte H'C6, H'00, H'00
+probe6	361	und.19.e6	0	.byte H'E6, H'00, H'00
+probe6	362	und.6.length	0	.byte H'4E, H'06, H'08
+probe6	363	und.7.length	0	.byte H'CE, H'22, H'08
+probe6	364	und.12.0000	1	.byte H'FE, H'81, H'00
+probe6	365	und.12.0010	1	.byte H'FE, H'89, H'00
+probe6	366	und.12.0011	1	.byte H'FE, H'8D, H'00
+probe6	367	und.12.0100	1	.byte H'FE, H'91, H'00
+probe6	368	und.12.0101	1	.byte H'FE, H'95, H'00
+probe6	369	und.11.0110	1	.byte H'BE, H'99, H'00
+probe6	370	und.11.0111	1	.byte H'BE, H'9D, H'00
+probe6	371	und.11.1010	1	.byte H'BE, H'A9, H'00
+probe6	372	und.11.1011	1	.byte H'BE, H'AD, H'00
+probe6	373	und.11.1110	1	.byte H'BE, H'B9, H'00
+probe6	374	und.11.1111	1	.byte H'BE, H'BD, H'00
+probe6	375	und.11.0011	1	.byte H'BE, H'8D, H'00
+probe6	376	und.11.1001	1	.byte H'BE, H'A5, H'00
