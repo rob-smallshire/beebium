@@ -152,8 +152,15 @@ def build_entry_disc(tmp_dirpath, boot=False):
         # call with *OPT 4,2. That takes Pandora's fresh-stack entry, not the * prompt the typed
         # path uses (ns32k-research, 18 Dec 2026); a *OPT 4,3 !BOOT that *RUNs the program would be
         # the prompt path instead.
+        #
+        # The .inf line needs all three fields -- name, load, exec AND length. oaknut-disc's
+        # inf-trad import silently sets load and exec to 0 if the length field is missing (a
+        # two-field line, however it is spaced or terminated), which looks exactly like a program
+        # loaded at address 0; the length is the size of the assembled program.
+        program = (build / "entry").read_bytes()
         shutil.copy(build / "entry", files / "!BOOT")
-        (files / "!BOOT.inf").write_text("$.!BOOT    00001000 00001000\r\n")
+        (files / "!BOOT.inf").write_text(
+            f"!BOOT    00001000 00001000 {len(program):08X}\n")
     else:
         shutil.copy(build / "entry", files / "entry")
         shutil.copy(build / "entry.inf", files / "entry.inf")
@@ -168,3 +175,23 @@ def build_entry_disc(tmp_dirpath, boot=False):
     if boot and not _run_tool(oaknut + ["opt", str(ssd_filepath), "2"], work):
         return None
     return ssd_filepath
+
+
+def disc_file_load_exec(ssd_filepath, name):
+    """Returns (load, exec) from the DFS catalogue entry for `name` on a single-sided SSD, so a test
+    can confirm the addresses it meant to build before it trusts a launch (a bad .inf must not be
+    able to masquerade as an emulator fault). The DFS catalogue holds names in sector 0 and the
+    matching load/exec/length/start in sector 1, eight bytes each, with the high address bits packed
+    into byte 6."""
+    data = Path(ssd_filepath).read_bytes()
+    for slot in range(31):
+        base = 0x008 + slot * 8
+        entry_name = bytes(data[base:base + 7]).decode("latin1").strip()
+        if entry_name != name:
+            continue
+        a = data[0x108 + slot * 8:0x108 + slot * 8 + 8]
+        packed = a[6]
+        load = (a[0] | a[1] << 8) | (((packed >> 2) & 3) << 16)
+        exec_ = (a[2] | a[3] << 8) | (((packed >> 6) & 3) << 16)
+        return load, exec_
+    raise KeyError(f"no file {name!r} in the catalogue of {ssd_filepath}")
