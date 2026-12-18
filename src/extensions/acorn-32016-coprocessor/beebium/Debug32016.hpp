@@ -40,7 +40,7 @@ public:
 
     // In CPU clocks (CTTL), the core's own clock; the ARM-less equivalent of a cycle count.
     uint64_t cycle_count() const override { return tube_.clocks_spent(); }
-    uint64_t sequence() const override { return tube_.instructions(); }
+    uint64_t sequence() const override { return tube_.sequence(); }
     bool is_paused() const override { return tube_.is_paused(); }
     void pause() override { tube_.pause(); }
     void resume() override { tube_.resume(); }
@@ -64,7 +64,7 @@ public:
     // anywhere else returns false and the debugger reports a refused write.
     uint8_t read(uint32_t addr) override { return peek(addr); }
     uint8_t peek(uint32_t addr) const override { return tube_.board().peek(addr); }
-    bool write(uint32_t addr, uint8_t value) override { return tube_.board().poke(addr, value); }
+    bool write(uint32_t addr, uint8_t value) override;
     std::vector<beebium::MemoryRegionDescriptor> get_memory_regions() const override;
     uint8_t peek_region(std::string_view name, uint32_t address) const override;
     uint8_t read_region(std::string_view name, uint32_t address) override { return peek_region(name, address); }

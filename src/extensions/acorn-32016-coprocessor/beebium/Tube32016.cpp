@@ -64,6 +64,7 @@ void Tube32016::reset() {
 void Tube32016::restart() {
     cpu_.reset();
     board_.reset();
+    count_event();
 }
 
 // Follows the Tube chip's PRST line (the host's P flag). While it is active the board is held and
@@ -116,7 +117,10 @@ void Tube32016::run_until(uint64_t host_cycle) {
 }
 
 uint64_t Tube32016::step_one() {
-    if (ula_.coprocessor_reset_active()) return 0;  // held by PRST.
+    if (ula_.coprocessor_reset_active()) {  // held by PRST.
+        count_event();
+        return 0;
+    }
     sample_interrupts();
     const ns32k::Clock before = cpu_.clock();
     // A finite deadline far past any one instruction, so a Tube cycle is never deferred (nothing is

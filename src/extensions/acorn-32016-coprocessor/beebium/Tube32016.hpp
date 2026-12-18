@@ -59,8 +59,8 @@ public:
 
     // Beebium's Coprocessor interface.
     void run_until(uint64_t host_cycle) override;
-    void pause() override { paused_ = true; }
-    void resume() override { paused_ = false; }
+    void pause() override { count_event(); paused_ = true; }
+    void resume() override { count_event(); paused_ = false; }
     bool is_paused() const override { return paused_; }
     void reset() override;
     beebium::BoardTiming board_timing() const override { return board_label(); }
@@ -82,6 +82,11 @@ public:
     const Board& board() const { return board_; }
     uint64_t clocks_spent() const { return static_cast<uint64_t>(cpu_.clock()); }
     uint64_t instructions() const { return instructions_; }
+    // The debugger's sequence number: the instructions run plus the control events (pause, resume,
+    // restart, a step PRST held, and the debugger's register and memory writes). A stop with no
+    // instruction run since the last is therefore still a new one to a client waiting for it.
+    uint64_t sequence() const { return instructions_ + events_; }
+    void count_event() { ++events_; }
     bool nmi_latched() const { return cpu_.nmi_pending(); }
     bool int_asserted() const { return cpu_.int_asserted(); }
     bool in_nmi_handler() const { return cpu_.in_nmi_handler(); }
@@ -117,6 +122,7 @@ private:
     bool prst_was_active_ = false;
     bool prev_pnmi_level_ = false;  // for the PNMI edge (the model's PNMI is active high).
     uint64_t instructions_ = 0;
+    std::atomic<uint64_t> events_{0};  // atomic, as paused_ is: the debugger pauses from its own thread.
     TubeStops* stops_ = nullptr;
     std::atomic<bool> paused_ = false;
 };

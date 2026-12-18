@@ -84,6 +84,13 @@ void Debug32016::set_register_value(size_t index, uint64_t value) {
     const auto regs = ns32k::registers();
     if (index >= regs.size()) return;
     tube_.cpu().set(regs[index].id, static_cast<uint32_t>(value));
+    tube_.count_event();
+}
+
+bool Debug32016::write(uint32_t addr, uint8_t value) {
+    if (!tube_.board().poke(addr, value)) return false;
+    tube_.count_event();
+    return true;
 }
 
 // INT is a maskable level (pending when asserted and PSR.I lets it through); NMI is latched until
@@ -153,6 +160,7 @@ void Debug32016::write_region(std::string_view name, uint32_t address, uint8_t v
     }
     beebium::validate_region_address({name, 0, tube_.board().ram_bytes()}, address);
     tube_.board().poke_ram(address, value);
+    tube_.count_event();
 }
 
 void Debug32016::set_breakpoint_entries(std::vector<beebium::BreakpointEntry> entries) {
