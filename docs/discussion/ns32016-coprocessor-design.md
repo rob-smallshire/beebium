@@ -313,9 +313,10 @@ image the ROM analysis was made from, and the other 28 KB are zeros. V0.61
 is nearly full and holds Panos-like procedure names; V1.00 holds two copies
 of similar code 16 KB apart; both start with a `JUMP` rather than
 `SETCFG [F]`, and neither has been analysed. The Workstation's version is
-unknown. All are Acorn copyright; shipping one is Rob's decision per item.
-The plan: ship V2.00 (the measured machine's) if Rob says yes; declare the
-others' sizes as the same 32 KB device so a user may name them with `rom=`.
+unknown. All are Acorn copyright. **Rob decided on 18 December 2026 that
+all three ship** as the plugin's declared ROMs, V2.00 (the measured
+machine's) the default of the `rom` parameter, V0.61 and V1.00 selectable
+by name.
 
 ### 4.2 Fidelity
 
@@ -538,9 +539,10 @@ differences from the real board's RESULTS.
 ### Phase 7: the debugger, presets, documentation
 
 `Debug32016` with the descriptor; Python debugger tests through
-`connect_coprocessor()`; presets for the Second Processor (Model B and
-Master, 1 MB); the Cambridge Workstation preset waits for its service
-manual (4.8); `docs/`
+`connect_coprocessor()`; the shipped preset, by Rob's decision of 18 December
+2026: a Model B+ 64K host with the 32016 Co-Processor, 1 MB and Pandora
+V2.00; the Cambridge Workstation preset waits for its service manual
+(4.8); `docs/`
 pages: a `32016-coprocessor.md` as built, an entry in
 `coprocessors-getting-started.md`, and this document's open points closed.
 
@@ -558,9 +560,10 @@ Panos follows as its own programme once Rob supplies the discs.
 - Test programs are panasm sources under `tests/programs/`, assembled at
   build time where panasm is available, with the assembled bytes checked in
   beside them so that CI needs no panasm.
-- A copyrighted image (Pandora, Panos, Acorn's languages) enters the
-  repository only on Rob's explicit yes for that item; until then tests that
-  need it read `BEEBIUM_PANDORA_ROM_FILEPATH` and skip with a reason.
+- A copyrighted image enters the repository only on Rob's explicit yes for
+  that item. The three Pandora images have it (4.1); Panos and Acorn's
+  languages do not yet. Tests that need an image not yet shipped read a
+  `BEEBIUM_*_FILEPATH` variable and skip with a reason.
 - Flaky, low-value tests are removed, not hardened.
 
 ## 7. Acceptance for the first release
