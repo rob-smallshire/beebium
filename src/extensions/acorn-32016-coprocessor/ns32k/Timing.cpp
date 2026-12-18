@@ -84,7 +84,7 @@ double to_double(uint64_t bits, int size) {
 
 // The exponent that Python's frexp gives: the fraction is at least a half and less than one.
 int exponent(double value) {
-    int result;
+    int result = 0;                     // what frexp gives for an infinity is not specified
     (void)std::frexp(value, &result);
     return result;
 }

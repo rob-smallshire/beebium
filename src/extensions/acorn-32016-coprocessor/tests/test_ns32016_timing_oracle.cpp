@@ -18,7 +18,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <sstream>
@@ -187,10 +186,10 @@ Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeas
 
 std::string describe(const Step& step) {
     // The Python gives 4 where the mnemonic has no length to choose, and no time depends on it.
-    const bool has_length = name(step.operation).find('i') != std::string_view::npos;
+    const auto has = [&](char letter) { return name(step.operation).find(letter) != std::string_view::npos; };
     std::ostringstream out;
     out << name(step.operation) << std::hex << " at " << step.address << " basic " << int{step.basic} << " size "
-        << (has_length ? int{step.size} : 0) << " float " << int{step.float_size} << " taken " << step.taken << " next "
+        << (has('i') ? int{step.size} : 0) << " float " << (has('f') ? int{step.float_size} : 0) << " taken " << step.taken << " next "
         << step.next_address;
     for (size_t k = 0; k < step.operand_count; ++k) {
         const Operand& operand = step.operands[k];
@@ -253,19 +252,13 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
     const BoardTiming board = GENERATE(kAcorn32016Board, kIdealBoard, BoardTiming{64, 1});
     INFO("refresh " << board.refresh_count << ", wait states " << board.bus_extra);
     const auto rows = read_table("timing-rows.tsv");
-    int compared = 0, skipped = 0, unmeasured = 0;
+    int compared = 0, unmeasured = 0;
     for (const Row& program : read_table("timing-programs.tsv")) {
         const std::string& probe = program.at("probe");
-        // Without the FPU, what its loops leave in the buffers is missing, and CMPS stops elsewhere.
-        bool is_memory_right = true;
         TestMemory memory;
         memory.load(hex(program, "origin"), read_bytes("timing" + probe + ".bin"));
         for (const Row& row : rows) {
             if (row.at("probe") != probe) continue;
-            if (!NS32016_TEST_FPU && row.at("fpu") == "1") {
-                is_memory_right = false;
-                continue;
-            }
             INFO("PROBE" << probe << " row " << row.at("row"));
             Cpu cpu(memory, board);
             Step step;
@@ -295,11 +288,6 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
                 REQUIRE(cpu.clock() == chip.time());
                 if (pass == kPasses / 2 + 1) actual.steps.push_back(step);
             }
-            const auto compares = [](const Step& done) { return done.operation == Operation::CMPSi; };
-            if (!is_memory_right && std::any_of(actual.steps.begin(), actual.steps.end(), compares)) {
-                ++skipped;
-                continue;
-            }
             const Loop& wanted = loops().at({probe, row.at("row")});
             REQUIRE(actual.steps.size() == wanted.steps.size());
             for (size_t k = 0; k < wanted.steps.size(); ++k) {
@@ -312,7 +300,6 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             ++compared;
         }
     }
-    CHECK(compared + skipped == (NS32016_TEST_FPU ? 2837 : 1865));
-    CHECK(skipped == (NS32016_TEST_FPU ? 0 : 14));
+    CHECK(compared == 2837);
     CHECK(unmeasured == 0);
 }

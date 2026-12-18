@@ -238,6 +238,7 @@ void try_instruction(const std::vector<uint8_t>& code, std::mt19937& random, See
     machine.cpu.set(Register::PC, 0x300000);
     machine.memory.load(0x300000, code);
     if (random() % 8 == 0) machine.cpu.set(Register::CFG, 0);
+    machine.cpu.set(Register::FSR, static_cast<uint32_t>(random()) & 0x1FF);
     const uint32_t flags = random() % 0x100 & (psr::C | psr::L | psr::F | psr::Z | psr::N);
     machine.cpu.set(Register::PSR, flags | (random() % 4 ? 0 : psr::U | psr::S));
     StepStatus status;
@@ -293,19 +294,15 @@ void check_flags_and_traps(bool with_fpu) {
 
 }  // namespace
 
-#if NS32016_TEST_INTEGER
-TEST_CASE("ns32016_examples: the Guide's worked examples, integer", NS32016_TEST_TAGS) { check_examples(false); }
-TEST_CASE("ns32016_cases: the checklist and the address registers", NS32016_TEST_TAGS) { check_cases(false); }
-TEST_CASE("ns32016_semantics: the flags and traps of every family, integer", NS32016_TEST_TAGS) {
+TEST_CASE("ns32016_examples: the Guide's worked examples, integer", "[instructions]") { check_examples(false); }
+TEST_CASE("ns32016_cases: the checklist and the address registers", "[instructions]") { check_cases(false); }
+TEST_CASE("ns32016_semantics: the flags and traps of every family, integer", "[instructions]") {
     check_flags_and_traps(false);
 }
-#endif
-#if NS32016_TEST_FPU
-TEST_CASE("ns32016_examples: the Guide's worked examples, floating point", NS32016_TEST_TAGS) {
+TEST_CASE("ns32016_examples: the Guide's worked examples, floating point", "[instructions]") {
     check_examples(true);
 }
-TEST_CASE("ns32016_cases: the checklist, floating point", NS32016_TEST_TAGS) { check_cases(true); }
-TEST_CASE("ns32016_semantics: the flags and traps of every family, floating point", NS32016_TEST_TAGS) {
+TEST_CASE("ns32016_cases: the checklist, floating point", "[instructions]") { check_cases(true); }
+TEST_CASE("ns32016_semantics: the flags and traps of every family, floating point", "[instructions]") {
     check_flags_and_traps(true);
 }
-#endif

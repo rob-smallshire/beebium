@@ -195,11 +195,7 @@ void check_probe(const std::string& name, bool with_fpu) {
 
 }  // namespace
 
-#if NS32016_TEST_INTEGER
-TEST_CASE("ns32016_probe: PROBE's integer results", NS32016_TEST_TAGS) { check_probe("probe", false); }
-TEST_CASE("ns32016_probe: PROBE6's integer results", NS32016_TEST_TAGS) { check_probe("probe6", false); }
-#endif
-#if NS32016_TEST_FPU
-TEST_CASE("ns32016_probe: PROBE's floating-point results", NS32016_TEST_TAGS) { check_probe("probe", true); }
-TEST_CASE("ns32016_probe: PROBE6's floating-point results", NS32016_TEST_TAGS) { check_probe("probe6", true); }
-#endif
+TEST_CASE("ns32016_probe: PROBE's integer results", "[probes]") { check_probe("probe", false); }
+TEST_CASE("ns32016_probe: PROBE6's integer results", "[probes]") { check_probe("probe6", false); }
+TEST_CASE("ns32016_probe: PROBE's floating-point results", "[probes]") { check_probe("probe", true); }
+TEST_CASE("ns32016_probe: PROBE6's floating-point results", "[probes]") { check_probe("probe6", true); }

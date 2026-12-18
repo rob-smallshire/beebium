@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "Decoder.hpp"
+#include "Fpu.hpp"
 #include "Timing.hpp"
 #include "Timings.hpp"
 
@@ -58,9 +59,6 @@ constexpr uint32_t kAcknowledge = 0xFFFF00, kController = 0xFFFE00;
 
 // The processor registers, by their numbers in LPRi and SPRi.
 enum : uint8_t { kUpsr = 0, kFp = 8, kSp = 9, kSb = 10, kPc = 11, kCfg = 12, kPsr = 13, kIntbase = 14, kMod = 15 };
-
-// TT of the FSR for a code that the FPU does not know.
-constexpr uint32_t kIllegalInstruction = 4;
 
 constexpr uint64_t mask_of(int size) { return size >= 8 ? ~uint64_t{0} : (uint64_t{1} << 8 * size) - 1; }
 
@@ -361,27 +359,29 @@ struct Cpu::State {
         return core.r[n] & mask_of(operand.size);
     }
 
-    // Finds the operands, and reads those that are read.
-    void operands() {
-        for (size_t k = 0; k < record.operand_count; ++k) {
-            find(k);
-            const Operand& operand = record.operands[k];
-            if (operand.mode == Mode::Immediate) continue;
-            const bool modifies = operand.access == Access::ReadModifyWrite;
-            if (operand.mode == Mode::Register) {
-                values[k] = from_registers(operand, instruction.operands[k].is_float);
-            } else if (modifies && is_pair(instruction.operation)) {
-                // Each half moves by itself. Only the low half is an operand of MEIi.
-                const int half = instruction.size;
-                values[k] = read(operand.address, half, BusStatus::ReadForModify);
-                if (instruction.operation == Operation::DEIi) {
-                    values[k] |= read(operand.address + static_cast<uint32_t>(half), half,
-                                      BusStatus::ReadForModify) << 8 * half;
-                }
-            } else if (modifies || operand.access == Access::Read) {
-                values[k] = read(operand.address, operand.size, modifies ? BusStatus::ReadForModify : BusStatus::Data);
+    // Finds an operand, and reads it if it is read.
+    void fetch_operand(size_t k) {
+        find(k);
+        const Operand& operand = record.operands[k];
+        if (operand.mode == Mode::Immediate) return;
+        const bool modifies = operand.access == Access::ReadModifyWrite;
+        if (operand.mode == Mode::Register) {
+            values[k] = from_registers(operand, instruction.operands[k].is_float);
+        } else if (modifies && is_pair(instruction.operation)) {
+            // Each half moves by itself. Only the low half is an operand of MEIi.
+            const int half = instruction.size;
+            values[k] = read(operand.address, half, BusStatus::ReadForModify);
+            if (instruction.operation == Operation::DEIi) {
+                values[k] |= read(operand.address + static_cast<uint32_t>(half), half,
+                                  BusStatus::ReadForModify) << 8 * half;
             }
+        } else if (modifies || operand.access == Access::Read) {
+            values[k] = read(operand.address, operand.size, modifies ? BusStatus::ReadForModify : BusStatus::Data);
         }
+    }
+
+    void operands() {
+        for (size_t k = 0; k < record.operand_count; ++k) fetch_operand(k);
     }
 
     // Stores a result in the last operand.
@@ -573,7 +573,9 @@ struct Cpu::State {
         core.bus.take(instruction.basic);
         if (op == Operation::Undefined) {
             refuse(instruction.refused_by_fpu && has_fpu() ? Trap::FPU : Trap::UND);
-            if (*trap == Trap::FPU) core.fsr = (core.fsr & ~7u) | kIllegalInstruction;
+            if (*trap == Trap::FPU) {
+                core.fsr = (core.fsr & ~7u) | static_cast<uint32_t>(FloatException::IllegalInstruction);
+            }
             return;
         }
         // AGREED: no board of ours has an MMU, so its instructions trap as undefined, whatever CFG says.
@@ -1269,10 +1271,65 @@ struct Cpu::State {
 
     // --- floating point -------------------------------------------------------------------------
 
-    // The NS32081 comes later. Until then its instructions trap, as on a board without one.
+    // The CPU passes the operands to the NS32081 and waits for it. Those slave-processor cycles have
+    // statuses of their own, which BusStatus leaves out, as they reach no device on the board.
     void floating() {
-        record.operand_count = 0;
-        refuse(Trap::UND);
+        using namespace clocks;
+        const Operation op = instruction.operation;
+        const bool loads_integer = op == Operation::MOVif || op == Operation::LFSR;
+        for (size_t k = 0; k < record.operand_count; ++k) {
+            fetch_operand(k);
+            const Operand& operand = record.operands[k];
+            if (!operand.in_memory() || operand.access == Access::Write) continue;
+            wait(loads_integer ? slave_load_integer : slave_load + slave_load_more * (operand.size / 8));
+        }
+        if (op == Operation::LFSR || op == Operation::SFSR) {
+            wait(float_cost(record));
+            if (op == Operation::LFSR) {
+                core.fsr = static_cast<uint32_t>(values[0]) & 0xFFFF;       // the NS32081 has no more
+            } else {
+                if (record.operands[0].in_memory()) wait(SFSR_store);
+                store(core.fsr);
+            }
+            return;
+        }
+
+        const Operand& source = record.operands[0];
+        const Operand& dest = record.operands[1];
+        FloatInstruction in{op, source.size, dest.size, values[0], values[1]};
+        if (op == Operation::MOVif) in.source = static_cast<uint64_t>(sign_extend(values[0], source.size));
+        const FloatResult result = run_float(in, core.fsr, options);
+        // UNKNOWN: how long it takes to refuse a reserved operand. It is timed as a zero.
+        const auto timed = [&](uint64_t bits, int size) { return is_reserved_operand(bits, size) ? 0 : bits; };
+        if (op == Operation::MOVif) {
+            record.facts.source = static_cast<int64_t>(in.source);
+        } else {
+            record.facts.source_bits = timed(in.source, source.size);
+            if (dest.access != Access::Write) record.facts.dest_bits = timed(in.dest, dest.size);
+        }
+        wait(float_cost(record));
+        if (deferred) return;                       // the operands were not all read
+        core.fsr = result.fsr;
+        if (result.traps) {
+            // INFERRED: the usual time of the operation, then that of Trap (UND) (DOC: the Guide's cost model).
+            raise(Trap::FPU);
+            wait(Cost{UND_trap, "FPU.trap"});
+            return;
+        }
+        if (op == Operation::CMPf) {
+            set_flag(psr::Z, result.order == 0);
+            set_flag(psr::N, result.order > 0);
+            set_flag(psr::L, false);
+            return;
+        }
+        if (dest.in_memory()) {
+            const bool stores_integer =
+                op == Operation::ROUNDfi || op == Operation::TRUNCfi || op == Operation::FLOORfi;
+            wait(stores_integer ? slave_store_integer
+                                : (op == Operation::MOVif ? MOVif_store : slave_store) +
+                                      slave_store_more * (dest.size / 8));
+        }
+        store(result.value);
     }
 
     // --- a step ---------------------------------------------------------------------------------
