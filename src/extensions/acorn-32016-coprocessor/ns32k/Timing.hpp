@@ -49,6 +49,11 @@ private:
 
 // An internal cost. `unmeasured` names the rule that stood in for a measurement; otherwise it is empty.
 struct Cost {
+    // Constructors, not an aggregate: MSVC 19.44 does not accept a consteval call among an
+    // aggregate's initialisers.
+    constexpr Cost() = default;
+    constexpr Cost(int clock_count, UnmeasuredPath path = {}) : clocks(clock_count), unmeasured(path) {}
+
     int clocks = 0;
     UnmeasuredPath unmeasured{};
 };
