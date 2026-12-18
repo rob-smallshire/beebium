@@ -106,4 +106,22 @@ if(BEEBIUM_BUILD_TESTS)
     if(MSVC)
         target_compile_options(test_ns32016_board PRIVATE /wd4244 /wd4267 /wd4805 /wd4310)
     endif()
+
+    # The in-process machine suite: the plugin's Tube side (Tube32016) inside a real Model B+, for
+    # what only a whole boot shows. It links the Tube side, so it builds only when that library does
+    # (the same condition as the shared plugin above). Registered with ctest as ns32016_machine.
+    if(TARGET beebium_ext_ns32016 AND EXISTS ${NS32016_BUNDLED_PANDORA_FILEPATH})
+        file(GLOB NS32016_MACHINE_TEST_SOURCES CONFIGURE_DEPENDS
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/machine/*.cpp)
+        add_executable(test_ns32016_machine ${NS32016_MACHINE_TEST_SOURCES})
+        target_link_libraries(test_ns32016_machine PRIVATE beebium_ext_ns32016 Catch2::Catch2WithMain)
+        target_compile_definitions(test_ns32016_machine PRIVATE
+            BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"
+            NS32016_BUNDLED_PANDORA_FILEPATH="${NS32016_BUNDLED_PANDORA_FILEPATH}")
+        add_test(NAME ns32016_machine COMMAND test_ns32016_machine)
+        if(WIN32)
+            set_target_properties(test_ns32016_machine PROPERTIES
+                RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+        endif()
+    endif()
 endif()
