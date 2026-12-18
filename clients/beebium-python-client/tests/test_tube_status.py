@@ -23,6 +23,7 @@ import pytest
         ("model-b", "--tube-65c02", "65C02", 3_000_000),
         ("model-b-plus-128k", "--tube-65c02", "65C02", 3_000_000),
         ("model-b-integra-b", "--tube-65c102", "65C102", 4_000_000),
+        ("model-b-plus", "--tube-32016", "32016", 6_000_000),
     ],
 )
 def test_reports_the_attached_coprocessor(launch_bbc, variant, flag, cpu, clock_hz) -> None:

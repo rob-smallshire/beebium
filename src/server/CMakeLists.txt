@@ -739,6 +739,20 @@ if(TARGET beebium_ext_aes_plugin)
         --tube-aes)
 endif()
 
+# The Acorn 32016 Second Processor preset: a Model B+ 64K (integral DFS, so no DFS ROM is named)
+# with the NS32016 coprocessor on the Tube -- 6 MHz, 1 MB and Pandora V2.00, all the plugin's own
+# defaults, so --tube-32016 alone configures it. The B+ is the shipped host (the brief of 18 Dec
+# 2026); the plugin also runs on a Model B and a Master 128 by flag.
+if(TARGET beebium_ext_ns32016_plugin)
+    add_plugin_preset(model-b-plus beebium_ext_ns32016_plugin
+        "model-b-plus-32016-copro"
+        "Model B+, 32016 Copro (6 MHz)" "1985"
+        DESCRIPTION "Model B+ 64K, integral DFS, Acorn 32016 Second Processor: NS32016 copro (6 MHz, 1 MB) with Pandora"
+        THUMBNAIL_DELAY 6
+        --machine-description "Model B+, {coprocessor-cpu} Copro ({coprocessor-clock})"
+        --tube-32016)
+endif()
+
 # The Hybrid Music 5000 preset: a B+ 128K with the synthesiser on the 1 MHz
 # bus (JIM pages &30-&3F), ready for AMPLE. The AMPLE Nucleus ROM is in slot 4
 # and its Help File ROM in slot 5 (both in roms/, extracted from the original

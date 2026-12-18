@@ -17,6 +17,8 @@ are not analysed, so only V2.00's banner is asserted (the brief of 18 Dec 2026).
 The banner the NS32016 core prints is `Pandora 32000 V2.00` and the fitted RAM, over the host's
 filing-system line and the `*` prompt. The chip names itself 32000 (the family), not 32016.
 """
+import pytest
+
 from beebium.client.screen import read_mode7_screen, screen_contains
 
 import ns32016_host as host
@@ -61,3 +63,28 @@ def test_rom_override_names_another_image():
         host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
     image = host.ROMS_FOLDER / host.DEFAULT_PANDORA
     assert _banner_shows(host.host_args() + host.tube_args(f"rom={image}"), "Pandora 32000 V2.00")
+
+
+def test_the_coprocessor_clock_keeps_three_clocks_to_the_host_cycle():
+    """The board's crystal gives six 12 MHz ticks a 2 MHz host cycle and a CPU clock is two ticks,
+    so the 6 MHz core must advance exactly three clocks for each host cycle. Beebium's pacing sets
+    the core's deadline at that ratio (ticks_due / 2 CPU clocks); this pins it end to end. The boot
+    runs first so the reset/PRST transient, where the core is held and does not advance, is behind
+    the measurement, and the window is long so the per-batch overshoot (bounded by one instruction)
+    is lost against it."""
+    host.need_extension()
+    if not host.dfs_filepath().is_file():
+        host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
+    with host.launch(host.host_args() + host.tube_args()) as bbc:
+        copro = bbc.connect_coprocessor()
+        booted = bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
+                                          emulated_seconds=BOOT_SECONDS)
+        assert booted, "\n".join(read_mode7_screen(bbc))
+        bbc.debugger.ensure_stopped()
+        host_start = bbc.debugger.cycle_count
+        copro_start = copro.debugger.cycle_count
+        bbc.debugger.step_cycles(2_000_000)  # one second of host time at 2 MHz.
+        host_ran = bbc.debugger.cycle_count - host_start
+        copro_ran = copro.debugger.cycle_count - copro_start
+        assert host_ran >= 1_900_000  # the host really advanced about a second.
+        assert copro_ran / host_ran == pytest.approx(3.0, abs=0.002)
