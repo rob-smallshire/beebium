@@ -375,3 +375,47 @@ def test_watchpoint_above_64k():
             assert stopped_by_itself(stub)
         seen = state(stub)
     assert seen["R15"] == CODE + 8
+
+
+# The execution-state sequence number. wait_for_stop(since=) tells a new stop from an old one by it
+# alone, so every run and every stop advances it, whether or not an instruction runs between them.
+def test_wait_for_stop_sees_a_breakpoint_at_the_current_instruction():
+    """stop_at_current stops the ARM again before anything runs. cycle_count not moving shows
+    that this is the case tested: only the run and the stop can have advanced the sequence."""
+    with Aes() as aes:
+        stopped_in_loop(aes)
+        copro = aes.bbc.connect_coprocessor()
+        at = copro.cpu.registers["R15"]
+        copro.debugger.add_breakpoint(at)
+        before = copro.debugger.get_state()
+        aes.bbc.debugger.run(run_counterpart=True, stop_at_current=True)
+        event = copro.debugger.wait_for_stop(since=before.sequence, timeout=10.0)
+        assert event.state.sequence > before.sequence
+        assert event.state.cycle_count == before.cycle_count
+        assert event.message.startswith("breakpoint")
+        assert copro.cpu.registers["R15"] == at
+
+
+def test_a_stop_advances_the_sequence_with_no_instruction_run():
+    """With the host stopped the AES has no time to run in, so only the stop can count."""
+    with Aes() as aes:
+        started(aes, LOOP)
+        aes.bbc.debugger.ensure_stopped()
+        copro = aes.bbc.connect_coprocessor()
+        before = copro.debugger.get_state()
+        assert before.is_running
+        stopped = copro.debugger.stop()
+        assert not stopped.is_running
+        assert stopped.sequence > before.sequence
+
+
+def test_register_and_memory_writes_advance_the_sequence():
+    with Aes() as aes:
+        stopped_in_loop(aes)
+        copro = aes.bbc.connect_coprocessor()
+        before = copro.debugger.get_state()
+        copro.cpu.update(R7=0x12345678)
+        after_register = copro.debugger.get_state()
+        assert after_register.sequence > before.sequence
+        copro.memory.region("ram").bus.write(0x2000, b"\x5A")
+        assert copro.debugger.get_state().sequence > after_register.sequence
