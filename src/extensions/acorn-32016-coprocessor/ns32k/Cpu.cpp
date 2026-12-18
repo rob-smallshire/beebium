@@ -515,7 +515,7 @@ struct Cpu::State {
     void trace() {
         record.interrupt = Trap::TRC;
         // UNKNOWN: never timed. Taken as Trap (UND), like the interrupts.
-        wait(Cost{clocks::decode + clocks::UND_trap, "trace"});
+        wait(Cost{clocks::decode + clocks::UND_trap, UnmeasuredPath("trace")});
         const uint32_t saved = core.psr & ~psr::P;
         core.psr = saved & ~(psr::S | psr::U | psr::T);
         enter(static_cast<uint32_t>(Trap::TRC), saved, core.pc);
@@ -632,7 +632,7 @@ struct Cpu::State {
         wait(clocks::decode);
         for (size_t k = 0; k < record.operand_count; ++k) find(k);
         implied();
-        wait(Cost{0, "inert"});
+        wait(Cost{0, UnmeasuredPath("inert")});
     }
 
     void branch_to(uint32_t address) {
@@ -717,10 +717,10 @@ struct Cpu::State {
                 return;
             case Operation::RET: {
                 begin_control(RET_before);
-                const uint32_t address = pop(4);
+                const uint32_t return_address = pop(4);
                 wait(RET_after);
                 move_sp(disp);
-                branch_to(address);
+                branch_to(return_address);
                 return;
             }
             case Operation::CXP:
@@ -733,11 +733,11 @@ struct Cpu::State {
                 return;
             case Operation::RXP: {
                 begin_control(RXP_before);
-                const uint32_t address = pop(4), module = pop(2);
+                const uint32_t return_address = pop(4), module = pop(2);
                 move_sp(2 + disp);
                 core.mod = module;
                 core.sb = table(module, 4) & kAddressMask;
-                branch_to(address);
+                branch_to(return_address);
                 return;
             }
             case Operation::RETT:
@@ -747,7 +747,7 @@ struct Cpu::State {
             case Operation::RETI: {
                 // UNKNOWN: never timed. RETT, and four clocks besides its bus cycles (DOC: ISR Appendix B).
                 begin_control(RETT_before);
-                wait(Cost{4, "RETI"});
+                wait(Cost{4, UnmeasuredPath("RETI")});
                 const uint32_t vector = table_status(kController, BusStatus::EndOfInterrupt);
                 if (const auto controller = cascaded(vector)) {
                     table_status(*controller, BusStatus::EndOfInterruptCascaded);
@@ -771,15 +771,15 @@ struct Cpu::State {
                 break;
             // UNKNOWN: these three were never timed (DOC: ISR Appendix B's figures).
             case Operation::DIA:
-                wait(Cost{3, "DIA"});
+                wait(Cost{3, UnmeasuredPath("DIA")});
                 branch_to(start.pc);
                 return;
             case Operation::WAIT:
-                wait(Cost{6, "WAIT"});
+                wait(Cost{6, UnmeasuredPath("WAIT")});
                 waiting = true;
                 return;
             case Operation::SETCFG:
-                wait(Cost{15, "SETCFG"});
+                wait(Cost{15, UnmeasuredPath("SETCFG")});
                 core.cfg = in.field;
                 return;
             default: break;
@@ -1312,7 +1312,7 @@ struct Cpu::State {
         if (result.traps) {
             // INFERRED: the usual time of the operation, then that of Trap (UND) (DOC: the Guide's cost model).
             raise(Trap::FPU);
-            wait(Cost{UND_trap, "FPU.trap"});
+            wait(Cost{UND_trap, UnmeasuredPath("FPU.trap")});
             return;
         }
         if (op == Operation::CMPf) {

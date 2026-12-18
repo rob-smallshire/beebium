@@ -60,9 +60,9 @@ uint64_t arithmetic(Operation operation, uint64_t dest, uint64_t source, int siz
 
 // The instructions that give an integer have a rule of their own for rounding, whatever RM says.
 FloatException to_integer(const FloatInstruction& in, const CpuOptions& options, uint64_t& value) {
-    const uint_fast8_t mode = in.operation == Operation::ROUNDfi   ? softfloat_round_near_even
-                              : in.operation == Operation::TRUNCfi ? softfloat_round_minMag
-                                                                   : softfloat_round_min;
+    const auto mode = static_cast<uint_fast8_t>(in.operation == Operation::ROUNDfi   ? softfloat_round_near_even
+                                                : in.operation == Operation::TRUNCfi ? softfloat_round_minMag
+                                                                                     : softfloat_round_min);
     const int64_t result = f64_to_i64(to_long(in.source, in.source_size), mode, true);
     const int64_t limit = int64_t{1} << (8 * in.dest_size - 1);
     if ((softfloat_exceptionFlags & softfloat_flag_invalid) || result < -limit || result >= limit) {

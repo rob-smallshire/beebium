@@ -34,7 +34,7 @@ inline constexpr std::string_view kUnmeasuredPaths[] = {
 class UnmeasuredPath {
 public:
     constexpr UnmeasuredPath() = default;
-    consteval UnmeasuredPath(const char* name) : name_(name) {
+    consteval explicit UnmeasuredPath(const char* name) : name_(name) {
         for (const std::string_view known : kUnmeasuredPaths) {
             if (known == name_) return;
         }

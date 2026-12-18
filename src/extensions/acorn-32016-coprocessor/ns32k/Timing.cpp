@@ -36,7 +36,7 @@ constexpr int kDividerFraction = 55;
 Cost by_form(const Step& step) {
     const int clocks =
         clocks::kFormClocks[static_cast<size_t>(step.operation)][static_cast<size_t>(form(step))];
-    return clocks == clocks::kUnmeasured ? Cost{0, "operation.form"} : Cost{clocks};
+    return clocks == clocks::kUnmeasured ? Cost{0, UnmeasuredPath("operation.form")} : Cost{clocks};
 }
 
 bool stores_to_memory(const Step& step) {
@@ -165,7 +165,7 @@ int from_integer_clocks(int64_t value, int size) {
 Cost to_integer_cost(Operation operation, double value) {
     using namespace clocks;
     // UNKNOWN: zero was never timed. The base alone, with no shift, is a guess.
-    if (value == 0) return {0, "to_integer.zero"};
+    if (value == 0) return {0, UnmeasuredPath("to_integer.zero")};
     int result = shift_clocks(std::max(36 - (exponent(value) - 1), 0));
     // The host rounds to nearest, ties to even, as the chip does here.
     if (operation == Operation::ROUNDfi && std::fabs(std::nearbyint(value)) > std::fabs(value)) {
@@ -258,7 +258,7 @@ Cost integer_cost(const Step& step) {
         case Operation::BISPSRi:
             cost.clocks += step.size == 1 ? BICPSRi_1 : BICPSRi_2;
             // UNKNOWN: a double word was never timed. Taken as a word.
-            if (step.size == 4) cost.unmeasured = "BICPSRi.4";
+            if (step.size == 4) cost.unmeasured = UnmeasuredPath("BICPSRi.4");
             break;
         default: break;
     }
@@ -292,7 +292,7 @@ Cost float_cost(const Step& step) {
         case Operation::MOVFL: return {MOVFL};
         case Operation::LFSR: return {LFSR};
         case Operation::SFSR: return {SFSR};
-        default: return {0, "float.operation"};
+        default: return {0, UnmeasuredPath("float.operation")};
     }
 }
 
@@ -308,8 +308,8 @@ Cost trap_cost(Operation operation) {
         // UNKNOWN: these divides by zero were never timed. Taken as QUOi's.
         case Operation::REMi:
         case Operation::DIVi:
-        case Operation::MODi: return {QUOi_trap, "divide.trap"};
-        default: return {UND_trap, "trap"};
+        case Operation::MODi: return {QUOi_trap, UnmeasuredPath("divide.trap")};
+        default: return {UND_trap, UnmeasuredPath("trap")};
     }
 }
 
@@ -320,19 +320,19 @@ StringCosts string_costs(Operation operation, bool has_options) {
         case Operation::MOVSi:
             if (has_options) {
                 return {MOVSi_options_base, MOVSi_options_element, MOVSi_options_next,
-                        {MOVSi_options_next, "MOVSi.options.stopped"}, MOVSi_zero};
+                        {MOVSi_options_next, UnmeasuredPath("MOVSi.options.stopped")}, MOVSi_zero};
             }
-            return {MOVSi_base, MOVSi_element, MOVSi_next, {MOVSi_next, "MOVSi.stopped"}, MOVSi_zero};
+            return {MOVSi_base, MOVSi_element, MOVSi_next, {MOVSi_next, UnmeasuredPath("MOVSi.stopped")}, MOVSi_zero};
         case Operation::MOVST:
-            return {MOVST_base, MOVST_element, MOVST_next, {MOVST_next, "MOVST.stopped"}, MOVSi_zero};
+            return {MOVST_base, MOVST_element, MOVST_next, {MOVST_next, UnmeasuredPath("MOVST.stopped")}, MOVSi_zero};
         case Operation::CMPSi:
             return {CMPSi_base, CMPSi_element, CMPSi_next, {CMPSi_stopped}, CMPSi_zero};
         case Operation::CMPST:
-            return {CMPST_base, CMPST_element, CMPST_next, {CMPST_next, "CMPST.stopped"}, CMPSi_zero};
+            return {CMPST_base, CMPST_element, CMPST_next, {CMPST_next, UnmeasuredPath("CMPST.stopped")}, CMPSi_zero};
         case Operation::SKPSi:
             return {SKPSi_base, SKPSi_element, SKPSi_next, {SKPSi_stopped}, SKPSi_zero};
         default:
-            return {SKPST_base, SKPST_element, SKPST_next, {SKPST_next, "SKPST.stopped"}, SKPSi_zero};
+            return {SKPST_base, SKPST_element, SKPST_next, {SKPST_next, UnmeasuredPath("SKPST.stopped")}, SKPSi_zero};
     }
 }
 
