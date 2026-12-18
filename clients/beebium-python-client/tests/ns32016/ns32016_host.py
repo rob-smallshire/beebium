@@ -147,11 +147,16 @@ def build_entry_disc(tmp_dirpath, boot=False):
     shutil.copy(ENTRY_SOURCE_FILEPATH, build / "entry.s")
     if not _run_tool(["uvx", "panasm", "asm", "entry.s", "--name", "ENTRY"], build):
         return None
-    shutil.copy(build / "entry", files / "entry")
-    shutil.copy(build / "entry.inf", files / "entry.inf")
     if boot:
-        (files / "!BOOT").write_bytes(b"*RUN ENTRY\r")
-        (files / "!BOOT.inf").write_text("$.!BOOT    00000000 00000000\r\n")
+        # The program itself is $.!BOOT, loaded at H'1000 over the Tube during the DFS boot service
+        # call with *OPT 4,2. That takes Pandora's fresh-stack entry, not the * prompt the typed
+        # path uses (ns32k-research, 18 Dec 2026); a *OPT 4,3 !BOOT that *RUNs the program would be
+        # the prompt path instead.
+        shutil.copy(build / "entry", files / "!BOOT")
+        (files / "!BOOT.inf").write_text("$.!BOOT    00001000 00001000\r\n")
+    else:
+        shutil.copy(build / "entry", files / "entry")
+        shutil.copy(build / "entry.inf", files / "entry.inf")
     ssd_filepath = work / ("entryboot.ssd" if boot else "entry.ssd")
     oaknut = ["uvx", "--from", "oaknut-disc", "oaknut-disc"]
     if not _run_tool(oaknut + ["create", str(ssd_filepath), "--format", "ssd",
@@ -160,6 +165,6 @@ def build_entry_disc(tmp_dirpath, boot=False):
     if not _run_tool(oaknut + ["import", str(ssd_filepath), str(files),
                                "--meta-format", "inf-trad"], work):
         return None
-    if boot and not _run_tool(oaknut + ["opt", str(ssd_filepath), "3"], work):
+    if boot and not _run_tool(oaknut + ["opt", str(ssd_filepath), "2"], work):
         return None
     return ssd_filepath
