@@ -609,6 +609,30 @@ pages: a `32016-coprocessor.md` as built, an entry in
 
 Panos follows as its own programme once Rob supplies the discs.
 
+## 5a. The core's cost, as a baseline (18 December 2026)
+
+Measured by the core developer on an M1 Max (Apple Clang 16, Release -O3,
+Acorn board timing, flat memory, the core alone with no Tube, plugin memory
+or host machine), best of 7 runs:
+
+| Loop | M insn/s | ns/insn | host ns per emulated clock | one core at 6 MHz |
+|---|---|---|---|---|
+| Array sum: `ADDD -4(R1)[R2:D], R0; ACBD` | 11.6 | 86 | 3.40 | 2.0% |
+| `MOVF F2, F0; MULF F1, F0` | 11.0 | 91 | 2.38 | 1.4% |
+| `MOVF; DIVF` | 7.4 | 135 | 2.62 | 1.6% |
+| NOPs, the costliest per clock | 18.0 | 56 | 12.1 | 7.3% |
+| All 1,865 integer oracle loops | 12.6 | 79 | 3.44 | 2.1% |
+| All 972 FPU oracle loops | 9.3 | 108 | 2.33 | 1.4% |
+
+Ceilings from removing each part in a throwaway copy (array sum / NOP /
+MULF): decode without a cache 12% / 10% / 13%; copying the 288-byte Step
+each instruction 4% / 7% / 5%; the deferral log 4% / 0% / 1%; copying
+registers and bus state 1% / 10% / 3%; all four 25% / 33% / 25%. The bus
+model is about 24% of samples, mostly `Bus::take`. Decision: nothing is
+optimised until the plugin is measured on the Raspberry Pi 5 with
+`tools/perf/profile_server.py`; if that asks for it, the Step copy goes
+first, and a decode cache must handle writes to code.
+
 ## 6. Testing conventions for this plugin
 
 - C++ suites in the plugin's `tests/`, one executable, registered with
