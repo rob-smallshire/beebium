@@ -115,6 +115,7 @@ if(BEEBIUM_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/machine/*.cpp)
         add_executable(test_ns32016_machine ${NS32016_MACHINE_TEST_SOURCES})
         target_link_libraries(test_ns32016_machine PRIVATE beebium_ext_ns32016 Catch2::Catch2WithMain)
+        target_include_directories(test_ns32016_machine PRIVATE ${CMAKE_SOURCE_DIR}/tests)
         target_compile_definitions(test_ns32016_machine PRIVATE
             BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"
             NS32016_BUNDLED_PANDORA_FILEPATH="${NS32016_BUNDLED_PANDORA_FILEPATH}")

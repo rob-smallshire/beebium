@@ -16,6 +16,8 @@
 // the service works through the interface: the register model, memory,
 // stepping and the machine_type() accessor.
 
+#include "sequence_contract.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <beebium/Machines.hpp>
@@ -256,29 +258,6 @@ TEST_CASE("CoprocessorRunner stops land on instruction boundaries", "[coprocesso
         REQUIRE(lresp.watchpoints_size() == 1);
         CHECK(lresp.watchpoints(0).hit_count() == 1);
     }
-}
-
-// CpuDebugTarget::sequence() states what it must count. Each of these does one
-// of those things to a stopped target that runs no instruction between them.
-static void check_sequence_contract(CpuDebugTarget& target, std::string_view ram_region) {
-    const auto rises = [&](const char* what, auto&& action) {
-        const uint64_t before = target.sequence();
-        action();
-        INFO(what);
-        CHECK(target.sequence() > before);
-    };
-    rises("pause", [&] { target.pause(); });
-    rises("pause again", [&] { target.pause(); });
-    rises("resume", [&] { target.resume(); });
-    target.pause();
-    rises("reset", [&] { target.reset(); });
-    rises("step_instruction", [&] { target.step_instruction(); });
-    rises("set_register_value", [&] { target.set_register_value(0, 0x42); });
-    rises("write", [&] { target.write(0x0400, 0x12); });
-    rises("write_with_pc", [&] { target.write_with_pc(0x0400, 0x34, 0x1000); });
-    rises("write_region", [&] { target.write_region(ram_region, 0x0400, 0x56); });
-    CHECK(target.peek(0x0400) == 0x56);
-    rises("step", [&] { target.step(); });
 }
 
 TEST_CASE("sequence() counts every change made through a CpuDebugTarget", "[coprocessor][debugger][sequence]") {

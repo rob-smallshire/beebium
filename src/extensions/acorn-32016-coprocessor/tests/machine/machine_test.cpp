@@ -13,7 +13,7 @@
 // machine_test.cpp: the Acorn 32016 Co-Processor plugin inside a real Beebium Model B+, in one
 // process. For what only a whole boot can show. Built by the plugin's CMakeLists (ns32016_machine),
 // so it runs in ctest without the Python client or any disc tooling. Tied to the bundled Pandora
-// V2.00 ROM and Beebium's own MOS/BASIC/DFS ROMs; it skips if the Pandora ROM is not present.
+// V2.00 ROM and Beebium's own MOS/BASIC/DFS ROMs; it is not built if the Pandora ROM is not present.
 //
 // What it records: the unmeasured timing paths (ns32k design 4.3) that Pandora exercises on its way
 // to the prompt. Each is a rule that stood in where the probes measured nothing; knowing which the
@@ -21,7 +21,9 @@
 // reachable through Tube32016, and this is the only place a whole-firmware boot drives the core
 // inside Beebium, so it is where the list is worth reading and reporting.
 
+#include "beebium/Debug32016.hpp"
 #include "beebium/Tube32016.hpp"
+#include "sequence_contract.hpp"
 
 #include <beebium/Machines.hpp>
 #include <beebium/tube/TubeSocket.hpp>
@@ -29,7 +31,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -42,21 +43,6 @@
 using namespace beebium;
 
 namespace {
-
-// The names the core gives its unmeasured timing paths: the second field of each Cost{} the core
-// raises where the probes measured nothing, plus the fallbacks in its timing table (ns32k Cpu.cpp
-// and Timing.cpp). A reported name outside this set is either a new rule the core added -- add it
-// here once it is understood -- or a corrupt read, which is what the check guards against. The core
-// owns these strings; this mirror is the plugin test's and is updated when the core's set changes.
-constexpr std::array<std::string_view, 11> kDocumentedUnmeasuredPaths{
-    "trace", "NMI", "INT", "inert", "RETI", "DIA", "WAIT", "SETCFG", "FPU.trap",
-    "operation.form", "BICPSRi.4",
-};
-
-bool is_documented(std::string_view name) {
-    return std::find(kDocumentedUnmeasuredPaths.begin(), kDocumentedUnmeasuredPaths.end(), name) !=
-           kDocumentedUnmeasuredPaths.end();
-}
 
 std::vector<uint8_t> file_bytes(const std::string& filepath) {
     std::ifstream file(filepath, std::ios::binary);
@@ -122,8 +108,15 @@ TEST_CASE("32016: Pandora boots on a Model B+ and reports the timing paths it ex
     // see which paths the firmware reaches without a failure.
     std::printf("unmeasured timing paths exercised by Pandora's boot:%s\n",
                 paths.empty() ? " (none)" : listed.c_str());
+    const auto known = ns32k::Cpu::all_unmeasured_paths();
     for (auto name : paths) {
         INFO("unmeasured path reported by the core: " << name);
-        CHECK(is_documented(name));
+        CHECK(std::find(known.begin(), known.end(), name) != known.end());
     }
+}
+
+TEST_CASE("32016: sequence() counts every change made through the debugger", "[ns32016][debugger][sequence]") {
+    Machine32016 m;
+    Debug32016 debug(*m.tube);
+    check_sequence_contract(debug, "ram");
 }
