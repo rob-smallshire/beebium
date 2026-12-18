@@ -159,28 +159,25 @@ TEST_CASE("CoprocessorExtension: cross-processor stop is wired both ways server-
         REQUIRE(impl.AddBreakpoint(nullptr, &req, &resp).ok());
     };
 
-    // Drive the runner's own step() rather than the service's StepCycle: the
-    // breakpoint-hit callback the impl registered locks the service mutex, and
-    // a service method must not hold that lock while stepping or the hit
-    // deadlocks. The impl still owns the counterpart wiring, the breakpoint
-    // entries and the hit callback; we just supply the cycles.
-    auto step_until = [](CoprocessorRunner& runner, auto&& predicate) {
-        for (int i = 0; i < 40 && !predicate(); ++i) {
-            runner.step();
+    // Run as the emulation does, in host time: a step does not stop at
+    // breakpoints.
+    auto run_until = [](CoprocessorRunner& runner, auto&& predicate) {
+        for (uint64_t host_cycle = 0; host_cycle < 100 && !predicate(); ++host_cycle) {
+            runner.run_until(host_cycle);
         }
     };
 
     SECTION("host breakpoint with stop_counterpart pauses the coprocessor") {
         add_stop_counterpart_bp(host_impl, 0xF800);
         REQUIRE_FALSE(cop.is_paused());
-        step_until(host, [&] { return cop.is_paused(); });
+        run_until(host, [&] { return cop.is_paused(); });
         CHECK(cop.is_paused());
     }
 
     SECTION("coprocessor breakpoint with stop_counterpart pauses the host") {
         add_stop_counterpart_bp(cop_impl, 0xF800);
         REQUIRE_FALSE(host.is_paused());
-        step_until(cop, [&] { return host.is_paused(); });
+        run_until(cop, [&] { return host.is_paused(); });
         CHECK(host.is_paused());
     }
 }

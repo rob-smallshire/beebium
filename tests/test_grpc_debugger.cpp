@@ -20,12 +20,16 @@
 
 #include "beebium/Cpu6502Descriptor.hpp"
 #include "beebium/Machines.hpp"
+#include "beebium/service/DebuggerService.hpp"
 #include "beebium/service/Server.hpp"
+#include "beebium/tube/CoprocessorRunner.hpp"
+#include "beebium/tube/TubeUla.hpp"
 
 #include "debugger.grpc.pb.h"
 #include <grpcpp/grpcpp.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -2642,4 +2646,212 @@ TEST_CASE("CrtcState beam position advances within a field and resets at vsync",
     for (size_t i = 1; i < parities.size(); ++i) {
         CHECK(parities[i] != parities[i - 1]);
     }
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// Steps that meet a watchpoint. The hit callback runs on the thread making the
+// step, inside the service. Every call has a deadline, so a service that locks
+// itself out fails here rather than hanging.
+//////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+template <typename Stub>
+class SteppingClient {
+public:
+    explicit SteppingClient(Stub& stub) : stub_(stub) {}
+
+    uint32_t watch(uint32_t start, uint32_t end, beebium::WatchpointType type, const std::string& condition = "") {
+        auto ctx = context();
+        beebium::AddWatchpointRequest req;
+        req.set_start_address(start);
+        req.set_end_address(end);
+        req.set_type(type);
+        req.set_condition(condition);
+        beebium::AddWatchpointResponse resp;
+        REQUIRE(stub_.AddWatchpoint(ctx.get(), req, &resp).ok());
+        REQUIRE(resp.success());
+        return resp.id();
+    }
+
+    void break_at(uint32_t address) {
+        auto ctx = context();
+        beebium::AddBreakpointRequest req;
+        req.set_start_address(address);
+        beebium::AddBreakpointResponse resp;
+        REQUIRE(stub_.AddBreakpoint(ctx.get(), req, &resp).ok());
+        REQUIRE(resp.success());
+    }
+
+    beebium::StepResponse step(uint32_t count) {
+        auto ctx = context();
+        beebium::StepRequest req;
+        req.set_count(count);
+        beebium::StepResponse resp;
+        const auto status = stub_.StepInstruction(ctx.get(), req, &resp);
+        INFO(status.error_message());
+        REQUIRE(status.ok());
+        REQUIRE(resp.success());
+        return resp;
+    }
+
+    beebium::StepResponse step_cycles(uint32_t count) {
+        auto ctx = context();
+        beebium::StepRequest req;
+        req.set_count(count);
+        beebium::StepResponse resp;
+        const auto status = stub_.StepCycle(ctx.get(), req, &resp);
+        INFO(status.error_message());
+        REQUIRE(status.ok());
+        REQUIRE(resp.success());
+        return resp;
+    }
+
+    void reset() {
+        auto ctx = context();
+        beebium::ResetResponse resp;
+        REQUIRE(stub_.Reset(ctx.get(), beebium::Empty{}, &resp).ok());
+    }
+
+    uint64_t hit_count(uint32_t id) {
+        auto ctx = context();
+        beebium::ListWatchpointsResponse resp;
+        REQUIRE(stub_.ListWatchpoints(ctx.get(), beebium::Empty{}, &resp).ok());
+        for (const auto& wp : resp.watchpoints()) {
+            if (wp.id() == id) return wp.hit_count();
+        }
+        FAIL("no watchpoint " << id);
+        return 0;
+    }
+
+    static std::unique_ptr<grpc::ClientContext> context() {
+        auto ctx = std::make_unique<grpc::ClientContext>();
+        ctx->set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
+        return ctx;
+    }
+
+private:
+    Stub& stub_;
+};
+
+// What a step onto a watchpoint must tell a client, for any processor whose
+// program is at $2000: LDA #$42 ; STA $3000 ; INC $3000 ; NOP.
+const std::vector<uint8_t> kStoreProgram = {0xA9, 0x42, 0x8D, 0x00, 0x30, 0xEE, 0x00, 0x30, 0xEA};
+
+template <typename Stub>
+void check_steps_report_watchpoints(Stub& stub) {
+    SteppingClient<Stub> client(stub);
+
+    SECTION("the step answers with the watchpoint's halt reason, and the stream has its event") {
+        const uint32_t id = client.watch(0x3000, 0x3001, beebium::WATCHPOINT_WRITE);
+        auto ctx = SteppingClient<Stub>::context();
+        auto stream = stub.WatchExecutionState(ctx.get(), beebium::WatchExecutionStateRequest{});
+        beebium::ExecutionStateEvent event;
+        REQUIRE(stream->Read(&event));  // the snapshot every stream begins with
+
+        CHECK(client.step(1).state().halt_reason().empty());  // LDA: nothing to report
+        const auto stepped = client.step(1);
+        CHECK(stepped.instructions_executed() == 1);
+        CHECK(stepped.state().halt_reason() == "write watchpoint at $3000 = $42");
+        CHECK_FALSE(stepped.state().is_running());
+
+        REQUIRE(stream->Read(&event));
+        CHECK(event.reason() == beebium::STOP_REASON_WATCHPOINT);
+        CHECK(event.message() == "write watchpoint at $3000 = $42");
+        CHECK(event.watchpoint_hit().watchpoint_id() == id);
+        CHECK(event.watchpoint_hit().address() == 0x3000);
+        CHECK(event.watchpoint_hit().value() == 0x42);
+        CHECK(event.watchpoint_hit().is_write());
+        // The event is of the machine as the step left it.
+        CHECK_FALSE(event.state().is_running());
+        CHECK(event.state().at_instruction_boundary());
+        CHECK(event.state().cycle_count() == stepped.state().cycle_count());
+        CHECK(event.state().sequence() == stepped.state().sequence());
+        CHECK(client.hit_count(id) == 1);
+        ctx->TryCancel();
+    }
+
+    SECTION("a step of several instructions ends at the one that met it") {
+        client.watch(0x3000, 0x3001, beebium::WATCHPOINT_WRITE);
+        const auto stepped = client.step(4);
+        CHECK(stepped.instructions_executed() == 2);
+        CHECK(stepped.state().halt_reason() == "write watchpoint at $3000 = $42");
+    }
+
+    SECTION("an instruction that meets it three times makes one stop and one hit") {
+        client.step(2);
+        const uint32_t id = client.watch(0x3000, 0x3001, beebium::WATCHPOINT_BOTH);
+        const auto stepped = client.step(1);  // INC: a read and two writes
+        CHECK(stepped.state().halt_reason() == "read watchpoint at $3000 = $42");
+        CHECK(client.hit_count(id) == 1);
+    }
+
+    SECTION("a watchpoint whose condition is false counts and does not end the step") {
+        const uint32_t id = client.watch(0x3000, 0x3001, beebium::WATCHPOINT_WRITE, "value == 0");
+        const auto stepped = client.step(2);
+        CHECK(stepped.instructions_executed() == 2);
+        CHECK(stepped.state().halt_reason().empty());
+        CHECK(client.hit_count(id) == 1);
+    }
+
+    SECTION("a step of cycles ends at the cycle that met it") {
+        client.watch(0x3000, 0x3001, beebium::WATCHPOINT_WRITE);
+        client.step(1);
+        const auto stepped = client.step_cycles(20);
+        CHECK(stepped.cycles_executed() < 6);
+        CHECK(stepped.state().halt_reason() == "write watchpoint at $3000 = $42");
+    }
+
+    SECTION("a step of cycles leaves an instruction that has a breakpoint") {
+        client.break_at(0x2000);
+        const auto stepped = client.step_cycles(1);
+        CHECK(stepped.cycles_executed() == 1);
+        CHECK(stepped.state().halt_reason().empty());
+    }
+
+    SECTION("a reset that reads a watched vector completes") {
+        client.watch(0xFFFC, 0xFFFE, beebium::WATCHPOINT_READ);
+        client.reset();
+        CHECK(client.step(1).instructions_executed() == 1);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("Stepping the host onto a watchpoint reports it", "[grpc][debugger][watchpoint][step]") {
+    DebuggerTestFixture fixture;
+    prepare_for_code(fixture.machine());
+    plant_code(fixture.machine(), 0x2000, kStoreProgram);
+    fixture.machine().set_pc(0x2000);
+    fixture.machine().pause();
+    check_steps_report_watchpoints(fixture.debugger());
+}
+
+TEST_CASE("Stepping the 6502 coprocessor onto a watchpoint reports it",
+          "[grpc][debugger][watchpoint][step][coprocessor]") {
+    beebium::TubeUla tube;
+    std::array<uint8_t, 4096> rom{};
+    rom.fill(0xEA);  // NOPs, entered at $F800
+    rom[0xFFC] = 0x00;
+    rom[0xFFD] = 0xF8;
+    beebium::CoprocessorRunner runner(tube, rom);
+    runner.reset();
+    runner.step_instruction();
+    for (size_t i = 0; i < kStoreProgram.size(); ++i) {
+        runner.write(static_cast<uint32_t>(0x2000 + i), kStoreProgram[i]);
+    }
+    runner.set_pc(0x2000);
+    runner.pause();
+
+    beebium::service::DebuggerControlServiceImpl service(runner);
+    int port = 0;
+    grpc::ServerBuilder builder;
+    builder.AddListeningPort("127.0.0.1:0", grpc::InsecureServerCredentials(), &port);
+    builder.RegisterService(&service);
+    auto server = builder.BuildAndStart();
+    REQUIRE(server);
+    auto stub = beebium::DebuggerControl::NewStub(
+        grpc::CreateChannel("127.0.0.1:" + std::to_string(port), grpc::InsecureChannelCredentials()));
+    check_steps_report_watchpoints(*stub);
+    server->Shutdown(std::chrono::system_clock::now() + std::chrono::seconds(5));
 }

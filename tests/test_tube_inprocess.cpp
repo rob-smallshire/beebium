@@ -155,11 +155,10 @@ TEST_CASE("In-process: R2 handshake with coprocessor", "[tube][inprocess]") {
 }
 
 // ===========================================================================
-// Breakpoints fire on the live tick() path (single-threaded ticking from
-// Machine::step()), not only in run().
+// Breakpoints fire on the live path, run_until(), not only in run().
 // ===========================================================================
 
-TEST_CASE("In-process: coprocessor breakpoint fires on the tick() path",
+TEST_CASE("In-process: coprocessor breakpoint fires on the live path",
           "[tube][inprocess]") {
     auto rom = load_rom();
     TubeUla tube;
@@ -186,11 +185,12 @@ TEST_CASE("In-process: coprocessor breakpoint fires on the tick() path",
             runner.pause();
         });
 
-    // tick() is one cycle of the live path: TubeSocket::run_coprocessor_until()
-    // -> Coprocessor::run_until() -> step() per due cycle. It must check the
-    // breakpoint BEFORE executing the instruction at target_pc.
-    // (Before the fix the check lived only in run(), so this never fired.)
-    runner.tick();
+    // The live path is TubeSocket::run_coprocessor_until() ->
+    // Coprocessor::run_until(). It must check the breakpoint before executing
+    // the instruction at target_pc.
+    runner.run_until(0);  // the clock's origin: no time is due
+    REQUIRE_FALSE(fired);
+    runner.run_until(100);
 
     CHECK(fired);
     CHECK(fired_pc == target_pc);

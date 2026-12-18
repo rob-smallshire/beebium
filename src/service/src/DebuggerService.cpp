@@ -24,6 +24,8 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
     }
     build_condition_scopes();
     machine_.set_breakpoint_hit_callback([this](const beebium::BreakpointEntry& bp, uint32_t pc) {
+        if (stop_already_reported()) return;
+
         // Increment hit counter
         auto& mutable_bp = const_cast<beebium::BreakpointEntry&>(bp);
         ++mutable_bp.hit_count;
@@ -40,22 +42,16 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
 
         if (!should_stop) return;
 
-        std::lock_guard<std::mutex> lock(mutex_);
         std::ostringstream oss;
         oss << "breakpoint at $" << std::hex << std::uppercase
             << std::setw(4) << std::setfill('0') << pc;
-        halt_reason_ = oss.str();
-
-        if (bp.stop_counterpart) {
-            signal_counterpart_stop();
-        }
-
-        machine_.pause();
-        enqueue_event(STOP_REASON_BREAKPOINT);
+        stop_on_hit({STOP_REASON_BREAKPOINT, oss.str(), std::nullopt}, bp.stop_counterpart);
     });
 
     machine_.set_watchpoint_hit_callback(
         [this](const beebium::WatchpointEntry& wp, uint32_t addr, uint8_t value, bool is_write) {
+            if (stop_already_reported()) return;
+
             // Increment hit counter (available as `hits` in condition expression)
             auto& mutable_wp = const_cast<beebium::WatchpointEntry&>(wp);
             ++mutable_wp.hit_count;
@@ -72,27 +68,70 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
 
             if (!should_stop) return;
 
-            std::lock_guard<std::mutex> lock(mutex_);
             std::ostringstream oss;
             oss << (is_write ? "write" : "read") << " watchpoint at $"
                 << std::hex << std::uppercase
                 << std::setw(4) << std::setfill('0') << addr
                 << " = $" << std::setw(2) << static_cast<unsigned>(value);
-            halt_reason_ = oss.str();
-
-            if (wp.stop_counterpart) {
-                signal_counterpart_stop();
-            }
-
-            machine_.pause();
 
             WatchpointHitInfo hit_info;
             hit_info.set_watchpoint_id(wp.id);
             hit_info.set_address(addr);
             hit_info.set_value(value);
             hit_info.set_is_write(is_write);
-            enqueue_event(STOP_REASON_WATCHPOINT, hit_info);
+            stop_on_hit({STOP_REASON_WATCHPOINT, oss.str(), hit_info}, wp.stop_counterpart);
         });
+}
+
+bool DebuggerControlServiceImpl::on_stepping_thread() const {
+    return stepping_thread_.load() == std::this_thread::get_id();
+}
+
+bool DebuggerControlServiceImpl::stop_already_reported() const {
+    return on_stepping_thread() && step_hit_.has_value();
+}
+
+void DebuggerControlServiceImpl::stop_on_hit(StopHit hit, bool stop_counterpart) {
+    if (on_stepping_thread()) {
+        // This thread is inside a step and holds mutex_ already. The processor
+        // is paused, and part-way through the instruction: the step reports the
+        // hit when it has finished.
+        step_hit_ = std::move(hit);
+        if (stop_counterpart) signal_counterpart_stop();
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    halt_reason_ = std::move(hit.halt_reason);
+    if (stop_counterpart) signal_counterpart_stop();
+    machine_.pause();
+    enqueue_event(hit.reason, hit.watchpoint);
+}
+
+// Take up to `count` steps, ending early at one that hits something; returns
+// how many were taken, with any hit left in step_hit_. mutex_ is held.
+template <typename Step>
+uint32_t DebuggerControlServiceImpl::take_steps(uint32_t count, Step&& step) {
+    step_hit_.reset();
+    stepping_thread_.store(std::this_thread::get_id());
+    uint32_t taken = 0;
+    while (taken < count && !step_hit_) {
+        step();
+        ++taken;
+    }
+    stepping_thread_.store(std::thread::id{});
+    return taken;
+}
+
+// Settle the machine after take_steps and report the hit that ended it, if one
+// did, as a run that stopped there does. mutex_ is held.
+void DebuggerControlServiceImpl::finish_steps() {
+    machine_.finish_step();  // sync the coprocessor to the stopped host
+    note_step_end();
+    halt_reason_.clear();
+    if (!step_hit_) return;
+    halt_reason_ = std::move(step_hit_->halt_reason);
+    enqueue_event(step_hit_->reason, step_hit_->watchpoint);
+    step_hit_.reset();
 }
 
 void DebuggerControlServiceImpl::fill_execution_state(ExecutionState* state) {
@@ -119,7 +158,8 @@ void DebuggerControlServiceImpl::note_step_end() {
                                                                : kNoMidInstruction);
 }
 
-void DebuggerControlServiceImpl::enqueue_event(StopReason reason) {
+void DebuggerControlServiceImpl::enqueue_event(
+    StopReason reason, const std::optional<WatchpointHitInfo>& watchpoint_hit) {
     ExecutionEvent evt;
     evt.reason = reason;
     evt.is_running = !machine_.is_paused();
@@ -127,6 +167,10 @@ void DebuggerControlServiceImpl::enqueue_event(StopReason reason) {
     evt.sequence = machine_.sequence();
     evt.halt_reason = halt_reason_;
     evt.at_instruction_boundary = at_instruction_boundary();
+    if (watchpoint_hit) {
+        evt.watchpoint_hit = *watchpoint_hit;
+        evt.has_watchpoint_hit = true;
+    }
     event_queue_.enqueue(std::move(evt));
     notify_subscribers();
 }
@@ -284,7 +328,10 @@ grpc::Status DebuggerControlServiceImpl::Reset(
         std::lock_guard<std::mutex> lock(mutex_);
         machine_.reset();
         // Complete the reset sequence to the first instruction boundary.
-        machine_.step_instruction();
+        // A watchpoint on the reset vector is counted, but the reset is the
+        // stop: it has nothing more to report.
+        take_steps(1, [&] { machine_.step_instruction(); });
+        step_hit_.reset();
         halt_reason_.clear();
     });
 
@@ -315,16 +362,9 @@ grpc::Status DebuggerControlServiceImpl::StepInstruction(
     machine_.prepare_for_step();
 
     uint64_t start_cycle = machine_.cycle_count();
-    uint32_t instructions = 0;
+    const uint32_t instructions = take_steps(count, [&] { machine_.step_instruction(); });
+    finish_steps();
 
-    for (uint32_t i = 0; i < count; ++i) {
-        machine_.step_instruction();
-        ++instructions;
-    }
-    machine_.finish_step();  // sync the coprocessor to the stopped host
-    note_step_end();
-
-    halt_reason_.clear();
     response->set_success(true);
     response->set_instructions_executed(instructions);
     response->set_cycles_executed(machine_.cycle_count() - start_cycle);
@@ -356,13 +396,9 @@ grpc::Status DebuggerControlServiceImpl::StepCycle(
 
     uint64_t start_cycle = machine_.cycle_count();
 
-    for (uint32_t i = 0; i < count; ++i) {
-        machine_.step();
-    }
-    machine_.finish_step();  // sync the coprocessor to the stopped host
-    note_step_end();
+    take_steps(count, [&] { machine_.step(); });
+    finish_steps();
 
-    halt_reason_.clear();
     response->set_success(true);
     response->set_instructions_executed(0);  // Unknown for cycle stepping
     response->set_cycles_executed(machine_.cycle_count() - start_cycle);
@@ -737,21 +773,6 @@ void DebuggerControlServiceImpl::update_watchpoint_entries() {
                           wp.hit_count});
     }
     machine_.set_watchpoint_entries(std::move(entries));
-}
-
-void DebuggerControlServiceImpl::enqueue_event(
-    StopReason reason, const WatchpointHitInfo& watchpoint_hit) {
-    ExecutionEvent evt;
-    evt.reason = reason;
-    evt.is_running = !machine_.is_paused();
-    evt.cycle_count = machine_.cycle_count();
-    evt.sequence = machine_.sequence();
-    evt.halt_reason = halt_reason_;
-    evt.at_instruction_boundary = at_instruction_boundary();
-    evt.watchpoint_hit = watchpoint_hit;
-    evt.has_watchpoint_hit = true;
-    event_queue_.enqueue(std::move(evt));
-    notify_subscribers();
 }
 
 void DebuggerControlServiceImpl::signal_counterpart_stop() {

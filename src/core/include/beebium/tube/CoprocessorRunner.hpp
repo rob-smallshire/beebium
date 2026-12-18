@@ -306,8 +306,8 @@ public:
 private:
     // Breakpoint check, performed before a tick at an instruction boundary.
     // Returns true if a breakpoint paused execution (so the caller must stop
-    // before executing the instruction at the breakpoint PC). Shared by step()
-    // (the live tick path) and run() (tests) so they stay in lock-step.
+    // before executing the instruction at the breakpoint PC). Shared by
+    // run_until() and run() (tests); the steps do not check.
     bool check_breakpoints();
 
     // Watchpoint check, performed after a tick (every bus access). Returns true
@@ -321,7 +321,7 @@ private:
     // charge read/write ticks, advance the refresh timer, watchpoint check) and
     // returns false if a breakpoint paused before the cycle; check_breakpoints
     // false skips that check. run_until() gates both on the tick budget;
-    // step() calls them ungated.
+    // step() calls them ungated, and skips the breakpoint check.
     bool refresh_hold_if_due();
     bool execute_one_cycle(bool check_breakpoints = true);
 

@@ -74,6 +74,21 @@ class TestExecutionControl:
         assert result.instructions_executed == 1
         assert result.cycles_executed > 0
 
+    def test_step_onto_a_watchpoint_ends_there_and_reports_it(self, stopped_bbc):
+        bbc = stopped_bbc
+        plant_and_run_from(bbc, bytes([0xA9, 0x42, 0x8D, 0x00, 0x30, 0xEA]), 0x2000)  # LDA #&42 : STA &3000 : NOP
+        before = bbc.debugger.get_state()
+        with bbc.debugger.watchpoint(0x3000, 0x3001, "write") as watchpoint:
+            result = bbc.debugger.step(3)
+            assert result.instructions_executed == 2
+            assert result.state.halt_reason == "write watchpoint at $3000 = $42"
+            assert bbc.cpu.pc == 0x2005
+            # The stop is there for a client that waits for one, and later calls answer.
+            assert bbc.debugger.wait_for_stop(since=before.sequence).message == result.state.halt_reason
+            assert bbc.debugger.list_watchpoints()[0].hit_count == 1
+            assert watchpoint.id == bbc.debugger.list_watchpoints()[0].id
+            assert bbc.debugger.step(1).instructions_executed == 1
+
     def test_step_cycles(self, stopped_bbc):
         result = stopped_bbc.debugger.step_cycles(10)
         assert result.success

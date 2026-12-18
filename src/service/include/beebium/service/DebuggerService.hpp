@@ -26,9 +26,11 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <queue>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 #include <sstream>
@@ -225,10 +227,26 @@ private:
     void fill_execution_state(ExecutionState* state);
     void update_breakpoint_entries();
     void update_watchpoint_entries();
-    void enqueue_event(StopReason reason);
+    void enqueue_event(StopReason reason,
+                       const std::optional<WatchpointHitInfo>& watchpoint_hit = std::nullopt);
     bool at_instruction_boundary() const;
     void note_step_end();
-    void enqueue_event(StopReason reason, const WatchpointHitInfo& watchpoint_hit);
+
+    // A breakpoint or watchpoint that stops the processor: what its event says.
+    struct StopHit {
+        StopReason reason;
+        std::string halt_reason;
+        std::optional<WatchpointHitInfo> watchpoint;
+    };
+    void stop_on_hit(StopHit hit, bool stop_counterpart);
+    bool on_stepping_thread() const;
+    // True when the step in progress already has its hit: as in a run, the rest
+    // of the instruction is neither counted nor reported.
+    bool stop_already_reported() const;
+    template <typename Step>
+    uint32_t take_steps(uint32_t count, Step&& step);
+    void finish_steps();
+
     void signal_counterpart_stop();
     void resume_locked(bool stop_at_current);
 
@@ -353,8 +371,15 @@ private:
     // thread to go idle, is entered while holding control_mutex_ but before
     // taking mutex_, so it never blocks that thread. Read-only handlers take
     // mutex_ alone.
+    //
+    // A step (StepInstruction, StepCycle, and the one that completes a Reset)
+    // executes the processor on the RPC's own thread with mutex_ held, so a hit
+    // callback it raises must not lock mutex_. The callback knows that thread by
+    // stepping_thread_, and leaves the hit in step_hit_ for the step to report.
     std::mutex control_mutex_;
     std::mutex mutex_;
+    std::atomic<std::thread::id> stepping_thread_{};  // none unless in take_steps
+    std::optional<StopHit> step_hit_;                 // guarded by mutex_
 
     // --station auto launch coordination (see begin/end_startup_selection).
     std::atomic<bool> startup_selection_pending_{false};

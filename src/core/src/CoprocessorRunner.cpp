@@ -217,11 +217,12 @@ void CoprocessorRunner::step() {
     // a due refresh hold at an opcode fetch, otherwise one executed CPU cycle.
     // Both charge the tick budget (which may go negative here; run_until then
     // waits for host time to catch up), so a debugger-stepped coprocessor keeps
-    // the board's timing rather than being a second, faster path.
+    // the board's timing rather than being a second, faster path. The cycle asked
+    // for is executed whatever breakpoints it is at, as in step_instruction().
     if (refresh_hold_if_due()) {
         ++sequence_;  // execute_one_cycle() counts its own
     } else {
-        execute_one_cycle();
+        execute_one_cycle(/*check_breakpoints=*/false);
     }
 }
 
