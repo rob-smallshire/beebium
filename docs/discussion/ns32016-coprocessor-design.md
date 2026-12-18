@@ -633,6 +633,29 @@ optimised until the plugin is measured on the Raspberry Pi 5 with
 `tools/perf/profile_server.py`; if that asks for it, the Step copy goes
 first, and a decode cache must handle writes to code.
 
+## 5b. Phase 6 results so far (19 December 2026)
+
+- **PROBE** (build 614A46EE, rebuilt from ns32k-probe commit 206ce43 and
+  checked by SHA-256) run whole on a Master 128 host (MOS 3.20, DFS) under
+  Beebium: all 45 test records byte-identical to the hardware's RESULTS.
+  Only the header's entry values of R5-R7 and FP differ (all ones on the
+  board, zero here); reset-time register contents, noted to the research
+  peer. The slow Python test `test_ns32016_probes.py` holds this.
+- **PROBE5** (build 0C062F77), one run per setting, edges in microseconds
+  (types 2 and 3 per pair), board / nesting on / nesting off / criterion:
+  type 0: 30.0 / 28.5 / 32.0 / 2.5; type 1: 29.0 / 29.0 / 32.0 (miss) / 2.5;
+  type 2: 36.0 / 36.0 / 35.5 / 2.5; type 3: 35.5 / 35.0 / 36.0 / 2.5;
+  type 6: 11.5 / 11.5 / 11.5 / 1; type 7: <= 9.0 / 9.5 (miss) / 9.5 (miss) /
+  9 us a byte. Nesting on fits better; type 7 misses either way, and the
+  paced raw R3 rows show the same half microsecond: ours is 0.5 us slower
+  than the board on every row that ends at the 32016. Polled streams to the
+  BBC run 12 % slow, to the 32016 4 % fast; the board slows 3.2 % when the
+  BBC reads the Tube every 2 us and ours does not (the clock pause is
+  unbuilt). Under test in a scratch build, not in the repository: whether
+  the guessed Tube write penalty (2 clocks, [G]) accounts for it. No PROBE5
+  test lands until the criterion is met or the research peer revises it.
+- **PROBE6**: running.
+
 ## 6. Testing conventions for this plugin
 
 - C++ suites in the plugin's `tests/`, one executable, registered with
