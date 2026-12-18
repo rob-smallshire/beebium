@@ -455,7 +455,29 @@ values popped or read from a module descriptor take the low 24 bits [I].
 The peer will propose an `LPRD`/`SPRD` test of each register for the next
 hardware probe.
 
-### 4.11 Traps the peer put at the top
+### 4.11 Answers to the integer core's questions (18 December 2026)
+
+- `CHECKi` above the upper bound reads both bounds and costs 10 internal
+  clocks for "high", not one read and 18: National counts both reads for
+  every outcome and the one measured loop cannot tell the two apart [I].
+- "A constant as the destination writes SP" is demoted from [M] to a weak
+  [I]: the probe harness restores SP after each test, so the H'345678 seen
+  ten tests later cannot be traced to that write. Kept as an option. The
+  core starts that PROBE6 run with SP forced to match the record, cause
+  unknown.
+- An MMU instruction in user mode with CFG.M clear takes Trap (ILL), not
+  UND [D, ambiguous: ISR note 2 before 3.13 overrides note 1]; supervisor
+  mode is UND [M]. `MOVSUi`/`MOVUSi` work in supervisor mode and give ILL in
+  user mode [D].
+- `DEIW`/`DEID` with the high half at least twice the divisor follow a
+  shift-and-subtract divider with one lost quotient bit at the start [I,
+  nine points], not "all ones and low half plus divisor"; the remainder
+  register's width is unsettled.
+- A PROBE8 is being collected: large-divisor DEI, CHECKB/W above the bound,
+  LPRD/SPRD of each register, a user-mode LMR, SP around a write to a
+  constant.
+
+### 4.12 Traps the peer put at the top
 
 Pandora's NMI descriptor at H'30 is live variables (3.4); the boot overlay
 ends at the third instruction (3.3); displacements and immediates are high
@@ -465,7 +487,7 @@ even SVC, and Pandora steps over it; with ADFS 1.30, 1.50 or 2.03 faithful
 timing should corrupt some hard-disc transfers [I, never tried on
 hardware], so a forgiving-Tube option is offered and documented.
 
-### 4.12 What the peer wants back
+### 4.13 What the peer wants back
 
 1. The PROBE5 edges with nesting on and off.
 2. Whether the pair cost comes out near 36 clocks from the Tube's own
