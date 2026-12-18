@@ -26,10 +26,12 @@ using Clock = int64_t;
 inline constexpr uint32_t kAddressMask = 0x00FFFFFF;
 
 // Why the CPU is running a bus cycle: ST3 to ST0, ST0 least significant (DOC: NS32016 datasheet 3.4.2).
-// Only the codes of cycles that reach the memory bus are here. Both acknowledge codes have ST3 low.
+// Only the codes of cycles that reach the memory bus are here. The codes for interrupts have ST3 low.
 enum class BusStatus : uint8_t {
     InterruptAcknowledge = 0b0100,
+    InterruptAcknowledgeCascaded = 0b0101,
     EndOfInterrupt = 0b0110,
+    EndOfInterruptCascaded = 0b0111,
     SequentialFetch = 0b1000,
     NonSequentialFetch = 0b1001,
     Data = 0b1010,

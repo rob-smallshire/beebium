@@ -11,9 +11,27 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 
+// The interpreter. It drives the bus model as it goes, so that each bus cycle has its own clock. The
+// order of the waits and cycles is that of ns32k_probe/timing/chip.py, which is copyright 2026 Robert
+// Smallshire and MIT-licensed (the notice is in Timings.hpp).
+//
+// One call of step() runs one unit: an instruction, an element of a string, or the entry to a trace trap
+// or an interrupt. A unit that meets a time-ordered cycle beyond the deadline is undone: the registers and
+// the bus model go back to its start, and it runs again from there on the next call. Cycles that were
+// performed are then answered from a log, so that no device sees one twice, and since the bus model starts
+// from the same state, the clocks come out as if nothing had happened.
+//
+// What an instruction does is DOC (the NS32000 Guide, after ISR 5) unless a comment says otherwise.
+
 #include "Cpu.hpp"
 
-#include <stdexcept>
+#include <algorithm>
+#include <bit>
+#include <vector>
+
+#include "Decoder.hpp"
+#include "Timing.hpp"
+#include "Timings.hpp"
 
 namespace ns32k {
 
@@ -31,43 +49,1390 @@ constexpr RegisterInfo kRegisters[] = {
     {Register::F5, "F5", 32},   {Register::F6, "F6", 32},   {Register::F7, "F7", 32},
 };
 
+// CFG's bits, in the order of SETCFG's list.
+constexpr uint32_t kVectored = 1, kHasFpu = 2;
+
+// The addresses of the interrupt controller. The datasheet gives both for an INT that is not vectored
+// (3.4.2 and 3.8.7.1); this follows the second. Either way the byte is thrown away.
+constexpr uint32_t kAcknowledge = 0xFFFF00, kController = 0xFFFE00;
+
+// The processor registers, by their numbers in LPRi and SPRi.
+enum : uint8_t { kUpsr = 0, kFp = 8, kSp = 9, kSb = 10, kPc = 11, kCfg = 12, kPsr = 13, kIntbase = 14, kMod = 15 };
+
+// TT of the FSR for a code that the FPU does not know.
+constexpr uint32_t kIllegalInstruction = 4;
+
+constexpr uint64_t mask_of(int size) { return size >= 8 ? ~uint64_t{0} : (uint64_t{1} << 8 * size) - 1; }
+
+constexpr int64_t sign_extend(uint64_t value, int size) {
+    const int spare = 64 - 8 * size;
+    return static_cast<int64_t>(value << spare) >> spare;
+}
+
+constexpr uint32_t low32(int64_t value) { return static_cast<uint32_t>(value); }
+
+constexpr uint32_t merge(uint32_t old, uint64_t value, int size) {
+    const auto mask = static_cast<uint32_t>(mask_of(std::min(size, 4)));
+    return (old & ~mask) | (static_cast<uint32_t>(value) & mask);
+}
+
+constexpr bool is_float(Operation operation) {
+    switch (operation) {
+        case Operation::ADDf: case Operation::SUBf: case Operation::MULf: case Operation::DIVf:
+        case Operation::CMPf: case Operation::MOVf: case Operation::NEGf: case Operation::ABSf:
+        case Operation::MOVLF: case Operation::MOVFL: case Operation::MOVif: case Operation::ROUNDfi:
+        case Operation::TRUNCfi: case Operation::FLOORfi: case Operation::LFSR: case Operation::SFSR:
+            return true;
+        default: return false;
+    }
+}
+
+constexpr bool is_mmu(Operation operation) {
+    return operation == Operation::RDVAL || operation == Operation::WRVAL || operation == Operation::LMR ||
+           operation == Operation::SMR;
+}
+
+constexpr bool is_string(Operation operation) {
+    switch (operation) {
+        case Operation::MOVSi: case Operation::MOVST: case Operation::CMPSi: case Operation::CMPST:
+        case Operation::SKPSi: case Operation::SKPST: return true;
+        default: return false;
+    }
+}
+
+constexpr bool is_pair(Operation operation) {
+    return operation == Operation::MEIi || operation == Operation::DEIi;
+}
+
+// The deepest list is that of ENTER and EXIT: FP and eight registers. A vectored interrupt from a second
+// controller makes nine too: three reads to find the vector, three pushes, and three tables.
+static_assert(std::tuple_size_v<decltype(Step::accesses)> >= 1 + 8);
+
 }  // namespace
 
 std::span<const RegisterInfo> registers() { return kRegisters; }
 
 struct Cpu::State {
-    State(const BoardTiming& board) : bus(board) {}
+    enum class Unit : uint8_t { Instruction, Trace, Int, Nmi };
 
-    std::array<uint32_t, std::size(kRegisters)> values{};
-    Bus bus;
-    std::span<const std::string_view> unmeasured;
+    // All that a unit may change, and that its deferral puts back.
+    struct Core {
+        explicit Core(const BoardTiming& board) : bus(board) {}
+
+        std::array<uint32_t, 8> r{}, f{};
+        std::array<uint32_t, 2> stack{};                // SP0 and SP1
+        uint32_t pc = 0, fp = 0, sb = 0, mod = 0, intbase = 0, psr = 0, cfg = 0, fsr = 0;
+        bool in_nmi_handler = false;
+        bool was_long = false;                          // the last instruction was one of is_long()
+        bool in_string = false;                         // between the elements of the string at pc
+        Bus bus;
+
+        uint32_t& sp() { return stack[(psr & psr::S) != 0]; }
+        void jump(uint32_t address) { pc = address & kAddressMask; }
+    };
+
+    struct LoggedCycle {
+        uint16_t value;
+        uint8_t extra_clocks;
+    };
+
+    State(Memory& memory_, const BoardTiming& board, const CpuOptions& options_)
+        : memory(memory_), options(options_), bus_extra(board.bus_extra), core(board), start(board) {}
+
+    Memory& memory;
+    CpuOptions options;
+    int bus_extra;
+    Core core, start;                                   // now, and at the start of the unit
+
+    Unit unit = Unit::Instruction;
+    Instruction instruction;                            // the unit's, kept while it is deferred or a string
+    Step record;
+    Step* recorded_to = nullptr;
+
+    Clock deadline = 0;
+    bool deferred = false;                              // the unit is being abandoned: do nothing more
+    bool is_resuming = false;
+    Clock deferred_until = 0;
+    std::vector<LoggedCycle> log;                       // the unit's data cycles so far
+    size_t replayed = 0;
+
+    std::optional<Trap> trap;                           // the instruction asked for this one
+    // Divides only: the divisor is known to be zero, and the instruction is being timed as a trap.
+    bool is_trapping = false;
+
+    bool int_line = false, nmi_latch = false, waiting = false;
+    std::vector<std::string_view> unmeasured;
+
+    std::array<uint64_t, 2> values{};                   // the operands read
+
+    // --- the clock and the bus ------------------------------------------------------------------
+
+    void wait(int clocks) { core.bus.wait(clocks); }
+    void wait(const Cost& cost) {
+        core.bus.wait(cost.clocks);
+        if (!cost.unmeasured.empty() && !deferred &&
+            std::find(unmeasured.begin(), unmeasured.end(), cost.unmeasured) == unmeasured.end()) {
+            unmeasured.push_back(cost.unmeasured);
+        }
+    }
+
+    uint16_t cycle(uint32_t address, int size, BusStatus status, bool is_write, uint16_t value) {
+        const bool is_replayed = replayed < log.size();
+        const CycleTraits traits = is_replayed ? CycleTraits{false, log[replayed].extra_clocks}
+                                               : memory.traits(address, status, is_write);
+        const Clock clock = core.bus.data_cycle(traits.extra_clocks) + 3 + bus_extra + traits.extra_clocks;
+        if (is_replayed) return log[replayed++].value;
+        if (traits.is_time_ordered && clock > deadline) {
+            deferred = true;
+            deferred_until = clock;
+            return 0;
+        }
+        const BusCycle bus_cycle{address, static_cast<uint8_t>(size), is_write, status, clock};
+        if (is_write) {
+            memory.write(bus_cycle, value);
+        } else {
+            value = memory.read(bus_cycle);
+        }
+        log.push_back({value, traits.extra_clocks});
+        ++replayed;
+        return value;
+    }
+
+    // The cycles of one operand. The execution unit's clock does not move.
+    uint64_t cycles(uint32_t address, int size, BusStatus status, bool is_write, uint64_t value) {
+        core.bus.prefetch();
+        uint64_t result = 0;
+        for (int at = 0; at < size && !deferred;) {
+            const uint32_t here = (address + static_cast<uint32_t>(at)) & kAddressMask;
+            const int count = (here & 1) || size - at == 1 ? 1 : 2;
+            const auto part = static_cast<uint16_t>(value >> 8 * at & mask_of(count));
+            result |= (cycle(here, count, status, is_write, part) & mask_of(count)) << 8 * at;
+            at += count;
+        }
+        return result;
+    }
+
+    uint64_t read(uint32_t address, int size, BusStatus status = BusStatus::Data) {
+        if (deferred) return 0;
+        const uint64_t value = cycles(address, size, status, false, 0);
+        wait(static_cast<int>(core.bus.free() - clocks::read_overlap - core.bus.time()));
+        return value;
+    }
+
+    void write(uint32_t address, int size, uint64_t value) {
+        if (deferred) return;
+        cycles(address, size, BusStatus::Data, true, value);
+        wait(static_cast<int>(core.bus.free() + clocks::write_tail - core.bus.time()));
+    }
+
+    void note(bool is_write, uint32_t address, int size) {
+        record.accesses[record.access_count++] = {is_write, static_cast<uint8_t>(size), address & kAddressMask};
+    }
+    uint32_t table(uint32_t address, int size) {
+        note(false, address, size);
+        return static_cast<uint32_t>(read(address, size));
+    }
+    void push(int size, uint32_t value) {
+        uint32_t& sp = core.sp();
+        sp = (sp - static_cast<uint32_t>(size)) & kAddressMask;
+        note(true, sp, size);
+        write(sp, size, value);
+    }
+    uint32_t pop(int size) {
+        uint32_t& sp = core.sp();
+        const uint32_t address = sp;
+        sp = (sp + static_cast<uint32_t>(size)) & kAddressMask;
+        return table(address, size);
+    }
+    void move_sp(uint32_t by) { core.sp() = (core.sp() + by) & kAddressMask; }
+
+    // --- operands -------------------------------------------------------------------------------
+
+    void displacement(int size) {
+        core.bus.take(size);
+        if (size == 4) wait(clocks::displacement_4);
+    }
+
+    uint32_t base_of(Base base) const {
+        switch (base) {
+            case Base::FP: return core.fp;
+            case Base::SP: return core.stack[(core.psr & psr::S) != 0];
+            case Base::SB: return core.sb;
+            case Base::PC: return start.pc;             // the instruction's first byte
+            default: return core.r[static_cast<size_t>(base)];
+        }
+    }
+
+    uint32_t pointer(Operand& operand, uint32_t address) {
+        operand.pointers[operand.pointer_count++] = address & kAddressMask;
+        const auto value = static_cast<uint32_t>(read(address, 4, BusStatus::ReadForAddress));
+        wait(clocks::pointer);
+        return value;
+    }
+
+    // Works out where an operand is. The sum keeps all 32 bits, which ADDR can store (MEASURED: PROBE6,
+    // for general registers and absolute addresses). It is cut to 24 on the bus or in a register.
+    void find(size_t k) {
+        using namespace clocks;
+        const GeneralOperand& encoded = instruction.operands[k];
+        Operand& operand = record.operands[k];
+        operand.mode = encoded.mode;
+        operand.access = encoded.access;
+        operand.size = encoded.size;
+        operand.scale = encoded.scale;
+        operand.displacement_sizes = encoded.displacement_sizes;
+        const auto first = static_cast<uint32_t>(encoded.displacements[0]);
+        const auto second = static_cast<uint32_t>(encoded.displacements[1]);
+        switch (encoded.mode) {
+            case Mode::Register:
+                operand.register_number = static_cast<uint8_t>(encoded.base);
+                // Where an instruction needs an address, this is the register's contents.
+                if (operand.access == Access::Address) operand.address = core.r[operand.register_number];
+                return;
+            case Mode::Immediate:
+                // ADDR gives the address of the constant (MEASURED: PROBE6 operand.addr-immediate).
+                operand.address = start.pc + instruction.basic;
+                core.bus.take(operand.size);
+                wait(immediate);
+                if (operand.size >= 4) wait(immediate_4);
+                // An index makes it read as 0 (MEASURED: PROBE6 operand.index-immediate).
+                values[k] = operand.scale ? 0 : encoded.constant;
+                return;
+            case Mode::TopOfStack: {
+                wait(operand.access == Access::Write ? tos_write : tos_read);
+                uint32_t& sp = core.sp();
+                operand.address = sp;
+                if (operand.scale) break;
+                if (operand.access == Access::Read) {
+                    sp = (sp + operand.size) & kAddressMask;
+                } else if (operand.access == Access::Write) {
+                    sp = (sp - operand.size) & kAddressMask;
+                    operand.address = sp;
+                }
+                break;
+            }
+            case Mode::Relative:
+            case Mode::Absolute:
+                displacement(operand.displacement_sizes[0]);
+                wait(address);
+                operand.address = first + (encoded.mode == Mode::Relative ? base_of(encoded.base) : 0);
+                break;
+            case Mode::MemoryRelative:
+            case Mode::External: {
+                displacement(operand.displacement_sizes[0]);
+                wait(address);
+                uint32_t found;
+                if (encoded.mode == Mode::MemoryRelative) {
+                    found = pointer(operand, base_of(encoded.base) + first);
+                } else {
+                    const uint32_t link_table = pointer(operand, core.mod + 4);
+                    found = pointer(operand, link_table + 4 * first);
+                }
+                displacement(operand.displacement_sizes[1]);
+                wait(pointer_displacement);
+                operand.address = found + second;
+                break;
+            }
+            case Mode::IndexedRegister:
+                operand.register_number = static_cast<uint8_t>(encoded.base);
+                operand.address = core.r[operand.register_number];
+                break;
+        }
+        if (operand.scale) {
+            wait(index);
+            wait(operand.scale == 1 ? index_1 : operand.scale == 2 ? index_2 : operand.scale == 4 ? index_4 : index_8);
+            if (operand.access == Access::Address) wait(index_address);
+            operand.address += core.r[encoded.index] * operand.scale;
+        }
+    }
+
+    uint64_t from_registers(const Operand& operand, bool is_float_register) const {
+        const size_t n = operand.register_number;
+        if (is_float_register) {
+            if (operand.size <= 4) return core.f[n] & mask_of(operand.size);
+            // MEASURED: a double in an odd register reads as zero (PROBE6, NS32081 Rev. D).
+            return n & 1 ? 0 : core.f[n] | uint64_t{core.f[n + 1]} << 32;
+        }
+        if (is_pair(instruction.operation) && operand.access == Access::ReadModifyWrite) {
+            // The other half of the pair is R(n XOR 1) (MEASURED: PROBE and PROBE6, for odd registers).
+            const int half = instruction.size;
+            return (core.r[n] & mask_of(half)) | (core.r[n ^ 1] & mask_of(half)) << 8 * half;
+        }
+        return core.r[n] & mask_of(operand.size);
+    }
+
+    // Finds the operands, and reads those that are read.
+    void operands() {
+        for (size_t k = 0; k < record.operand_count; ++k) {
+            find(k);
+            const Operand& operand = record.operands[k];
+            if (operand.mode == Mode::Immediate) continue;
+            const bool modifies = operand.access == Access::ReadModifyWrite;
+            if (operand.mode == Mode::Register) {
+                values[k] = from_registers(operand, instruction.operands[k].is_float);
+            } else if (modifies && is_pair(instruction.operation)) {
+                // Each half moves by itself. Only the low half is an operand of MEIi.
+                const int half = instruction.size;
+                values[k] = read(operand.address, half, BusStatus::ReadForModify);
+                if (instruction.operation == Operation::DEIi) {
+                    values[k] |= read(operand.address + static_cast<uint32_t>(half), half,
+                                      BusStatus::ReadForModify) << 8 * half;
+                }
+            } else if (modifies || operand.access == Access::Read) {
+                values[k] = read(operand.address, operand.size, modifies ? BusStatus::ReadForModify : BusStatus::Data);
+            }
+        }
+    }
+
+    // Stores a result in the last operand.
+    void store(uint64_t value) {
+        const size_t k = record.operand_count - 1u;
+        const Operand& operand = record.operands[k];
+        const size_t n = operand.register_number;
+        const bool pairs = is_pair(instruction.operation);
+        const int half = instruction.size;
+        switch (operand.mode) {
+            case Mode::Register:
+                if (instruction.operands[k].is_float) {
+                    if (operand.size <= 4) {
+                        core.f[n] = static_cast<uint32_t>(value);
+                    } else if (!(n & 1)) {
+                        // MEASURED: a double is not written to an odd register (PROBE6).
+                        core.f[n] = static_cast<uint32_t>(value);
+                        core.f[n + 1] = static_cast<uint32_t>(value >> 32);
+                    }
+                } else if (pairs) {
+                    core.r[n] = merge(core.r[n], value, half);
+                    core.r[n ^ 1] = merge(core.r[n ^ 1], value >> 8 * half, half);
+                } else {
+                    core.r[n] = merge(core.r[n], value, operand.size);
+                }
+                return;
+            case Mode::Immediate:
+                // MEASURED: a constant as the destination writes to SP (PROBE6 operand.movd-immediate).
+                // INFERRED: a short one leaves the rest of it.
+                if (!operand.scale) core.sp() = merge(core.sp(), value, operand.size) & kAddressMask;
+                return;
+            default:
+                if (pairs) {
+                    write(operand.address, half, value & mask_of(half));
+                    write(operand.address + static_cast<uint32_t>(half), half, value >> 8 * half & mask_of(half));
+                } else {
+                    write(operand.address, operand.size, value);
+                }
+        }
+    }
+
+    void implied() {
+        for (size_t k = 0; k < record.implied_count; ++k) core.bus.take(record.implied[k]);
+    }
+
+    // --- flags ----------------------------------------------------------------------------------
+
+    void set_flag(uint32_t flag, bool on) { core.psr = on ? core.psr | flag : core.psr & ~flag; }
+    bool flag(uint32_t which) const { return (core.psr & which) != 0; }
+
+    // The flags of a comparison: N and L when the second is less.
+    void compare(uint64_t first, uint64_t second, int size) {
+        set_flag(psr::Z, first == second);
+        set_flag(psr::N, sign_extend(first, size) > sign_extend(second, size));
+        set_flag(psr::L, first > second);
+    }
+
+    uint64_t add(uint64_t a, uint64_t b, bool carry, int size) {
+        const uint64_t sum = a + b + carry, sign = uint64_t{1} << (8 * size - 1);
+        set_flag(psr::C, (sum >> 8 * size) != 0);
+        set_flag(psr::F, (~(a ^ b) & (a ^ sum) & sign) != 0);
+        return sum & mask_of(size);
+    }
+
+    // a - b - borrow
+    uint64_t subtract(uint64_t a, uint64_t b, bool borrow, int size) {
+        const uint64_t difference = a - b - borrow, sign = uint64_t{1} << (8 * size - 1);
+        set_flag(psr::C, a < b + borrow);
+        set_flag(psr::F, ((a ^ b) & (a ^ difference) & sign) != 0);
+        return difference & mask_of(size);
+    }
+
+    bool condition(uint8_t code) const {
+        const bool z = flag(psr::Z), n = flag(psr::N), l = flag(psr::L);
+        bool result = false;
+        switch (code >> 1) {
+            case 0: result = z; break;                          // EQ
+            case 1: result = flag(psr::C); break;               // CS
+            case 2: result = l; break;                          // HI
+            case 3: result = n; break;                          // GT
+            case 4: result = flag(psr::F); break;               // FS
+            case 5: result = !l && !z; break;                   // LO
+            case 6: result = !n && !z; break;                   // LT
+            default: result = true;                             // MEASURED: 1110 always, 1111 never
+        }
+        return result != ((code & 1) != 0);
+    }
+
+    // --- traps and interrupts -------------------------------------------------------------------
+
+    void raise(Trap which) {
+        if (!trap) trap = which;
+    }
+
+    bool is_user_mode() const { return flag(psr::U); }
+
+    // Pushes the PSR, MOD and a return address on the interrupt stack, and goes to the handler.
+    void enter(uint32_t vector, uint32_t saved_psr, uint32_t return_address) {
+        push(2, saved_psr);
+        push(2, core.mod);
+        push(4, return_address);
+        const uint32_t descriptor = table(core.intbase + 4 * vector, 4);
+        core.mod = descriptor & 0xFFFF;
+        core.sb = table(core.mod, 4) & kAddressMask;
+        core.jump(table(core.mod + 8, 4) + (descriptor >> 16));
+        core.bus.flush(core.pc);
+        record.taken = true;
+        record.next_address = core.pc;
+    }
+
+    // Everything but the stack and the clock goes back to the start of the instruction first.
+    void take_trap() {
+        const Bus bus = core.bus;
+        const bool was_long = is_long(instruction.operation);
+        const uint32_t fsr = core.fsr;
+        core = start;
+        core.bus = bus;
+        core.fsr = fsr;
+        core.was_long = was_long;
+        record.facts.trap = trap;
+        record.access_count = 0;
+        // P says whether a trace trap is to follow. ILL and UND clear it (DOC: the NS32GX320's datasheet,
+        // table 3-3; the NS32016's agrees but for that).
+        uint32_t saved = core.psr;
+        if (*trap != Trap::ILL && *trap != Trap::UND && flag(psr::T)) saved |= psr::P;
+        core.psr &= ~(psr::S | psr::U | psr::P | psr::T);
+        enter(static_cast<uint32_t>(*trap), saved, start.pc);
+    }
+
+    void trace() {
+        record.interrupt = Trap::TRC;
+        // UNKNOWN: never timed. Taken as Trap (UND), like the interrupts.
+        wait(Cost{clocks::decode + clocks::UND_trap, "trace"});
+        const uint32_t saved = core.psr & ~psr::P;
+        core.psr = saved & ~(psr::S | psr::U | psr::T);
+        enter(static_cast<uint32_t>(Trap::TRC), saved, core.pc);
+    }
+
+    // UNKNOWN: an entry was never timed by itself. Taken as Trap (UND), after the acknowledge cycle.
+    void interrupt(bool is_nmi) {
+        record.interrupt = is_nmi ? Trap::NMI : Trap::NVI;
+        uint32_t vector = is_nmi ? 1 : 0;
+        if (is_nmi || !(core.cfg & kVectored)) {
+            table_status(kAcknowledge, BusStatus::InterruptAcknowledge);
+        } else {
+            vector = table_status(kController, BusStatus::InterruptAcknowledge);
+            if (const auto controller = cascaded(vector)) {
+                vector = table_status(*controller, BusStatus::InterruptAcknowledgeCascaded);
+            }
+        }
+        wait(Cost{clocks::decode + clocks::UND_trap, is_nmi ? "NMI" : "INT"});
+        // A string stops between elements, at its own address. Its trace trap waits until it is done.
+        if (core.in_string) core.psr &= ~psr::P;
+        core.in_string = false;
+        const uint32_t saved = core.psr;
+        core.psr &= ~(psr::S | psr::U | psr::P | psr::T | psr::I);
+        core.in_nmi_handler |= is_nmi;
+        enter(vector, saved, core.pc);
+    }
+
+    uint32_t table_status(uint32_t address, BusStatus status) {
+        note(false, address, 1);
+        return static_cast<uint32_t>(read(address, 1, status));
+    }
+
+    // A vector from -16 to -1 names a second interrupt controller, by an entry below the dispatch table.
+    std::optional<uint32_t> cascaded(uint32_t vector) {
+        if (vector < 0xF0) return std::nullopt;
+        return table(core.intbase - 4 * (256 - vector), 4);
+    }
+
+    // --- instructions ---------------------------------------------------------------------------
+
+    void run_instruction() {
+        const Operation op = instruction.operation;
+        record.operation = op;
+        record.basic = instruction.basic;
+        record.size = instruction.size;
+        record.float_size = instruction.float_size;
+        record.operand_count = instruction.operand_count;
+        record.implied_count = instruction.implied_count;
+        record.implied = instruction.implied_sizes;
+
+        if (core.in_string) {
+            string_element();
+            return;
+        }
+        set_flag(psr::P, flag(psr::T));
+        core.bus.take(instruction.basic);
+        if (op == Operation::Undefined) {
+            refuse(instruction.refused_by_fpu && has_fpu() ? Trap::FPU : Trap::UND);
+            if (*trap == Trap::FPU) core.fsr = (core.fsr & ~7u) | kIllegalInstruction;
+            return;
+        }
+        // AGREED: no board of ours has an MMU, so its instructions trap as undefined, whatever CFG says.
+        // UNKNOWN: whether user mode would make that Trap (ILL).
+        if (is_mmu(op) || (is_float(op) && !has_fpu())) {
+            record.operand_count = 0;
+            refuse(Trap::UND);
+            return;
+        }
+        if (is_user_mode() && is_privileged()) {
+            record.operand_count = 0;
+            refuse(Trap::ILL);
+            return;
+        }
+        core.jump(start.pc + instruction.length);
+        if (instruction.is_inert) {
+            inert();
+        } else if (is_string(op)) {
+            start_string();
+        } else if (is_float(op)) {
+            floating();
+        } else {
+            execute();
+        }
+        core.was_long = is_long(op);
+    }
+
+    bool has_fpu() const { return options.has_fpu && (core.cfg & kHasFpu); }
+
+    bool is_privileged() const {
+        switch (instruction.operation) {
+            case Operation::SETCFG: case Operation::RETT: case Operation::RETI: case Operation::MOVSUi:
+            case Operation::MOVUSi: return true;
+            case Operation::LPRi:
+            case Operation::SPRi: return instruction.field == kPsr || instruction.field == kIntbase;
+            case Operation::BICPSRi:
+            case Operation::BISPSRi: return instruction.size > 1;
+            default: return false;
+        }
+    }
+
+    // A trap that needs no operands.
+    void refuse(Trap which) {
+        raise(which);
+        wait(clocks::decode);
+        wait(trap_cost(instruction.operation));
+    }
+
+    // MEASURED: MULi with the undefined length 10 changes nothing (PROBE6 und.7.length). The rest of
+    // format 7 is taken to do the same.
+    void inert() {
+        wait(clocks::decode);
+        for (size_t k = 0; k < record.operand_count; ++k) find(k);
+        implied();
+        wait(Cost{0, "inert"});
+    }
+
+    void branch_to(uint32_t address) {
+        core.jump(address);
+        record.taken = true;
+        record.next_address = core.pc;
+        core.bus.flush(core.pc);
+    }
+
+    // The instructions that chip.py times in _control: decode, operands, displacement, then `before`.
+    void begin_control(int before) {
+        wait(record.operand_count ? clocks::decode : clocks::branch_decode);
+        operands();
+        implied();
+        wait(before);
+    }
+
+    void external_call(uint32_t entry) {
+        // The descriptor is read as two words.
+        const uint32_t module = table(entry, 2), offset = table(entry + 2, 2);
+        move_sp(0u - 2);                    // MOD is pushed as four bytes, but only two are written
+        push(2, core.mod);
+        push(4, core.pc);
+        core.mod = module;
+        core.sb = table(module, 4) & kAddressMask;
+        branch_to(table(module + 8, 4) + offset);
+    }
+
+    void return_from_trap(uint32_t discarded) {
+        const uint32_t address = pop(4), module = pop(2), psr = pop(2);
+        core.psr = psr;
+        move_sp(discarded);                 // of the stack that is now in use
+        core.mod = module;
+        core.sb = table(module, 4) & kAddressMask;
+        core.in_nmi_handler = false;
+        branch_to(address);
+    }
+
+    void execute() {
+        using namespace clocks;
+        const auto& in = instruction;
+        const int n = in.size;
+        const auto disp = static_cast<uint32_t>(in.displacement);
+        Facts& facts = record.facts;
+        switch (in.operation) {
+            case Operation::BR:
+            case Operation::Bcond: {
+                const bool taken = in.operation == Operation::BR || condition(in.field);
+                wait(branch_decode);
+                implied();
+                wait(taken ? branch_taken : branch_not_taken);
+                if (taken) branch_to(start.pc + disp);
+                return;
+            }
+            case Operation::ACBi: {
+                wait(ACBi_decode);
+                operands();
+                implied();
+                const uint64_t value = (values[0] + static_cast<uint64_t>(in.quick())) & mask_of(n);
+                wait(value ? ACBi_taken : ACBi_not_taken);
+                store(value);
+                if (value) branch_to(start.pc + disp);
+                return;
+            }
+            case Operation::BSR:
+                begin_control(BSR_before);
+                push(4, core.pc);
+                branch_to(start.pc + disp);
+                return;
+            case Operation::JSR:
+                begin_control(JSR_before);
+                push(4, core.pc);
+                branch_to(record.operands[0].address);
+                return;
+            case Operation::JUMP:
+                begin_control(JUMP_before);
+                branch_to(record.operands[0].address);
+                return;
+            case Operation::CASEi:
+                begin_control(in.operands[0].mode == Mode::Register ? CASEi_register : CASEi_before);
+                branch_to(start.pc + low32(sign_extend(values[0], n)));
+                return;
+            case Operation::RET: {
+                begin_control(RET_before);
+                const uint32_t address = pop(4);
+                wait(RET_after);
+                move_sp(disp);
+                branch_to(address);
+                return;
+            }
+            case Operation::CXP:
+                begin_control(CXP_before);
+                external_call(table(core.mod + 4, 4) + 4 * disp);
+                return;
+            case Operation::CXPD:
+                begin_control(CXPD_before);
+                external_call(record.operands[0].address);
+                return;
+            case Operation::RXP: {
+                begin_control(RXP_before);
+                const uint32_t address = pop(4), module = pop(2);
+                move_sp(2 + disp);
+                core.mod = module;
+                core.sb = table(module, 4) & kAddressMask;
+                branch_to(address);
+                return;
+            }
+            case Operation::RETT:
+                begin_control(RETT_before);
+                return_from_trap(disp);
+                return;
+            case Operation::RETI: {
+                // UNKNOWN: never timed. RETT, and four clocks besides its bus cycles (DOC: ISR Appendix B).
+                begin_control(RETT_before);
+                wait(Cost{4, "RETI"});
+                const uint32_t vector = table_status(kController, BusStatus::EndOfInterrupt);
+                if (const auto controller = cascaded(vector)) {
+                    table_status(*controller, BusStatus::EndOfInterruptCascaded);
+                }
+                return_from_trap(0);
+                return;
+            }
+            case Operation::ENTER:
+            case Operation::EXIT:
+            case Operation::SAVE:
+            case Operation::RESTORE: register_list(); return;
+            case Operation::MOVMi:
+            case Operation::CMPMi: block(); return;
+            case Operation::SVC: refuse(Trap::SVC); return;
+            case Operation::BPT: refuse(Trap::BPT); return;
+            case Operation::FLAG:
+                if (flag(psr::F)) {
+                    refuse(Trap::FLG);
+                    return;
+                }
+                break;
+            // UNKNOWN: these three were never timed (DOC: ISR Appendix B's figures).
+            case Operation::DIA:
+                wait(Cost{3, "DIA"});
+                branch_to(start.pc);
+                return;
+            case Operation::WAIT:
+                wait(Cost{6, "WAIT"});
+                waiting = true;
+                return;
+            case Operation::SETCFG:
+                wait(Cost{15, "SETCFG"});
+                core.cfg = in.field;
+                return;
+            default: break;
+        }
+
+        const bool divides = is_divide(in.operation) || in.operation == Operation::DEIi;
+        wait(clocks::decode);
+        if (!is_trapping && is_long(in.operation) && !core.was_long) wait(long_after_short);
+        if (in.operation == Operation::TBITi || in.operation == Operation::SBITi ||
+            in.operation == Operation::SBITIi || in.operation == Operation::CBITi ||
+            in.operation == Operation::CBITIi || in.operation == Operation::IBITi) {
+            bit();
+            return;
+        }
+        if (in.operation == Operation::EXTi || in.operation == Operation::EXTSi ||
+            in.operation == Operation::INSi || in.operation == Operation::INSSi) {
+            field();
+            return;
+        }
+        if (in.operand_count == 2 && is_writable_memory(in.operands[1]) &&
+            in.operands[0].mode == Mode::Register && !is_trapping &&
+            !kHasStoreClocks[static_cast<size_t>(in.operation)]) {
+            wait(register_to_memory);
+        }
+        operands();
+        if (divides && !(values[0] & mask_of(n))) {
+            if (deferred) return;
+            raise(Trap::DVZ);
+            if (is_trapping) wait(trap_cost(in.operation));
+            return;
+        }
+        const uint64_t source = values[0], dest = values[1];
+
+        switch (in.operation) {
+            case Operation::CHECKi: check(); return;
+            case Operation::MOVSUi:
+            case Operation::MOVUSi: {
+                // MEASURED: with no MMU, plain moves (PROBE6).
+                const uint64_t value = read(record.operands[0].address, n);
+                wait(MOVSUi);
+                write(record.operands[1].address, n, value);
+                return;
+            }
+            default: break;
+        }
+
+        uint64_t result = 0;
+        bool stores = true;
+        switch (in.operation) {
+            case Operation::NOP:
+            case Operation::FLAG: stores = false; break;
+
+            case Operation::MOVi:
+            case Operation::MOVZBW:
+            case Operation::MOVZiD: result = source; break;
+            case Operation::MOVQi: result = static_cast<uint64_t>(in.quick()); break;
+            case Operation::MOVXBW:
+            case Operation::MOVXiD: result = static_cast<uint64_t>(sign_extend(source, record.operands[0].size)); break;
+            case Operation::ADDR: result = record.operands[0].address; break;
+            case Operation::CVTP: result = 8 * record.operands[0].address + core.r[in.field]; break;
+
+            case Operation::ADDi: result = add(dest, source, false, n); break;
+            case Operation::ADDCi: result = add(dest, source, flag(psr::C), n); break;
+            case Operation::ADDQi:
+                result = add(values[0], static_cast<uint64_t>(in.quick()) & mask_of(n), false, n);
+                break;
+            case Operation::SUBi: result = subtract(dest, source, false, n); break;
+            case Operation::SUBCi: result = subtract(dest, source, flag(psr::C), n); break;
+            case Operation::NEGi: result = subtract(0, source, false, n); break;
+            case Operation::ABSi: {
+                const int64_t value = sign_extend(source, n);
+                facts.source = value;
+                result = static_cast<uint64_t>(value < 0 ? -value : value);
+                set_flag(psr::F, source == uint64_t{1} << (8 * n - 1));
+                break;
+            }
+            case Operation::ADDPi:
+            case Operation::SUBPi: result = decimal(source, dest); break;
+
+            case Operation::ANDi: result = dest & source; break;
+            case Operation::ORi: result = dest | source; break;
+            case Operation::XORi: result = dest ^ source; break;
+            case Operation::BICi: result = dest & ~source; break;
+            case Operation::COMi: result = ~source; break;
+            case Operation::NOTi: result = source ^ 1; break;
+            case Operation::ASHi:
+            case Operation::LSHi:
+            case Operation::ROTi: result = shift(static_cast<int>(sign_extend(source, 1)), dest); break;
+
+            case Operation::CMPi: compare(source, dest, n); stores = false; break;
+            case Operation::CMPQi:
+                compare(static_cast<uint64_t>(in.quick()) & mask_of(n), values[0], n);
+                stores = false;
+                break;
+            case Operation::Scondi:
+                facts.condition = condition(in.field);
+                result = facts.condition;
+                break;
+
+            case Operation::MULi: result = source * dest; break;
+            case Operation::MEIi: result = source * (dest & mask_of(n)); break;
+            case Operation::DEIi: result = divide_extended(source, dest); break;
+            case Operation::QUOi:
+            case Operation::REMi:
+            case Operation::DIVi:
+            case Operation::MODi: result = divide(sign_extend(source, n), sign_extend(dest, n)); break;
+            case Operation::INDEXi: {
+                uint32_t& accumulator = core.r[in.field];
+                accumulator = low32(static_cast<int64_t>(accumulator * (source + 1) + dest));
+                stores = false;
+                break;
+            }
+            case Operation::FFSi: result = find_first_set(source, static_cast<int>(values[1])); break;
+
+            case Operation::LPRi: load_processor_register(values[0]); stores = false; break;
+            case Operation::SPRi:
+                facts.processor_register = in.field;
+                result = processor_register(in.field);
+                break;
+            // MEASURED: a double word works as a word does (PROBE6 psr.*).
+            case Operation::BICPSRi: core.psr &= ~static_cast<uint32_t>(values[0]); stores = false; break;
+            case Operation::BISPSRi: core.psr |= values[0] & 0xFFFF; stores = false; break;
+            case Operation::ADJSPi: move_sp(0u - low32(sign_extend(values[0], n))); stores = false; break;
+            default: stores = false; break;
+        }
+        wait(integer_cost(record));
+        if (stores) store(result);
+        if (in.operation == Operation::BICPSRi || in.operation == Operation::BISPSRi) core.bus.flush(core.pc);
+    }
+
+    static bool is_writable_memory(const GeneralOperand& operand) {
+        return operand.mode != Mode::Register && operand.mode != Mode::Immediate && operand.access != Access::Read;
+    }
+
+    uint64_t decimal(uint64_t source, uint64_t dest) {
+        record.facts.source_bits = source;
+        record.facts.dest_bits = dest;
+        const bool adds = instruction.operation == Operation::ADDPi;
+        int carry = flag(psr::C);
+        uint64_t result = 0;
+        for (int digit = 0; digit < 2 * instruction.size; ++digit) {
+            const int x = static_cast<int>(source >> 4 * digit & 15), y = static_cast<int>(dest >> 4 * digit & 15);
+            int sum = adds ? y + x + carry : y - x - carry;
+            carry = adds ? sum > 9 : sum < 0;
+            if (carry) sum += adds ? -10 : 10;
+            result |= static_cast<uint64_t>(sum & 15) << 4 * digit;
+        }
+        set_flag(psr::C, carry);
+        set_flag(psr::F, false);
+        return result;
+    }
+
+    // MEASURED: the count is taken modulo 32, with its sign, at every length (PROBE, PROBE6).
+    uint64_t shift(int count, uint64_t value) {
+        count %= 32;
+        record.facts.count = count;
+        const int bits = 8 * instruction.size;
+        switch (instruction.operation) {
+            case Operation::ROTi: {
+                const int left = (count % bits + bits) % bits;
+                return left ? value << left | value >> (bits - left) : value;
+            }
+            case Operation::ASHi:
+                if (count < 0) return static_cast<uint64_t>(sign_extend(value, instruction.size) >> -count);
+                return value << count;
+            default: return count < 0 ? value >> -count : value << count;
+        }
+    }
+
+    uint64_t divide(int64_t divisor, int64_t dividend) {
+        record.facts.source = divisor;
+        record.facts.dest = dividend;
+        // Both came from 32 bits, so nothing overflows. The most negative number by -1 is cut back to
+        // itself, as it is on the chip (MEASURED: PROBE6 quo*.lowest).
+        const int64_t quotient = dividend / divisor, remainder = dividend % divisor;
+        const bool adjusts = remainder != 0 && (remainder < 0) != (divisor < 0);
+        switch (instruction.operation) {
+            case Operation::QUOi: return static_cast<uint64_t>(quotient);
+            case Operation::REMi: return static_cast<uint64_t>(remainder);
+            case Operation::DIVi: return static_cast<uint64_t>(quotient - adjusts);
+            default: return static_cast<uint64_t>(adjusts ? remainder + divisor : remainder);
+        }
+    }
+
+    uint64_t divide_extended(uint64_t divisor, uint64_t dividend) {
+        const int bits = 8 * instruction.size;
+        const uint64_t mask = mask_of(instruction.size), high = dividend >> bits;
+        uint64_t quotient = dividend / divisor, remainder = dividend % divisor;
+        // MEASURED: a fault of the Rev. K. One quotient that was too long by more than a bit, for each of
+        // DEIW and DEID, came out as all ones, with this remainder (PROBE6 deiw.far, deid.far). INFERRED:
+        // that every such one does.
+        if (instruction.size > 1 && high >= 2 * divisor) {
+            quotient = mask;
+            remainder = (dividend & mask) + divisor;
+        }
+        return (remainder & mask) | (quotient & mask) << bits;
+    }
+
+    // The base is shifted down, with its sign, so a start beyond it finds the sign (INFERRED from PROBE6's
+    // edge.ffsd.32.1 and edge.ffsd.40.ffffffff).
+    uint64_t find_first_set(uint64_t base, int first) {
+        const int64_t rest = sign_extend(base, instruction.size) >> std::min(first, 63);
+        record.facts.start = first;
+        record.facts.position = rest ? first + std::countr_zero(static_cast<uint64_t>(rest)) : -1;
+        set_flag(psr::F, !rest);
+        return rest ? static_cast<uint64_t>(record.facts.position) : 0;
+    }
+
+    void check() {
+        using namespace clocks;
+        const int n = instruction.size;
+        const uint32_t bounds = record.operands[0].address;
+        const int64_t value = sign_extend(values[1], n);
+        const int64_t upper = sign_extend(read(bounds, n), n);
+        int64_t lower;
+        if (value > upper) {
+            // MEASURED: the lower bound is subtracted even so (PROBE6 edge.checkd.above). The timing was
+            // fitted without a second read, so this one is not on the bus.
+            std::array<uint8_t, 4> bytes{};
+            memory.fetch((bounds + static_cast<uint32_t>(n)) & kAddressMask, std::span(bytes).first(static_cast<size_t>(n)));
+            uint64_t bits = 0;
+            for (int k = n; k--;) bits = bits << 8 | bytes[static_cast<size_t>(k)];
+            lower = sign_extend(bits, n);
+            record.facts.bound = 1;
+        } else {
+            lower = sign_extend(read(bounds + static_cast<uint32_t>(n), n), n);
+            record.facts.bound = value < lower ? -1 : 0;
+        }
+        const int bound = record.facts.bound;
+        wait(bound > 0 ? CHECKi_high : bound < 0 ? CHECKi_low : CHECKi_inside);
+        core.r[instruction.field] = low32(value - lower);
+        set_flag(psr::F, bound != 0);
+    }
+
+    uint32_t processor_register(uint8_t number) const {
+        switch (number) {
+            case kUpsr: return core.psr & 0xFF;
+            case kFp: return core.fp;
+            case kSp: return core.stack[(core.psr & psr::S) != 0];
+            case kSb: return core.sb;
+            case kPsr: return core.psr;
+            case kIntbase: return core.intbase;
+            case kMod: return core.mod;
+            // The rest are reserved. MEASURED: PROBE6 operand.spr-*.
+            case kPc: return start.pc;
+            case kCfg: return 8;
+            default: return core.r[number];
+        }
+    }
+
+    // A source shorter than the register is filled with zeros, and one that is longer is cut.
+    void load_processor_register(uint64_t value) {
+        record.facts.processor_register = instruction.field;
+        const uint32_t address = static_cast<uint32_t>(value) & kAddressMask;
+        switch (instruction.field) {
+            case kUpsr: core.psr = merge(core.psr, value, 1); break;
+            case kFp: core.fp = address; break;
+            case kSp: core.sp() = address; break;
+            case kSb: core.sb = address; break;
+            case kPsr: core.psr = merge(core.psr, value, std::min<int>(instruction.size, 2)); break;
+            case kIntbase: core.intbase = address; break;
+            case kMod: core.mod = address & 0xFFFF; break;
+            default: break;                     // UNKNOWN: a reserved register was never loaded
+        }
+    }
+
+    // In a register, the bit's number is taken modulo 32 (MEASURED: PROBE6 edge.tbitd.33).
+    void bit() {
+        using namespace clocks;
+        const Operation op = instruction.operation;
+        operands();
+        implied();
+        const int64_t number = sign_extend(values[0], instruction.size);
+        const Operand& base = record.operands[1];
+        const bool tests = op == Operation::TBITi;
+        const auto changed = [&](uint32_t value, uint32_t bit) {
+            set_flag(psr::F, (value & bit) != 0);
+            switch (op) {
+                case Operation::SBITi:
+                case Operation::SBITIi: return value | bit;
+                case Operation::CBITi:
+                case Operation::CBITIi: return value & ~bit;
+                case Operation::IBITi: return value ^ bit;
+                default: return value;
+            }
+        };
+        if (!base.in_memory()) {
+            wait(tests ? bit_test : op == Operation::IBITi ? bit_invert : bit_set);
+            const uint32_t bit = 1u << (number & 31);
+            if (base.mode == Mode::Register) {
+                uint32_t& target = core.r[base.register_number];
+                target = changed(target, bit);
+            }
+            return;
+        }
+        record.facts.address = (base.address + low32(number >> 3)) & kAddressMask;
+        wait(bit_memory);
+        const auto value = static_cast<uint32_t>(
+            read(record.facts.address, 1, tests ? BusStatus::Data : BusStatus::ReadForModify));
+        wait(tests ? bit_memory_test : bit_memory_set);
+        const uint32_t result = changed(value, 1u << (number & 7));
+        if (!tests) write(record.facts.address, 1, result);
+    }
+
+    // A field is in one double word: what runs off its end is not read, and not written (MEASURED: PROBE6
+    // edge.extsd.* and edge.inssd.long-memory). In its place come copies of the top bit.
+    void field() {
+        using namespace clocks;
+        const Operation op = instruction.operation;
+        const bool extracts = op == Operation::EXTi || op == Operation::EXTSi;
+        const bool is_short = op == Operation::EXTSi || op == Operation::INSSi;
+        operands();
+        implied();
+        const int32_t position = is_short ? instruction.constant >> 5 : static_cast<int32_t>(core.r[instruction.field]);
+        const int length = is_short ? (instruction.constant & 31) + 1 : instruction.displacement;
+        const Operand& base = record.operands[extracts ? 0 : 1];
+        const bool in_memory = base.in_memory();
+        const int offset = position & (in_memory ? 7 : 31);
+        // UNKNOWN: a length that is not from 1 to 32.
+        const uint32_t mask = length >= 32 ? ~0u : length <= 0 ? 0 : (1u << length) - 1;
+        record.facts.offset = position;
+        wait(op == Operation::EXTi    ? EXTi_base
+             : op == Operation::EXTSi ? EXTSi_base
+             : op == Operation::INSi  ? INSi_base
+                                      : INSSi_base);
+        uint32_t whole = base.mode == Mode::Register ? core.r[base.register_number] : 0;
+        if (in_memory) {
+            record.facts.address = (base.address + static_cast<uint32_t>(position >> 3)) & kAddressMask;
+            wait(field_memory);
+            whole = static_cast<uint32_t>(
+                read(record.facts.address, 4, extracts ? BusStatus::Data : BusStatus::ReadForModify));
+            if (extracts) wait(op == Operation::EXTi ? EXTi_memory : EXTSi_memory);
+        }
+        if (offset) wait(extracts ? extract_some + extract_bit * offset : insert_some + insert_bit * offset);
+        if (extracts) {
+            store(static_cast<uint32_t>(static_cast<int32_t>(whole) >> offset) & mask);
+            return;
+        }
+        whole = (whole & ~(mask << offset)) | (static_cast<uint32_t>(values[0]) & mask) << offset;
+        if (in_memory) {
+            wait(op == Operation::INSi ? INSi_memory : INSSi_memory);
+            write(record.facts.address, 4, whole);
+        } else if (base.mode == Mode::Register) {
+            core.r[base.register_number] = whole;
+        }
+    }
+
+    void register_list() {
+        using namespace clocks;
+        implied();
+        const uint8_t list = instruction.constant;
+        record.facts.registers = static_cast<uint8_t>(std::popcount(list));
+        const auto push_one = [&](uint32_t value) {
+            push(4, value);
+            wait(registers_write);
+        };
+        const auto pop_one = [&] {
+            const uint32_t value = pop(4);
+            wait(registers_read);
+            return value;
+        };
+        switch (instruction.operation) {
+            case Operation::ENTER:
+                wait(ENTER_base + (list ? ENTER_some : 0));
+                push_one(core.fp);
+                core.fp = core.sp();
+                move_sp(0u - static_cast<uint32_t>(instruction.displacement));
+                break;
+            case Operation::EXIT: wait(EXIT_base + (list ? EXIT_some : 0)); break;
+            case Operation::SAVE: wait(SAVE_base + (list ? SAVE_some : 0)); break;
+            default: wait(RESTORE_base + (list ? RESTORE_some : 0)); break;
+        }
+        if (instruction.operation == Operation::ENTER || instruction.operation == Operation::SAVE) {
+            for (size_t n = 0; n < 8; ++n) {
+                if (list >> n & 1) push_one(core.r[n]);
+            }
+            return;
+        }
+        // Bit 0 is R7, so this too goes from bit 0 up.
+        for (size_t n = 0; n < 8; ++n) {
+            if (list >> n & 1) core.r[7 - n] = pop_one();
+        }
+        if (instruction.operation == Operation::EXIT) {
+            core.sp() = core.fp;
+            core.fp = pop_one() & kAddressMask;
+        }
+    }
+
+    void block() {
+        using namespace clocks;
+        const bool moves = instruction.operation == Operation::MOVMi;
+        const int n = instruction.size;
+        wait(clocks::decode);
+        operands();
+        implied();
+        wait(moves ? MOVMi_base : CMPMi_base);
+        if (n == 1) wait(block_bytes);
+        // MEASURED: only the low four bits of the length count (PROBE6 edge.movmd-6).
+        const uint32_t elements = (static_cast<uint32_t>(instruction.displacement) & 15) / static_cast<uint32_t>(n) + 1;
+        uint32_t k = 0;
+        for (bool is_over = false; k < elements && !is_over && !deferred; ++k) {
+            const uint32_t offset = k * static_cast<uint32_t>(n);
+            const uint64_t first = read(record.operands[0].address + offset, n);
+            wait(moves ? MOVMi_middle : CMPMi_middle);
+            if (moves) {
+                write(record.operands[1].address + offset, n, first);
+            } else {
+                const uint64_t second = read(record.operands[1].address + offset, n);
+                compare(first, second, n);
+                is_over = first != second;
+            }
+            wait(moves ? MOVMi_element : CMPMi_element);
+        }
+        record.facts.elements = k;
+    }
+
+    // --- strings --------------------------------------------------------------------------------
+
+    // Options: bit 0 translates, bit 1 goes backwards, and bits 2 and 3 are 01 for W and 11 for U. 10 is
+    // undefined, and is taken as neither (MEASURED for a count of 0 alone: PROBE6 operand.movsb-10).
+    bool translates() const { return instruction.field & 1; }
+    bool goes_backwards() const { return instruction.field & 2; }
+    bool until_match() const { return instruction.field >> 2 == 3; }
+    bool while_match() const { return instruction.field >> 2 == 1; }
+    StringCosts costs() const {
+        return string_costs(instruction.operation, goes_backwards() || until_match() || while_match());
+    }
+    bool compares() const {
+        return instruction.operation == Operation::CMPSi || instruction.operation == Operation::CMPST;
+    }
+    bool moves() const {
+        return instruction.operation == Operation::MOVSi || instruction.operation == Operation::MOVST;
+    }
+
+    void start_string() {
+        Facts& facts = record.facts;
+        facts.limit = core.r[0];
+        facts.source_address = core.r[1];
+        facts.dest_address = core.r[2];
+        facts.backward = goes_backwards();
+        facts.match = until_match() || while_match();
+        set_flag(psr::F, false);
+        if (compares()) compare(0, 0, 1);
+        if (!core.r[0]) {
+            wait(costs().zero);
+            return;
+        }
+        wait(costs().base);
+        core.in_string = true;
+        string_element();
+    }
+
+    void string_element() {
+        const StringCosts cost = costs();
+        const int n = translates() ? 1 : instruction.size;
+        const uint32_t delta = static_cast<uint32_t>(goes_backwards() ? -n : n);
+        ++record.facts.elements;
+        uint64_t value = read(core.r[1], n);
+        const uint64_t other = compares() ? read(core.r[2], n) : 0;
+        wait(cost.element);
+        if (translates()) value = read(core.r[3] + static_cast<uint32_t>(value), 1);
+        const uint64_t match = core.r[4] & mask_of(n);
+        const bool is_matched = (until_match() && value == match) || (while_match() && value != match);
+        const bool differs = compares() && !is_matched && value != other;
+        // The model has a store for the element that stops MOVSi too. It was never timed, and the element
+        // is not copied.
+        if (moves() && !is_matched) write(core.r[2], n, value);
+        if (is_matched || differs) {
+            record.facts.stopped = true;
+            wait(cost.stopped);
+            set_flag(psr::F, is_matched);
+            if (differs) compare(value, other, n);
+            end_string();
+            return;
+        }
+        wait(cost.next);
+        core.r[1] += delta;
+        if (moves() || compares()) core.r[2] += delta;
+        if (--core.r[0] == 0) {
+            end_string();
+        } else {
+            core.pc = start.pc;                 // an interrupt returns to the string itself
+            core.in_string = true;
+        }
+    }
+
+    void end_string() {
+        core.in_string = false;
+        core.jump(start.pc + instruction.length);
+    }
+
+    // --- floating point -------------------------------------------------------------------------
+
+    // The NS32081 comes later. Until then its instructions trap, as on a board without one.
+    void floating() {
+        record.operand_count = 0;
+        refuse(Trap::UND);
+    }
+
+    // --- a step ---------------------------------------------------------------------------------
+
+    StepStatus step(Clock new_deadline) {
+        deadline = new_deadline;
+        if (!is_resuming) {
+            const bool takes_nmi = nmi_latch && (options.nmi_nests || !core.in_nmi_handler);
+            const bool takes_int = int_line && flag(psr::I);
+            if (waiting && !takes_nmi && !takes_int) {
+                core.bus.wait_until(deadline);
+                return StepStatus::Waiting;
+            }
+            waiting = false;
+            // In this order if there are several (DOC: ISR 6-11). P is never set within a string.
+            unit = takes_nmi                                      ? Unit::Nmi
+                   : takes_int                                    ? Unit::Int
+                   : !core.in_string && flag(psr::P)              ? Unit::Trace
+                                                                  : Unit::Instruction;
+            if (takes_nmi) nmi_latch = false;
+            start = core;
+            log.clear();
+            is_trapping = false;
+            if (unit == Unit::Instruction && !core.in_string) decode_next();
+            if (unit != Unit::Instruction || !core.in_string) begin_record();
+        }
+        const Step record_at_start = record;
+        is_resuming = false;
+        run_unit();
+        if (trap && *trap == Trap::DVZ && !is_trapping && !deferred) {
+            // Do it again as a trap, which chip.py times differently from the start.
+            is_trapping = true;
+            core = start;
+            record = record_at_start;
+            run_unit();
+        }
+        if (trap && !deferred) take_trap();
+        if (deferred) {
+            core = start;
+            record = record_at_start;
+            waiting = false;
+            is_resuming = true;
+            return StepStatus::Deferred;
+        }
+        record.finished = core.bus.time();
+        if (!record.taken) record.next_address = core.pc;
+        if (recorded_to) *recorded_to = record;
+        return core.in_string ? StepStatus::BetweenElements : StepStatus::Completed;
+    }
+
+    void run_unit() {
+        replayed = 0;
+        deferred = false;
+        trap.reset();
+        switch (unit) {
+            case Unit::Nmi: interrupt(true); break;
+            case Unit::Int: interrupt(false); break;
+            case Unit::Trace: trace(); break;
+            case Unit::Instruction: run_instruction(); break;
+        }
+    }
+
+    void decode_next() {
+        std::array<uint8_t, kMaxInstructionBytes> bytes;
+        memory.fetch(core.pc, bytes);
+        instruction = decode(bytes);
+    }
+
+    void begin_record() {
+        record = Step{};
+        record.address = core.pc;
+        record.started = core.bus.time();
+    }
+
+    void abandon() {
+        is_resuming = false;
+        core.in_string = false;
+        waiting = false;
+    }
 };
 
-Cpu::Cpu(Memory&, const BoardTiming& board, const CpuOptions&) : state_(std::make_unique<State>(board)) {}
+Cpu::Cpu(Memory& memory, const BoardTiming& board, const CpuOptions& options)
+    : state_(std::make_unique<State>(memory, board, options)) {}
 Cpu::~Cpu() = default;
 
 void Cpu::reset() {
-    for (const Register id : {Register::PC, Register::PSR, Register::CFG, Register::FSR}) set(id, 0);
+    State& s = *state_;
+    s.abandon();
+    s.nmi_latch = false;
+    s.core.in_nmi_handler = false;
+    s.core.was_long = false;
+    s.core.psr = s.core.cfg = s.core.fsr = 0;
+    set(Register::PC, 0);
 }
-StepStatus Cpu::step(Clock) { throw std::logic_error("the core executes nothing yet"); }
 
-Clock Cpu::clock() const { return state_->bus.time(); }
-Clock Cpu::deferred_until() const { return 0; }
-bool Cpu::mid_instruction() const { return false; }
-bool Cpu::is_waiting() const { return false; }
-void Cpu::set_int(bool) {}
-void Cpu::signal_nmi() {}
-bool Cpu::int_asserted() const { return false; }
-bool Cpu::nmi_pending() const { return false; }
-bool Cpu::in_nmi_handler() const { return false; }
-void Cpu::record_to(Step*) {}
-std::span<const std::string_view> Cpu::unmeasured_paths() const { return state_->unmeasured; }
-void Cpu::clear_unmeasured_paths() {}
+StepStatus Cpu::step(Clock deadline) { return state_->step(deadline); }
 
-uint32_t Cpu::get(Register id) const { return state_->values[static_cast<size_t>(id)]; }
+Clock Cpu::clock() const { return state_->core.bus.time(); }
+Clock Cpu::deferred_until() const { return state_->deferred_until; }
+bool Cpu::mid_instruction() const { return state_->is_resuming; }
+bool Cpu::is_waiting() const { return state_->waiting; }
+
+void Cpu::set_int(bool asserted) { state_->int_line = asserted; }
+void Cpu::signal_nmi() { state_->nmi_latch = true; }
+bool Cpu::int_asserted() const { return state_->int_line; }
+bool Cpu::nmi_pending() const { return state_->nmi_latch; }
+bool Cpu::in_nmi_handler() const { return state_->core.in_nmi_handler; }
+
+uint32_t Cpu::get(Register id) const {
+    const State::Core& core = state_->core;
+    switch (id) {
+        case Register::PC: return core.pc;
+        case Register::SP: return core.stack[(core.psr & psr::S) != 0];
+        case Register::SP0: return core.stack[0];
+        case Register::SP1: return core.stack[1];
+        case Register::FP: return core.fp;
+        case Register::SB: return core.sb;
+        case Register::MOD: return core.mod;
+        case Register::INTBASE: return core.intbase;
+        case Register::PSR: return core.psr;
+        case Register::CFG: return core.cfg;
+        case Register::FSR: return core.fsr;
+        default: break;
+    }
+    const auto n = static_cast<size_t>(id);
+    return id <= Register::R7 ? core.r[n] : core.f[n - static_cast<size_t>(Register::F0)];
+}
+
 void Cpu::set(Register id, uint32_t value) {
-    const auto index = static_cast<size_t>(id);
-    state_->values[index] = value & (0xFFFFFFFFu >> (32 - kRegisters[index].width_bits));
+    State::Core& core = state_->core;
+    const auto n = static_cast<size_t>(id);
+    value &= 0xFFFFFFFFu >> (32 - kRegisters[n].width_bits);
+    core.in_string = false;             // a string that is under way starts again from its registers
+    switch (id) {
+        case Register::PC:
+            core.pc = value;
+            core.bus.flush(value);
+            state_->waiting = false;
+            return;
+        case Register::SP: core.sp() = value; return;
+        case Register::SP0: core.stack[0] = value; return;
+        case Register::SP1: core.stack[1] = value; return;
+        case Register::FP: core.fp = value; return;
+        case Register::SB: core.sb = value; return;
+        case Register::MOD: core.mod = value; return;
+        case Register::INTBASE: core.intbase = value; return;
+        case Register::PSR: core.psr = value; return;
+        case Register::CFG: core.cfg = value; return;
+        case Register::FSR: core.fsr = value; return;
+        default: break;
+    }
+    if (id <= Register::R7) {
+        core.r[n] = value;
+    } else {
+        core.f[n - static_cast<size_t>(Register::F0)] = value;
+    }
 }
+
+void Cpu::record_to(Step* step) { state_->recorded_to = step; }
+std::span<const std::string_view> Cpu::unmeasured_paths() const { return state_->unmeasured; }
+void Cpu::clear_unmeasured_paths() { state_->unmeasured.clear(); }
 
 }  // namespace ns32k

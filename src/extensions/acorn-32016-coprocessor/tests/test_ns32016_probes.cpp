@@ -40,7 +40,9 @@ uint32_t word(std::span<const uint8_t> bytes, size_t offset) {
 // has the values. A call is SVC and a byte with its number.
 class Pandora {
 public:
-    Pandora(const std::string& name, std::span<const uint8_t> hardware) : hardware_(hardware) {
+    // `saved` is the results file that an earlier run left, which the program carries on from.
+    Pandora(const std::string& name, std::span<const uint8_t> hardware, std::vector<uint8_t> saved, uint32_t sp)
+        : hardware_(hardware), results_(std::move(saved)), sp_(sp) {
         machine_.memory.load(kProgram, read_bytes(name + ".bin"));
     }
 
@@ -51,7 +53,7 @@ public:
         for (size_t n = 0; n < 8; ++n) cpu.set(static_cast<Register>(n), word(hardware_, 24 + 4 * n));
         // The program starts in user mode, on the user's stack, with these flags.
         cpu.set(Register::PSR, psr::I | psr::S | psr::U | hardware_[70]);
-        cpu.set(Register::SP1, word(hardware_, 56));
+        cpu.set(Register::SP1, sp_);
         cpu.set(Register::SP0, 0x0FFE00);           // Pandora's own: not recorded
         cpu.set(Register::FP, word(hardware_, 60));
         cpu.set(Register::SB, word(hardware_, 64));
@@ -102,21 +104,29 @@ private:
         }
     }
 
+    // OS_FILE, for the results alone: the other file has the number of the test that is running.
     void file() {
         set(Register::PSR, get(Register::PSR) & ~psr::F);
-        if (get(Register::R1) == 5) {
-            set(Register::R1, 0);               // there is no such file: every run is a fresh one
-            return;
+        const uint32_t action = get(Register::R1), address = get(Register::R4);
+        const bool is_results = machine_.memory.peek(get(Register::R2), 3) == 0x534552;      // "RES"
+        if (action == 5) {                                          // does it exist, and how long is it?
+            const bool exists = is_results && !results_.empty();
+            set(Register::R1, exists);
+            if (exists) set(Register::R6, static_cast<uint32_t>(results_.size()));
+        } else if (action == 0xFFFFFFFF && is_results) {            // load
+            machine_.memory.load(address, results_);
+        } else if (action == 0 && is_results) {                     // save
+            results_.clear();
+            for (uint32_t at = get(Register::R6); at < get(Register::R7); ++at) {
+                results_.push_back(machine_.memory.at(at));
+            }
         }
-        const uint32_t start = get(Register::R6), end = get(Register::R7);
-        if (end - start < kHeaderBytes) return;             // the number of the test that is running
-        results_.clear();
-        for (uint32_t address = start; address < end; ++address) results_.push_back(machine_.memory.at(address));
     }
 
     Machine machine_{kAcorn32016Board};
     std::span<const uint8_t> hardware_;
     std::vector<uint8_t> results_;
+    uint32_t sp_;
 };
 
 struct Outcome {
@@ -129,9 +139,25 @@ const Outcome& outcome(const std::string& name) {
     const auto [at, is_new] = outcomes.try_emplace(name);
     if (is_new) {
         at->second.hardware = read_bytes(name + ".results");
-        Pandora pandora(name, at->second.hardware);
-        pandora.run();
-        at->second.core.assign(pandora.results().begin(), pandora.results().end());
+        const std::span<const uint8_t> hardware = at->second.hardware;
+        const auto run = [&](std::vector<uint8_t> saved, uint32_t sp) {
+            Pandora pandora(name, hardware, std::move(saved), sp);
+            const bool is_finished = pandora.run();
+            return is_finished ? std::vector<uint8_t>(pandora.results().begin(), pandora.results().end())
+                               : std::vector<uint8_t>{};
+        };
+        at->second.core = run({}, word(hardware, 56));
+        if (name == "probe6" && at->second.core.size() == hardware.size()) {
+            // The real machine stopped in operand.movqd-immediate. The program was run again, and went on
+            // from the next test. From then on SP was H'345678 within a test, as operand.jsr-register shows,
+            // and so four more at the entry. UNKNOWN: how it came to be that. It is the low part of what
+            // operand.movd-immediate wrote, but that test ends by putting the old SP back.
+            constexpr size_t kFirstOfLastRun = 306;
+            std::vector<uint8_t> saved = at->second.core;
+            std::fill(saved.begin() + kHeaderBytes + kRecordBytes * kFirstOfLastRun, saved.end(), uint8_t{0});
+            saved[20] = 0;                  // not complete
+            at->second.core = run(saved, 0x34567C);
+        }
     }
     return at->second;
 }

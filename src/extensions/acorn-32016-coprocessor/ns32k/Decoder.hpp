@@ -46,6 +46,8 @@ struct Instruction {
     Operation operation = Operation::Undefined;
     // For Undefined: a code of format 11 that reaches the FPU, which refuses it (MEASURED: PROBE6).
     bool refused_by_fpu = false;
+    // The undefined length 10 in format 7: the operands are found, but nothing changes.
+    bool is_inert = false;
     uint8_t basic = 1;              // bytes of the basic instruction and the index bytes
     uint8_t length = 1;             // bytes altogether
     uint8_t size = 0;               // the integer length, in bytes

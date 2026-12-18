@@ -21,7 +21,7 @@ decode: a constant is as long as its operand, not the instruction | DOC | ASHD 3
 decode: RESTORE undoes SAVE with the list reversed | DOC | SAVE [R1, R7]; MOVQD 0, R1; MOVQD 0, R7; RESTORE [R1, R7] | R1=11111111; R7=77777777 | R1=11111111; R7=77777777
 decode: EXIT undoes ENTER with the list reversed | DOC | ENTER [R0, R6], 8; MOVQD 0, R0; MOVQD 0, R6; EXIT [R0, R6] | R0=11111111; R6=66666666; SP=4000; FP=3000 | R0=11111111; R6=66666666; SP=4000; FP=3000
 decode: an undefined format traps | DOC | .byte H'FE, 0, 0 | | trap=UND
-decode: an undefined operation traps | MEASURED | .byte H'7F, H'80, 0 | | trap=UND
+decode: an undefined operation traps | MEASURED | .byte H'7F, H'04 | | trap=UND
 
 # The checklist: operands
 operand: a byte leaves the rest of a register | DOC | MOVB R0, R1 | R0=11223344; R1=AAAAAAAA | R1=AAAAAA44
@@ -53,7 +53,7 @@ flags: CMP takes N as signed and L as unsigned | DOC | CMPB R0, R1 | R0=1; R1=FF
 flags: ADD leaves Z, N and L | DOC | ADDD R0, R1 | R0=1; R1=FFFFFFFF; Z=0; N=1; L=1 | R1=0; C=1; F=0
 flags: SUB sets C on a borrow | DOC | SUBD R0, R1 | R0=1; R1=0; Z=1; N=0; L=0 | R1=FFFFFFFF; C=1; F=0
 flags: division by zero changes none | MEASURED | QUOD R0, R1 | R0=0; R1=5; C=1; F=1; Z=1 | R1=5; trap=DVZ
-flags: division by zero restores a popped source | DOC | QUOD TOS, R1 | SP=4000; D@4000=00000000; R1=5 | SP=4000; trap=DVZ
+flags: division by zero restores a popped source | DOC | QUOD TOS, R1 | PSR=0200; SP1=4000; D@4000=00000000; R1=5 | SP1=4000; trap=DVZ
 flags: MOV and shifts change none | DOC | MOVQD 0, R0; ANDD R0, R1; LSHD 1, R2; ASHD -1, R3; ROTD 1, R4 | R1=FF; R2=80000000; R3=80000000; R4=80000000; C=0; Z=0; N=0 | R0=0; R1=0; R2=0; R3=C0000000; R4=1
 fpu: CMPF clears L | DOC | CMPF F0, F1 | F0=3F800000; F1=3F800000; L=1 | Z=1; N=0; L=0
 flags: a string ended by U sets F | DOC | MOVSB U | R0=3; R1=1000; R2=2000; R4=22; B@1000=11; B@1001=22; F=0 | R0=2; R1=1001; R2=2001; B@2000=11; F=1
@@ -95,7 +95,7 @@ control: the PSR's low byte is not | DOC | BISPSRB 1 | PSR=0300 | PSR=0301
 control: reading INTBASE is privileged | DOC | SPRD INTBASE, R0 | PSR=0300 | trap=ILL
 control: CASE adds a signed table entry | DOC | CASEB 0(R1)[R2:B] | R1=1000; R2=1; B@1001=F0 | PC=8FF0
 control: ACB to zero does not branch | DOC | ACBB -1, R0, *-3 | R0=AAAAAA01 | R0=AAAAAA00; PC=9003
-control: T traps after the instruction that follows | DOC | BISPSRB 2; NOP | PSR=0000 | PSR=0000; D@1FF8=00009003; W@1FFE=0002; SP0=1FF8; PC=F090
+control: T traps after the instruction that follows | DOC | BISPSRB 2; NOP; NOP | PSR=0000; SP0=2000 | PSR=0000; D@1FF8=00009004; W@1FFE=0002; SP0=1FF8; PC=F090
 control: branch condition 1111 never branches | MEASURED | BUF *+16 | | PC=9002
 control: Scond 1110 stores 1 and 1111 stores 0 | MEASURED | SUTB R0; SUFB R1 | R0=FF; R1=FF | R0=1; R1=0
 

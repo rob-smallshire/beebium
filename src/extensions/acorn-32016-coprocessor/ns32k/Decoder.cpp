@@ -109,8 +109,8 @@ constexpr Operation kFormat14[4] = {RDVAL, WRVAL, LMR, SMR};
 
 constexpr uint32_t bits(uint32_t word, int lsb, int width) { return word >> lsb & ((1u << width) - 1); }
 
-// A code of i to bytes. The code 10 is undefined, but works as a double word where it was tried
-// (MEASURED: ASH and MUL).
+// A code of i to bytes. The code 10 is undefined, but works as a double word in format 6
+// (MEASURED: PROBE6, for ASHi).
 constexpr uint8_t kSizes[4] = {1, 2, 4, 4};
 
 class Reader {
@@ -359,6 +359,7 @@ Instruction decode(std::span<const uint8_t, kMaxInstructionBytes> bytes) {
     instruction.operation = basic.operation;
     instruction.refused_by_fpu = basic.refused_by_fpu;
     if (basic.operation == Undefined) return instruction;
+    instruction.is_inert = (word & 0xFF) == 0xCE && basic.i == 2;
 
     const Shape form = shape(basic.operation);
     Reader reader(bytes);

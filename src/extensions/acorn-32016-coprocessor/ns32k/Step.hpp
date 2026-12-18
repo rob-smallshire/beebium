@@ -13,7 +13,6 @@
 #pragma once
 
 #include <array>
-#include <array>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -116,7 +115,7 @@ struct Step {
     uint32_t next_address = 0;
     uint8_t access_count = 0;
     std::array<ImpliedAccess, 12> accesses{};
-    std::optional<Trap> interrupt;      // an interrupt entry, not an instruction: NVI or NMI
+    std::optional<Trap> interrupt;      // an entry, not an instruction: NVI, NMI or TRC
     Facts facts;
     Clock started = 0;
     Clock finished = 0;

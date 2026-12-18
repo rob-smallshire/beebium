@@ -64,7 +64,7 @@ struct CpuOptions {
 };
 
 enum class StepStatus : uint8_t {
-    // An instruction, or an interrupt entry, finished.
+    // An instruction, or the entry to an interrupt or a trace trap, finished.
     Completed,
     // A string instruction finished an element and has more. PC is still its address. The next step
     // carries on, or takes an interrupt that has arrived.
@@ -121,7 +121,7 @@ public:
     void set(Register id, uint32_t value);
 
     // When not null, each instruction or interrupt entry is described in `*step` as it completes. A
-    // string is described once, whole, when it ends or is interrupted.
+    // string is described after each element, as far as it has got.
     void record_to(Step* step);
 
     // A name for each path with modelled, not measured, timing that has run since the last clear.
