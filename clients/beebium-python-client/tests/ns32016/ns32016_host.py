@@ -95,9 +95,13 @@ def need_extension():
         missing("this server has no tube-32016 extension yet (the plugin's Tube side lands in phase 4)")
 
 
-def host_args():
-    """A BBC with the 1770 DFS, so the host has the Tube client code its filing system ROM holds
-    (the shipped preset host is a Model B+, but any host with a filing system boots the banner)."""
+def host_args(variant=HOST_VARIANT):
+    """A host with a filing system, so its Tube client code boots the coprocessor's banner. A
+    Master 128 carries DFS and ADFS in its MOS and a 1770 of its own, so it needs nothing; a Model B
+    has no filing system of its own and a Model B+ has an integral DFS, but giving both the 1770 DFS
+    in a sideways slot is harmless and boots either."""
+    if variant == "master-128":
+        return []
     return ["--fdc", "acorn-1770", "--sideways", f"slot=14:type=rom:image={dfs_filepath()}"]
 
 
@@ -106,6 +110,6 @@ def tube_args(*settings):
     return ["--tube-32016", ":".join(settings)] if settings else ["--tube-32016"]
 
 
-def launch(extra_args, **options):
-    return Beebium.launch(server=SERVER, variant=HOST_VARIANT, extra_args=extra_args,
+def launch(extra_args, variant=HOST_VARIANT, **options):
+    return Beebium.launch(server=SERVER, variant=variant, extra_args=extra_args,
                           startup_timeout=20.0, extra_env=SERVER_ENV, **options)

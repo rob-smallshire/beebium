@@ -26,8 +26,8 @@ import ns32016_host as host
 BOOT_SECONDS = 30.0
 
 
-def _banner_shows(extra_args, text):
-    with host.launch(extra_args) as bbc:
+def _banner_shows(extra_args, text, variant=host.HOST_VARIANT):
+    with host.launch(extra_args, variant=variant) as bbc:
         seen = bbc.run_until_or_timeout(lambda: screen_contains(bbc, text), emulated_seconds=BOOT_SECONDS)
         if not seen:
             print("\n".join(read_mode7_screen(bbc)))
@@ -63,6 +63,18 @@ def test_rom_override_names_another_image():
         host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
     image = host.ROMS_FOLDER / host.DEFAULT_PANDORA
     assert _banner_shows(host.host_args() + host.tube_args(f"rom={image}"), "Pandora 32000 V2.00")
+
+
+@pytest.mark.parametrize("variant", ["model-b", "model-b-plus", "master-128"])
+def test_pandora_boots_on_each_available_host(variant):
+    """The shipped host is a Model B+, but the coprocessor is offered on a Model B and a Master 128
+    too; Pandora's banner must come up on all three. The Model B and B+ take the 1770 DFS, the
+    Master uses the filing systems in its MOS."""
+    host.need_extension()
+    if host.host_args(variant) and not host.dfs_filepath().is_file():
+        host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
+    assert _banner_shows(host.host_args(variant) + host.tube_args(), "Pandora 32000 V2.00",
+                         variant=variant)
 
 
 def test_the_coprocessor_clock_keeps_three_clocks_to_the_host_cycle():
