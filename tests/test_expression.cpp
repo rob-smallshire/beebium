@@ -268,7 +268,11 @@ TEST_CASE("Number literals keep all 64 bits", "[expression][eval]") {
           std::tuple{"cycles == 0x1234567890ABCDEF", uint64_t{0x90ABCDEF}, uint64_t{0}},
           std::tuple{"cycles == 0x1234567890ABCDEF", uint64_t{0x1234567890ABCDEF}, uint64_t{1}},
           std::tuple{"cycles == 0b100000000000000000000000000000000", uint64_t{0}, uint64_t{0}},
-          std::tuple{"cycles == 18446744073709551615", ~uint64_t{0}, uint64_t{1}}}) {
+          std::tuple{"cycles == 18446744073709551615", ~uint64_t{0}, uint64_t{1}},
+          std::tuple{"cycles >= 4294967297", uint64_t{1}, uint64_t{0}},
+          std::tuple{"cycles >= 0x100000001", uint64_t{1}, uint64_t{0}},
+          std::tuple{"cycles >= 4300002000", uint64_t{4300000000}, uint64_t{0}},
+          std::tuple{"4294967296", uint64_t{0}, uint64_t{4294967296}}}) {
         INFO(source << " at cycle " << at);
         CHECK(eval(source, make_cpu(0, 0, 0, 0xFF, 0x0400, 0, at)) == expected);
     }

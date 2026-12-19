@@ -26,7 +26,7 @@ namespace beebium {
 
 // Bytecode opcodes for the expression VM.
 enum class ExprOp : uint8_t {
-    // Push a 32-bit constant onto the stack
+    // Push a 64-bit constant onto the stack
     PushConst,
 
     // Push a CPU register: the next constant is its index in the compiling
