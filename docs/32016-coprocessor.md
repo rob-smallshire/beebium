@@ -84,6 +84,12 @@ section 4.3 gives each fallback and its reasoning.
 - **NMI nesting** follows the datasheet (an NMI arriving during a handler is
   taken at once). No hardware evidence decides this; the PROBE5 transfer
   measurements in phase 6 of the programme will say which setting fits.
+- **Measured departures from the manual** are followed where the board
+  decides them: `CHECKB`/`CHECKW` keep ones in the upper bits of the
+  destination when the lower bound is negative (#356), and `MOVSUB` runs in
+  user mode without an MMU (#357). The unmeasured neighbours (out-of-bounds
+  CHECK destinations, the other five MOVSU/MOVUS forms) follow the manual
+  until the board says otherwise; the open ones are #358, #359 and #360.
 - **ADFS 1.30 corrupts hard-disc transfers**, as the research predicted from
   its loop speeds against the board's limits, and under Beebium it does too:
   short loads come back with bytes wrong and saves hang. ADFS 1.40 is the

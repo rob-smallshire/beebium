@@ -472,7 +472,14 @@ hardware probe.
 - An MMU instruction in user mode with CFG.M clear takes Trap (ILL), not
   UND [D, ambiguous: ISR note 2 before 3.13 overrides note 1]; supervisor
   mode is UND [M]. `MOVSUi`/`MOVUSi` work in supervisor mode and give ILL in
-  user mode [D].
+  user mode [D], except `MOVSUB`, which the board executes in user mode with
+  no MMU [M, CONF3 test 229, 2026-12-19; #357]; `MOVUSD` traps as documented,
+  and the other four forms are unmeasured.
+- `CHECKB`/`CHECKW` store the 32-bit difference of the zero-extended number
+  and lower bound, so a negative lower bound leaves ones in the upper bits
+  (`FFFFFF7F`, `FFFF007F` for 27 against -100) [M, CONF2 tests 182 and 183;
+  #356]; the signed comparison and F are as documented, `CHECKD` is right,
+  and the out-of-bounds destination for B and W is unmeasured.
 - `DEIW`/`DEID` with the high half at least twice the divisor follow a
   shift-and-subtract divider with one lost quotient bit at the start [I,
   nine points], not "all ones and low half plus divisor"; the remainder
