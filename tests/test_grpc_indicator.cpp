@@ -384,11 +384,12 @@ TEST_CASE("IndicatorService GetIndicators conditional fetch returns unchanged wh
     // First, trigger a change to make sequence > 0
     fixture.machine().state().memory.indicators.set("caps-lock-led", 255);
 
-    // Wait for indicator to be set (polling with timeout for CI reliability)
-    bool indicator_updated = wait_for_indicator(
+    // Wait for full brightness: the LED's QuantizedDutyCycleFilter publishes the change in four
+    // steps (64, 128, 192, 255), and each one advances the sequence.
+    bool indicator_settled = wait_for_indicator(
         fixture.stub(), "caps-lock-led",
-        [](uint64_t value) { return value > 0; });
-    REQUIRE(indicator_updated);
+        [](uint64_t value) { return value == 255; });
+    REQUIRE(indicator_settled);
 
     // Get the current sequence after the change
     uint64_t current_seq;
