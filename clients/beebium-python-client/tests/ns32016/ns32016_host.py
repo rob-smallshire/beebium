@@ -119,24 +119,43 @@ def launch(extra_args, variant=HOST_VARIANT, **options):
                           startup_timeout=20.0, extra_env=SERVER_ENV, **options)
 
 
-def _run_tool(command, cwd):
-    """Runs a build tool, returning True on success. Any failure -- the tool missing, a non-zero
-    exit, a timeout -- returns False so the caller skips rather than fails: panasm and oaknut-disc
-    are developer tools, not a test dependency."""
+def _need_tool(package):
+    """Skips the test unless uvx can provide the package: the disc tools are developer tools, not a
+    test dependency. Python is run in the package's environment, not the tool itself, so only a
+    package that cannot be had skips, and a tool that is there but broken is left to fail."""
     try:
-        subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=180, check=True)
-        return True
-    except (OSError, subprocess.SubprocessError):
-        return False
+        subprocess.run(["uvx", "--from", package, "python", "-c", ""],
+                       capture_output=True, text=True, timeout=180, check=True)
+    except FileNotFoundError:
+        missing(f"uvx (from uv) was not found. It is needed to run {package}.")
+    except subprocess.TimeoutExpired:
+        missing(f"uvx did not provide {package} within 180 seconds.")
+    except subprocess.CalledProcessError as error:
+        missing(f"uvx could not provide {package}. It said:\n{error.stderr}")
+
+
+def _run_tool(package, *arguments, cwd):
+    """Runs a package's tool of the same name, and fails the test if the tool fails."""
+    command = ["uvx", "--from", package, package, *arguments]
+    try:
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=180)
+    except subprocess.TimeoutExpired as error:
+        stderr = error.stderr or b""  # bytes here, whatever text= says
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        pytest.fail(f"`{' '.join(command)}` did not finish within 180 seconds. It said:\n{stderr}")
+    if result.returncode != 0:
+        pytest.fail(f"`{' '.join(command)}` failed with exit code {result.returncode}. "
+                    f"It said:\n{result.stderr}")
 
 
 def build_entry_disc(tmp_dirpath, boot=False):
     """Assembles entry.s (a 2-byte program at H'1000) with panasm and puts it on a DFS SSD with
-    oaknut-disc, both run through uvx. Returns the SSD path, or None when the tools are not there or
-    fail (the caller skips). With boot, the program is the disc's $.!BOOT instead, with *OPT 4,2, so
-    SHIFT-BREAK launches it."""
-    if shutil.which("uvx") is None:
-        return None
+    oaknut-disc, both run through uvx, and returns the SSD path. The test skips if the tools cannot
+    be had, and fails if one of them fails. With boot, the program is the disc's $.!BOOT instead,
+    with *OPT 4,2, so SHIFT-BREAK launches it."""
+    _need_tool("panasm")
+    _need_tool("oaknut-disc")
     work = Path(tmp_dirpath)
     build = work / "build"
     files = work / "files"
@@ -145,8 +164,7 @@ def build_entry_disc(tmp_dirpath, boot=False):
     # panasm writes its output beside the source, so assemble a copy in a build directory (not the
     # committed entry.s in the test tree), then put only the program and its .inf on the disc.
     shutil.copy(ENTRY_SOURCE_FILEPATH, build / "entry.s")
-    if not _run_tool(["uvx", "panasm", "asm", "entry.s", "--name", "ENTRY"], build):
-        return None
+    _run_tool("panasm", "asm", "entry.s", "--name", "ENTRY", cwd=build)
     if boot:
         # The program itself is $.!BOOT, loaded at H'1000 over the Tube during the DFS boot service
         # call with *OPT 4,2. That takes Pandora's fresh-stack entry, not the * prompt the typed
@@ -165,15 +183,12 @@ def build_entry_disc(tmp_dirpath, boot=False):
         shutil.copy(build / "entry", files / "entry")
         shutil.copy(build / "entry.inf", files / "entry.inf")
     ssd_filepath = work / ("entryboot.ssd" if boot else "entry.ssd")
-    oaknut = ["uvx", "--from", "oaknut-disc", "oaknut-disc"]
-    if not _run_tool(oaknut + ["create", str(ssd_filepath), "--geometry", "40t-ss",
-                               "--title", "NS32016"], work):
-        return None
-    if not _run_tool(oaknut + ["import", str(ssd_filepath), str(files),
-                               "--meta-format", "inf-trad"], work):
-        return None
-    if boot and not _run_tool(oaknut + ["opt", str(ssd_filepath), "2"], work):
-        return None
+    _run_tool("oaknut-disc", "create", str(ssd_filepath), "--geometry", "40t-ss",
+              "--title", "NS32016", cwd=work)
+    _run_tool("oaknut-disc", "import", str(ssd_filepath), str(files),
+              "--meta-format", "inf-trad", cwd=work)
+    if boot:
+        _run_tool("oaknut-disc", "opt", str(ssd_filepath), "2", cwd=work)
     return ssd_filepath
 
 

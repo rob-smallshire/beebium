@@ -29,7 +29,8 @@ distinct stacks:
   the INTBASE Pandora loads for the program (H'FFE64 on a 1 MB board), not a typed character.
 
 Slow and skipped in CI: each case boots a machine and builds a disc with panasm and oaknut-disc
-(run through uvx); without those tools the test skips. Run with `pytest -m slow`.
+(run through uvx). The test skips if uvx cannot provide those tools, and fails if one of them
+fails. Run with `pytest -m slow`.
 """
 
 import pytest
@@ -50,8 +51,6 @@ def test_entry_sp_from_the_pandora_prompt(tmp_path, record_property):
     R1 = 1 -- the measured hardware record, asserted here now that the launch path is understood."""
     host.need_extension()
     ssd_filepath = host.build_entry_disc(tmp_path)
-    if ssd_filepath is None:
-        host.missing("panasm and oaknut-disc (via uvx) are needed to build the entry-SP disc")
     assert host.disc_file_load_exec(ssd_filepath, "ENTRY") == (ENTRY_ADDRESS, ENTRY_ADDRESS)
     args = ["--fdc", "acorn-1770", "--floppy", f"0:{ssd_filepath}"] + host.tube_args()
     with host.launch(args) as bbc:
@@ -88,8 +87,6 @@ def test_entry_sp_from_a_boot_disc(tmp_path):
     host after stopping it would leave it stopped; run_counterpart resumes both."""
     host.need_extension()
     ssd_filepath = host.build_entry_disc(tmp_path, boot=True)
-    if ssd_filepath is None:
-        host.missing("panasm and oaknut-disc (via uvx) are needed to build the entry-SP disc")
     assert host.disc_file_load_exec(ssd_filepath, "!BOOT") == (ENTRY_ADDRESS, ENTRY_ADDRESS)
     args = ["--fdc", "acorn-1770", "--floppy", f"0:{ssd_filepath}", "--auto-boot"] + host.tube_args()
     with host.launch(args) as bbc:
