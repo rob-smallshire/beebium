@@ -49,16 +49,23 @@ fi
 
 oakdisc() { uvx --python 3.13 --from "oaknut-disc==16.1.0" oaknut-disc "$@"; }
 
+# stat ignores a geometry that comes without a filesystem.
+case "$actual_filepath" in
+    *.ssd | *.dsd) filesystem=acorn-dfs ;;
+    *) filesystem=adfs ;;
+esac
+
 # The rows of the stat report that say how big a disc and its partitions are.
 # The free space is not one: it can depend on how the image was made.
 shape() {
-    oakdisc stat --as tsv ${geometry:+--geometry "$geometry"} "$1" |
+    oakdisc stat --as tsv ${geometry:+--filesystem "$filesystem" --geometry "$geometry"} "$1" |
         sed 's/^# //' | grep -E '^(Size|Geometry|Range)'
 }
 
 status=0
 oakdisc compare --as tsv \
-    ${geometry:+--left-geometry "$geometry" --right-geometry "$geometry"} \
+    ${geometry:+--left-filesystem "$filesystem" --left-geometry "$geometry"} \
+    ${geometry:+--right-filesystem "$filesystem" --right-geometry "$geometry"} \
     "$expected_filepath" "$actual_filepath" || status=$?
 if [ "$status" -eq 0 ]; then
     expected_shape="$(shape "$expected_filepath")"
