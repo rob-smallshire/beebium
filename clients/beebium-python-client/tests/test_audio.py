@@ -18,6 +18,8 @@ The integration tests launch a real server and read the format and a chunk.
 
 from __future__ import annotations
 
+import pytest
+
 from beebium.client._proto import audio_pb2
 from beebium.client.audio import (
     AudioChunk,
@@ -26,6 +28,8 @@ from beebium.client.audio import (
     SourceEncoding,
     _audio_format_from_proto,
 )
+
+pytestmark = pytest.mark.smoke
 
 # --------------------------------------------------------------------------
 # Server-free conversion test

@@ -18,10 +18,12 @@ name: Integration Tests (weekly)
 #   pieb-aun                needs a real PiEconetBridge (native binary or
 #                           Docker recipe) on the runner
 #
-# The servers are built here, from the commit under test, as ci.yml's Linux
-# server job builds them (distribution gRPC, the image's default GCC), without the
-# C++ tests. Each suite finds the variant it needs in build/src/server, so
-# BEEBIUM_SERVER is left unset.
+# The Python client's own suite runs here in full on macOS, arm64 and x86_64:
+# per push, ci.yml runs all of it on Linux but only its smoke tests on macOS.
+#
+# The servers are built here, from the commit under test, as ci.yml's server
+# jobs build them, without the C++ tests. Each scenario suite finds the variant
+# it needs in build/src/server, so BEEBIUM_SERVER is left unset for those.
 
 on:
   schedule:
@@ -131,3 +133,248 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: integration_tests/wfsinit
         run: eval uv run pytest "${PYTEST_ARGS}"
+
+  # The whole Python client suite on macOS. Per push, ci.yml runs only its
+  # smoke tests there. The servers are built as ci.yml's macOS server jobs
+  # build them, from the same vcpkg cache, without the C++ tests.
+  python-client-macos-arm64:
+    name: Python Client Integration Tests (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 360
+
+    env:
+      VCPKG_DEFAULT_TRIPLET: arm64-osx-static
+      # Build the tooling (protoc, grpc_cpp_plugin) with the same static,
+      # release-only triplet as the target. Static libs still run, and sharing
+      # host=target avoids a second, native arm64-osx (debug+release) build of the
+      # whole gRPC/protobuf/abseil stack just to obtain them.
+      VCPKG_DEFAULT_HOST_TRIPLET: arm64-osx-static
+      VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/triplets
+      # Per-platform build parallelism. The GitHub-hosted macOS arm64 runner is
+      # RAM-starved for a static gRPC/protobuf build: several concurrent C++
+      # translation units (and the final static links) push it into swap, which
+      # is slower overall than serialising. Build one target at a time here.
+      # CMAKE_BUILD_PARALLEL_LEVEL is CMake's native parallelism knob; the build
+      # step passes it explicitly to --parallel so the value is unambiguous.
+      CMAKE_BUILD_PARALLEL_LEVEL: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Select Xcode 16
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16'
+
+      - name: Set VCPKG_INSTALLED_DIR
+        run: |
+          echo "VCPKG_INSTALLED_DIR=${{ github.workspace }}/vcpkg_installed" >> "$GITHUB_ENV"
+          # Include the runner image version in the vcpkg cache key. An image bump
+          # changes the toolchain/SDK and thus vcpkg's ABI, so the cached binaries
+          # go stale; without this the (immutable) key never rotates, vcpkg rebuilds
+          # from source every run, and the rebuild can never be saved.
+          echo "IMAGE_VERSION=$ImageVersion" >> "$GITHUB_ENV"
+
+      - name: Cache vcpkg installed packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/vcpkg_installed
+          key: vcpkg-${{ runner.os }}-arm64-static-${{ env.IMAGE_VERSION }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-arm64-static-${{ env.IMAGE_VERSION }}-
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: '77df67cfff9c12ccfdb52284e07c87c75092f723'
+          runVcpkgInstall: true
+          vcpkgJsonGlob: 'vcpkg.json'
+
+      # Retry configure: FetchContent pulls Catch2 and nlohmann_json from
+      # GitHub at configure time, which intermittently 504s. Clean the build
+      # tree and retry rather than failing the whole run on a transient blip.
+      - name: Configure CMake
+        run: |
+          for attempt in 1 2 3; do
+            if cmake -B build \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" \
+                -DVCPKG_INSTALLED_DIR="${VCPKG_INSTALLED_DIR}" \
+                -DVCPKG_OVERLAY_TRIPLETS="${GITHUB_WORKSPACE}/triplets" \
+                -DVCPKG_TARGET_TRIPLET=arm64-osx-static \
+                -DVCPKG_HOST_TRIPLET=arm64-osx-static \
+                -DVCPKG_MANIFEST_INSTALL=OFF \
+                -DBEEBIUM_BUILD_TESTS=OFF \
+                -DBEEBIUM_BUILD_SERVICE=ON \
+                -DBEEBIUM_BUILD_SERVER=ON; then
+              exit 0
+            fi
+            echo "::warning::CMake configure failed (attempt ${attempt}/3); retrying in case the cause was transient (e.g. a FetchContent download). A deterministic failure will surface after the final attempt."
+            rm -rf build
+            sleep $((attempt * 20))
+          done
+          echo "::error::CMake configure failed after 3 attempts"
+          exit 1
+
+      - name: Build servers and extensions
+        run: cmake --build build --parallel "${CMAKE_BUILD_PARALLEL_LEVEL}"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.0.0
+        with:
+          # Pin an exact uv version: setup-uv then skips resolving "latest"
+          # against the astral-sh/versions manifest, the fetch of which failed
+          # transiently and broke a release run.
+          version: "0.12.3"
+
+      - name: Run integration tests
+        working-directory: clients/beebium-python-client
+        env:
+          BEEBIUM_SERVER: ${{ github.workspace }}/build/src/server/beebium-model-b
+          BEEBIUM_ROM_DIR: ${{ github.workspace }}/roms
+        # Runs against the BUILT WHEEL installed into a fresh venv, not the
+        # source tree, so packaging faults (missing data files, entry points)
+        # fail here too. readme/snippets/ runs the README's Usage examples
+        # against a real server so the documented code is proven, not just
+        # regenerated. --durations=0 lists every test's wall-clock time
+        # (slowest first); --timeout=600 fails a hung test after 10 min
+        # rather than stalling the job.
+        run: bash scripts/test-wheel.sh tests/ readme/snippets/ -v --durations=0 --timeout=600
+
+  python-client-macos-x86_64:
+    name: Python Client Integration Tests (macOS x86_64)
+    # Self-hosted Intel macOS runner (see server-macos-x86_64 in ci.yml).
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 360
+
+    env:
+      VCPKG_DEFAULT_TRIPLET: x64-osx-static
+      # host=target: build protoc/grpc_cpp_plugin with the same static, release-only
+      # triplet rather than a second native x64-osx (debug+release) copy of the
+      # gRPC/protobuf/abseil stack. The self-hosted Intel runner is natively x64.
+      VCPKG_DEFAULT_HOST_TRIPLET: x64-osx-static
+      VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/triplets
+      # Per-platform build parallelism (see the macOS arm64 job). The runner has
+      # 12 threads but 16 GiB RAM, and each server main_*.cpp TU takes about
+      # 2 GiB in the compiler, so all 12 at once would swap. 6 builds without.
+      CMAKE_BUILD_PARALLEL_LEVEL: "6"
+      # The interpreter for test-wheel.sh's uv build and uv venv.
+      UV_PYTHON: "3.12"
+
+    steps:
+      # The self-hosted Intel macOS runner has no Homebrew (Homebrew no longer
+      # installs on Intel macOS); its tools (cmake, ninja, protoc, xcodegen,
+      # uv, node, pkg-config) are pre-provisioned under $HOME/tools/bin. Put
+      # that on PATH explicitly rather than relying on the login shell profile.
+      - name: Put the runner's tools on PATH
+        run: echo "$HOME/tools/bin" >> "$GITHUB_PATH"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The self-hosted workspace persists between runs; start clean.
+          clean: true
+
+      # maxim-lobanov/setup-xcode looks for /Applications/Xcode_<version>.app;
+      # the self-hosted runner has /Applications/Xcode.app selected with
+      # xcode-select, so assert its version instead.
+      - name: Check Xcode 16
+        run: |
+          xcodebuild -version
+          xcodebuild -version | head -1 | grep -qE '^Xcode 16\.' || {
+            echo "::error::the self-hosted Intel macOS runner must have Xcode 16 selected"
+            exit 1
+          }
+
+      - name: Set VCPKG_INSTALLED_DIR
+        run: |
+          echo "VCPKG_INSTALLED_DIR=${{ github.workspace }}/vcpkg_installed" >> "$GITHUB_ENV"
+          # Include the runner image version in the vcpkg cache key. An image bump
+          # changes the toolchain/SDK and thus vcpkg's ABI, so the cached binaries
+          # go stale; without this the (immutable) key never rotates, vcpkg rebuilds
+          # from source every run, and the rebuild can never be saved. A
+          # self-hosted runner has no ImageVersion, so its key uses a fixed name.
+          echo "IMAGE_VERSION=${ImageVersion:-selfhosted}" >> "$GITHUB_ENV"
+
+      - name: Cache vcpkg installed packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/vcpkg_installed
+          key: vcpkg-${{ runner.os }}-x64-static-${{ env.IMAGE_VERSION }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-x64-static-${{ env.IMAGE_VERSION }}-
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: '77df67cfff9c12ccfdb52284e07c87c75092f723'
+          runVcpkgInstall: true
+          vcpkgJsonGlob: 'vcpkg.json'
+
+      # Retry configure: FetchContent pulls Catch2 and nlohmann_json from
+      # GitHub at configure time, which intermittently 504s. Clean the build
+      # tree and retry rather than failing the whole run on a transient blip.
+      - name: Configure CMake
+        run: |
+          # A self-hosted workspace persists between runs: configure from scratch.
+          rm -rf build
+          for attempt in 1 2 3; do
+            if cmake -B build \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+                -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" \
+                -DVCPKG_INSTALLED_DIR="${VCPKG_INSTALLED_DIR}" \
+                -DVCPKG_OVERLAY_TRIPLETS="${GITHUB_WORKSPACE}/triplets" \
+                -DVCPKG_TARGET_TRIPLET=x64-osx-static \
+                -DVCPKG_HOST_TRIPLET=x64-osx-static \
+                -DVCPKG_MANIFEST_INSTALL=OFF \
+                -DBEEBIUM_BUILD_TESTS=OFF \
+                -DBEEBIUM_BUILD_SERVICE=ON \
+                -DBEEBIUM_BUILD_SERVER=ON; then
+              exit 0
+            fi
+            echo "::warning::CMake configure failed (attempt ${attempt}/3); retrying in case the cause was transient (e.g. a FetchContent download). A deterministic failure will surface after the final attempt."
+            rm -rf build
+            sleep $((attempt * 20))
+          done
+          echo "::error::CMake configure failed after 3 attempts"
+          exit 1
+
+      - name: Build servers and extensions
+        run: cmake --build build --parallel "${CMAKE_BUILD_PARALLEL_LEVEL}"
+
+      # No actions/setup-python here: its macOS builds install under the
+      # hosted image's /Users/runner tool cache, which a self-hosted Mac does
+      # not have. uv provides the interpreter instead, pinned by UV_PYTHON to
+      # the version the hosted lanes use.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.0.0
+        with:
+          # Pin an exact uv version: setup-uv then skips resolving "latest"
+          # against the astral-sh/versions manifest, the fetch of which failed
+          # transiently and broke a release run.
+          version: "0.12.3"
+
+      - name: Install Python with uv
+        run: uv python install "${UV_PYTHON}"
+
+      - name: Run integration tests
+        working-directory: clients/beebium-python-client
+        env:
+          BEEBIUM_SERVER: ${{ github.workspace }}/build/src/server/beebium-model-b
+          BEEBIUM_ROM_DIR: ${{ github.workspace }}/roms
+        # Runs against the BUILT WHEEL installed into a fresh venv, not the
+        # source tree, so packaging faults (missing data files, entry points)
+        # fail here too. readme/snippets/ runs the README's Usage examples
+        # against a real server so the documented code is proven, not just
+        # regenerated. --durations=0 lists every test's wall-clock time
+        # (slowest first); --timeout=600 fails a hung test after 10 min
+        # rather than stalling the job.
+        run: bash scripts/test-wheel.sh tests/ readme/snippets/ -v --durations=0 --timeout=600

@@ -29,6 +29,8 @@ import beebium.client.client
 from beebium.client import Beebium, ProtocolMismatchError, ServerNotFoundError
 from beebium.client.server import ServerProcess
 
+pytestmark = pytest.mark.smoke
+
 
 @pytest.fixture
 def started_servers(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[ServerProcess]]:

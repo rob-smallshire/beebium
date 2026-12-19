@@ -30,6 +30,8 @@ import pytest
 from beebium.client import Beebium
 from beebium.client.exceptions import ServerNotFoundError
 
+pytestmark = pytest.mark.smoke
+
 pytest.importorskip("zeroconf", reason="discovery needs the zeroconf extra")
 
 from beebium.client.discovery import MachineDiscovery, multicast_loopback_available  # noqa: E402

@@ -24,8 +24,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from beebium.client.pytest_plugin import _find_checkout_roms, _find_checkout_server
 from beebium.client.server import ServerProcess
+
+pytestmark = pytest.mark.smoke
 
 
 def _make_executable(dirpath: Path, name: str) -> Path:

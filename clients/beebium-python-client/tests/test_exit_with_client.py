@@ -32,6 +32,8 @@ import pytest
 
 from beebium.client import Beebium
 
+pytestmark = pytest.mark.smoke
+
 EXIT_TIMEOUT = 15.0
 
 LAUNCHER = textwrap.dedent(

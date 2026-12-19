@@ -37,6 +37,8 @@ from beebium.client.installation import (
 )
 from beebium.client.server import ServerProcess
 
+pytestmark = pytest.mark.smoke
+
 
 def _make_executable(dirpath: Path, name: str) -> Path:
     dirpath.mkdir(parents=True, exist_ok=True)

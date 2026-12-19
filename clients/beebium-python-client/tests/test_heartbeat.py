@@ -31,6 +31,8 @@ import pytest
 
 from beebium.client.system import ServerStatus
 
+pytestmark = pytest.mark.smoke
+
 
 @pytest.mark.timeout(30)
 def test_status_stream_emits_periodic_heartbeat(bbc):

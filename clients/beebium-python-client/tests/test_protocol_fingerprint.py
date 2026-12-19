@@ -27,6 +27,8 @@ from beebium.client import (
     ServerNotFoundError,
 )
 
+pytestmark = pytest.mark.smoke
+
 
 def test_server_reports_matching_fingerprint(bbc: Beebium) -> None:
     """The server reports the same protocol fingerprint the client carries."""

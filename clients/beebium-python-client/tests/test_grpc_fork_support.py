@@ -33,6 +33,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.smoke
+
 VARIABLE = "GRPC_ENABLE_FORK_SUPPORT"
 
 # Every way into the package that can import grpc: the package itself, a

@@ -29,6 +29,8 @@ from beebium.client.system import (
     System,
 )
 
+pytestmark = pytest.mark.smoke
+
 
 class MockProvenanceResponse:
     """Mock provenance from proto."""

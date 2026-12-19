@@ -40,6 +40,8 @@ from beebium.client import Beebium
 from beebium.client.exceptions import ServerNotFoundError
 from beebium.client.server import ServerProcess
 
+pytestmark = pytest.mark.smoke
+
 # Generous enough that a loaded CI runner does not produce a false failure,
 # short enough that a genuine hang (which lasts forever) is still caught.
 SHUTDOWN_TIMEOUT_SECONDS = 15.0

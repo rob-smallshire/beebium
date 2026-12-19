@@ -21,6 +21,8 @@ import pytest
 from beebium.client import Beebium
 from beebium.client.exceptions import ServerNotFoundError
 
+pytestmark = pytest.mark.smoke
+
 
 def test_launch_with_preset_id_has_disc_controller(beebium_server_filepath: Path | None) -> None:
     try:

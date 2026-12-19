@@ -1490,8 +1490,12 @@ jobs:
         # rather than stalling the job.
         run: bash scripts/test-wheel.sh tests/ readme/snippets/ -v --durations=0 --timeout=600
 
+  # The two macOS lanes run only the tests marked smoke: what can differ by
+  # platform (launch, plugins, mDNS, the filesystem, signals and fork) and a
+  # real boot. The whole suite takes the Intel runner 105 minutes, and Linux
+  # runs it on every push; integration-tests.yml runs it on macOS every week.
   python-integration-macos-arm64:
-    name: Python Client Integration Tests (macOS arm64)
+    name: Python Client Smoke Tests (macOS arm64)
     runs-on: macos-15
     needs: server-macos-arm64
 
@@ -1523,22 +1527,16 @@ jobs:
           # transiently and broke a release run.
           version: "0.12.3"
 
-      - name: Run integration tests
+      - name: Run smoke tests
         working-directory: clients/beebium-python-client
         env:
           BEEBIUM_SERVER: ${{ github.workspace }}/build/src/server/beebium-model-b
           BEEBIUM_ROM_DIR: ${{ github.workspace }}/roms
-        # Runs against the BUILT WHEEL installed into a fresh venv, not the
-        # source tree, so packaging faults (missing data files, entry points)
-        # fail here too. readme/snippets/ runs the README's Usage examples
-        # against a real server so the documented code is proven, not just
-        # regenerated. --durations=0 lists every test's wall-clock time
-        # (slowest first); --timeout=600 fails a hung test after 10 min
-        # rather than stalling the job.
-        run: bash scripts/test-wheel.sh tests/ readme/snippets/ -v --durations=0 --timeout=600
+        # Against the built wheel, as the Linux lane runs the whole suite.
+        run: bash scripts/test-wheel.sh tests/ -m smoke -v --durations=0 --timeout=600
 
   python-integration-macos-x86_64:
-    name: Python Client Integration Tests (macOS x86_64)
+    name: Python Client Smoke Tests (macOS x86_64)
     # Self-hosted Intel macOS runner (see server-macos-x86_64).
     runs-on: [self-hosted, macOS, X64]
     needs: server-macos-x86_64
@@ -1587,19 +1585,13 @@ jobs:
       - name: Install Python with uv
         run: uv python install "${UV_PYTHON}"
 
-      - name: Run integration tests
+      - name: Run smoke tests
         working-directory: clients/beebium-python-client
         env:
           BEEBIUM_SERVER: ${{ github.workspace }}/build/src/server/beebium-model-b
           BEEBIUM_ROM_DIR: ${{ github.workspace }}/roms
-        # Runs against the BUILT WHEEL installed into a fresh venv, not the
-        # source tree, so packaging faults (missing data files, entry points)
-        # fail here too. readme/snippets/ runs the README's Usage examples
-        # against a real server so the documented code is proven, not just
-        # regenerated. --durations=0 lists every test's wall-clock time
-        # (slowest first); --timeout=600 fails a hung test after 10 min
-        # rather than stalling the job.
-        run: bash scripts/test-wheel.sh tests/ readme/snippets/ -v --durations=0 --timeout=600
+        # Against the built wheel, as the Linux lane runs the whole suite.
+        run: bash scripts/test-wheel.sh tests/ -m smoke -v --durations=0 --timeout=600
 
   # The Linux client .deb: built, tested and packaged in debian:trixie on both
   # architectures, then smoked in a fresh trixie container. The same workflow

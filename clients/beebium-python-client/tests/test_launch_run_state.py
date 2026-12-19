@@ -23,7 +23,11 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 from beebium.client import Beebium
+
+pytestmark = pytest.mark.smoke
 
 RESET_SEQUENCE_CYCLES = 7
 

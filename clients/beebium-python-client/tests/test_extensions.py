@@ -37,6 +37,8 @@ from beebium.client.extensions import (
     _extension_info_from_proto,
 )
 
+pytestmark = pytest.mark.smoke
+
 
 @pytest.fixture(scope="module")
 def bbc_with_rpc_serial(

@@ -35,6 +35,8 @@ from beebium.client.host import (
     local_host_fingerprint,
 )
 
+pytestmark = pytest.mark.smoke
+
 SHA256_HEX = re.compile(r"\A[0-9a-f]{64}\Z")
 
 

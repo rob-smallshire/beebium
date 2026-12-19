@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import pytest
 
+pytestmark = pytest.mark.smoke
+
 
 @pytest.mark.parametrize(
     ("variant", "flag", "cpu", "clock_hz"),

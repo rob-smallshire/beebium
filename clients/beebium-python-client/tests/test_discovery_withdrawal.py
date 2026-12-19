@@ -23,7 +23,11 @@ from __future__ import annotations
 import threading
 from typing import Any
 
+import pytest
+
 from beebium.client.discovery import SERVICE_TYPE, MachineDiscovery
+
+pytestmark = pytest.mark.smoke
 
 NAME = "Peterhouse"
 FULL_NAME = f"{NAME}.{SERVICE_TYPE}"

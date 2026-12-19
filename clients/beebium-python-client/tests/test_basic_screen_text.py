@@ -29,6 +29,8 @@ from beebium.client.basic import Basic
 from beebium.client.exceptions import ScreenTextUnavailableError
 from beebium.client.video_ula import VideoUlaState
 
+pytestmark = pytest.mark.smoke
+
 MODE_4_CONTROL = 0x88
 TELETEXT_CONTROL = 0x4B
 

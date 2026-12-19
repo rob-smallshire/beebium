@@ -31,6 +31,8 @@ from beebium.client import Beebium
 from beebium.client.exceptions import DebuggerError
 from beebium.client.system import ServerStatus
 
+pytestmark = pytest.mark.smoke
+
 DISC_FILEPATH = Path(__file__).parents[3] / "tests" / "assets" / "discs" / "print_booted.ssd"
 COMMAND = "*RUN !BOOT\r"
 

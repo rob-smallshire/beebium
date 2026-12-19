@@ -21,7 +21,11 @@ from __future__ import annotations
 import os
 import time
 
+import pytest
+
 from beebium.client import Beebium
+
+pytestmark = pytest.mark.smoke
 
 
 def _paced(bbc: Beebium) -> bool:

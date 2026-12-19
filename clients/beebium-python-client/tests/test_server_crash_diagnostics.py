@@ -33,7 +33,10 @@ from beebium.client.exceptions import ServerNotFoundError, ServerStartupError
 from beebium.client.server import ServerProcess
 
 # The crash path is exercised with POSIX signal semantics.
-pytestmark = pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX signal semantics")
+pytestmark = [
+    pytest.mark.smoke,
+    pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX signal semantics"),
+]
 
 
 def _server(mos_filepath, basic_filepath, beebium_server_filepath) -> ServerProcess:

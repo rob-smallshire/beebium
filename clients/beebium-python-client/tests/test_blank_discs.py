@@ -27,6 +27,8 @@ from beebium.client import Beebium
 from beebium.client.disc import DiscError, DiscErrorKind
 from beebium.client.exceptions import ServerNotFoundError
 
+pytestmark = pytest.mark.smoke
+
 EXPECTED_LABELS = [
     "Acorn ADFS L 640K",
     "Acorn ADFS M 320K",

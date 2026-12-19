@@ -32,6 +32,8 @@ from beebium.client import Beebium
 from beebium.client.disc import DiscEventType
 from beebium.client.exceptions import DiscError, ServerNotFoundError
 
+pytestmark = pytest.mark.smoke
+
 # Long enough that the eject cannot complete during a test: the motor has been
 # off since the disc went in, so the usual 500ms is satisfied immediately.
 NEVER_QUIESCENT_MS = 60_000

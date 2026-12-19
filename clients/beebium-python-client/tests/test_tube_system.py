@@ -27,6 +27,8 @@ import pytest
 from beebium.client.exceptions import DebuggerError
 from beebium.client.tube_system import TubeSystem
 
+pytestmark = pytest.mark.smoke
+
 PROGRAM_ADDRESS = 0x2000
 LOOP_DONE = 0x2007
 COUNTER = 0x70

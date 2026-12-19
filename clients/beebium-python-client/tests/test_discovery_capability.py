@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import pytest
 
+pytestmark = pytest.mark.smoke
+
 pytest.importorskip("zeroconf", reason="discovery needs the zeroconf extra")
 
 import beebium.client.discovery as discovery  # noqa: E402

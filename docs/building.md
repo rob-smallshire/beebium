@@ -274,6 +274,31 @@ configure starts from an empty build directory. The build runs at
 - `typescript-client`, `typescript-integration-linux`, `typescript-integration-macos-arm64`, `typescript-integration-macos-x86_64`
 - `python-client`, `python-integration-linux`, `python-integration-windows`, `python-integration-macos-arm64`, `python-integration-macos-x86_64`
 
+### Python client test tiers
+
+The Python client's suite (`clients/beebium-python-client/tests`) takes about
+55 minutes on the Linux runner and 105 on the Intel Mac, so CI runs it in tiers:
+
+| Where | When | What |
+|-------|------|------|
+| Linux | Every push | The whole suite and the README snippets |
+| Windows | Every push | The tests that need no server; the rest skip until [#314](https://github.com/rob-smallshire/beebium/issues/314) is fixed |
+| macOS arm64, macOS x86_64 | Every push | The tests marked `smoke`: about 3 minutes on the Intel Mac |
+| macOS arm64, macOS x86_64 | Weekly | The whole suite and the README snippets |
+
+The `smoke` modules cover what can differ by platform (launching and stopping a
+server, loading plugins, mDNS discovery, the host's filesystem, signals and
+fork) and one real boot. The emulation itself is the same code on every
+platform, and its C++ tests run on each of them on every push. To run the tier:
+
+```bash
+cd clients/beebium-python-client
+uv run python -m pytest tests -m smoke
+```
+
+A test module that covers something new of that kind joins the tier with
+`pytestmark = pytest.mark.smoke`.
+
 ### Weekly integration tests
 
 The scenario suites under `integration_tests/` drive whole machines for minutes
@@ -301,6 +326,9 @@ suite and does not stop the others:
 | `tube-save` | LOAD and SAVE over DFS with and without the Tube |
 | `wfsinit` | The WFSINIT utility with the Tube, SCSI and DFS |
 
+The same workflow runs the whole Python client suite on macOS, in two more jobs,
+`python-client-macos-arm64` and `python-client-macos-x86_64`.
+
 Not run: `comal-soak` and `games-soak` are soak drivers with no tests, and
 `pieb-aun` needs a real PiEconetBridge.
 
@@ -310,7 +338,8 @@ The exception today is `ci.yml`'s `scenario-integration-linux` job, which runs
 Storage round trips (every filing system, controller and image format, checked
 against the image file and across a relaunch) are not among these: they are
 part of the Python client's own tests (`tests/test_storage_round_trip.py`),
-which run on every push.
+which run on Linux on every push and on macOS every week (see
+[Python client test tiers](#python-client-test-tiers)).
 
 ## Deployment
 
