@@ -9,7 +9,7 @@
   "description": "The COMAL programming language, a structured BASIC with procedures and Pascal-like control structures.",
   "keywords": ["COMAL", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

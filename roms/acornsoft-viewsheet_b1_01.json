@@ -9,7 +9,7 @@
   "description": "Acornsoft's ViewSheet spreadsheet, as held in bank 10 of the Master's MOS 3.50 MegaROM.",
   "keywords": ["ViewSheet", "spreadsheet"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": ["master-128"],
   "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set."

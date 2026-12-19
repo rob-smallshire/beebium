@@ -9,7 +9,7 @@
   "description": "Acornsoft's LISP, an interpreter for the list-processing language descended from Owl Computers' Acorn System LISP.",
   "keywords": ["Lisp", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

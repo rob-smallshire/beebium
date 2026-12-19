@@ -9,7 +9,7 @@
   "description": "Acorn's Advanced Network Filing System for the Master on Econet.",
   "keywords": ["ANFS", "Econet", "network", "filing system"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways", "econet": true },
   "models": ["master-128"],
   "notes": "For the Master 128 and the Master Compact; the Compact is added to models when that model exists. Every ANFS needs Econet fitted. Provides no disc filing system."

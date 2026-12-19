@@ -9,7 +9,7 @@
   "description": "The Commstar terminal and file-transfer ROM for the RS423 serial port.",
   "keywords": ["Commstar", "terminal", "serial", "RS423", "communications"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Pace",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

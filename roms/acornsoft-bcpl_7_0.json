@@ -9,7 +9,7 @@
   "description": "The BCPL programming language, a systems language from Cambridge and the ancestor of C; the ROM holds the CINTCODE interpreter, with the compiler and utilities supplied on disc.",
   "keywords": ["BCPL", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft and Richards Computer Products Ltd",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

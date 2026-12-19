@@ -9,7 +9,7 @@
   "description": "The AMPLE Nucleus language ROM for the Hybrid Music 5000 synthesiser, which the Studio 5000 system disc runs on.",
   "keywords": ["AMPLE", "Music 5000", "language"],
   "source": "The ROM image carried on Colin Fraser's Music 5000 System Disk 4 (M5000-4.ssd), as packaging/discs/music5000-parts/PROVENANCE.md records.",
-  "licence": "Redistributed by the decision of Beebium's owner (2026-10-26); the source page offers its images for educational use only. To be confirmed during curation.",
+  "licence": "Copyright Hybrid Technology",
   "requires": { "socket": "sideways", "extension": "hybrid-music-5000" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

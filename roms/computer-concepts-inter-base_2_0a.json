@@ -10,7 +10,7 @@
   "description": "Computer Concepts' programmable database, 64K on a PALPROM: records, indexes, conditions and printed reports, with a programming language of its own for menus and applications. Start it with *IBASE.",
   "keywords": ["database", "Inter-Base", "InterBase", "IBPL"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Computer Concepts InterBase v2.0A [64k]\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Computer Concepts",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

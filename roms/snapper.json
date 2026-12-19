@@ -8,7 +8,7 @@
   "description": "Acornsoft's Snapper as a ROM filing system image: *ROM then *RUN or CHAIN it from the ROMFS.",
   "keywords": ["Snapper", "game", "ROMFS"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

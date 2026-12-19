@@ -10,7 +10,7 @@
   "description": "Makes the Marconi RB2 Tracker Ball, also sold as the Acorn Tracker Ball, act as the keyboard or a joystick, or gives its position to your own programs. It needs the tracker ball in the user port. Type *HELP POINTER for its commands.",
   "keywords": ["trackerball", "tracker ball", "mouse"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways" },
   "models": ["master-128"],
   "notes": "Written for the 65C02: a Model B with it fitted does not start. No pointer block: *POINTER U keeps raw counts, with no fixed relation to the screen, in the ROM's private workspace."

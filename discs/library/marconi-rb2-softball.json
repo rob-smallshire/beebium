@@ -9,7 +9,7 @@
   "description": "The disc for the Marconi RB2 Tracker Ball: utilities that make the ball act as cursor keys or a joystick, or let your own programs read it, the four-colour drawing program Paintball, and an editing demonstration.",
   "keywords": ["trackerball", "tracker ball", "mouse", "Paintball", "drawing"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Marconi Electronic Devices",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

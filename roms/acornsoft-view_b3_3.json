@@ -9,7 +9,7 @@
   "description": "Acornsoft's View word processor, as held in bank 14 of the Master's MOS 3.50 MegaROM.",
   "keywords": ["View", "word processor"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": ["master-128"],
   "notes": "A Master ROM, fitted by the MOS 3.50 preset as part of its MegaROM set."

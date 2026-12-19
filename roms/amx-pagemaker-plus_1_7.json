@@ -18,7 +18,7 @@
   "description": "Tecnation's desktop publishing program for the AMX Mouse, published by Advanced Memory Systems: a pair of sideways ROMs, the program and its support ROM, fitted together and run from the Pagemaker Plus utilities disc.",
   "keywords": ["AMX", "Pagemaker", "desktop publishing", "Tecnation", "mouse"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), images \"AMX Pagemaker Plus v1.7 [ROM 1 of 2] [variant 1]\" and \"AMX Pagemaker Plus v1.7 [ROM 2 of 2] Support ROM v1.7\", both marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

@@ -9,7 +9,7 @@
   "description": "The later operating system for the Master 128: the MOS half of the 128K ROM, whose sideways banks are shipped as separate images.",
   "keywords": ["MOS", "operating system"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "mos" },
   "models": ["master-128"],
   "notes": "For the Master 128."

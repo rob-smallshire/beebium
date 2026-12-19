@@ -9,7 +9,7 @@
   "description": "David Elliot's desktop for the AMX Mouse: Shift-Break switches the pointer on, asks the date and time, and opens a desktop with an icon for each drive, from which the mouse opens a drive's window and starts the Memo, Tele, Diary and other desk programs.",
   "keywords": ["AMX", "mouse", "desktop", "diary", "memo"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

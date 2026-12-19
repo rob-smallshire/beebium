@@ -10,7 +10,7 @@
   "description": "AMX's computer-aided design program for the AMX Mouse, 32K on a PALPROM: shapes, lines and text on a page that zooms. Start it with *DESIGN, the AMX Mouse fitted.",
   "keywords": ["AMX", "CAD", "design", "drawing", "mouse"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"AMX Design v1.00 [32k]\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": { "socket": "sideways", "extension": "amx-mouse" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

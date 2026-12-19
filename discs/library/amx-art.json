@@ -9,7 +9,7 @@
   "description": "The painting disc for the AMX Mouse: Shift-Break switches the pointer on and breaks to a menu of icons, from which the mouse starts the painting program AMX-ART, the character designer Design, or two demonstrations.",
   "keywords": ["AMX", "mouse", "drawing", "painting", "Design"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

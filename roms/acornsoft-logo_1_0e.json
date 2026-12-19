@@ -11,7 +11,7 @@
   "description": "Acornsoft's Logo, the turtle-graphics teaching language, delivered as a pair of sideways ROMs that must be fitted together.",
   "keywords": ["Logo", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

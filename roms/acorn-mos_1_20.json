@@ -9,7 +9,7 @@
   "description": "The operating system of the production Model B.",
   "keywords": ["MOS", "operating system"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "mos" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

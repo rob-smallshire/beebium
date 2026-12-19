@@ -9,7 +9,7 @@
   "description": "The Master 128's Advanced Disc Filing System, bank 13 of the MOS 3.20 ROM.",
   "keywords": ["ADFS", "filing system", "1770"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
   "provides": { "filing_system": "adfs" },
   "models": ["master-128"],

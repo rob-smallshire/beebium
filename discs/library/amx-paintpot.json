@@ -9,7 +9,7 @@
   "description": "Stroke of Genius Software's colouring program for the AMX Mouse: Shift-Break switches the pointer on and breaks to a menu of Paintpot, which fills AMX Art pictures with colour, and Picture-Show; six pictures to colour are on the disc.",
   "keywords": ["AMX", "mouse", "drawing", "colouring", "Picture-Show"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

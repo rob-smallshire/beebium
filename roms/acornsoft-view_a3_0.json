@@ -9,7 +9,7 @@
   "description": "Acornsoft's View word processor for the BBC Model B and B+, the sideways ROM release that preceded the Master's built-in View.",
   "keywords": ["View", "word processor"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

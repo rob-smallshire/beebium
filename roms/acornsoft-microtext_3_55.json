@@ -9,7 +9,7 @@
   "description": "Microtext, the National Physical Laboratory's authoring language for interactive teaching and training material, in its Acornsoft ROM release.",
   "keywords": ["Microtext", "language", "authoring", "training"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Crown Copyright",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

@@ -10,7 +10,7 @@
   "description": "PRES's toolkit for BBC BASIC, 32K on a PALPROM: a full-screen program editor with find and change, and utilities for listing, moving and copying programs. *BE starts the editor; *HELP BE lists the utilities.",
   "keywords": ["BASIC", "editor", "ABE"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Advanced BASIC Editor v1.00\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright PRES",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

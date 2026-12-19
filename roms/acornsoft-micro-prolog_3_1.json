@@ -9,7 +9,7 @@
   "description": "micro-PROLOG, Logic Programming Associates' implementation of the logic programming language, in its Acornsoft ROM release.",
   "keywords": ["Prolog", "micro-PROLOG", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft and Logic Programming Associates",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

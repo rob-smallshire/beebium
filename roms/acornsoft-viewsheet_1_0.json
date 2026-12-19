@@ -9,7 +9,7 @@
   "description": "Acornsoft's ViewSheet spreadsheet for the BBC Model B and B+, the sideways ROM release that preceded the Master's built-in ViewSheet.",
   "keywords": ["ViewSheet", "spreadsheet"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

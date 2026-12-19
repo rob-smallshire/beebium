@@ -9,7 +9,7 @@
   "description": "The Super Art disc for a Master 128 with the AMX Mouse and no AMX ROM fitted, loading its own driver. Its boot file *SRLOADs that driver, Super ROM M3.61, and the Super Art support ROMs into sideways RAM banks W to Z, then asks for Ctrl-Break, *POINTER ON and Ctrl-Break again, after which booting the disc again opens a menu of Super Art, Library and Create.",
   "keywords": ["AMX", "mouse", "drawing", "painting", "Super Art"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

@@ -9,7 +9,7 @@
   "description": "Acorn's Advanced Disc Filing System for a Model B or B+ with the WD1770 controller.",
   "keywords": ["ADFS", "filing system", "1770"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
   "provides": { "filing_system": "adfs" },
   "models": [

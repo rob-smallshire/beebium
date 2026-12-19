@@ -90,7 +90,7 @@ One JSON object per file. Field order is as below by convention.
 | `description` | all | yes | One or two sentences, for a tooltip or a detail pane. What it is, what it is for, anything a user must know ("needs the Music 5000 fitted"). |
 | `keywords` | all | no | Words a search should match that the title does not contain, as plugin manifests have. |
 | `source` | all | yes | Where the image came from, as a sentence: the archive, the person, the dump. Never a private host or path. |
-| `licence` | all | yes | The terms under which it is shipped, as a sentence, on the precedent of the ROMs already shipped. |
+| `licence` | all | yes | Whose copyright it is, and no more: "Copyright Acorn Computers". |
 | `requires` | all | yes (may be `{}`) | What the item needs from the machine, in the owning subsystem's vocabulary; see below. The server evaluates it and reports a reason when it fails. |
 | `provides` | `rom` | no | What the ROM offers to the machine, the mirror of `requires`; see below. Today one key, `filing_system`, which lets a floppy's `requires.filing_system` be matched against the fitted ROMs. |
 | `models` | all | `rom`: yes, non-empty; others: no | Model ids the item is for: the machines a curator would offer it on, drawn from where it works and where it is useful. Not a compatibility claim in either direction; ADFS 1.30 would run on a Master and is listed for the B and B+ only, because the Master has its own. Decisive for ROMs: a ROM is offered only on the models listed, whatever `requires` says, and only when the machine does not already have it. For discs and tapes a restriction on top of `requires`, for the case where readable is not sensible; absent means any model whose hardware passes `requires`. A model left out gives the reason "Not offered on the BBC Master 128." |
@@ -367,7 +367,7 @@ A MOS ROM, converted from `OsRomManifest`:
   "date": "1983",
   "description": "The operating system of the production Model B. The MOS every Model B preset uses.",
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "mos" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",
@@ -389,7 +389,7 @@ A disc filing system, converted from `DfsRomManifest`:
   "version": "2.26",
   "description": "Acorn's disc filing system for the WD1770 controller. Runs on any machine with a 1770, from the Model B to the Master.",
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways", "fdc_chip": "WD1770" },
   "provides": { "filing_system": "dfs" },
   "models": [
@@ -415,7 +415,7 @@ A floppy disc. The model list here is illustrative; curation decides it:
   "description": "The AMPLE Nucleus system disc for the Music 5000.",
   "keywords": ["AMPLE", "Music 5000", "Music 3000"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Hybrid Technology",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",
@@ -438,7 +438,7 @@ A tape:
   "date": "1982",
   "description": "The Welcome programs supplied with the Model B, as a tape.",
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {}
 }
 ```

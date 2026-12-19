@@ -10,7 +10,7 @@
   "description": "PRES's toolkit for BBC BASIC, 32K on a PALPROM, the editor and utilities of the Advanced BASIC Editor with the banks the other way round. *BE starts the editor; *HELP BE lists the utilities.",
   "keywords": ["BASIC", "editor", "ABE"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Advanced BASIC Editor Plus v1.00\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright PRES",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

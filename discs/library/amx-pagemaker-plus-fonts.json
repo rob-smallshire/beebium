@@ -9,7 +9,7 @@
   "description": "This is not the program: AMX Pagemaker Plus itself is the two-ROM set amx-pagemaker-plus_1_7 (version 1.7), and this disc, which does nothing without that set fitted, holds eighteen of its fonts, among them the AMX Art patterns, with a sample page. The character definer on the amx-pagemaker-plus disc lists and loads them when asked for the FONT disc.",
   "keywords": ["AMX", "Pagemaker", "fonts", "Tecnation"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

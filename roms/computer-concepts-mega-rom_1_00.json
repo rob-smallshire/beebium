@@ -9,7 +9,7 @@
   "description": "Computer Concepts' office suite, 128K on a PALPROM: Inter-Word, Inter-Sheet and Inter-Chart in one ROM. Start them with *IWORD, *ISHEET and *ICHART.",
   "keywords": ["MegaROM", "word processor", "spreadsheet", "chart"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Mega ROM v1.00\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Computer Concepts",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

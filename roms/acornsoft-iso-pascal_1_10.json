@@ -11,7 +11,7 @@
   "description": "Acornsoft's ISO Pascal, a compiler and editor for the ISO 7185 standard language, delivered as a pair of sideways ROMs that must be fitted together.",
   "keywords": ["Pascal", "ISO Pascal", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

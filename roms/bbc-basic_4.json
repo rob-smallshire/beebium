@@ -9,7 +9,7 @@
   "description": "The BASIC of the BBC Master 128, as held in bank 12 of the MOS 3.20 ROM. Needs a 65C02.",
   "keywords": ["BASIC", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways" },
   "models": ["master-128"],
   "notes": "A Master ROM: the code needs the 65C02. Bank 12 of the MOS 3.20 set."

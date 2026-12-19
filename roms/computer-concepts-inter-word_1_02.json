@@ -10,7 +10,7 @@
   "description": "Computer Concepts' word processor, 32K on a PALPROM: text formatted on screen as it will print, with printer drivers, preview and spooling. Start it with *IWORD.",
   "keywords": ["word processor", "Inter-Word", "InterWord"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Computer Concepts InterWord v1.02 [32k]\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Computer Concepts",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

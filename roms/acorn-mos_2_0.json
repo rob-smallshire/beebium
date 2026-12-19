@@ -9,7 +9,7 @@
   "description": "The operating system of the Model B+ and B+ 128K.",
   "keywords": ["MOS", "operating system"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "mos" },
   "models": ["model-b-plus", "model-b-plus-128k"],
   "notes": "For the B+ and B+ 128K."

@@ -9,7 +9,7 @@
   "description": "This is not the program: AMX Pagemaker Plus itself is the two-ROM set amx-pagemaker-plus_1_7 (version 1.7), and this disc, which does nothing without that set fitted, holds its utilities, the printer-driver selection, the character definer, the mode converter, the disc initialiser and a font, under their own version number, 1.4, unrelated to the ROMs'. Shift-Break shows the title and credits, then Pagemaker's main menu.",
   "keywords": ["AMX", "Pagemaker", "desktop publishing", "Tecnation", "mouse"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

@@ -9,7 +9,7 @@
   "description": "Unlimited Software's card-index database for the AMX Mouse, by Brian Naylor and David Boyce: Shift-Break switches the pointer on and starts the database, worked from its File, Edit and Process menus.",
   "keywords": ["AMX", "mouse", "database", "card index"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

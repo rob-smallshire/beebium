@@ -10,7 +10,7 @@
   "description": "Watford Electronics' Mode 7 teletext editor, 32K on a PALPROM, with shows and scrolls built from its frames. Start it with *TED.",
   "keywords": ["teletext", "editor", "Mode 7", "TED"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"TED 32K v1.11\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Watford Electronics",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

@@ -10,7 +10,7 @@
   "description": "Watford Electronics' desktop publishing program, 64K on a PALPROM: pages of text and pictures, fonts and printer drivers. Start it with *WEDIT.",
   "keywords": ["desktop publishing", "DTP", "Wapping"],
   "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Wapping Editor v1.30\", marked known good there.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Watford Electronics",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram",

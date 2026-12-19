@@ -9,7 +9,7 @@
   "description": "Acorn's Advanced Network Filing System for a Model B or B+ on Econet.",
   "keywords": ["ANFS", "Econet", "network", "filing system"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways", "econet": true },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

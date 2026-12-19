@@ -9,7 +9,7 @@
   "description": "David and Peter Elliot's Super Art package for the AMX Mouse: Shift-Break switches the pointer on and breaks to an icon menu of Art, a character Design program, Create, Trans, Combine, a picture Library, Mode1-4 and Display; Art is the Super ROM's own painting program, in four colours.",
   "keywords": ["AMX", "mouse", "drawing", "painting", "Super Art"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Advanced Memory Systems",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

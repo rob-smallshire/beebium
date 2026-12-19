@@ -9,7 +9,7 @@
   "description": "The BASIC of the production Model B and the B+.",
   "keywords": ["BASIC", "language"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": { "socket": "sideways" },
   "models": ["model-b", "model-b-romram", "model-b-atpl-sidewise", "model-b-watford-rom-ram", "model-b-integra-b", "model-b-plus", "model-b-plus-128k"],
   "notes": "For the Model B and B+, which every preset fits it on."

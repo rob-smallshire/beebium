@@ -9,7 +9,7 @@
   "description": "Acornsoft's ViewStore database, the third member of the View family alongside View and ViewSheet.",
   "keywords": ["ViewStore", "database"],
   "source": "To be written during curation.",
-  "licence": "To be written during curation.",
+  "licence": "Copyright Acornsoft",
   "requires": { "socket": "sideways" },
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",
