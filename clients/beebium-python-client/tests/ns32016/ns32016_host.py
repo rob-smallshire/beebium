@@ -166,8 +166,8 @@ def build_entry_disc(tmp_dirpath, boot=False):
         shutil.copy(build / "entry.inf", files / "entry.inf")
     ssd_filepath = work / ("entryboot.ssd" if boot else "entry.ssd")
     oaknut = ["uvx", "--from", "oaknut-disc", "oaknut-disc"]
-    if not _run_tool(oaknut + ["create", str(ssd_filepath), "--format", "ssd",
-                               "--tracks", "40", "--title", "NS32016"], work):
+    if not _run_tool(oaknut + ["create", str(ssd_filepath), "--geometry", "40t-ss",
+                               "--title", "NS32016"], work):
         return None
     if not _run_tool(oaknut + ["import", str(ssd_filepath), str(files),
                                "--meta-format", "inf-trad"], work):

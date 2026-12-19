@@ -49,7 +49,7 @@
 #
 # A double-issue Amplinex image carries one issue per side. Each side becomes
 # a fresh SSD created with that side's own DFS title, into which every
-# directory the side's listing shows is copied (side 0 is source.dsd:D.*,
+# directory the side's listing shows is copied (side 0 is source.dsd::0.D.*,
 # side 2 source.dsd::2.D.*); copying $.* alone would take only the root
 # directory's files. The copies lay the files out afresh, so only the sector
 # layout differs from the source side.
@@ -91,8 +91,8 @@ MUSIC_ID="amplinex-music_001-005"
 AMPLE_ROM_FILENAME="hybrid-ample_1_00.rom"
 ANHF_ROM_FILENAME="hybrid-anhf.rom"
 
-# 13.6.1 is the first release addressing a .dsd's second side as ::2.
-OAKNUT_VERSION="13.6.1"
+# A .dsd's sides are ::0 and ::2, and from 16.0.0 a command must name one.
+OAKNUT_VERSION="16.0.1"
 OAKNUT=(uvx --python 3.13
     --from "oaknut-disc==$OAKNUT_VERSION"
     --with "oaknut-adfs==$OAKNUT_VERSION"
@@ -106,6 +106,9 @@ OAKNUT=(uvx --python 3.13
     --with "oaknut-extension==$OAKNUT_VERSION"
     --with "oaknut-file==$OAKNUT_VERSION"
     --with "oaknut-filesystem==$OAKNUT_VERSION"
+    --with "oaknut-hfe==$OAKNUT_VERSION"
+    --with "oaknut-romfs==$OAKNUT_VERSION"
+    --with "oaknut-zip==$OAKNUT_VERSION"
     oaknut-disc)
 
 # Every Amplinex image's file name, in issue order.
@@ -123,18 +126,16 @@ amplinex_filenames() {
     echo "$MUSIC_ID.dsd"
 }
 
-# Copy one side of SOURCE_FILEPATH (SIDE_SPEC "" for side 0, "::2" for side
-# 2) into a fresh single-sided OUT_FILEPATH titled as that side.
+# Copy one side of SOURCE_FILEPATH (SIDE_SPEC "::0" or "::2") into a fresh
+# single-sided OUT_FILEPATH titled as that side.
 split_side() {
     local source_filepath="$1" side_spec="$2" out_filepath="$3"
     local title directory_name
     title="$("${OAKNUT[@]}" title "$source_filepath$side_spec")"
     "${OAKNUT[@]}" create "$out_filepath" --title "$title"
-    local separator=":"
-    [ -n "$side_spec" ] && separator="$side_spec."
     while IFS=$'\t' read -r directory_name type _; do
         [ "$type" = "dir" ] || continue
-        "${OAKNUT[@]}" cp "$source_filepath$separator$directory_name.*" "$out_filepath:$directory_name/"
+        "${OAKNUT[@]}" cp "$source_filepath$side_spec.$directory_name.*" "$out_filepath:$directory_name/"
     done < <("${OAKNUT[@]}" ls "$source_filepath$side_spec")
 }
 
@@ -145,7 +146,7 @@ build_amplinex() {
     for entry in "${SPLIT_ISSUES[@]}"; do
         read -r part first second <<< "$entry"
         rm -f "$out_dirpath/amplinex_$first.ssd" "$out_dirpath/amplinex_$second.ssd"
-        split_side "$PARTS_DIRPATH/$part.dsd" "" "$out_dirpath/amplinex_$first.ssd"
+        split_side "$PARTS_DIRPATH/$part.dsd" "::0" "$out_dirpath/amplinex_$first.ssd"
         split_side "$PARTS_DIRPATH/$part.dsd" "::2" "$out_dirpath/amplinex_$second.ssd"
     done
     for entry in "${WHOLE_ISSUES[@]}"; do

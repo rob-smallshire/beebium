@@ -60,7 +60,7 @@ Its catalogue:
 ### What the build changes
 
 `hybrid-music-5000-system-4.ssd` is `M5000-4.ssd` with two changes, made with
-oaknut-disc 13.6.1 (pinned in the script) so they are reproducible from the
+oaknut-disc 16.0.1 (pinned in the script) so they are reproducible from the
 original:
 
 1. `$.!BOOT` is replaced by a copy of `$.runner` without its `"M4" INSTALL`
