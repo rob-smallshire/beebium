@@ -748,21 +748,22 @@ endif()
 # The Acorn 32016 Second Processor preset: a Model B+ 64K with the NS32016 coprocessor on the Tube
 # -- 6 MHz, 1 MB and Pandora V2.00, all the plugin's own defaults, so --tube-32016 alone configures
 # it -- and a 30 MB hard disc with Panos 1.40 installed. The machine starts at Pandora's prompt with
-# DFS current, as without the disc; *ADFS then *Panos starts Panos. DFS is in its usual slot, 11, and
-# has to be named because naming any slot replaces the default fitting. ADFS is 1.40, the version
-# made for the 32016 (1.30 loses bytes over the Tube), in slot 9, below DFS so that DFS starts. The B+ is the shipped host (the brief of 18 Dec
-# 2026); the plugin also runs on a Model B and a Master 128 by flag.
+# ADFS current and the hard disc mounted, so *Panos starts Panos; *DISC selects DFS for floppies.
+# ADFS is 1.40, the version made for the 32016 (1.30 loses bytes over the Tube). The MOS offers Break
+# to the highest ROM first, so ADFS has to be above DFS: it takes slot 11, the highest that a B+ has a
+# socket for (there is no 12 or 13), and DFS moves from there to slot 9. The B+ is the shipped host
+# (the brief of 18 Dec 2026); the plugin also runs on a Model B and a Master 128 by flag.
 if(TARGET beebium_ext_ns32016_plugin
    AND TARGET beebium_ext_acorn_scsi_plugin
    AND TARGET beebium_ext_scsi_hard_disc_plugin)
     add_plugin_preset(model-b-plus beebium_ext_ns32016_plugin
         "model-b-plus-32016-copro"
         "Model B+, 32016 Copro (6 MHz)" "1985"
-        DESCRIPTION "Model B+ 64K, DFS (slot 11) and ADFS 1.40 (slot 9), Acorn 32016 Second Processor: NS32016 copro (6 MHz, 1 MB) with Pandora, and a 30 MB hard disc with Panos 1.40 (*ADFS, then *Panos)"
+        DESCRIPTION "Model B+ 64K, ADFS 1.40 (slot 11) and DFS (slot 9), Acorn 32016 Second Processor: NS32016 copro (6 MHz, 1 MB) with Pandora, and a 30 MB hard disc with Panos 1.40 (*Panos starts it, *DISC selects DFS)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B+, {coprocessor-cpu} Copro ({coprocessor-clock})"
-        --sideways slot=9:type=rom:image=acorn-adfs_1_40.rom
-        --sideways slot=11:type=rom:image=acorn-dfs_2_26.rom
+        --sideways slot=9:type=rom:image=acorn-dfs_2_26.rom
+        --sideways slot=11:type=rom:image=acorn-adfs_1_40.rom
         --acorn-scsi
         --scsi-hdd scsi-id=0:image=panos-1_40-winchester-30mb.dat:id=disc
         --tube-32016

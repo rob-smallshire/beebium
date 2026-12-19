@@ -193,6 +193,7 @@ def main():
     with ADFS.create_file(image_filepath, cylinders=CYLINDERS, heads=HEADS,
                           sectors_per_track=SECTORS_PER_TRACK, title="Panos 1.40"):
         pass
+    # DFS above ADFS, the reverse of the shipped preset on purpose: the installation starts from floppies.
     machine = ["--acorn-scsi", "--scsi-hdd", f"0:{image_filepath}",
                "--sideways", "slot=11:type=rom:image=acorn-dfs_2_26.rom",
                "--sideways", f"slot=9:type=rom:image={REPO_DIRPATH / 'roms' / 'acorn-adfs_1_40.rom'}",
