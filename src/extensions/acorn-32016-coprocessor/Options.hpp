@@ -43,9 +43,12 @@ struct Options {
     std::string rom;
 
     // Whether an NMI that arrives before a handler's RETT is taken at once, nesting inside it. The
-    // datasheet says it is [D]; there is no hardware evidence either way, and the research peer's
-    // model fits the PROBE5 edges better without nesting. Default to the datasheet behaviour, and
-    // report which setting fits once PROBE5 runs (design 3.4).
+    // datasheet says it is [D], so it is here, provisionally. Nesting also fits PROBE5's transfer
+    // edges best: without it the byte transfers (types 0 and 1) need 2 and 3 us more a byte than on
+    // the board. But that fit rests on the cost of entering an NMI, which has never been timed and
+    // is charged as an UND trap's [G]; with a cheaper entry the bytes might fit without nesting.
+    // Only the hardware can settle it: PROBE8 is to time NMI entry alone, and to see whether a
+    // second NMI is taken before RETT.
     bool nmi_nesting = true;
 
     // Clocks a Tube access costs beyond a RAM access, the same for a read and a write. That a read
