@@ -56,7 +56,7 @@ if [[ "${1:-}" == "--check" ]]; then
     fi
     for template in "${TEMPLATES[@]}"; do
         filename="${template%%|*}"
-        "$COMPARE_FILEPATH" "$COMMITTED_DIRPATH/$filename" "$work_dirpath/$filename" || status=1
+        "$COMPARE_FILEPATH" "$COMMITTED_DIRPATH/$filename" "$work_dirpath/$filename" "${template##*|}" || status=1
     done
     if [[ $status -eq 0 ]]; then
         echo "blank discs reproduce the committed set"
