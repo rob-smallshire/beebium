@@ -9,7 +9,7 @@
   "description": "Disc 1 of the Acorn ARM Evaluation System: Twin, the Two Window Editor, and the two ARM assemblers, AAsm, which produces native code, and ObjAsm, which produces Acorn Object Format for the linker. The README says the files may go in any directory; they also run from the floppy. *TYPE README for it, as the disc's boot option is off.",
   "keywords": ["ARM", "AES", "Evaluation System", "editor", "Twin", "assembler", "AAsm", "ObjAsm"],
   "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
-  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "recording": "mfm",
     "filing_system": "adfs",

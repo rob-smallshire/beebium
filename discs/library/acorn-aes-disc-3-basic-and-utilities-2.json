@@ -9,7 +9,7 @@
   "description": "Disc 3 of the Acorn ARM Evaluation System: ARM BASIC (AB), the DeBug debugger, the floating point emulator (fpe), the linker (link), and the du and rm utilities. They also run from the floppy: type AB for ARM BASIC.",
   "keywords": ["ARM", "AES", "Evaluation System", "BASIC", "debugger", "linker", "floating point", "utilities"],
   "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
-  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "recording": "mfm",
     "filing_system": "adfs",

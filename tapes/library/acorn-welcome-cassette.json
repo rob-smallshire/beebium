@@ -8,7 +8,7 @@
   "description": "The Welcome cassette supplied with the BBC Micro: an introduction, the keyboard, and sixteen short programs from Sketch and Bat'n'Ball to Kingdom and Biorhythms. Type *TAPE, then CHAIN \"\" and play the tape.",
   "keywords": ["Welcome tape", "Intro", "Kingdom", "Bat'n'Ball", "Biorhythms", "Sketch", "Calculator", "Poem", "Music", "Clock"],
   "source": "The Stairway to Hell archive's UEF (Welcome_B.uef, made with MakeUEF 0.3b, gzipped as published).",
-  "licence": "Acorn's tape, as archived by The Stairway to Hell; redistributed by the decision of Beebium's owner (2026-11-29). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {},
   "models": [
     "model-b", "model-b-romram", "model-b-atpl-sidewise",

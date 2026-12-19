@@ -9,7 +9,7 @@
   "description": "Disc 6 of the Acorn ARM Evaluation System: the FORTRAN 77 compiler (front end, code generator and run-time library), its f77 and f77q command programs and command files, the floating point emulator, and a hello-world example. Its README is the guide to setting the compiler up on a Winchester; *TYPE README for it, as the disc's boot option is off.",
   "keywords": ["ARM", "AES", "Evaluation System", "FORTRAN", "FORTRAN 77", "compiler", "language"],
   "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
-  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "recording": "mfm",
     "filing_system": "adfs",

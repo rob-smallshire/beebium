@@ -14,8 +14,8 @@
     "Winchester",
     "hard disc"
   ],
-  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Acorn ADFS v1.40 (patched for 32016 copro) [for BBC Micro]\", marked known good there; by way of the acornaeology project's acorn-adfs collection (https://github.com/acornaeology/acorn-adfs).",
-  "licence": "Acorn's software; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Acorn ADFS v1.40 (patched for 32016 copro) [for BBC Micro]\", marked known good there.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "socket": "sideways"
   },

@@ -9,7 +9,7 @@
   "description": "Disc 2 of the Acorn ARM Evaluation System: twelve library utilities, among them C (command files), COMPARE and COMPX (text and binary comparison), DATE, DECCF and DecObj (chunk and object file decoders), grope (string search), LS (catalogue), M2run (runs Modula-2), MC (multi-column printing), MEMTEST and mergeCF. They also run from the floppy.",
   "keywords": ["ARM", "AES", "Evaluation System", "utilities", "Modula-2", "object file", "memory test"],
   "source": "Pete Turnbull's archive of his own ARM Evaluation System's discs (October 2003, dunnington.u-net.com, archived; Disc 1 completed from Mike Bennett's set because a batch shipped with a track fault in ObjAsm), mirrored at mdfs.net (Mirror/Archive/Acorn/ARMEval) by J.G. Harston; images supplied by Beebium's owner.",
-  "licence": "Acorn's software, out of commerce since 1986; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "recording": "mfm",
     "filing_system": "adfs",

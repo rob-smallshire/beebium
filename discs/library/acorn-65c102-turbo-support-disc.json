@@ -9,7 +9,7 @@
   "description": "The support disc Acorn supplied with the Master Turbo, the 65C102 co-processor board: Hi-BASIC (BASIC IV at &B800) and Hi-EDIT to run in the second processor, and a printer buffer. With the Tube on, *HIbasic and *HIedit from the prompt start them; on a Master, *DISC first, as its ADFS is the filing system at Break. *Buffer installs the printer buffer on a Master; it does nothing on a Model B.",
   "keywords": ["Master Turbo", "65C102", "co-processor", "Hi-BASIC", "Hi-EDIT", "printer buffer", "Tube"],
   "source": "Posted on stardot by MartinB in the thread 'HiBasic and other programs for coprocessors' (post 142455, attachment 23303), July 2016; copied from there by Beebium's owner.",
-  "licence": "Acorn's software; redistributed by the decision of Beebium's owner (2026-12-10). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

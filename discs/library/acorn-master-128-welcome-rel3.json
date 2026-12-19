@@ -8,7 +8,7 @@
   "description": "The Welcome and utilities disc of the BBC Master 128, reconstructed: boot it with Shift+Break for the Utilities Menu. CHAIN \"Welcome80\" converts it to 80-track use, and CHAIN \"Welcome40\" converts it back.",
   "keywords": ["Master 128", "Welcome disc", "Utilities", "ADFS Tutor", "TimPaint", "Database", "Control Panel"],
   "source": "acheton1984's reconstruction of the Master 128 Welcome disc, release 3 (master_welcome_rel3_mw01.adl, SHA-1 as above), posted to the stardot thread \"Anyone Have any Real Master Compact Welcome Discs?\" (post 491395, attachment 120794).",
-  "licence": "Acorn's disc, reconstructed and shared on stardot by acheton1984; redistributed by the decision of Beebium's owner (2026-11-29). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "recording": "mfm",
     "filing_system": "adfs"
