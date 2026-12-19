@@ -176,18 +176,26 @@ public:
         if (is_unlimited()) return;
         std::unique_lock lock(mutex_);
         cv_.wait_for(lock, std::chrono::milliseconds(100),
-                     [this] { return tick_ready_ || !running_; });
+                     [this] { return tick_ready_ || !running_ || is_unlimited(); });
         tick_ready_ = false;
     }
 
     const PacingConfig& config() const { return config_; }
     Duration quantum() const { return quantum_; }
 
-    /// Set the runtime speed multiplier (0.0 = unlimited). Lock-free: a single
-    /// atomic store, observed by the timer and emulation threads on their next
-    /// tick. Callable from any thread (e.g. the gRPC service).
+    /// Set the runtime speed multiplier (0.0 = unlimited). Callable from any
+    /// thread (e.g. the gRPC service). The timer and emulation threads read it
+    /// without a lock on their next tick; the store is made under the mutex so
+    /// that neither misses it on the way into a wait. A change to a finite
+    /// speed restarts the timer thread, and a change to unlimited releases an
+    /// emulation thread waiting for a tick.
     void set_speed_multiplier(double m) {
-        speed_multiplier_.store(m, std::memory_order_relaxed);
+        {
+            std::lock_guard lock(mutex_);
+            speed_multiplier_.store(m, std::memory_order_relaxed);
+        }
+        cv_.notify_all();
+        pause_cv_.notify_all();
     }
 
     double speed_multiplier() const {
@@ -273,7 +281,7 @@ public:
     }
 
     struct TimingStats {
-        uint64_t ticks_executed;
+        uint64_t ticks_executed;     // Timer ticks; none while paused or unlimited
         uint64_t ticks_io_woken;
         double controller_deficit;
         double controller_integral;  // Always 0 (no integral in deficit mode)
@@ -299,23 +307,14 @@ private:
     void timer_loop() {
         set_current_thread_name("pacing-timer");
         while (running_) {
-            // Handle pause
+            // Nothing waits for a tick while paused, or in unlimited mode, where
+            // wait_for_tick() returns at once, so block until something will.
             {
                 std::unique_lock lock(mutex_);
-                pause_cv_.wait(lock, [this] { return !paused_ || !running_; });
+                pause_cv_.wait(lock, [this] {
+                    return !running_ || (!paused_ && !is_unlimited());
+                });
                 if (!running_) break;
-            }
-
-            // Unlimited mode: signal immediately
-            if (is_unlimited()) {
-                {
-                    std::lock_guard lock(mutex_);
-                    tick_ready_ = true;
-                    ++ticks_executed_;
-                }
-                cv_.notify_one();
-                std::this_thread::yield();
-                continue;
             }
 
             // One fixed-duration sleep. Optionally interruptible by I/O.

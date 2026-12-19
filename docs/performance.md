@@ -49,6 +49,10 @@ a window of about five seconds:
   equals the achieved speed. 0.0 means no estimate yet (paused, or the first
   window has not finished).
 
+`ticks_executed` counts the pacing timer's ticks. At an unlimited speed the
+emulation thread does not wait for ticks, so the timer thread blocks and the
+count stands still, as it does while the machine is paused.
+
 The estimate at 1x and the achieved speed at 10x agree to within a few
 percent on the Pi 5 (2.30 and 2.25 for an idle prompt), so the estimate is
 a fair guide when a run at 10x is not practical.

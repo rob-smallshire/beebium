@@ -348,6 +348,69 @@ TEST_CASE("PacingClock does not tick while paused", "[pacing]") {
     clock.stop();
 }
 
+// In unlimited mode the emulation thread does not wait for ticks, so the timer
+// thread blocks rather than making them (#352).
+TEST_CASE("PacingClock does not tick while unlimited", "[pacing]") {
+    PacingConfig config{2'000'000, 500, 0.0};
+    PacingClock clock(config, std::chrono::microseconds(500), PlatformSleep{});
+    clock.start();
+    const auto ticks_in_100_ms = [&clock] {
+        // Let a tick already in flight land before sampling.
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        const uint64_t before = clock.timing_stats().ticks_executed;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        return clock.timing_stats().ticks_executed - before;
+    };
+
+    CHECK(ticks_in_100_ms() == 0);
+    clock.set_speed_multiplier(1.0);
+    CHECK(ticks_in_100_ms() > 0);
+    clock.set_speed_multiplier(0.0);
+    CHECK(ticks_in_100_ms() == 0);
+
+    // A finite speed does not restart a paused clock; resuming does.
+    clock.pause();
+    clock.set_speed_multiplier(1.0);
+    CHECK(ticks_in_100_ms() == 0);
+    clock.resume();
+    CHECK(ticks_in_100_ms() > 0);
+
+    clock.stop();
+}
+
+TEST_CASE("PacingClock going unlimited releases a thread waiting for a tick", "[pacing]") {
+    PacingConfig config{2'000'000, 500, 1.0};
+    PacingClock clock(config, std::chrono::microseconds(500), PlatformSleep{});
+    // Paused, the timer thread makes no ticks.
+    clock.start();
+    clock.pause();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    clock.wait_for_tick();  // consume the tick left over from before the pause
+
+    std::thread speed_setter([&clock] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        clock.set_speed_multiplier(0.0);
+    });
+    const auto before = std::chrono::steady_clock::now();
+    clock.wait_for_tick();
+    const auto waited = std::chrono::steady_clock::now() - before;
+    speed_setter.join();
+    // Without the release it waits for the 100 ms timeout.
+    CHECK(waited < std::chrono::milliseconds(80));
+    clock.stop();
+}
+
+TEST_CASE("PacingClock stop releases an unlimited timer thread promptly", "[pacing]") {
+    PacingConfig config{2'000'000, 500, 0.0};
+    PacingClock clock(config, std::chrono::microseconds(500), PlatformSleep{});
+    clock.start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
+    const auto before = std::chrono::steady_clock::now();
+    clock.stop();
+    CHECK(std::chrono::steady_clock::now() - before < std::chrono::milliseconds(50));
+}
+
 TEST_CASE("PacingClock stop releases a paused timer thread promptly", "[pacing]") {
     PacingConfig config{2'000'000, 500, 1.0};
     PacingClock clock(config, std::chrono::microseconds(500), PlatformSleep{});
