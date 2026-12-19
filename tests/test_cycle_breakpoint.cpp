@@ -22,6 +22,7 @@
 // they would fire spuriously).
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "beebium/Machines.hpp"
 #include "beebium/Cpu6502Descriptor.hpp"
@@ -231,4 +232,43 @@ TEST_CASE("A running CPU pays no per-cycle halted evaluation (#79 cost)",
     CHECK(c.halted_evals == 0);
     CHECK(c.running_evals > 0);
     CHECK(!machine.is_paused());  // target far away: never stopped
+}
+
+// Publishing progress wakes whichever thread consumes the video output, so a
+// breakpoint evaluated at every instruction must not publish each time (#353).
+// The sequence number moves only when the machine publishes, so a callback sees
+// a new value for each publication.
+
+TEST_CASE("A conditional breakpoint that does not fire publishes nothing (#353)",
+          "[cycle][breakpoint]") {
+    ModelB machine;
+    const bool halted = GENERATE(false, true);
+    CAPTURE(halted);
+    if (halted) {
+        plant_and_point(machine, 0x2000, {0x02});  // KIL: jams immediately
+    } else {
+        plant_and_point(machine, 0x2000, {0x4C, 0x00, 0x20});  // JMP &2000
+    }
+    machine.resume();
+    machine.run(20);
+    REQUIRE(static_cast<bool>(M6502_IsHalted(&machine.cpu())) == halted);
+
+    int evaluations = 0;
+    int publications = 0;
+    uint64_t last_sequence = machine.sequence();
+    const uint64_t sequence_before = last_sequence;
+    machine.set_breakpoint_hit_callback([&](const BreakpointEntry&, uint32_t) {
+        ++evaluations;
+        if (machine.sequence() != last_sequence) ++publications;
+        last_sequence = machine.sequence();
+    });
+    machine.set_breakpoint_entries({cycle_budget_bp(~uint64_t{0})});
+    last_sequence = machine.sequence();
+
+    const uint64_t cycles_before = machine.cycle_count();
+    machine.run(30000);
+
+    CHECK(evaluations >= 10000 - 1);
+    CHECK(publications == 0);
+    CHECK(machine.sequence() - sequence_before >= machine.cycle_count() - cycles_before);
 }

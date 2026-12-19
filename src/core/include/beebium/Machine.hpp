@@ -443,6 +443,7 @@ private:
         ++unpublished_steps_;
     }
 
+public:
     // Publish what the machine has done since the last publish: the pixel
     // batches staged in the video output queue (one release store), and the
     // cycles run, added to the sequence number. Called only by the thread
@@ -468,7 +469,6 @@ private:
         unpublished_steps_ = 0;
     }
 
-public:
     // Execute for the given number of cycles, or until paused (e.g., by a
     // breakpoint, a watchpoint or the debugger's Stop).
     //
@@ -525,7 +525,7 @@ public:
                     for (auto& bp : breakpoint_entries_) {
                         if (stepping_over || bp.start > pc) break;  // sorted by start
                         if (bp.matches(pc)) {
-                            publish_progress();
+                            if (!bp.condition) publish_progress();
                             if (on_breakpoint_hit_) on_breakpoint_hit_(bp, pc);
                             if (paused_.load()) { hit_stop = true; break; }
                         }
@@ -547,7 +547,6 @@ public:
                     bool hit_stop = false;
                     for (auto& bp : breakpoint_entries_) {
                         if (bp.start == 0 && bp.end == 0x10000 && bp.condition) {
-                            publish_progress();
                             if (on_breakpoint_hit_)
                                 on_breakpoint_hit_(bp, state_.cpu.opcode_pc.w);
                             if (paused_.load()) { hit_stop = true; break; }
@@ -638,8 +637,10 @@ public:
 
     // Sequence counter (increments on any mutation, for change detection).
     // Emulated cycles are counted after a step(), after a run(), and before
-    // a breakpoint or watchpoint callback a run makes; a read from another
-    // thread while the machine runs sees a value up to one run behind.
+    // an unconditional breakpoint's callback or a watchpoint's; a conditional
+    // breakpoint's callback publishes for itself (set_breakpoint_hit_callback).
+    // A read from another thread while the machine runs sees a value up to one
+    // run behind.
     uint64_t sequence() const { return sequence_.load(); }
 
     // Debug pause/resume for debugger integration.
@@ -853,6 +854,12 @@ public:
         with_emulation_paused([&] { breakpoint_entries_ = std::move(entries); });
     }
 
+    // The callback is made each time a breakpoint's address matches, and it is
+    // the callback that evaluates a condition. An unconditional breakpoint
+    // fires, so the run publishes its progress first. A conditional one may be
+    // evaluated at every instruction and seldom fire, and each publication can
+    // wake the render loop, so the callback calls publish_progress() itself,
+    // once it finds the condition true and before it reports the stop (#353).
     void set_breakpoint_hit_callback(BreakpointHitCallback cb) {
         on_breakpoint_hit_ = std::move(cb);
     }

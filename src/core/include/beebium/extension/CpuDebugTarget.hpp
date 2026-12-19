@@ -166,6 +166,12 @@ public:
     // condition can name on this target: its paging latches and the like (see
     // DebugVariable). Empty for a target with none, as a coprocessor has.
     virtual std::vector<DebugVariable> debug_variables() const { return {}; }
+
+    // Count the cycles run so far in sequence(). A run need not have done so
+    // when it calls back for a conditional breakpoint, so the debugger calls
+    // this, on the thread running the target, before it reports a stop. A
+    // target whose sequence() is always up to date has nothing to do.
+    virtual void publish_progress() {}
 };
 
 }  // namespace beebium

@@ -101,6 +101,7 @@ void DebuggerControlServiceImpl::stop_on_hit(StopHit hit, bool stop_counterpart)
         if (stop_counterpart) signal_counterpart_stop();
         return;
     }
+    machine_.publish_progress();
     std::lock_guard<std::mutex> lock(mutex_);
     halt_reason_ = std::move(hit.halt_reason);
     if (stop_counterpart) signal_counterpart_stop();

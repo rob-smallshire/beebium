@@ -142,6 +142,7 @@ public:
     void set_breakpoint_hit_callback(BreakpointHitCallback cb) override {
         machine_.set_breakpoint_hit_callback(std::move(cb));
     }
+    void publish_progress() override { machine_.publish_progress(); }
 
     // --- Watchpoints ---
     const std::vector<WatchpointEntry>& watchpoint_entries() const override {
