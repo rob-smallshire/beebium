@@ -712,7 +712,22 @@ the Step copy the core-alone profile suggested.
   option proposed in 3.5 and 4.12 was never wired in and is removed: ADFS
   1.40 is the cure. Whether the 1.40 ROM ships with a hard-disc preset is
   Rob's decision. OSGBPB part-sector transfers are untested.
-- **PROBE6**: 376 of 377 identical (test 313 differs; see below).
+- **PROBE6** (build 8DF2FA55): first 376 of 377 identical, test 313 recording
+  a stack pointer equal to test 303's constant cut to 24 bits. The research
+  peer re-read its harness: 303 ran in the same start as 313 (the results
+  file is saved per group, so a crash in 304/305 re-ran 301-303), and the
+  last memory address computed before each test is the saved-SP variable.
+  Hence the rule [I]: a constant as a written destination writes to the last
+  effective address of a data operand in memory, at the operand's size,
+  24-bit; not to SP as earlier inferred. That also explains the 304 and 305
+  hangs (SP becomes A2A2A3, in the ROM area, then 3) and the board's fourth
+  program start. Built as the core option
+  `constant_destination_writes_last_address` (on; pushes, fetches and
+  ADDR-type operands do not update the address, a TOS operand does, a
+  constant with an index still writes nowhere) and run blind against three
+  predictions: 377 of 377 byte-identical, 304/305 still hang, 4 starts
+  recorded. All three held (1bdbfd03). The research findings and the Guide
+  are being corrected; a direct test is on PROBE8's list.
 
 ## 6. Testing conventions for this plugin
 
