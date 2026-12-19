@@ -15,11 +15,7 @@
 # see it: the standard that a rebuilt image must meet to stand for the
 # committed one.
 #
-#   compare-discs.sh EXPECTED_FILEPATH ACTUAL_FILEPATH [GEOMETRY]
-#
-# GEOMETRY is oaknut-disc's name for the discs' geometry, such as 40t-ds. Give
-# it where it is known: oaknut-disc 16.1.0 takes a 40-track double-sided image
-# for an 80-track single-sided one, of the same length, and so misses side 2.
+#   compare-discs.sh EXPECTED_FILEPATH ACTUAL_FILEPATH
 #
 # oaknut-disc's compare command decides what is on them: names, file contents,
 # load and exec addresses, access, dates, titles, boot option and AFS accounts
@@ -37,7 +33,6 @@ set -euo pipefail
 
 expected_filepath="$1"
 actual_filepath="$2"
-geometry="${3:-}"
 name="$(basename "$actual_filepath")"
 
 expected_size="$(wc -c < "$expected_filepath" | tr -d ' ')"
@@ -47,26 +42,14 @@ if [ "$expected_size" -ne "$actual_size" ]; then
     exit 1
 fi
 
-oakdisc() { uvx --python 3.13 --from "oaknut-disc==16.1.0" oaknut-disc "$@"; }
-
-# stat ignores a geometry that comes without a filesystem.
-case "$actual_filepath" in
-    *.ssd | *.dsd) filesystem=acorn-dfs ;;
-    *) filesystem=adfs ;;
-esac
+oakdisc() { uvx --python 3.13 --from "oaknut-disc==16.1.1" oaknut-disc "$@"; }
 
 # The rows of the stat report that say how big a disc and its partitions are.
 # The free space is not one: it can depend on how the image was made.
-shape() {
-    oakdisc stat --as tsv ${geometry:+--filesystem "$filesystem" --geometry "$geometry"} "$1" |
-        sed 's/^# //' | grep -E '^(Size|Geometry|Range)'
-}
+shape() { oakdisc stat --as tsv "$1" | sed 's/^# //' | grep -E '^(Size|Geometry|Range)'; }
 
 status=0
-oakdisc compare --as tsv \
-    ${geometry:+--left-filesystem "$filesystem" --left-geometry "$geometry"} \
-    ${geometry:+--right-filesystem "$filesystem" --right-geometry "$geometry"} \
-    "$expected_filepath" "$actual_filepath" || status=$?
+oakdisc compare --as tsv "$expected_filepath" "$actual_filepath" || status=$?
 if [ "$status" -eq 0 ]; then
     expected_shape="$(shape "$expected_filepath")"
     actual_shape="$(shape "$actual_filepath")"

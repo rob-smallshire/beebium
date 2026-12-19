@@ -46,7 +46,7 @@ CREATED="2026-09-15T00:00:00"   # date of the AFS partition
 
 # Each oaknut package requires the others at its own version, so one pin
 # fixes them all.
-OAKNUT_VERSION="16.1.0"
+OAKNUT_VERSION="16.1.1"
 oakdisc()  { uvx --python 3.13 --from "oaknut-disc==$OAKNUT_VERSION" oaknut-disc "$@"; }
 oakbasic() { uvx --python 3.13 --from "oaknut-basic==$OAKNUT_VERSION" oaknut-basic "$@"; }
 

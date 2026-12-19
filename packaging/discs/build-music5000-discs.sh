@@ -92,7 +92,7 @@ AMPLE_ROM_FILENAME="hybrid-ample_1_00.rom"
 ANHF_ROM_FILENAME="hybrid-anhf.rom"
 
 # A .dsd's sides are ::0 and ::2, and from 16.0.0 a command must name one.
-OAKNUT=(uvx --python 3.13 --from "oaknut-disc==16.1.0" oaknut-disc)
+OAKNUT=(uvx --python 3.13 --from "oaknut-disc==16.1.1" oaknut-disc)
 
 # Every Amplinex image's file name, in issue order.
 amplinex_filenames() {
