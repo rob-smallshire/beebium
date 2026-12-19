@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <beebium/extension/ExtensionArgParser.hpp>
 
@@ -252,6 +253,24 @@ TEST_CASE("unterminated quote in a value is an error", "[extension][arg-parser]"
 // ---------------------------------------------------------------------------
 // Multiple instances (independent parses)
 // ---------------------------------------------------------------------------
+
+TEST_CASE("A Windows drive letter's colon does not split a value", "[extension][arg-parser]") {
+    const std::string image = GENERATE(R"(C:\discs\drive.dat)", "c:/discs/drive.dat");
+    for (const std::string& args : {"0:" + image, "0:image=" + image, "0:" + image + ":id=hdd0"}) {
+        CAPTURE(args);
+        auto result = parse_extension_args("scsi-hdd", args, kScsiHddSchema);
+        REQUIRE(result.ok);
+        CHECK(result.config["scsi-id"] == "0");
+        CHECK(result.config["image"] == image);
+    }
+}
+
+TEST_CASE("A digit before a path is a value of its own, not a drive letter", "[extension][arg-parser]") {
+    auto result = parse_extension_args("scsi-hdd", "0:/discs/drive.dat", kScsiHddSchema);
+    REQUIRE(result.ok);
+    CHECK(result.config["scsi-id"] == "0");
+    CHECK(result.config["image"] == "/discs/drive.dat");
+}
 
 TEST_CASE("two independent parses produce different results", "[extension][arg-parser]") {
     auto r1 = parse_extension_args("scsi-hdd", "0:/drive0.dat", kScsiHddSchema);

@@ -367,9 +367,10 @@ bool looks_like_split_url(std::string_view token) {
 
 // A Windows drive letter is the one unquoted colon we rejoin automatically:
 // split_colon_args tore `map-file=C:\Users\...` into `map-file=C` and
-// `\Users\...`. True when `cur` is a `key=value` whose value is a single ASCII
-// letter (the drive) and `next` begins with a path separator -- the shape a
-// torn `C:\path` or `C:/path` leaves, and nothing else legitimate does. A URL
+// `\Users\...`. True when the value in `cur`, positional or `key=value`, is a
+// single ASCII letter (the drive) and `next` begins with a path separator --
+// the shape a torn `C:\path` or `C:/path` leaves, and nothing else legitimate
+// does. A digit is not a drive, so `0:/path` stays two values. A URL
 // (`scheme://host`) does not match: its scheme is more than one letter, and its
 // continuation begins `//`, which the split-URL guidance above catches instead.
 bool is_drive_letter_split(const std::string& cur, const std::string& next) {
@@ -381,12 +382,10 @@ bool is_drive_letter_split(const std::string& cur, const std::string& next) {
     if (next[0] == '/' && next.size() >= 2 && next[1] == '/') {
         return false;
     }
-    auto eq = cur.find('=');
-    if (eq == std::string::npos) {
-        return false;
-    }
     std::string_view value(cur);
-    value.remove_prefix(eq + 1);
+    if (auto eq = value.find('='); eq != std::string_view::npos) {
+        value.remove_prefix(eq + 1);
+    }
     return value.size() == 1 &&
            ((value[0] >= 'A' && value[0] <= 'Z') ||
             (value[0] >= 'a' && value[0] <= 'z'));
@@ -522,10 +521,11 @@ ParseResult parse_extension_args(
     auto tokens = split_colon_args(arg_string);
 
     // Rejoin a Windows drive letter the split tore off a value: `map-file=C`
-    // followed by `\Users\...` becomes `map-file=C:\Users\...` again. Only this
-    // narrow shape is rejoined; a value with any other embedded colon must be
-    // quoted (and a split URL is surfaced below). Keep absorbing while the rule
-    // still applies, which for a real drive path is a single step.
+    // followed by `\Users\...` becomes `map-file=C:\Users\...` again, and a
+    // positional `C` likewise. Only this narrow shape is rejoined; a value with
+    // any other embedded colon must be quoted (and a split URL is surfaced
+    // below). Keep absorbing while the rule still applies, which for a real
+    // drive path is a single step.
     {
         std::vector<std::string> coalesced;
         coalesced.reserve(tokens.size());
