@@ -18,7 +18,7 @@
     "BASIC 32"
   ],
   "source": "The Panos 1.4 Upgrade Kit archived by VectorEyes in March 2026 (https://archive.org/details/panos-14-upgrade-kit): the kit's HFE image of the original floppy, converted from a Greaseweazle flux capture, decoded to DSD with every sector read. Every file is byte-identical to the one on the B-Em emulator's Pan141.dsd, but for one character: the comment in !Boot says version 1.10/01-01 here and 1.40/01-01 there (compared 2026-12-19).",
-  "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "licence": "Copyright Acorn Computers",
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",

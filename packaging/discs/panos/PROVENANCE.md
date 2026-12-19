@@ -2,9 +2,8 @@
 
 Panos is the operating system Acorn supplied with the 32016 Second Processor.
 Beebium ships it twice: as its seven floppies, in the disc library, and
-installed on a hard disc, in the `model-b-plus-32016-copro` preset. Both are
-redistributed by the decision of Beebium's owner, Robert Smallshire
-(2026-12-19).
+installed on a hard disc, in the `model-b-plus-32016-copro` preset. Panos is
+Copyright Acorn Computers.
 
 ## The floppies
 
