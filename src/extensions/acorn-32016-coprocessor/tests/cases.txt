@@ -172,6 +172,12 @@ fpu: CMPF of a NaN traps, and the flags stay | DOC | CMPF F0, F1 | F0=7FC00000; 
 arithmetic: DEI loses the top bit of a quotient that is too long | INFERRED | DEIW R2, R0 | R2=59A5; R0=929A; R1=BD05 | R0=34EE; R1=FF3C
 arithmetic: DEIB does as well | MEASURED | DEIB R2, R0 | R2=10; R0=21; R1=FF | R0=1; R1=F2
 arithmetic: CHECK above the upper bound subtracts the lower | MEASURED | CHECKD R0, 0(R3), R2 | R3=1000; D@1000=0000000A; D@1004=00000001; R2=14; R0=0 | R0=13; F=1
+arithmetic: CHECKB extends with zeros before it subtracts | MEASURED | CHECKB R0, 0(R3), R2 | R3=1000; B@1000=64; B@1001=9C; R2=C0DE111B; R0=AAAAAAAA; F=1 | R0=FFFFFF7F; F=0
+arithmetic: CHECKW extends with zeros before it subtracts | MEASURED | CHECKW R0, 0(R3), R2 | R3=1000; W@1000=0064; W@1002=FF9C; R2=C0DE001B; R0=AAAAAAAA; F=1 | R0=FFFF007F; F=0
+arithmetic: CHECKD of a negative lower bound | MEASURED | CHECKD R0, 0(R3), R2 | R3=1000; D@1000=00000064; D@1004=FFFFFF9C; R2=1B; R0=AAAAAAAA; F=1 | R0=7F; F=0
+arithmetic: CHECKB of a number and a lower bound below zero | MEASURED | CHECKB R0, 0(R3), R2 | R3=1000; B@1000=FF; B@1001=F6; R2=C0DE11FF; R0=AAAAAAAA; F=1 | R0=9; F=0
+arithmetic: CHECKW of a number and a lower bound below zero | MEASURED | CHECKW R0, 0(R3), R2 | R3=1000; W@1000=FFFF; W@1002=FFF6; R2=C0DEFFFF; R0=AAAAAAAA; F=1 | R0=9; F=0
+arithmetic: CHECKW of a number and a lower bound above zero | MEASURED | CHECKW R0, 0(R3), R2 | R3=1000; W@1000=000A; W@1002=0001; R2=C0DE000A; R0=AAAAAAAA; F=1 | R0=9; F=0
 trap: an MMU instruction in user mode | DOC | LMR PTB0, R0 | PSR=0100 | trap=ILL
 trap: an MMU instruction in supervisor mode | MEASURED | LMR PTB0, R0 | | trap=UND
 trap: MOVSU in user mode | DOC | MOVSUB 0(R1), 0(R2) | PSR=0100 | trap=ILL

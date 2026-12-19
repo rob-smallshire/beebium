@@ -1006,11 +1006,16 @@ struct Cpu::State {
         // Appendix B), and the lower is subtracted even when the number is above the upper (MEASURED: PROBE6
         // edge.checkd.above).
         const int64_t upper = sign_extend(read(bounds, n), n);
-        const int64_t lower = sign_extend(read(bounds + static_cast<uint32_t>(n), n), n);
+        const uint64_t lower_bits = read(bounds + static_cast<uint32_t>(n), n);
+        const int64_t lower = sign_extend(lower_bits, n);
         record.facts.bound = value > upper ? 1 : value < lower ? -1 : 0;
         const int bound = record.facts.bound;
         wait(bound > 0 ? kCheckHighClocks : bound < 0 ? CHECKi_low : CHECKi_inside);
-        core.r[instruction.field] = low32(value - lower);
+        // The bounds are compared as signed numbers, but the index is a 32-bit subtraction of the number and
+        // the lower bound extended with zeros: 27 - (-100) leaves FFFFFF7F as bytes and FFFF007F as words, not
+        // the 0000007F of ISR 5-38 (MEASURED: CONFORM, CONF2 182 and 183; the rule is INFERRED from them).
+        // UNKNOWN: a byte or word that is out of bounds. It is taken to follow the same rule.
+        core.r[instruction.field] = low32(static_cast<int64_t>((values[1] & mask_of(n)) - lower_bits));
         set_flag(psr::F, bound != 0);
     }
 
