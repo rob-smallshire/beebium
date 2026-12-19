@@ -130,6 +130,29 @@ system calls are `SVC` with a call number, listed in panasm's
 On the command line: `--tube-32016 ram=512`, `--tube-32016 rom=/path/to/pandora.rom`.
 In the macOS and Linux apps the same two settings are in New Machine's Tube step.
 
+#### Why four memory sizes
+
+Acorn sold the external co-processor with 1 MB, and before that with 512 KB
+and a sixteen-chip upgrade (the 32016 service manual, page 24). The four
+values of `ram` are nevertheless the board's, not a product list: its RAM is
+two banks of sixteen dynamic RAM chips, and link LK1 selects the address line
+that chooses between the banks, which fixes the chip type as well.
+
+| LK1 | Chips | Bank chosen by | One bank fitted | Two banks fitted |
+|---|---|---|---|---|
+| 64K, as the circuit diagram is drawn | 4164 | A17 | 128 KB | 256 KB |
+| 256K, as Acorn's boards were sold | 41256 | A19 | 512 KB | 1 MB |
+
+Pandora sizes memory at reset by writing patterns in 128 KB steps from
+address 20000 upwards until a step reads back wrong, and the decoding (RAM
+repeats through the bottom 8 MB) must make that probe stop at the right place
+for every configuration the link allows; `tests/board/` checks each of the
+four. Whether a 128 KB or 256 KB board was ever sold is not established: the
+circuit diagram is drawn with 4164s, and a photograph of a quarter-megabyte
+board is known of, nothing more. The Cambridge Workstation's 4 MB board decodes
+A20 to A22 and is a different board, outside this setting (see the design
+discussion, section 4.8).
+
 The remaining switches (NMI nesting, the Tube read penalty, the undriven
 byte, the clock pause, the forgiving Tube, the two Rev. D faults) are
 compile-time defaults in the plugin's `Options.hpp`, each with its evidence
