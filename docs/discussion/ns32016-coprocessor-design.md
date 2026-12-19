@@ -702,7 +702,17 @@ the Step copy the core-alone profile suggested.
   is marked provisional in `Options.hpp`. Only hardware settles it (NMI entry
   alone, and whether a second NMI is taken before RETT): both are on the
   research list for PROBE8.
-- **PROBE6**: running.
+- **ADFS on a hard disc** (Model B+ host, `--acorn-scsi`, one run each):
+  ADFS 1.40 loads and saves whole and part-sector files with no byte wrong;
+  ADFS 1.30 loses bytes on type 1 loads (25 wrong of 55 with nesting on, 50
+  off), on the tail of a mixed load, and hangs on every save (type 6), with
+  the 32016 still waiting for bytes the host believes taken. That agrees
+  with the research prediction from 1.30's loop speeds (type 7 at 10 us is
+  safe, type 1 at 26 us and type 6 at 10 us are too fast). The forgiving-Tube
+  option proposed in 3.5 and 4.12 was never wired in and is removed: ADFS
+  1.40 is the cure. Whether the 1.40 ROM ships with a hard-disc preset is
+  Rob's decision. OSGBPB part-sector transfers are untested.
+- **PROBE6**: 376 of 377 identical (test 313 differs; see below).
 
 ## 6. Testing conventions for this plugin
 

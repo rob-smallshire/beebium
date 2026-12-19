@@ -83,9 +83,11 @@ section 4.3 gives each fallback and its reasoning.
 - **NMI nesting** follows the datasheet (an NMI arriving during a handler is
   taken at once). No hardware evidence decides this; the PROBE5 transfer
   measurements in phase 6 of the programme will say which setting fits.
-- **A forgiving Tube** is available as a build-time option for people whose
-  ADFS hard-disc transfers corrupt as they do on the real board with ADFS
-  1.30; it is off, so the emulation is faithful.
+- **ADFS 1.30 corrupts hard-disc transfers**, as the research predicted from
+  its loop speeds against the board's limits, and under Beebium it does too:
+  short loads come back with bytes wrong and saves hang. ADFS 1.40 is the
+  cure, verified here with no byte wrong; there is no forgiving-Tube option
+  to hide the fault.
 
 ## Using it
 
