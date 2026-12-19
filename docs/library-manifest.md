@@ -124,8 +124,8 @@ new "any of" case appears, the answer is a new key naming what the item
 actually needs, in the machine's vocabulary.
 
 Coprocessor software is the plain `extension` case: the ARM Evaluation
-System discs require `acorn-aes-coprocessor`, and the 32016 language discs
-will require that coprocessor's plugin when it exists. Offering them on a
+System discs require `acorn-aes-coprocessor`, and the Panos discs
+`acorn-32016-coprocessor`. Offering them on a
 machine without the coprocessor would be pointless, so they are hidden
 there. Software that runs in any coprocessor of one CPU family, as
 Hi-BASIC runs in the 65C02 and the 65C102 alike, says

@@ -414,6 +414,12 @@ and identical to the committed images (and, for the Amplinex items, to their
 sidecars' SHA-1s). Plain images, not archives, so a committed image opens in
 `oaknut-disc` as it is.
 
+The 32016 preset's hard disc, `panos-1_40-winchester-30mb.dat`, is the exception:
+it was made once, by `packaging/discs/build-panos-image.py`, which installs Panos
+from its floppies in an emulated machine as a user would. Running that again
+gives the same files with slightly different timestamps, so it has no `--check`;
+`packaging/discs/panos/PROVENANCE.md` records the image and what was checked.
+
 A preset references the disc it carries by its bare filename, which the
 machine copies.
 

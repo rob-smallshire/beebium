@@ -24,7 +24,7 @@ system preset:
 | `master-128-65c102-copro` | Master 128, MOS 3.20 | 65C102 Co-processor, 4 MHz, internal Tube | BASIC IV (bank 12), Hi-BASIC 4.01 (bank 8) |
 | `model-b-disc-aes-copro` | Model B, ADFS 1.30 and 1770 DFS | ARM Evaluation System, ARM1 at 6.67 MHz, 4 MB | BASIC II |
 | `master-128-aes-copro` | Master 128, MOS 3.20 | ARM Evaluation System, external Tube | BASIC IV |
-| `model-b-plus-32016-copro` | Model B+ 64K, integral 1770 DFS | Acorn 32016 Second Processor, NS32016 at 6 MHz, 1 MB, Pandora V2.00 | BASIC II |
+| `model-b-plus-32016-copro` | Model B+ 64K, integral 1770 DFS | Acorn 32016 Second Processor, NS32016 at 6 MHz, 1 MB, Pandora V2.00, with Panos 1.40 on a 30 MB hard disc | BASIC II |
 
 From the command line:
 
@@ -207,10 +207,64 @@ into the 32016 and run. Because the prompt is itself a star and the host's
 command interpreter skips extra stars, `HELLO`, `*HELLO` and `*RUN HELLO` all
 run the same file, and a typed `*HELP` echoes on screen as `**HELP`. With no
 disc in the drive `*CAT` reports `Disc fault 18 at :0 00/00` and returns to
-the prompt. There is no BASIC in the 32016 as shipped: BASIC 32 and the
-other Acorn languages came on Panos discs, which are a later step. On a
+the prompt. BASIC 32 and Acorn's other languages are on the hard disc, with
+Panos (below). On a
 Master 128 host the filing-system line reads `Acorn ADFS`; on a Model B with
 `--tube-32016` and the 1770 DFS the screen is as above.
+
+### Panos on the hard disc
+
+Panos is the operating system Acorn supplied with the 32016, with its editor,
+assembler and linker, FORTRAN 77, ISO Pascal, C and Cambridge LISP. The preset
+has version 1.40 installed on its hard disc. DFS is the filing system at the
+start, so choose ADFS first, then run Panos, which takes a few seconds to start
+and changes the screen to 80 columns:
+
+```
+*ADFS
+*Panos
+
+Panos 1.4 (c) Acorn 1986
+->
+```
+
+The `->` is Panos's prompt. Set the date each time you switch on or press
+Ctrl-Break, because Panos dates the files it writes; use one from the 1980s,
+since it is not known whether Panos copes with dates after 1999. This compiles,
+links and runs the FORTRAN test program that the installation left on the disc:
+
+```
+-> set date 15-oct-86 16:10
+Date set to '1986-10-15 16:10:00.00'
+-> set dir $.PanosTests
+adfs::0.$.PanosTests
+-> f77 fworld
+$ f77fe fworld-f77   -opt +
+Program    WORLD Compiled
+Total workspace used 5480
+$ f77cg fworld-f77 -opt + -aof
+Main program (WORLD): code 70; data 28
+Total code size: 70; data size: 28
+[[[ End of command file 'PanosLib:f77-cmd' ]]]
+-> link fworld f77
+-> fworld
+Hello Fortran world
+STOP
+-> .quit
+Leaving Panos
+*
+```
+
+`help` describes Panos and `cat` catalogues the current directory. The Welcome
+programs are in `$.PanosDemos`. `.quit` goes back to Pandora's prompt, where
+`Bas32` starts BASIC 32 ("BBC Basic IV for 32000").
+
+The hard disc is your machine's own copy. The seven floppies it was installed
+from are in the library, as `panos-1_40-disc-1-startup-and-utilities` to
+`panos-1_40-disc-7-welcome`; to start Panos from a floppy, put disc 1 in drive 0
+and type `*DISC` and then `*Panos`. Use ADFS 1.40, as the preset does, for any
+hard disc with the 32016: ADFS 1.30 is too fast for it and loses data. ADFS 1.40
+has no floppy disc support, so floppies go through DFS.
 
 ### A first program
 

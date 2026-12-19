@@ -17,7 +17,7 @@ Tube itself, the coprocessor contract and the debugger are
 |---|---|
 | Plugin | `acorn-32016-coprocessor`, in `src/extensions/acorn-32016-coprocessor/` |
 | Command-line flag | `--tube-32016` on any model with a Tube (Model B, B+, Master 128) |
-| Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with its integral 1770 DFS, 1 MB and Pandora V2.00 |
+| Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with its integral 1770 DFS, 1 MB and Pandora V2.00, and a 30 MB hard disc with Panos 1.40 installed, through ADFS 1.40 |
 | Processor | NS32016 at 6 MHz (the board's 12 MHz crystal halved), no memory management unit |
 | Floating point | NS32081, on the coprocessor bus, with the Rev. D faults the real chip has |
 | Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default |
@@ -26,9 +26,10 @@ Tube itself, the coprocessor contract and the debugger are
 
 Pandora is the ROM-based kernel. It owns the Tube protocol, loads and runs
 programs the host sends, and gives the `*` prompt; it is what the board does
-before Panos, the disc-based operating system, is loaded. Panos and the
-languages Acorn supplied on disc (BASIC 32, C, Pascal, FORTRAN 77, Lisp) are
-a later step for Beebium; the board as shipped here is Pandora's board.
+before Panos, the disc-based operating system, is loaded. Panos 1.40 and
+the languages Acorn supplied with it (BASIC 32, C, Pascal, FORTRAN 77, Lisp)
+are installed on the preset's hard disc, and their seven floppies are in the
+disc library; `coprocessors-getting-started.md` shows how to start Panos.
 
 ## Fidelity
 
