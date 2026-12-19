@@ -17,6 +17,7 @@
 #include "ScsiTarget.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -70,7 +71,9 @@ private:
     ScsiCommandResult read_sectors(uint32_t lba, uint32_t count);
     ScsiCommandResult write_sectors(uint32_t lba, uint32_t count,
                                     std::span<const uint8_t> data);
-    void set_sense(uint8_t key, uint8_t asc = 0, uint8_t ascq = 0, uint32_t info = 0);
+    // `lba` is the sector the error happened at, where it has one.
+    void set_sense(uint8_t key, uint8_t asc = 0, uint8_t ascq = 0,
+                   std::optional<uint32_t> lba = std::nullopt);
     ScsiCommandResult check_condition();
     ScsiCommandResult good();
 

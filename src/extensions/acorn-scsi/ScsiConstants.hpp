@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace beebium::scsi {
 
@@ -95,6 +96,31 @@ constexpr size_t cdb_length_for_opcode(uint8_t opcode) {
         case 7: return 6;   // 0xE0-0xFF (vendor-specific)
         default: return 6;
     }
+}
+
+// The blocks a command addresses.
+struct BlockRange {
+    uint32_t lba;
+    uint32_t count;
+};
+
+// The blocks of a ten-byte VERIFY command.
+//
+// ADFS sends one from OSWORD &72, whose command block has the six-byte layout:
+// the sector in bytes 1 to 3 and the count in byte 4, where 0 is 256 as for
+// READ(6). It pads that to ten bytes with zeros, so the standard layout's
+// count, in bytes 7 and 8, is 0. A standard command with that count verifies
+// nothing, so the count tells the two layouts apart (#349).
+constexpr BlockRange verify_10_range(std::span<const uint8_t, 10> cdb) {
+    const uint32_t count = (static_cast<uint32_t>(cdb[7]) << 8) | cdb[8];
+    if (count != 0) {
+        return {(static_cast<uint32_t>(cdb[2]) << 24) | (static_cast<uint32_t>(cdb[3]) << 16)
+                    | (static_cast<uint32_t>(cdb[4]) << 8) | cdb[5],
+                count};
+    }
+    return {(static_cast<uint32_t>(cdb[1] & 0x1F) << 16) | (static_cast<uint32_t>(cdb[2]) << 8)
+                | cdb[3],
+            cdb[4] == 0 ? 256u : cdb[4]};
 }
 
 }  // namespace beebium::scsi

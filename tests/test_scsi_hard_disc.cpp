@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <ScsiHardDisc.hpp>
 #include <ScsiConstants.hpp>
 #include <HardDiskImage.hpp>
@@ -253,6 +254,65 @@ TEST_CASE("ScsiHardDisc VERIFY invalid range fails", "[scsi][hard-disc]") {
     uint8_t cdb[] = {OP_VERIFY_10, 0, 0, 0, 0, 0, 0, 0, 100, 0};
     auto result = disc->execute(cdb, {});
     REQUIRE(result.status == STATUS_CHECK_CONDITION);
+}
+
+TEST_CASE("ScsiHardDisc VERIFY checks the sector in the layout ADFS sends (#349)",
+          "[scsi][hard-disc]") {
+    // OSWORD &72 has a six-byte command: the sector in bytes 1 to 3 and the
+    // count in byte 4. ADFS pads a VERIFY to ten bytes with zeros.
+    TempDisc tmp;
+    auto disc = tmp.create_disc();  // 66 sectors
+    struct Case {
+        uint32_t sector;
+        uint8_t count;
+        uint8_t status;
+    };
+    const auto c = GENERATE(Case{0, 1, STATUS_GOOD}, Case{65, 1, STATUS_GOOD},
+                            Case{0, 66, STATUS_GOOD}, Case{66, 1, STATUS_CHECK_CONDITION},
+                            Case{65, 2, STATUS_CHECK_CONDITION},
+                            Case{0x1FFFFF, 1, STATUS_CHECK_CONDITION});
+    CAPTURE(c.sector, c.count);
+    const uint8_t cdb[] = {OP_VERIFY_10,
+                           static_cast<uint8_t>(c.sector >> 16),
+                           static_cast<uint8_t>(c.sector >> 8),
+                           static_cast<uint8_t>(c.sector),
+                           c.count, 0, 0, 0, 0, 0};
+    CHECK(disc->execute(cdb, {}).status == c.status);
+    if (c.status == STATUS_CHECK_CONDITION) {
+        const uint8_t sense_cdb[] = {OP_REQUEST_SENSE, 0, 0, 0, 18, 0};
+        const auto sense = disc->execute(sense_cdb, {});
+        CHECK(sense.data_in[2] == SENSE_ILLEGAL_REQUEST);
+        CHECK(sense.data_in[12] == 0x21);  // logical block address out of range
+    }
+}
+
+TEST_CASE("ScsiHardDisc REQUEST SENSE of length 0 gives the four-byte form (#349)",
+          "[scsi][hard-disc]") {
+    // ADFS asks for its error this way: an error code, with bit 7 set
+    // if it happened at a sector, then the sector.
+    TempDisc tmp;
+    auto disc = tmp.create_disc();  // 66 sectors
+    const uint8_t sense_cdb[] = {OP_REQUEST_SENSE, 0, 0, 0, 0, 0};
+
+    const uint8_t read_cdb[] = {OP_READ_6, 0x1F, 0xFE, 0xFD, 1, 0};
+    REQUIRE(disc->execute(read_cdb, {}).status == STATUS_CHECK_CONDITION);
+    CHECK(disc->execute(sense_cdb, {}).data_in == std::vector<uint8_t>{0xA1, 0x1F, 0xFE, 0xFD});
+    // Reading the sense clears it.
+    CHECK(disc->execute(sense_cdb, {}).data_in == std::vector<uint8_t>{0, 0, 0, 0});
+
+    const uint8_t unknown_cdb[] = {0x1F, 0, 0, 0, 0, 0};
+    REQUIRE(disc->execute(unknown_cdb, {}).status == STATUS_CHECK_CONDITION);
+    CHECK(disc->execute(sense_cdb, {}).data_in == std::vector<uint8_t>{0x20, 0, 0, 0});
+}
+
+TEST_CASE("ScsiHardDisc VERIFY(10) checks the whole range", "[scsi][hard-disc]") {
+    TempDisc tmp;
+    auto disc = tmp.create_disc();  // 66 sectors
+    // From the last 32-bit address, so that the end of the range wraps to 0.
+    const uint8_t wrapping[] = {OP_VERIFY_10, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 2, 0};
+    CHECK(disc->execute(wrapping, {}).status == STATUS_CHECK_CONDITION);
+    const uint8_t last[] = {OP_VERIFY_10, 0, 0, 0, 0, 65, 0, 0, 1, 0};
+    CHECK(disc->execute(last, {}).status == STATUS_GOOD);
 }
 
 TEST_CASE("ScsiHardDisc unsupported command returns ILLEGAL REQUEST", "[scsi][hard-disc]") {

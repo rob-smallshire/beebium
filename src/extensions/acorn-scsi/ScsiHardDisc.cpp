@@ -73,6 +73,19 @@ ScsiCommandResult ScsiHardDisc::handle_request_sense(std::span<const uint8_t> cd
     uint8_t alloc_length = (cdb.size() >= 5) ? cdb[4] : 4;
     ScsiCommandResult result;
     result.status = scsi::STATUS_GOOD;
+    if (alloc_length == 0) {
+        // A length of 0 asks for four bytes, in the form that predates the
+        // extended one: an error code, with bit 7 set if it happened at a
+        // sector, and the sector. ADFS asks this way, and takes no data to
+        // mean no error (#349).
+        const uint8_t key = sense_data_[2];
+        const uint8_t asc = sense_data_[12];
+        const uint8_t valid = sense_data_[0] & 0x80;
+        result.data_in = {static_cast<uint8_t>(valid | (asc != 0 ? asc : key)), sense_data_[4],
+                          sense_data_[5], sense_data_[6]};
+        set_sense(scsi::SENSE_NO_SENSE);
+        return result;
+    }
     result.data_in = sense_data_;
     if (result.data_in.size() > alloc_length) {
         result.data_in.resize(alloc_length);
@@ -254,15 +267,11 @@ ScsiCommandResult ScsiHardDisc::handle_verify_10(std::span<const uint8_t> cdb) {
         set_sense(scsi::SENSE_ILLEGAL_REQUEST);
         return check_condition();
     }
-    uint32_t lba = (static_cast<uint32_t>(cdb[2]) << 24)
-                 | (static_cast<uint32_t>(cdb[3]) << 16)
-                 | (static_cast<uint32_t>(cdb[4]) << 8)
-                 | static_cast<uint32_t>(cdb[5]);
-    uint32_t count = (static_cast<uint32_t>(cdb[7]) << 8) | cdb[8];
-
-    // Verify that the LBA range is valid
-    if (count > 0 && !image_->is_valid_lba(lba + count - 1)) {
-        set_sense(scsi::SENSE_ILLEGAL_REQUEST, 0x21);  // LBA out of range
+    const auto [lba, count] = scsi::verify_10_range(cdb.first<10>());
+    const uint32_t total = image_->total_sectors();
+    if (lba >= total || count > total - lba) {
+        // LBA out of range, reporting the first one that is.
+        set_sense(scsi::SENSE_ILLEGAL_REQUEST, 0x21, 0, std::max(lba, total));
         return check_condition();
     }
     return good();
@@ -303,9 +312,12 @@ ScsiCommandResult ScsiHardDisc::write_sectors(uint32_t lba, uint32_t count,
     return good();
 }
 
-void ScsiHardDisc::set_sense(uint8_t key, uint8_t asc, uint8_t ascq, uint32_t info) {
+void ScsiHardDisc::set_sense(uint8_t key, uint8_t asc, uint8_t ascq,
+                             std::optional<uint32_t> lba) {
+    const uint32_t info = lba.value_or(0);
     sense_data_.resize(18, 0);
-    sense_data_[0] = 0x70;                          // Current errors, fixed format
+    // Current errors, fixed format; bit 7 says the information field is valid.
+    sense_data_[0] = lba ? 0xF0 : 0x70;
     sense_data_[2] = key;                            // Sense key
     sense_data_[3] = static_cast<uint8_t>((info >> 24) & 0xFF);
     sense_data_[4] = static_cast<uint8_t>((info >> 16) & 0xFF);

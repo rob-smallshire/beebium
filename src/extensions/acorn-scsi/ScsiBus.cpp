@@ -579,6 +579,10 @@ void ScsiBus::emit_command(uint8_t target_id, std::span<const uint8_t> cdb) {
               | (static_cast<uint32_t>(cdb[4]) << 8)
               | static_cast<uint32_t>(cdb[5]);
         e.block_count = (static_cast<uint32_t>(cdb[7]) << 8) | cdb[8];
+    } else if (cdb.size() >= 10 && e.opcode == scsi::OP_VERIFY_10) {
+        const auto [lba, count] = scsi::verify_10_range(cdb.first<10>());
+        e.lba = lba;
+        e.block_count = count;
     }
 
     event_buffer_->push(std::move(e));
