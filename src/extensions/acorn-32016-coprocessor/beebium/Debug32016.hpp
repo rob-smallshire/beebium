@@ -54,7 +54,7 @@ public:
     // A step runs one whole instruction or string element, so a cycle step is an instruction step.
     // mid_instruction is true only after a deferred step; finish_instruction completes it.
     void reset() override { tube_.reset(); }
-    // A step reports no watchpoint: the debugger asked for the instruction and is waiting for it.
+    // A step reports the watchpoints its instruction meets, as a run does, but no breakpoint.
     void step() override { step_instruction(); }
     uint64_t step_instruction() override;
     bool mid_instruction() const override { return tube_.cpu().mid_instruction(); }
@@ -99,6 +99,7 @@ private:
     };
 
     void attach_hooks();
+    void report_watch_hits(bool until_paused);
 
     Tube32016& tube_;
     std::function<void(const std::function<void()>&)> quiescer_;

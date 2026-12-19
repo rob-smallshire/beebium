@@ -81,10 +81,9 @@ STORE_LOOP = bytes([
 ])
 
 
-def test_a_write_watchpoint_stops_after_the_store_and_a_step_does_not_report_it():
-    """The stop names the address and the value written, with PC at the next instruction. A step over
-    the store then completes as any step does: the server holds its lock for a step, so a step that
-    reported the watchpoint would never return."""
+def test_a_write_watchpoint_stops_after_the_store_in_a_run_and_in_a_step():
+    """The stop names the address and the value written, with PC at the next instruction. A step of
+    several instructions reports the same and ends at the store."""
     with _at_the_prompt() as (bbc, copro):
         copro.debugger.stop()
         copro.memory.region("ram").bus.write(LOOP_ADDRESS, STORE_LOOP)
@@ -100,10 +99,11 @@ def test_a_write_watchpoint_stops_after_the_store_and_a_step_does_not_report_it(
         assert watchpoint.hit_count == 1
 
         bbc.debugger.ensure_stopped()
-        copro.debugger.step(2)  # the branch, then the store
+        copro.debugger.step(5)  # the branch, then the store, where it ends
+        assert copro.debugger.get_state().halt_reason == "write watchpoint at $3000 = $11"
         assert copro.cpu.registers["PC"] == LOOP_ADDRESS + 6
         [watchpoint] = copro.debugger.list_watchpoints()
-        assert watchpoint.hit_count == 1
+        assert watchpoint.hit_count == 2
 
 
 # Where Pandora V2.00 keeps the line typed at its prompt, on a 1 MB board: found by comparing RAM

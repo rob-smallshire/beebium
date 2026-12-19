@@ -144,14 +144,16 @@ TEST_CASE("32016 watchpoint: fetching the program is not a data access", "[ns320
     CHECK(rig.hits.empty());
 }
 
-TEST_CASE("32016 watchpoint: a step reports nothing, then or later", "[ns32016][debugger][watchpoint]") {
+TEST_CASE("32016 watchpoint: a step reports its accesses once", "[ns32016][debugger][watchpoint]") {
     WatchRig rig;
     rig.watch(kDouble, kDouble + 4, WATCH_WRITE);
     rig.debug.step_instruction();
     CHECK(rig.pc() == kLoadByte);
-    CHECK(rig.hits.empty());
+    // Both bus cycles: the debugger, not the core, decides which of a step's hits stops it.
+    CHECK(rig.hits == std::vector<Hit>{{1, kDouble, 0x11, true}, {1, kDouble + 2, 0x33, true}});
+    rig.hits.clear();
     rig.run();
-    // The stepped store is not reported by the run: it goes round the loop to the next one.
+    // The run does not report the stepped store again: it goes round the loop to the next one.
     CHECK(rig.hits.size() == 1);
     CHECK(rig.pc() == kLoadByte);
     CHECK(rig.debug.peek(kCounter) == 1);

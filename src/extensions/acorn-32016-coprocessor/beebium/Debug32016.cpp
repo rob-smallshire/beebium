@@ -109,12 +109,16 @@ beebium::cpu::SignalStateValue Debug32016::signal_state(size_t index) const {
 }
 
 void Debug32016::finish_instruction() {
-    if (tube_.cpu().mid_instruction()) step_instruction();
+    if (!tube_.cpu().mid_instruction()) return;
+    tube_.step_one();
+    watch_hits_.clear();  // a stop reports no watchpoint (CpuDebugTarget's contract)
 }
 
 uint64_t Debug32016::step_instruction() {
     const uint64_t clocks = tube_.step_one();
-    watch_hits_.clear();
+    // The core is paused for a step already, so a pause says nothing about a hit: report them all,
+    // and the debugger keeps the first that its condition lets stop.
+    if (!tube_.cpu().mid_instruction()) report_watch_hits(/*until_paused=*/false);
     return clocks;
 }
 
@@ -222,11 +226,13 @@ void Debug32016::data_cycle(const ns32k::BusCycle& cycle, uint16_t value) {
 
 // The callback counts the hit, tests any condition and pauses the core. Once one has paused it the
 // rest of the instruction's are dropped, as on the 6502 coprocessors: there is one stop to report.
-void Debug32016::after_instruction() {
+void Debug32016::after_instruction() { report_watch_hits(/*until_paused=*/true); }
+
+void Debug32016::report_watch_hits(bool until_paused) {
     if (watchpoint_hit_) {
         for (const WatchHit& hit : watch_hits_) {
             watchpoint_hit_(watchpoints_[hit.watchpoint], hit.address, hit.value, hit.is_write);
-            if (is_paused()) break;
+            if (until_paused && is_paused()) break;
         }
     }
     watch_hits_.clear();
