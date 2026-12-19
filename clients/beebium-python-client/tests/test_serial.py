@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from beebium.client._proto import serial_pb2
 from beebium.client.serial import Serial
 

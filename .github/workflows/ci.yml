@@ -1492,8 +1492,9 @@ jobs:
 
   # The two macOS lanes run only the tests marked smoke: what can differ by
   # platform (launch, plugins, mDNS, host files, serial ports and printers,
-  # signals and fork) and a real boot. The whole suite takes the Intel runner 105 minutes, and Linux
-  # runs it on every push; integration-tests.yml runs it on macOS every week.
+  # signals and fork) and a real boot. The whole suite takes the Intel runner
+  # 105 minutes, and Linux runs it on every push; integration-tests.yml runs it
+  # on macOS every week.
   python-integration-macos-arm64:
     name: Python Client Smoke Tests (macOS arm64)
     runs-on: macos-15
