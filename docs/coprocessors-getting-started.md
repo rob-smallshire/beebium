@@ -24,7 +24,7 @@ system preset:
 | `master-128-65c102-copro` | Master 128, MOS 3.20 | 65C102 Co-processor, 4 MHz, internal Tube | BASIC IV (bank 12), Hi-BASIC 4.01 (bank 8) |
 | `model-b-disc-aes-copro` | Model B, ADFS 1.30 and 1770 DFS | ARM Evaluation System, ARM1 at 6.67 MHz, 4 MB | BASIC II |
 | `master-128-aes-copro` | Master 128, MOS 3.20 | ARM Evaluation System, external Tube | BASIC IV |
-| `model-b-plus-32016-copro` | Model B+ 64K, integral 1770 DFS | Acorn 32016 Second Processor, NS32016 at 6 MHz, 1 MB, Pandora V2.00, with Panos 1.40 on a 30 MB hard disc | BASIC II |
+| `model-b-plus-32016-copro` | Model B+ 64K, ADFS 1.40 (slot 11) above 1770 DFS 2.26 (slot 9) | Acorn 32016 Second Processor, NS32016 at 6 MHz, 1 MB, Pandora V2.00, with Panos 1.40 on a 30 MB hard disc | BASIC II |
 
 From the command line:
 
@@ -193,7 +193,7 @@ lines and then its prompt:
 ```
 Pandora 32000 V2.00     1024 KB
 
-Acorn 1770 DFS
+Acorn ADFS-32
 
 BASIC
 
@@ -201,27 +201,28 @@ BASIC
 ```
 
 The `*` is Pandora's prompt. Star commands go to the host, so `*HELP`
-lists the host's ROMs (Tube host 2.30, the DFS, SRAM, the OS) and `*CAT`
-catalogues the disc in drive 0; a bare name is a file on that disc, loaded
+lists the host's ROMs (Tube host 2.30, ADFS, the DFS, SRAM, the OS) and `*CAT`
+catalogues the current disc; a bare name is a file on that disc, loaded
 into the 32016 and run. Because the prompt is itself a star and the host's
 command interpreter skips extra stars, `HELLO`, `*HELLO` and `*RUN HELLO` all
-run the same file, and a typed `*HELP` echoes on screen as `**HELP`. With no
-disc in the drive `*CAT` reports `Disc fault 18 at :0 00/00` and returns to
-the prompt. BASIC 32 and Acorn's other languages are on the hard disc, with
-Panos (below). On a
-Master 128 host the filing-system line reads `Acorn ADFS`; on a Model B with
-`--tube-32016` and the 1770 DFS the screen is as above.
+run the same file, and a typed `*HELP` echoes on screen as `**HELP`. The preset
+fits ADFS 1.40 above the DFS, so ADFS is the filing system after any Break and
+the hard disc is the current disc; `*DISC` switches to the DFS and the floppy
+in drive 0, and with no disc there `*CAT` reports `Disc fault 18 at :0 00/00`
+and returns to the prompt. BASIC 32 and Acorn's other languages are on the hard
+disc, with Panos (below). On a Model B with `--tube-32016` and only the 1770
+DFS the filing-system line reads `Acorn 1770 DFS`; on a Master 128 host,
+`Acorn ADFS`.
 
 ### Panos on the hard disc
 
 Panos is the operating system Acorn supplied with the 32016, with its editor,
 assembler and linker, FORTRAN 77, ISO Pascal, C and Cambridge LISP. The preset
-has version 1.40 installed on its hard disc. DFS is the filing system at the
-start, so choose ADFS first, then run Panos, which takes a few seconds to start
-and changes the screen to 80 columns:
+has version 1.40 installed on its hard disc, which is the current disc when
+the machine starts, so run Panos straight from the prompt; it takes a few
+seconds to start and changes the screen to 80 columns:
 
 ```
-*ADFS
 *Panos
 
 Panos 1.4 (c) Acorn 1986
@@ -262,9 +263,10 @@ programs are in `$.PanosDemos`. `.quit` goes back to Pandora's prompt, where
 The hard disc is your machine's own copy. The seven floppies it was installed
 from are in the library, as `panos-1_40-disc-1-startup-and-utilities` to
 `panos-1_40-disc-7-welcome`; to start Panos from a floppy, put disc 1 in drive 0
-and type `*DISC` and then `*Panos`. Use ADFS 1.40, as the preset does, for any
-hard disc with the 32016: ADFS 1.30 is too fast for it and loses data. ADFS 1.40
-has no floppy disc support, so floppies go through DFS.
+and type `*DISC` and then `*Panos`; any Break returns to ADFS and the hard
+disc. Use ADFS 1.40, as the preset does, for any hard disc with the 32016: ADFS
+1.30 is too fast for it and loses data. ADFS 1.40 has no floppy disc support, so
+floppies go through DFS.
 
 ### A first program
 

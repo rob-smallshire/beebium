@@ -17,7 +17,7 @@ Tube itself, the coprocessor contract and the debugger are
 |---|---|
 | Plugin | `acorn-32016-coprocessor`, in `src/extensions/acorn-32016-coprocessor/` |
 | Command-line flag | `--tube-32016` on any model with a Tube (Model B, B+, Master 128) |
-| Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with its integral 1770 DFS, 1 MB and Pandora V2.00, and a 30 MB hard disc with Panos 1.40 installed, through ADFS 1.40 |
+| Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with ADFS 1.40 in slot 11 above its 1770 DFS 2.26 in slot 9 (so the hard disc is current after any Break), 1 MB and Pandora V2.00, and a 30 MB hard disc with Panos 1.40 installed |
 | Processor | NS32016 at 6 MHz (the board's 12 MHz crystal halved), no memory management unit |
 | Floating point | NS32081, on the coprocessor bus, with the Rev. D faults the real chip has |
 | Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default |
