@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "panos-1_40-disc-1-startup-and-utilities.dsd",
+  "sha1": "599a98079e4a0db0f5c7ae6684d0904d666ac51c",
+  "title": "Panos 1.40 Disc 1: Startup and Utilities",
+  "publisher": "Acorn",
+  "version": "1.40",
+  "date": "1986",
+  "description": "Disc 1 of Acorn's Panos 1.40 for the 32016 Second Processor: the start-up disc, with Panos itself, its utilities, the 32000 assembler and BASIC 32. At Pandora's prompt, *DISC then *Panos starts Panos from the floppy. The 32016 preset's hard disc has Panos installed already.",
+  "keywords": [
+    "Panos",
+    "32016",
+    "NS32016",
+    "Second Processor",
+    "Cambridge Co-Processor",
+    "assembler",
+    "BASIC 32"
+  ],
+  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "acorn-32016-coprocessor"
+  },
+  "notes": "Boot option 3: the disc's !Boot selects :0.$ and runs Panos. Started by *DISC then *Panos. Its !Panos, a set-up for installation only, sets a one-drive configuration."
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "panos-1_40-disc-2-system.dsd",
+  "sha1": "2dc97bd81b2581f92b68683ae3103279029eed6b",
+  "title": "Panos 1.40 Disc 2: System",
+  "publisher": "Acorn",
+  "version": "1.40",
+  "date": "1986",
+  "description": "Disc 2 of Acorn's Panos 1.40 for the 32016 Second Processor: the Panos editor, the linker and the Panos library. It is the second disc of the installation on a Winchester.",
+  "keywords": [
+    "Panos",
+    "32016",
+    "NS32016",
+    "Second Processor",
+    "Cambridge Co-Processor",
+    "editor",
+    "linker"
+  ],
+  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "acorn-32016-coprocessor"
+  },
+  "notes": "The second side is empty."
+}

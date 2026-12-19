@@ -527,7 +527,14 @@ TEST_CASE("The shipped floppy sidecars describe their payloads", "[library][bund
                                           "amx-super-art",
                                           "amx-super-art-master",
                                           "hybrid-music-5000-system-4",
-                                          "marconi-rb2-softball"});
+                                          "marconi-rb2-softball",
+                                          "panos-1_40-disc-1-startup-and-utilities",
+                                          "panos-1_40-disc-2-system",
+                                          "panos-1_40-disc-3-fortran-77",
+                                          "panos-1_40-disc-4-iso-pascal",
+                                          "panos-1_40-disc-5-c",
+                                          "panos-1_40-disc-6-cambridge-lisp",
+                                          "panos-1_40-disc-7-welcome"});
     for (const auto& item : items) {
         if (item.id != "hybrid-music-5000-system-4") continue;
         CHECK(item.notes.find("Provisional sidecar written for the first slice; to be curated.") !=

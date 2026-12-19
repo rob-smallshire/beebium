@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "panos-1_40-disc-3-fortran-77.dsd",
+  "sha1": "71426a8fce4a677a7246f9fc4c1a285f8467749e",
+  "title": "Panos 1.40 Disc 3: FORTRAN 77",
+  "publisher": "Acorn",
+  "version": "1.40",
+  "date": "1986",
+  "description": "Disc 3 of Acorn's Panos 1.40 for the 32016 Second Processor: the 32000 FORTRAN 77 compiler and its libraries, with an installation script and a hello-world example.",
+  "keywords": [
+    "Panos",
+    "32016",
+    "NS32016",
+    "Second Processor",
+    "Cambridge Co-Processor",
+    "FORTRAN",
+    "FORTRAN 77",
+    "compiler",
+    "language"
+  ],
+  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "acorn-32016-coprocessor"
+  },
+  "notes": "The installation's own check compiles, links and runs fWorld, which printed \"Hello Fortran world\"."
+}

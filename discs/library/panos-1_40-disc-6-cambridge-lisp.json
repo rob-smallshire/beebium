@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "panos-1_40-disc-6-cambridge-lisp.dsd",
+  "sha1": "f14a3b9ddf7e070aad9c93a0a0466a7c8166ac14",
+  "title": "Panos 1.40 Disc 6: Cambridge LISP",
+  "publisher": "Acorn",
+  "version": "1.40",
+  "date": "1986",
+  "description": "Disc 6 of Acorn's Panos 1.40 for the 32016 Second Processor: Cambridge LISP, with its image files, an installation script and a hello-world example.",
+  "keywords": [
+    "Panos",
+    "32016",
+    "NS32016",
+    "Second Processor",
+    "Cambridge Co-Processor",
+    "LISP",
+    "Cambridge LISP",
+    "language"
+  ],
+  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "acorn-32016-coprocessor"
+  },
+  "notes": "The installation's own check runs vlisp -help only."
+}

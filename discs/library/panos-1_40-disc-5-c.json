@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "panos-1_40-disc-5-c.dsd",
+  "sha1": "b566c3cc6d2618eb704a119e278207e14b85d4e6",
+  "title": "Panos 1.40 Disc 5: C",
+  "publisher": "Acorn",
+  "version": "1.40",
+  "date": "1986",
+  "description": "Disc 5 of Acorn's Panos 1.40 for the 32016 Second Processor: the 32000 C compiler, its library and header files, with an installation script and a hello-world example.",
+  "keywords": [
+    "Panos",
+    "32016",
+    "NS32016",
+    "Second Processor",
+    "Cambridge Co-Processor",
+    "C",
+    "compiler",
+    "language"
+  ],
+  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "acorn-32016-coprocessor"
+  },
+  "notes": "The compiler says \"cc version 1.6\". The installation's own check compiles, links and runs cWorld, which printed \"hello c world\". LLbe and the Pascal library are the same files as on disc 4, so after disc 4 the installer reports that they already exist, and carries on."
+}

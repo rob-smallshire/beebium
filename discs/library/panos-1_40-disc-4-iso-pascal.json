@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "kind": "floppy-disc",
+  "filename": "panos-1_40-disc-4-iso-pascal.dsd",
+  "sha1": "cd8f69bf9c0f691b5ae1093a3e74a2d7cfc7be37",
+  "title": "Panos 1.40 Disc 4: ISO Pascal",
+  "publisher": "Acorn",
+  "version": "1.40",
+  "date": "1986",
+  "description": "Disc 4 of Acorn's Panos 1.40 for the 32016 Second Processor: the 32000 ISO Pascal compiler and its library, with an installation script and a hello-world example.",
+  "keywords": [
+    "Panos",
+    "32016",
+    "NS32016",
+    "Second Processor",
+    "Cambridge Co-Processor",
+    "Pascal",
+    "ISO Pascal",
+    "compiler",
+    "language"
+  ],
+  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "requires": {
+    "recording": "fm",
+    "filing_system": "dfs",
+    "extension": "acorn-32016-coprocessor"
+  },
+  "notes": "The installation's own check compiles, links and runs pWorld, which printed \"Hello Pascal world\"."
+}

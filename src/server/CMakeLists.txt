@@ -31,14 +31,20 @@ set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # packaging/discs/build-music5000-discs.sh. acorn-master-128-welcome-rel3 is
 # a library item only (acheton1984's reconstruction of the Master 128 Welcome
 # disc, as downloaded), and so are marconi-rb2-softball, the AMX Mouse
-# discs, the six ARM Evaluation System discs and the 65C102 support disc;
-# no preset carries them.
+# discs, the six ARM Evaluation System discs, the 65C102 support disc and the
+# seven Panos 1.40 floppies; no preset carries them. panos-1_40-winchester-30mb
+# is the hard disc those seven were installed on, by
+# packaging/discs/build-panos-image.py; the 32016 preset carries it.
 set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4 acorn-master-128-welcome-rel3
     marconi-rb2-softball amx-art amx-super-art amx-paintpot amx-desk amx-database
     amx-super-art-master amx-pagemaker-plus amx-pagemaker-plus-fonts
     acorn-aes-disc-1-twin-and-assemblers acorn-aes-disc-2-utilities-1
     acorn-aes-disc-3-basic-and-utilities-2 acorn-aes-disc-4-cambridge-lisp
-    acorn-aes-disc-5-prolog acorn-aes-disc-6-fortran-77 acorn-65c102-turbo-support-disc)
+    acorn-aes-disc-5-prolog acorn-aes-disc-6-fortran-77 acorn-65c102-turbo-support-disc
+    panos-1_40-disc-1-startup-and-utilities panos-1_40-disc-2-system
+    panos-1_40-disc-3-fortran-77 panos-1_40-disc-4-iso-pascal panos-1_40-disc-5-c
+    panos-1_40-disc-6-cambridge-lisp panos-1_40-disc-7-welcome
+    panos-1_40-winchester-30mb)
 
 # A preset's own library (#321): discs/preset-libraries/<preset id>/, a
 # directory in the built-in library's form (each <id>.json beside its
@@ -739,18 +745,30 @@ if(TARGET beebium_ext_aes_plugin)
         --tube-aes)
 endif()
 
-# The Acorn 32016 Second Processor preset: a Model B+ 64K (integral DFS, so no DFS ROM is named)
-# with the NS32016 coprocessor on the Tube -- 6 MHz, 1 MB and Pandora V2.00, all the plugin's own
-# defaults, so --tube-32016 alone configures it. The B+ is the shipped host (the brief of 18 Dec
+# The Acorn 32016 Second Processor preset: a Model B+ 64K with the NS32016 coprocessor on the Tube
+# -- 6 MHz, 1 MB and Pandora V2.00, all the plugin's own defaults, so --tube-32016 alone configures
+# it -- and a 30 MB hard disc with Panos 1.40 installed. The machine starts at Pandora's prompt with
+# DFS current, as without the disc; *ADFS then *Panos starts Panos. DFS is in its usual slot, 11, and
+# has to be named because naming any slot replaces the default fitting. ADFS is 1.40, the version
+# made for the 32016 (1.30 loses bytes over the Tube), in slot 9, below DFS so that DFS starts. The B+ is the shipped host (the brief of 18 Dec
 # 2026); the plugin also runs on a Model B and a Master 128 by flag.
-if(TARGET beebium_ext_ns32016_plugin)
+if(TARGET beebium_ext_ns32016_plugin
+   AND TARGET beebium_ext_acorn_scsi_plugin
+   AND TARGET beebium_ext_scsi_hard_disc_plugin)
     add_plugin_preset(model-b-plus beebium_ext_ns32016_plugin
         "model-b-plus-32016-copro"
         "Model B+, 32016 Copro (6 MHz)" "1985"
-        DESCRIPTION "Model B+ 64K, integral DFS, Acorn 32016 Second Processor: NS32016 copro (6 MHz, 1 MB) with Pandora"
+        DESCRIPTION "Model B+ 64K, DFS (slot 11) and ADFS 1.40 (slot 9), Acorn 32016 Second Processor: NS32016 copro (6 MHz, 1 MB) with Pandora, and a 30 MB hard disc with Panos 1.40 (*ADFS, then *Panos)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B+, {coprocessor-cpu} Copro ({coprocessor-clock})"
-        --tube-32016)
+        --sideways slot=9:type=rom:image=acorn-adfs_1_40.rom
+        --sideways slot=11:type=rom:image=acorn-dfs_2_26.rom
+        --acorn-scsi
+        --scsi-hdd scsi-id=0:image=panos-1_40-winchester-30mb.dat:id=disc
+        --tube-32016
+        EXTRA_DEPENDS
+            beebium_ext_acorn_scsi_plugin
+            beebium_ext_scsi_hard_disc_plugin)
 endif()
 
 # The Hybrid Music 5000 preset: a B+ 128K with the synthesiser on the 1 MHz
