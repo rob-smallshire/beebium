@@ -58,8 +58,8 @@
 # Help File ROM was saved as &3FFF bytes, one short of its 16 KiB EPROM, so
 # it is padded with one &FF, an erased EPROM byte.
 #
-# oaknut is pinned to exact versions and the ROM images are copied byte for
-# byte. Verify with --check; compare_discs.py says what "the same disc" means.
+# oaknut is pinned to an exact version and the ROM images are copied byte for
+# byte. Verify with --check; compare-discs.sh says what "the same disc" means.
 #
 set -euo pipefail
 
@@ -92,24 +92,7 @@ AMPLE_ROM_FILENAME="hybrid-ample_1_00.rom"
 ANHF_ROM_FILENAME="hybrid-anhf.rom"
 
 # A .dsd's sides are ::0 and ::2, and from 16.0.0 a command must name one.
-OAKNUT_VERSION="16.0.1"
-OAKNUT=(uvx --python 3.13
-    --from "oaknut-disc==$OAKNUT_VERSION"
-    --with "oaknut-adfs==$OAKNUT_VERSION"
-    --with "oaknut-afs==$OAKNUT_VERSION"
-    --with "oaknut-basic==$OAKNUT_VERSION"
-    --with "oaknut-cli==$OAKNUT_VERSION"
-    --with "oaknut-codecs==$OAKNUT_VERSION"
-    --with "oaknut-dfs==$OAKNUT_VERSION"
-    --with "oaknut-discimage==$OAKNUT_VERSION"
-    --with "oaknut-exception==$OAKNUT_VERSION"
-    --with "oaknut-extension==$OAKNUT_VERSION"
-    --with "oaknut-file==$OAKNUT_VERSION"
-    --with "oaknut-filesystem==$OAKNUT_VERSION"
-    --with "oaknut-hfe==$OAKNUT_VERSION"
-    --with "oaknut-romfs==$OAKNUT_VERSION"
-    --with "oaknut-zip==$OAKNUT_VERSION"
-    oaknut-disc)
+OAKNUT=(uvx --python 3.13 --from "oaknut-disc==16.1.0" oaknut-disc)
 
 # Every Amplinex image's file name, in issue order.
 amplinex_filenames() {
@@ -208,10 +191,10 @@ check() {
     trap "rm -rf '$check_dirpath'" EXIT
     build "$check_dirpath" "$check_dirpath" "$check_dirpath"
     local filename rom_filename status=0
-    uv run --script "$HERE_DIRPATH/compare_discs.py" \
+    "$HERE_DIRPATH/compare-discs.sh" \
         "$COMMITTED_DIRPATH/$SYSTEM_ID.ssd" "$check_dirpath/$SYSTEM_ID.ssd" || status=1
     for filename in $(amplinex_filenames); do
-        uv run --script "$HERE_DIRPATH/compare_discs.py" \
+        "$HERE_DIRPATH/compare-discs.sh" \
             "$COMMITTED_PRESET_LIBRARY_DIRPATH/$filename" "$check_dirpath/$filename" || status=1
     done
     for rom_filename in "$AMPLE_ROM_FILENAME" "$ANHF_ROM_FILENAME"; do

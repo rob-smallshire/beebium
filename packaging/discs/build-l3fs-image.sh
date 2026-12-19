@@ -8,7 +8,7 @@
 #   build-l3fs-image.sh [OUT_DIRPATH]   build (default: discs/library/)
 #   build-l3fs-image.sh --check         build into a temporary directory; fail
 #                                       unless the image is the same disc as
-#                                       the committed one (compare_discs.py
+#                                       the committed one (compare-discs.sh
 #                                       says what that means)
 #
 # The parts + this script are the source of truth; the committed image is
@@ -21,20 +21,12 @@
 # Everything else is generated: oaknut's --emplace ships the Library and
 # Library1 trees, and afs init creates the users and the L3DATA volume.
 #
-# DETERMINISM: no date in the image depends on when it was built.
-#   * oaknut stamps "today" into the AFS partition -- its creation date (in
-#     both info sectors) and every file and directory entry -- and has no
-#     option to set any of them directly. Every oaknut command therefore runs
-#     with the calendar frozen (freezegun) at CREATED, and `set-datestamp -r`
-#     then pins every file and directory to EPOCH, a fixed era-appropriate
-#     constant. It cannot reach the partition's creation date, which keeps
-#     CREATED. Both are FIXED constants -- never "now" or a release date --
-#     so a rebuild is the same disc as the committed one across days and
-#     releases. CREATED is the day revision b was first built, and is kept so
-#     that the partition's date does not change from one revision to the
-#     next. The ADFS side is date-free.
-#   * oaknut and its dependencies are pinned to exact versions, so a newer
-#     release cannot change the bytes it writes.
+# DETERMINISM: no date in the image depends on when it was built. The AFS
+# partition is dated CREATED, and every file and directory in it EPOCH. Both
+# are fixed constants, never "now" or a release date. CREATED is the day
+# revision b was first built, and is kept so that the partition's date does
+# not change from one revision to the next. The ADFS side is date-free.
+# oaknut is pinned to an exact version.
 # Verify with `build-l3fs-image.sh --check`.
 #
 # REVISIONS: a revised image has a new name (see deployment.md).
@@ -49,45 +41,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PARTS="$HERE/l3fs-parts"
 COMMITTED_DIRPATH="$HERE/../../discs/library"
 IMAGE_ID="l3fs-v1_26c"          # disc-image revision (FS software stays v1.26)
-EPOCH="1987-01-01T00:00:00"     # FIXED file datestamp -- L3FS v1.26 era; see note above
-CREATED="2026-09-15T00:00:00"   # FIXED "today" for oaknut; see note above
+EPOCH="1987-01-01T00:00:00"     # date of the files and directories -- L3FS v1.26 era
+CREATED="2026-09-15T00:00:00"   # date of the AFS partition
 
-# The tool set, pinned in full. oaknut-disc's dependencies are listed because
-# an unpinned resolve would float to their newest releases.
-OAKNUT=(uvx --python 3.13
-    --from "oaknut-disc==16.0.1"
-    --with "oaknut-adfs==16.0.1"
-    --with "oaknut-afs==16.0.1"
-    --with "oaknut-basic==16.0.1"
-    --with "oaknut-cli==16.0.1"
-    --with "oaknut-codecs==16.0.1"
-    --with "oaknut-dfs==16.0.1"
-    --with "oaknut-discimage==16.0.1"
-    --with "oaknut-exception==16.0.1"
-    --with "oaknut-extension==16.0.1"
-    --with "oaknut-file==16.0.1"
-    --with "oaknut-filesystem==16.0.1"
-    --with "oaknut-hfe==16.0.1"
-    --with "oaknut-romfs==16.0.1"
-    --with "oaknut-zip==16.0.1"
-    --with "freezegun==1.5.5"
-    --with "python-dateutil==2.9.0.post0"
-    python)
-
-# Run an oaknut CLI (disc or basic) in-process with the calendar frozen.
-FROZEN_CLI='
-import sys
-from freezegun import freeze_time
-tool, epoch, args = sys.argv[1], sys.argv[2], sys.argv[3:]
-with freeze_time(epoch):
-    if tool == "disc":
-        from oaknut.disc.cli import cli
-    else:
-        from oaknut.basic.cli import cli
-    cli.main(args=args, prog_name="oaknut-" + tool)
-'
-oakdisc()  { "${OAKNUT[@]}" -c "$FROZEN_CLI" disc  "$CREATED" "$@"; }
-oakbasic() { "${OAKNUT[@]}" -c "$FROZEN_CLI" basic "$CREATED" "$@"; }
+# Each oaknut package requires the others at its own version, so one pin
+# fixes them all.
+OAKNUT_VERSION="16.1.0"
+oakdisc()  { uvx --python 3.13 --from "oaknut-disc==$OAKNUT_VERSION" oaknut-disc "$@"; }
+oakbasic() { uvx --python 3.13 --from "oaknut-basic==$OAKNUT_VERSION" oaknut-basic "$@"; }
 
 build() {
     local out_dirpath="$1"
@@ -120,6 +81,7 @@ build() {
     # 5. The AFS (Level 3) data partition: users + the shipped Library trees.
     oakdisc afs init "$dat" \
         --disc-name L3DATA \
+        --datestamp "$CREATED" \
         --user ChrisC:2MB \
         --user HermannH:2MB \
         --omit-user Welcome \
@@ -130,9 +92,11 @@ build() {
     #     text files so the file server isn't a set of empty homes. Sources
     #     live under l3fs-parts/ as ordinary LF text (reviewable); convert
     #     LF -> CR on the way in, the Acorn text convention that *TYPE expects
-    #     (cf. !BOOT above). Load/exec stay the 0xFFFF "not meaningful"
-    #     sentinel. Each file carries its own note that
-    #     it is fictitious.
+    #     (cf. !BOOT above). Load/exec are the 0xFFFF "not meaningful"
+    #     sentinel, where put would give 0. They have public read so any
+    #     logged-in station can *TYPE them, not just the owner or Syst: the
+    #     memo exchange spans both users' directories. Each file carries its
+    #     own note that it is fictitious.
     local spec dest src
     for spec in \
         "ChrisC.NOTES:ChrisC-NOTES.txt" \
@@ -141,15 +105,13 @@ build() {
         "HermannH.MEMO:HermannH-MEMO.txt"; do
         dest="${spec%%:*}"
         src="${spec##*:}"
-        tr '\n' '\r' < "$PARTS/$src" | oakdisc put "$dat:afs:\$.$dest" - --load 0xFFFF --exec 0xFFFF
-        # Public read so any logged-in station can *TYPE them, not just the
-        # owner or Syst -- the memo exchange spans both users' directories.
-        oakdisc chmod "$dat:afs:\$.$dest" WR/R
+        tr '\n' '\r' < "$PARTS/$src" | oakdisc put "$dat:afs:\$.$dest" - \
+            --load 0xFFFF --exec 0xFFFF --access WR/R
     done
 
-    # 6. Pin the AFS file datestamps to the fixed epoch (see DETERMINISM
-    #    above). This runs AFTER 5b so the user files are pinned too.
-    oakdisc set-datestamp "$dat:afs:\$.*" "$EPOCH" -r
+    # 6. Date the AFS files and directories (see DETERMINISM above). This runs
+    #    AFTER 5b so the user files are dated too.
+    oakdisc set-datestamp "$dat:afs:\$" "$EPOCH" -r
 
     # 7. The image and its descriptor, readable by all, as they ship.
     mkdir -p "$out_dirpath"
@@ -171,7 +133,7 @@ check() {
     trap "rm -rf '$check_dirpath'" EXIT
     build "$check_dirpath"
     cmp "$COMMITTED_DIRPATH/$IMAGE_ID.dsc" "$check_dirpath/$IMAGE_ID.dsc"
-    uv run --script "$HERE/compare_discs.py" \
+    "$HERE/compare-discs.sh" \
         "$COMMITTED_DIRPATH/$IMAGE_ID.dat" "$check_dirpath/$IMAGE_ID.dat"
 }
 

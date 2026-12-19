@@ -11,33 +11,17 @@
 #                                       unless every image is the same disc as
 #                                       the committed one and the set matches
 #
-# What "the same disc" means is in packaging/discs/compare_discs.py. oaknut and
-# its oaknut-* dependencies are pinned to exact versions, and an empty DFS or
-# ADFS disc carries no date.
+# What "the same disc" means is in packaging/discs/compare-discs.sh. oaknut is
+# pinned to an exact version, which fixes all its packages, and an empty DFS
+# or ADFS disc carries no date.
 #
 set -euo pipefail
 
 HERE_DIRPATH="$(cd "$(dirname "$0")" && pwd)"
 COMMITTED_DIRPATH="$HERE_DIRPATH/../discs/blank"
-COMPARE_FILEPATH="$HERE_DIRPATH/../packaging/discs/compare_discs.py"
+COMPARE_FILEPATH="$HERE_DIRPATH/../packaging/discs/compare-discs.sh"
 
-OAKNUT=(uvx --python 3.13
-    --from "oaknut-disc==16.0.1"
-    --with "oaknut-adfs==16.0.1"
-    --with "oaknut-afs==16.0.1"
-    --with "oaknut-basic==16.0.1"
-    --with "oaknut-cli==16.0.1"
-    --with "oaknut-codecs==16.0.1"
-    --with "oaknut-dfs==16.0.1"
-    --with "oaknut-discimage==16.0.1"
-    --with "oaknut-exception==16.0.1"
-    --with "oaknut-extension==16.0.1"
-    --with "oaknut-file==16.0.1"
-    --with "oaknut-filesystem==16.0.1"
-    --with "oaknut-hfe==16.0.1"
-    --with "oaknut-romfs==16.0.1"
-    --with "oaknut-zip==16.0.1"
-    oaknut-disc)
+OAKNUT=(uvx --python 3.13 --from "oaknut-disc==16.1.0" oaknut-disc)
 
 # Each template: its file name, then the geometry oaknut creates it with.
 TEMPLATES=(
@@ -72,7 +56,7 @@ if [[ "${1:-}" == "--check" ]]; then
     fi
     for template in "${TEMPLATES[@]}"; do
         filename="${template%%|*}"
-        uv run --script "$COMPARE_FILEPATH" "$COMMITTED_DIRPATH/$filename" "$work_dirpath/$filename" || status=1
+        "$COMPARE_FILEPATH" "$COMMITTED_DIRPATH/$filename" "$work_dirpath/$filename" || status=1
     done
     if [[ $status -eq 0 ]]; then
         echo "blank discs reproduce the committed set"
