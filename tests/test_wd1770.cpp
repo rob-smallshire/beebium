@@ -725,3 +725,30 @@ TEST_CASE("WD1770 Force Interrupt with no command returns to Type I status",
     auto trace = trace_status_bit_1(rig.fdc, 2 * REVOLUTION_TICKS);
     CHECK(trace.rising_edges >= 1);
 }
+
+TEST_CASE("WD1770 status keeps Motor On through commands given while the motor runs",
+          "[disc][wd1770p]") {
+    constexpr uint8_t MOTOR_ON = WD1770::STATUS_MOTOR_ON;
+    TestRig rig;
+    REQUIRE((rig.fdc.peek(0) & MOTOR_ON) == 0);
+
+    rig.write_command(0x00);  // Restore: starts the motor
+    CHECK((rig.fdc.peek(0) & MOTOR_ON) != 0);
+    rig.run_until_complete();
+    REQUIRE(rig.drive.motor_on());
+    CHECK((rig.fdc.peek(0) & MOTOR_ON) != 0);
+
+    rig.write_sector_reg(42);  // No such sector, so the read ends with an error
+    rig.write_command(0x80);   // Read Sector, the motor still running
+    CHECK((rig.fdc.peek(0) & MOTOR_ON) != 0);
+    rig.run_until_complete(2'000'000);
+    CHECK(rig.fdc.peek(0) == (MOTOR_ON | WD1770::STATUS_RNF));
+
+    rig.write_command(0x00);  // A new command clears the rest; bit 1 is the live index line
+    CHECK((rig.fdc.peek(0) & ~WD1770::STATUS_INDEX) == (MOTOR_ON | WD1770::STATUS_BUSY));
+    rig.run_until_complete();
+
+    for (int i = 0; i < 2'500'000 && rig.drive.motor_on(); ++i) rig.fdc.tick();
+    REQUIRE_FALSE(rig.drive.motor_on());
+    CHECK((rig.fdc.peek(0) & MOTOR_ON) == 0);
+}

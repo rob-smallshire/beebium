@@ -478,7 +478,8 @@ private:
         if (status_ & STATUS_BUSY) return;
 
         current_command_ = cmd;
-        status_ = STATUS_BUSY;
+        // Motor On is the motor's state, not the last command's.
+        status_ = static_cast<uint8_t>(STATUS_BUSY | (status_ & STATUS_MOTOR_ON));
         intrq_ = false;
 
         spin_up();
