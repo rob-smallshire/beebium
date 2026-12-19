@@ -442,8 +442,10 @@ source if the design is to be fresh; it consulted neither.
 
 Settled by the peer the same day: PC, SB, SP0, SP1, FP and INTBASE hold
 24 bits, the top eight permanently zero [D: ISR 2-2 and the NS32016
-datasheet], and for SP measured [M: PROBE6 test 303 wrote H'12345678 to SP
-through `MOVD R0, <constant>`; `SPRD SP` later returned H'00345678]. Rules
+datasheet], and for SP measured [M: PROBE6 test 303's `MOVD R0, <constant>`
+wrote H'12345678 into the harness's saved-SP variable, by the last-address
+rule of 5b; the harness's `LPRD SP` then loaded it and `SPRD SP` in test 313
+returned H'00345678, so the load masked to 24 bits]. Rules
 that follow: `LPRi` discards high bits and zero-fills a short source (so
 Pandora's `LPRB SP, -128` gives H'000080); every write to these registers
 is masked, pushes, pops and `ADJSP` included, so a push from SP = 0 gives
@@ -460,11 +462,13 @@ hardware probe.
 - `CHECKi` above the upper bound reads both bounds and costs 10 internal
   clocks for "high", not one read and 18: National counts both reads for
   every outcome and the one measured loop cannot tell the two apart [I].
-- "A constant as the destination writes SP" is demoted from [M] to a weak
-  [I]: the probe harness restores SP after each test, so the H'345678 seen
-  ten tests later cannot be traced to that write. Kept as an option. The
-  core starts that PROBE6 run with SP forced to match the record, cause
-  unknown.
+- "A constant as the destination writes SP" was first demoted from [M] to a
+  weak [I] (the harness restores SP after each test) and then replaced on
+  19 December by the last-address rule (5b): the constant's value is
+  written to the last effective address of a data operand in memory, which
+  in the harness is the saved-SP variable. The core's PROBE6 replay no
+  longer forces anything: it crashes at 304 and 305 and restarts as the
+  board did, and all 377 records match (ddebeffe).
 - An MMU instruction in user mode with CFG.M clear takes Trap (ILL), not
   UND [D, ambiguous: ISR note 2 before 3.13 overrides note 1]; supervisor
   mode is UND [M]. `MOVSUi`/`MOVUSi` work in supervisor mode and give ILL in
