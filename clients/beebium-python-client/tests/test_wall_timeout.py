@@ -183,3 +183,17 @@ def test_an_expired_deadline_still_reports_a_slow_host(bbc: Beebium) -> None:
             bbc.debugger.run_to_cycle(target, clock_hz=2_000_000, wall_timeout=1.0)
     finally:
         bbc.debugger.ensure_stopped()
+
+
+def test_a_target_past_32_bits_is_not_reached_at_once(bbc: Beebium) -> None:
+    # 2**32 cycles is 36 emulated minutes, so the wait must expire. Cut to its low 32 bits the
+    # target would be 1000, which is already past, and the machine would stop at once.
+    bbc.debugger.ensure_stopped()
+    bbc.debugger.run_to_cycle(
+        bbc.debugger.cycle_count + 2000, clock_hz=2_000_000, wall_timeout=30.0
+    )
+    try:
+        with pytest.raises(DebuggerError, match="slow host"):
+            bbc.debugger.run_to_cycle(2**32 + 1000, clock_hz=2_000_000, wall_timeout=1.0)
+    finally:
+        bbc.debugger.ensure_stopped()

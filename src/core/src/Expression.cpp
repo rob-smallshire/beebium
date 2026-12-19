@@ -183,7 +183,7 @@ struct Parser {
 
     void emit(ExprOp op) { result.ops.push_back(op); }
 
-    void emit_const(uint32_t value) {
+    void emit_const(uint64_t value) {
         result.ops.push_back(ExprOp::PushConst);
         result.constants.push_back(value);
     }
@@ -384,7 +384,7 @@ struct Parser {
         }
 
         (void)start;
-        emit_const(static_cast<uint32_t>(value));
+        emit_const(value);
     }
 };
 

@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <variant>
 
 using namespace beebium;
@@ -254,6 +255,23 @@ TEST_CASE("Evaluate number literals", "[expression][eval]") {
     CHECK(eval("42", cpu) == 42);
     CHECK(eval("0xFF", cpu) == 255);
     CHECK(eval("0b1010", cpu) == 10);
+}
+
+TEST_CASE("Number literals keep all 64 bits", "[expression][eval]") {
+    // A cycle count passes 32 bits after 36 minutes at 2 MHz.
+    for (const auto& [source, at, expected] :
+         {std::tuple{"cycles > 0x100000000", uint64_t{0x100000000}, uint64_t{0}},
+          std::tuple{"cycles > 0x100000000", uint64_t{0x100000001}, uint64_t{1}},
+          std::tuple{"cycles >= 4294968296", uint64_t{13515853}, uint64_t{0}},
+          std::tuple{"cycles >= 4294968296", uint64_t{4294968295}, uint64_t{0}},
+          std::tuple{"cycles >= 4294968296", uint64_t{4294968296}, uint64_t{1}},
+          std::tuple{"cycles == 0x1234567890ABCDEF", uint64_t{0x90ABCDEF}, uint64_t{0}},
+          std::tuple{"cycles == 0x1234567890ABCDEF", uint64_t{0x1234567890ABCDEF}, uint64_t{1}},
+          std::tuple{"cycles == 0b100000000000000000000000000000000", uint64_t{0}, uint64_t{0}},
+          std::tuple{"cycles == 18446744073709551615", ~uint64_t{0}, uint64_t{1}}}) {
+        INFO(source << " at cycle " << at);
+        CHECK(eval(source, make_cpu(0, 0, 0, 0xFF, 0x0400, 0, at)) == expected);
+    }
 }
 
 TEST_CASE("Evaluate register values", "[expression][eval]") {
