@@ -70,12 +70,6 @@ struct Options {
     // then low priority; LK13 on the real board turns it off.
     bool clock_pause = false;
 
-    // A forgiving Tube: holds data for the coprocessor long enough that a too-fast host filing
-    // system does not corrupt a transfer. Off by default, so the emulation is faithful and ADFS
-    // 1.30/1.50/2.03 hard-disc transfers may corrupt as on the real board [I, never tried on
-    // hardware]; documented for people who just want their discs to work (design 4.10).
-    bool forgiving_tube = false;
-
     // NS32081 Rev. D faults, kept as the real chip has them [D, National's errata]:
     //   fpu_movlf_zero_underflow  MOVLF of zero reports an underflow (and traps if enabled).
     //   fpu_false_inexact         converting some exact values to integers reports them inexact;

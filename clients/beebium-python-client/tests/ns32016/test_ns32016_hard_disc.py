@@ -16,6 +16,8 @@ be lost either way over the Tube.
 Beebium does not ship ADFS 1.40. The tests take it from ADFS_1_40_ROM, or from a checkout of
 acornaeology's acorn-adfs in ~/Code, and skip without it. It is the Model B and B+ version; the
 Master's has not been found, so the host is a B+.
+
+Not tested: transfers of part of a sector, which ADFS makes for OSGBPB with a loop of its own.
 """
 import os
 import random

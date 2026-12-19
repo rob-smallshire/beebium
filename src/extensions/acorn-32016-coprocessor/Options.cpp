@@ -122,7 +122,6 @@ const std::vector<OptionRow>& option_table() {
         number("tube.access_penalty", FIELD(tube_access_penalty), 0, 1000),
         byte_number("undriven.byte", FIELD(undriven_byte)),
         boolean("tube.clock_pause", FIELD(clock_pause)),
-        boolean("tube.forgiving", FIELD(forgiving_tube)),
         boolean("fpu.movlf_zero_underflow", FIELD(fpu_movlf_zero_underflow)),
         boolean("fpu.false_inexact", FIELD(fpu_false_inexact)),
     };
