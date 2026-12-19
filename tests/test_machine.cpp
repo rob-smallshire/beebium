@@ -150,7 +150,7 @@ TEST_CASE("Machine sequence seen by a breakpoint callback counts the cycles befo
     CHECK(sequence_at_hit - sequence_before >= cycles_at_hit - cycles_before);
 }
 
-TEST_CASE("Machine sequence seen by a watchpoint callback counts the cycles before it",
+TEST_CASE("Machine sequence seen by an unconditional watchpoint's callback counts the cycles before it",
           "[machine][sequence]") {
     ModelB machine;
     load_nop_slide_with_store(machine);
@@ -167,11 +167,43 @@ TEST_CASE("Machine sequence seen by a watchpoint callback counts the cycles befo
         .start = 0x0500,
         .end = 0x0501,
         .type = WATCH_WRITE,
-        .condition = std::get<CompiledExpression>(compile("false", beebium::cpu6502_descriptor())),
     });
     machine.run(100);
     REQUIRE(cycles_at_hit > cycles_before);
     CHECK(sequence_at_hit - sequence_before >= cycles_at_hit - cycles_before);
+}
+
+TEST_CASE("A conditional watchpoint that does not fire publishes nothing (#353)",
+          "[machine][sequence]") {
+    ModelB machine;
+    load_nop_slide_with_store(machine);
+    machine.write(0x0413, 0x4C);  // JMP &0410, the store
+    machine.write(0x0414, 0x10);
+    machine.write(0x0415, 0x04);
+
+    int evaluations = 0;
+    int publications = 0;
+    uint64_t last_sequence = 0;
+    machine.set_watchpoint_hit_callback(
+        [&](const WatchpointEntry&, uint32_t, uint8_t, bool, uint32_t /*pc*/) {
+            ++evaluations;
+            if (machine.sequence() != last_sequence) ++publications;
+            last_sequence = machine.sequence();
+        });
+    machine.add_watchpoint_entry({
+        .id = 1,
+        .start = 0x0500,
+        .end = 0x0501,
+        .type = WATCH_WRITE,
+        .condition = std::get<CompiledExpression>(compile("false", beebium::cpu6502_descriptor())),
+    });
+    const uint64_t sequence_before = last_sequence = machine.sequence();
+    const uint64_t cycles_before = machine.cycle_count();
+    machine.run(7100);
+
+    CHECK(evaluations >= 999);  // a store every 7 cycles
+    CHECK(publications == 0);
+    CHECK(machine.sequence() - sequence_before >= machine.cycle_count() - cycles_before);
 }
 
 TEST_CASE("Machine memory access", "[machine][memory]") {
@@ -209,7 +241,9 @@ TEST_CASE("Machine state access", "[machine][state]") {
 // Pixel batches are staged as the machine runs and published, with one
 // release store, at the points where a renderer or debugger can look: after
 // a step, at the end of a run (so a paused machine leaves none unseen), and
-// before a breakpoint or watchpoint callback a run makes.
+// before the callback a run makes for an unconditional breakpoint or
+// watchpoint. The callback for a conditional one publishes for itself, once
+// the condition holds.
 
 TEST_CASE("Machine publishes the pixel batches a run produced when it ends",
           "[machine][video_output]") {
@@ -248,7 +282,7 @@ TEST_CASE("Machine publishes pixel batches before a breakpoint callback",
     CHECK(unpublished_at_hit == 0);
 }
 
-TEST_CASE("Machine publishes pixel batches before a watchpoint callback",
+TEST_CASE("Machine publishes pixel batches before an unconditional watchpoint's callback",
           "[machine][video_output]") {
     ModelB machine;
     machine.memory().enable_video_output();
@@ -263,7 +297,6 @@ TEST_CASE("Machine publishes pixel batches before a watchpoint callback",
         .start = 0x0500,
         .end = 0x0501,
         .type = WATCH_WRITE,
-        .condition = std::get<CompiledExpression>(compile("false", beebium::cpu6502_descriptor())),
     });
     machine.run(100);
     CHECK(unpublished_at_hit == 0);

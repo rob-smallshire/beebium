@@ -1617,6 +1617,46 @@ TEST_CASE("A conditional breakpoint's stop event counts the cycles before it (#3
     watch_context.TryCancel();
 }
 
+TEST_CASE("A conditional watchpoint's stop event counts the cycles before it (#353)",
+          "[grpc][debugger][watchpoint][conditional]") {
+    DebuggerTestFixture fixture;
+    prepare_for_code(fixture.machine());
+    plant_code(fixture.machine(), 0x0400, {0x8D, 0x00, 0x05, 0x4C, 0x00, 0x04});  // STA &0500: JMP &0400
+    fixture.machine().set_pc(0x0400);
+
+    const uint64_t target = fixture.machine().cycle_count() + 1000;
+    {
+        grpc::ClientContext ctx;
+        beebium::AddWatchpointRequest req;
+        req.set_start_address(0x0500);
+        req.set_end_address(0x0501);
+        req.set_type(beebium::WATCHPOINT_WRITE);
+        req.set_condition("cycles >= " + std::to_string(target));
+        beebium::AddWatchpointResponse resp;
+        REQUIRE(fixture.debugger().AddWatchpoint(&ctx, req, &resp).ok());
+        REQUIRE(resp.success());
+    }
+
+    grpc::ClientContext watch_context;
+    watch_context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(30));
+    beebium::WatchExecutionStateRequest watch_request;
+    auto reader = fixture.debugger().WatchExecutionState(&watch_context, watch_request);
+    beebium::ExecutionStateEvent event;
+    REQUIRE(reader->Read(&event));  // initial snapshot
+
+    fixture.machine().resume();
+    const uint64_t sequence_before = fixture.machine().sequence();
+    const uint64_t cycles_before = fixture.machine().cycle_count();
+    fixture.machine().run(100000);
+
+    REQUIRE(reader->Read(&event));
+    CHECK(event.reason() == beebium::STOP_REASON_WATCHPOINT);
+    CHECK(event.state().cycle_count() >= target);
+    CHECK(event.state().sequence() - sequence_before >=
+          event.state().cycle_count() - cycles_before);
+    watch_context.TryCancel();
+}
+
 TEST_CASE("Breakpoint with hits == 3 fires on third hit", "[grpc][debugger][breakpoint][conditional][hits][6502]") {
     DebuggerTestFixture fixture;
 

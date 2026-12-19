@@ -637,8 +637,8 @@ public:
 
     // Sequence counter (increments on any mutation, for change detection).
     // Emulated cycles are counted after a step(), after a run(), and before
-    // an unconditional breakpoint's callback or a watchpoint's; a conditional
-    // breakpoint's callback publishes for itself (set_breakpoint_hit_callback).
+    // the callback for an unconditional breakpoint or watchpoint; a conditional
+    // one's callback publishes for itself (set_breakpoint_hit_callback).
     // A read from another thread while the machine runs sees a value up to one
     // run behind.
     uint64_t sequence() const { return sequence_.load(); }
@@ -904,15 +904,16 @@ public:
         });
     }
 
-    // A watchpoint fires part-way through a cycle of a run, so the callback
-    // first publishes the cycles run so far: what it reads of sequence()
-    // counts them.
+    // A watchpoint is matched part-way through a cycle of a run. As for a
+    // breakpoint, the run publishes its progress before the callback for an
+    // unconditional one, and the callback publishes for a conditional one that
+    // fires (see set_breakpoint_hit_callback).
     void set_watchpoint_hit_callback(WatchpointHitCallback cb) {
         if (cb) {
             on_watchpoint_hit_ = [this, cb = std::move(cb)](const WatchpointEntry& wp,
                                                             uint32_t addr, uint8_t value,
                                                             bool is_write, uint32_t pc) {
-                publish_progress();
+                if (!wp.condition) publish_progress();
                 cb(wp, addr, value, is_write, pc);
             };
         } else {
