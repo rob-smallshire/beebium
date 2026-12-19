@@ -841,15 +841,24 @@ jobs:
           }
           Write-Host "self-contained: no gRPC/protobuf/abseil DLL dependencies"
 
-      - name: Upload server binary
+      # One tarball, as the other platforms' jobs upload. An artifact of loose
+      # files is rooted at their common folder, which once put the server where
+      # the Python job did not look, and its tests skipped (#314).
+      - name: Pack server binaries, presets, libraries, blank discs and blank tapes
         # Preserve the built binaries even if a step failed, so a re-run of a
         # dependent job can reuse them instead of forcing a full rebuild.
+        if: always()
+        shell: bash
+        run: bash scripts/pack-server-artifact.sh build server-artifact/beebium-server.tar.gz
+
+      - name: Upload server binaries, presets, libraries, blank discs and blank tapes
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: beebium-server-windows
-          path: |
-            build/src/server/Release/
+          path: server-artifact/beebium-server.tar.gz
+          # Already gzipped.
+          compression-level: 0
           retention-days: 7
 
   gui-client-macos-arm64:
@@ -1446,8 +1455,13 @@ jobs:
           run_suite l3fs -m slow
           exit "${status}"
 
+  # The Windows and macOS lanes run only the tests marked smoke: what can differ
+  # by platform (launch, plugins, mDNS, host files, serial ports and printers,
+  # signals and fork) and a real boot. The whole suite takes the Intel Mac
+  # runner 105 minutes, and Linux runs it on every push; integration-tests.yml
+  # runs it on Windows and macOS every week.
   python-integration-windows:
-    name: Python Client Integration Tests (Windows)
+    name: Python Client Smoke Tests (Windows)
     # Match the windows-2022 image the server binary is built against (see
     # server-windows) so the bundled MSVC runtime DLLs line up at run time.
     runs-on: windows-2022
@@ -1463,6 +1477,9 @@ jobs:
           name: beebium-server-windows
           path: build
 
+      - name: Extract the server
+        run: tar -xzf build/beebium-server.tar.gz -C build
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -1476,25 +1493,14 @@ jobs:
           # transiently and broke a release run.
           version: "0.12.3"
 
-      - name: Run integration tests
+      - name: Run smoke tests
         working-directory: clients/beebium-python-client
         env:
           BEEBIUM_SERVER: ${{ github.workspace }}/build/src/server/Release/beebium-model-b.exe
           BEEBIUM_ROM_DIR: ${{ github.workspace }}/roms
-        # Runs against the BUILT WHEEL installed into a fresh venv, not the
-        # source tree, so packaging faults (missing data files, entry points)
-        # fail here too. readme/snippets/ runs the README's Usage examples
-        # against a real server so the documented code is proven, not just
-        # regenerated. --durations=0 lists every test's wall-clock time
-        # (slowest first); --timeout=600 fails a hung test after 10 min
-        # rather than stalling the job.
-        run: bash scripts/test-wheel.sh tests/ readme/snippets/ -v --durations=0 --timeout=600
+        # Against the built wheel, as the Linux lane runs the whole suite.
+        run: bash scripts/test-wheel.sh tests/ -m smoke -v --durations=0 --timeout=600
 
-  # The two macOS lanes run only the tests marked smoke: what can differ by
-  # platform (launch, plugins, mDNS, host files, serial ports and printers,
-  # signals and fork) and a real boot. The whole suite takes the Intel runner
-  # 105 minutes, and Linux runs it on every push; integration-tests.yml runs it
-  # on macOS every week.
   python-integration-macos-arm64:
     name: Python Client Smoke Tests (macOS arm64)
     runs-on: macos-15

@@ -24,6 +24,9 @@
 # source-tree run. CI runs the whole suite this way, including the server-backed
 # integration tests (which take the server from BEEBIUM_SERVER as usual).
 #
+# A BEEBIUM_SERVER that names no file is an error here: the tests would skip
+# wherever they need a server, and the run would pass having tested little (#314).
+#
 # With no arguments only the server-free packaging assertions in
 # tests_packaging/ run, so no emulator server is needed.
 
@@ -33,6 +36,11 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CLIENT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 cd "$CLIENT_DIR"
+
+if [[ -n "${BEEBIUM_SERVER:-}" && ! -f "$BEEBIUM_SERVER" ]]; then
+    echo "test-wheel.sh: BEEBIUM_SERVER names no file: $BEEBIUM_SERVER" >&2
+    exit 1
+fi
 
 # pytest arguments; paths are made absolute because pytest runs from WORK_DIR.
 PYTEST_ARGS=()

@@ -26,9 +26,9 @@ import pytest
 
 from beebium.client import Beebium
 from beebium.client.disc import DiscError, DiscErrorKind
-from beebium.client.library import LibraryItemKind, LibraryItemOrigin
 from beebium.client.exceptions import ServerNotFoundError
 from beebium.client.installation import ServerInstallation
+from beebium.client.library import LibraryItemKind, LibraryItemOrigin
 
 pytestmark = pytest.mark.smoke
 

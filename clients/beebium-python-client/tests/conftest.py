@@ -15,14 +15,15 @@
 The beebium pytest fixtures are auto-registered via the entry point in pyproject.toml.
 This conftest.py adds additional test-specific fixtures shared across test files.
 
-CI runs this suite in two tiers. Linux runs all of it on every push. macOS runs
-only the modules marked ``smoke`` on every push, and all of it once a week.
-What can differ by platform belongs in ``smoke``: launching and stopping a
-server, loading plugins, mDNS discovery, the host's filesystem, serial ports
-and printers, signals and fork, and one real boot. The emulation itself is the
-same code on every platform, and its C++ tests run on each of them on every
-push. Mark a whole module, with ``pytestmark = pytest.mark.smoke``, and keep
-the set to a few minutes. See "Python client test tiers" in docs/building.md.
+CI runs this suite in two tiers. Linux runs all of it on every push. macOS and
+Windows run only the modules marked ``smoke`` on every push, and all of it once
+a week. What can differ by platform belongs in ``smoke``: launching and
+stopping a server, loading plugins, mDNS discovery, the host's filesystem,
+serial ports and printers, signals and fork, and one real boot. The emulation
+itself is the same code on every platform, and its C++ tests run on each of
+them on every push. Mark a whole module, with ``pytestmark =
+pytest.mark.smoke``, and keep the set to a few minutes. See "Python client test
+tiers" in docs/building.md.
 """
 
 import os
@@ -184,7 +185,7 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers",
         "smoke: a test module for what can differ by platform; -m smoke is the set CI runs on "
-        "macOS on every push.",
+        "macOS and Windows on every push.",
     )
 
 

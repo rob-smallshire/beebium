@@ -22,6 +22,10 @@
 # for the Python integration jobs' tests/aes/test_aes_tube_log.py, which loads it
 # with --extension-dir from this path, and nothing else consumes it.
 #
+# A Windows build has the server in src/server/Release/, with its DLLs and the
+# folders above beside it, and a small launcher for each model instead of a
+# link. The tarball holds that folder and tube-log/.
+#
 # A consumer extracts it into a directory of its own, conventionally build/,
 # so the server's build-time RPATH into ../../lib resolves:
 #   tar -xzf beebium-server.tar.gz -C build
@@ -40,6 +44,24 @@ archive_filepath="$(cd "$(dirname "${archive_filepath}")" && pwd)/$(basename "${
 fail() { echo "pack-server-artifact.sh: $*" >&2; exit 1; }
 
 cd "${build_dirpath}"
+
+tube_log_relpath="src/extensions/acorn-aes-coprocessor/tube-log"
+test_relpaths=()
+if [ -d "${tube_log_relpath}" ]; then
+    test_relpaths+=("${tube_log_relpath}")
+fi
+
+release_relpath="src/server/Release"
+if [ -f "${release_relpath}/beebium-server.exe" ]; then
+    for name in beebium-model-b.exe beebium_extension_api.dll beebium_extension_ui_proto.dll \
+                presets blank-discs blank-tapes extensions discs/library tapes/library; do
+        [ -e "${release_relpath}/${name}" ] || fail "${build_dirpath}/${release_relpath}/${name} is missing"
+    done
+    tar -czf "${archive_filepath}" "${release_relpath}" ${test_relpaths[@]+"${test_relpaths[@]}"}
+    echo "Packed ${release_relpath} ${test_relpaths[*]-} into ${archive_filepath}"
+    exit 0
+fi
+
 server_relpath="src/server/beebium-server"
 [ -f "${server_relpath}" ] && [ ! -L "${server_relpath}" ] && [ -x "${server_relpath}" ] \
     || fail "${build_dirpath}/${server_relpath} is missing, not executable, or a link"
@@ -76,12 +98,6 @@ for name in libbeebium_extension_api libbeebium_extension_ui_proto; do
     [ -n "${found}" ] || fail "${build_dirpath}/lib/${name}.so or .dylib is missing"
     library_relpaths+=("${found}")
 done
-
-test_relpaths=()
-tube_log_relpath="src/extensions/acorn-aes-coprocessor/tube-log"
-if [ -d "${tube_log_relpath}" ]; then
-    test_relpaths+=("${tube_log_relpath}")
-fi
 
 # COPYFILE_DISABLE keeps macOS tar from adding ._ AppleDouble entries.
 COPYFILE_DISABLE=1 tar -czf "${archive_filepath}" \

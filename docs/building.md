@@ -282,9 +282,8 @@ The Python client's suite (`clients/beebium-python-client/tests`) takes about
 | Where | When | What |
 |-------|------|------|
 | Linux | Every push | The whole suite and the README snippets |
-| Windows | Every push | The tests that need no server; the rest skip until [#314](https://github.com/rob-smallshire/beebium/issues/314) is fixed |
-| macOS arm64, macOS x86_64 | Every push | The tests marked `smoke`: about 5 minutes on the Intel Mac |
-| macOS arm64, macOS x86_64 | Weekly | The whole suite and the README snippets |
+| Windows, macOS arm64, macOS x86_64 | Every push | The tests marked `smoke`: about 5 minutes on the Intel Mac |
+| Windows, macOS arm64, macOS x86_64 | Weekly | The whole suite and the README snippets |
 
 The `smoke` modules cover what can differ by platform (launching and stopping a
 server, loading plugins, mDNS discovery, the host's filesystem, serial ports
@@ -299,6 +298,9 @@ uv run python -m pytest tests -m smoke
 
 A test module that covers something new of that kind joins the tier with
 `pytestmark = pytest.mark.smoke`.
+A test in it that cannot run on a platform skips there, with the reason, and the
+lanes fail if `BEEBIUM_SERVER` names no file, so one cannot pass by skipping
+everything that needs a server.
 
 ### Weekly integration tests
 
@@ -327,8 +329,9 @@ suite and does not stop the others:
 | `tube-save` | LOAD and SAVE over DFS with and without the Tube |
 | `wfsinit` | The WFSINIT utility with the Tube, SCSI and DFS |
 
-The same workflow runs the whole Python client suite on macOS, in two more jobs,
-`python-client-macos-arm64` and `python-client-macos-x86_64`.
+The same workflow runs the whole Python client suite on macOS and Windows, in the
+jobs `python-client-macos-arm64`, `python-client-macos-x86_64` and
+`python-client-windows`.
 
 Not run: `comal-soak` and `games-soak` are soak drivers with no tests, and
 `pieb-aun` needs a real PiEconetBridge.
@@ -339,7 +342,7 @@ The exception today is `ci.yml`'s `scenario-integration-linux` job, which runs
 Storage round trips (every filing system, controller and image format, checked
 against the image file and across a relaunch) are not among these: they are
 part of the Python client's own tests (`tests/test_storage_round_trip.py`),
-which run on Linux on every push and on macOS every week (see
+which run on Linux on every push and on macOS and Windows every week (see
 [Python client test tiers](#python-client-test-tiers)).
 
 ## Deployment

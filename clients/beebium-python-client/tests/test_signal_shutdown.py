@@ -50,12 +50,12 @@ STARTUP_TIMEOUT_SECONDS = 20.0
 
 
 @pytest.fixture
-def server_filepath(mos_filepath: Path, beebium_server_filepath: Path | None) -> Path:
-    """Path to the server executable these tests spawn directly."""
+def server_command(mos_filepath: Path, beebium_server_filepath: Path | None) -> list[str]:
+    """The command these tests spawn directly. On Windows it is beebium-server
+    with the model as its first argument (see ServerInstallation.command)."""
     try:
-        return ServerProcess(
-            mos_filepath=mos_filepath, server=beebium_server_filepath
-        ).server_filepath
+        process = ServerProcess(mos_filepath=mos_filepath, server=beebium_server_filepath)
+        return process.installation.command(process.variant)
     except ServerNotFoundError as e:
         pytest.skip(str(e))
 
@@ -68,11 +68,11 @@ def _free_port() -> int:
 
 
 def _spawn(
-    server_filepath: Path, mos_filepath: Path, port: int, wait_mode: str, *extra_args: str
+    server_command: list[str], mos_filepath: Path, port: int, wait_mode: str, *extra_args: str
 ):
     """Start a server in its own process group, with stdin not a terminal."""
     command = [
-        str(server_filepath),
+        *server_command,
         "start",
         "--mos",
         str(mos_filepath),
@@ -125,7 +125,7 @@ def _assert_stops(process: subprocess.Popen, description: str) -> None:
         )
 
 
-def test_stops_when_paused_awaiting_run(server_filepath: Path, mos_filepath: Path) -> None:
+def test_stops_when_paused_awaiting_run(server_command: list[str], mos_filepath: Path) -> None:
     """--wait=api pauses at the first instruction; it must still be stoppable.
 
     This is the default wait mode whenever stdin is not a terminal, which is
@@ -133,7 +133,7 @@ def test_stops_when_paused_awaiting_run(server_filepath: Path, mos_filepath: Pat
     has not yet been told to run must still be able to be told to stop.
     """
     port = _free_port()
-    process = _spawn(server_filepath, mos_filepath, port, "api")
+    process = _spawn(server_command, mos_filepath, port, "api")
     try:
         _wait_until_listening(process, port)
         _request_shutdown(process)
@@ -143,14 +143,14 @@ def test_stops_when_paused_awaiting_run(server_filepath: Path, mos_filepath: Pat
             process.kill()
 
 
-def test_stops_when_waiting_for_return(server_filepath: Path, mos_filepath: Path) -> None:
+def test_stops_when_waiting_for_return(server_command: list[str], mos_filepath: Path) -> None:
     """--wait=cli blocks before the emulation loop exists; still stoppable.
 
     Nothing is ever written to the server's stdin here, so the wait is only
     ended by the shutdown request.
     """
     port = _free_port()
-    process = _spawn(server_filepath, mos_filepath, port, "cli")
+    process = _spawn(server_command, mos_filepath, port, "cli")
     try:
         _wait_until_listening(process, port)
         _request_shutdown(process)
@@ -160,14 +160,14 @@ def test_stops_when_waiting_for_return(server_filepath: Path, mos_filepath: Path
             process.kill()
 
 
-def test_stops_when_paused_by_debugger(server_filepath: Path, mos_filepath: Path) -> None:
+def test_stops_when_paused_by_debugger(server_command: list[str], mos_filepath: Path) -> None:
     """A machine stopped by the debugger must still be stoppable.
 
     This is the case that orphaned servers in practice: a test fixture leaves
     the machine stopped, and teardown's shutdown request then goes unheard.
     """
     port = _free_port()
-    process = _spawn(server_filepath, mos_filepath, port, "api")
+    process = _spawn(server_command, mos_filepath, port, "api")
     try:
         _wait_until_listening(process, port)
         with Beebium.connect(target=f"localhost:{port}") as bbc:
@@ -182,10 +182,10 @@ def test_stops_when_paused_by_debugger(server_filepath: Path, mos_filepath: Path
             process.kill()
 
 
-def test_stops_while_running(server_filepath: Path, mos_filepath: Path) -> None:
+def test_stops_while_running(server_command: list[str], mos_filepath: Path) -> None:
     """The unpaused case, as a control: this worked before and must keep working."""
     port = _free_port()
-    process = _spawn(server_filepath, mos_filepath, port, "api")
+    process = _spawn(server_command, mos_filepath, port, "api")
     try:
         _wait_until_listening(process, port)
         with Beebium.connect(target=f"localhost:{port}") as bbc:
@@ -223,11 +223,11 @@ def _hold(stream) -> object:
     ],
 )
 def test_stops_while_a_client_holds_a_stream_open(
-    server_filepath: Path, mos_filepath: Path, open_stream: Callable[[Beebium], object]
+    server_command: list[str], mos_filepath: Path, open_stream: Callable[[Beebium], object]
 ) -> None:
     """A client that stays connected must not keep the server alive."""
     port = _free_port()
-    process = _spawn(server_filepath, mos_filepath, port, "api", "--amx-mouse")
+    process = _spawn(server_command, mos_filepath, port, "api", "--amx-mouse")
     try:
         _wait_until_listening(process, port)
         with Beebium.connect(target=f"localhost:{port}") as bbc:
