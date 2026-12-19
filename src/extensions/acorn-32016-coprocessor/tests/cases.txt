@@ -175,7 +175,9 @@ arithmetic: CHECK above the upper bound subtracts the lower | MEASURED | CHECKD 
 trap: an MMU instruction in user mode | DOC | LMR PTB0, R0 | PSR=0100 | trap=ILL
 trap: an MMU instruction in supervisor mode | MEASURED | LMR PTB0, R0 | | trap=UND
 trap: MOVSU in user mode | DOC | MOVSUB 0(R1), 0(R2) | PSR=0100 | trap=ILL
-operand: a constant as the destination writes SP | INFERRED | .byte H'17, H'05, H'00, H'00, H'00, H'00 | R0=12345678 | SP=345678
+operand: a constant as the destination writes to the last address | INFERRED | SPRD SP, @H'1620; MOVD H'A2A2A2A2, R1; .byte H'17, H'05, H'00, H'00, H'00, H'00 | R0=12345678; R1=0; SP=4000 | R1=A2A2A2A2; D@1620=12345678; SP=4000
+operand: a byte with a constant as its destination leaves the rest | INFERRED | MOVD R1, @H'1620; .byte H'14, H'05, H'00 | R0=12345678; R1=AABBCCDD; SP=4000 | D@1620=AABBCC78; SP=4000
+operand: a constant is added to, and the last address takes the sum | INFERRED | MOVD R1, @H'1620; .byte H'03, H'05, H'00, H'00, H'00, H'05 | R0=3; R1=AABBCCDD; SP=4000 | D@1620=00000008; SP=4000; C=0; F=0
 
 # Families that the probes do not reach, or reach once
 move: MOVZBW fills with zeros | DOC | MOVZBW R0, R1 | R0=000000FE; R1=AAAAAAAA | R1=AAAA00FE

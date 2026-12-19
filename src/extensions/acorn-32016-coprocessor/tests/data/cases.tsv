@@ -147,7 +147,9 @@ arithmetic: CHECK above the upper bound subtracts the lower	MEASURED	CHECKD R0, 
 trap: an MMU instruction in user mode	DOC	LMR PTB0, R0	1e0b06	1	PSR=0100	trap=ILL
 trap: an MMU instruction in supervisor mode	MEASURED	LMR PTB0, R0	1e0b06	1		trap=UND
 trap: MOVSU in user mode	DOC	MOVSUB 0(R1), 0(R2)	ae8c4a0000	1	PSR=0100	trap=ILL
-operand: a constant as the destination writes SP	INFERRED	.byte H'17, H'05, H'00, H'00, H'00, H'00	170500000000	1	R0=12345678	SP=345678
+operand: a constant as the destination writes to the last address	INFERRED	SPRD SP, @H'1620; MOVD H'A2A2A2A2, R1; .byte H'17, H'05, H'00, H'00, H'00, H'00	afac962057a0a2a2a2a2170500000000	3	R0=12345678; R1=0; SP=4000	R1=A2A2A2A2; D@1620=12345678; SP=4000
+operand: a byte with a constant as its destination leaves the rest	INFERRED	MOVD R1, @H'1620; .byte H'14, H'05, H'00	570d9620140500	2	R0=12345678; R1=AABBCCDD; SP=4000	D@1620=AABBCC78; SP=4000
+operand: a constant is added to, and the last address takes the sum	INFERRED	MOVD R1, @H'1620; .byte H'03, H'05, H'00, H'00, H'00, H'05	570d9620030500000005	2	R0=3; R1=AABBCCDD; SP=4000	D@1620=00000008; SP=4000; C=0; F=0
 move: MOVZBW fills with zeros	DOC	MOVZBW R0, R1	ce5400	1	R0=000000FE; R1=AAAAAAAA	R1=AAAA00FE
 move: MOVXBW fills with the sign	DOC	MOVXBW R0, R1	ce5000	1	R0=000000FE; R1=AAAAAAAA	R1=AAAAFFFE
 move: MOVZWD fills with zeros	DOC	MOVZWD R0, R1	ce5900	1	R0=AAAA8001; R1=AAAAAAAA	R1=00008001

@@ -185,7 +185,7 @@ void check_probe(const std::string& name, bool with_fpu) {
         const size_t index = std::stoul(row.at("index"));
         const auto wanted = hardware.subspan(kHeaderBytes + kRecordBytes * index, kRecordBytes);
         const auto actual = core.subspan(kHeaderBytes + kRecordBytes * index, kRecordBytes);
-        // Two tests write to a constant, which is a write to SP, and stopped the real machine.
+        // Two tests write to a constant, which here spoils the saved SP, and stopped the real machine.
         if (wanted[0] == kHung || (row.at("fpu") == "1") != with_fpu) continue;
         INFO(row.at("id") << ": " << row.at("code"));
         CHECK(hex(actual) == hex(wanted));
