@@ -612,8 +612,10 @@ struct Cpu::State {
 
     bool is_privileged() const {
         switch (instruction.operation) {
-            case Operation::SETCFG: case Operation::RETT: case Operation::RETI: case Operation::MOVSUi:
-            case Operation::MOVUSi: return true;
+            case Operation::SETCFG: case Operation::RETT: case Operation::RETI: case Operation::MOVUSi: return true;
+            // MEASURED: in user mode with no MMU, MOVSUB is a move and MOVUSD is Trap (ILL) (CONFORM, CONF3 229
+            // and 230). The other four lengths have not been tried, and are privileged as ISR 5-107 says (DOC).
+            case Operation::MOVSUi: return instruction.size > 1;
             case Operation::LPRi:
             case Operation::SPRi: return instruction.field == kPsr || instruction.field == kIntbase;
             case Operation::BICPSRi:
