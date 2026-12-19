@@ -34,11 +34,13 @@ namespace {
 // not told apart.
 std::string rom_refusal(const std::string& path) {
     std::error_code error;
-    if (std::filesystem::status(path, error).type() == std::filesystem::file_type::not_found) {
-        return "AES: no file at " + path;
-    }
+    const auto type = std::filesystem::status(path, error).type();
+    if (type == std::filesystem::file_type::not_found) return "AES: no file at " + path;
+    const std::string unreadable = "AES: could not read " + path + " as a file";
+    // Asked first, because a folder's size is an error on some hosts and 0 on Windows.
+    if (type != std::filesystem::file_type::regular) return unreadable;
     const uintmax_t size = std::filesystem::file_size(path, error);
-    if (error || size == AesMemory::kRomBytes) return "AES: could not read " + path + " as a file";
+    if (error || size == AesMemory::kRomBytes) return unreadable;
     return "AES: " + path + " is " + std::to_string(size) + " bytes; a ROM must be exactly 16,384";
 }
 
