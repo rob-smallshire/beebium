@@ -14,7 +14,7 @@
     "Winchester",
     "hard disc"
   ],
-  "source": "The ADFS 1.40 image in the acornaeology project's acorn-adfs collection (https://github.com/acornaeology/acorn-adfs), which does not say where it came from.",
+  "source": "Toby Lobster's BBC Micro ROM Library (https://tobylobster.github.io/rom_library/), image \"Acorn ADFS v1.40 (patched for 32016 copro) [for BBC Micro]\", marked known good there; by way of the acornaeology project's acorn-adfs collection (https://github.com/acornaeology/acorn-adfs).",
   "licence": "Acorn's software; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
   "requires": {
     "socket": "sideways"
@@ -28,5 +28,5 @@
     "model-b-plus",
     "model-b-plus-128k"
   ],
-  "notes": "The version Acorn supplied for hard discs with the 32016: its Tube transfers are slowed to what the 32016 can keep up with, where ADFS 1.30 corrupts loads and hangs in saves. It has no floppy disc driver, so it declares no filing_system under provides: an ADFS floppy cannot be read through it. This is the Model B and B+ version; a Master version is known of but has not been found. Not offered on the Master, whose ADFS is built into its MOS ROM."
+  "notes": "The version Acorn supplied for hard discs with the 32016: its Tube transfers are slowed to what the 32016 can keep up with, where ADFS 1.30 corrupts loads and hangs in saves. It has no floppy disc driver, so it declares no filing_system under provides: an ADFS floppy cannot be read through it. This is the Model B and B+ version; the ROM Library lists another for the Master, which is not in this library. Not offered on the Master, whose ADFS is built into its MOS ROM."
 }
