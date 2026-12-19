@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "floppy-disc",
   "filename": "panos-1_40-disc-3-fortran-77.dsd",
-  "sha1": "71426a8fce4a677a7246f9fc4c1a285f8467749e",
+  "sha1": "deaefdae0f028c0ae1808a710c6248ab66d07f75",
   "title": "Panos 1.40 Disc 3: FORTRAN 77",
   "publisher": "Acorn",
   "version": "1.40",
@@ -19,7 +19,7 @@
     "compiler",
     "language"
   ],
-  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "source": "The Panos 1.4 Upgrade Kit archived by VectorEyes in March 2026 (https://archive.org/details/panos-14-upgrade-kit): the kit's HFE image of the original floppy, converted from a Greaseweazle flux capture, decoded to DSD with every sector read. Every file is byte-identical to the one on the B-Em emulator's Pan143.dsd (compared 2026-12-19).",
   "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
   "requires": {
     "recording": "fm",

@@ -9,12 +9,26 @@ redistributed by the decision of Beebium's owner, Robert Smallshire
 ## The floppies
 
 `discs/library/panos-1_40-disc-1-startup-and-utilities.dsd` to
-`panos-1_40-disc-7-welcome.dsd` are the B-Em emulator's `Pan141.dsd` to
-`Pan147.dsd`, byte for byte, added to that project by David Banks in February
-2017: Acorn DFS, 80 tracks, double-sided. Their 112 files were compared with
-J.G. Harston's extracted copy of the same discs (mdfs.net, downloaded
-2026-12-19): the names and contents are all the same. Each disc's sidecar has
-its SHA-1.
+`panos-1_40-disc-7-welcome.dsd` are the discs of a Panos 1.4 Upgrade Kit,
+archived by VectorEyes in March 2026
+(<https://archive.org/details/panos-14-upgrade-kit>): Acorn DFS, 80 tracks,
+double-sided. The archive has Greaseweazle flux captures of the original
+floppies, HFE images converted from them, and notes on how they were checked.
+Its HFE images were decoded to DSD with Greaseweazle
+(`--format acorn.dfs.ds80`): all 1,600 sectors of each disc were read, with no
+errors. The archive's notes say that disc 7's flux has recoverable errors. Each
+disc's sidecar has its SHA-1.
+
+The images therefore have the originals' layout, cycle numbers and boot options.
+Only the first sides of disc 1 and disc 3 have boot option 3 (`*EXEC`).
+
+They were compared with the B-Em emulator's `Pan141.dsd` to `Pan147.dsd`, which
+David Banks added to that project in February 2017, on 2026-12-19. The same 106
+files are on both, with the same load and execution addresses and the same
+contents, but for one character: the comment in disc 1's `!Boot` says version
+1.10/01-01 on the kit's disc and 1.40/01-01 on B-Em's. B-Em's files are in turn
+the same as those in J.G. Harston's extracted copy of the discs (mdfs.net,
+downloaded 2026-12-19).
 
 ## The hard disc
 
@@ -37,7 +51,11 @@ no sidecar, because the library has no kind for hard discs.
   the floppies' files. The files that the installer copies exactly keep their
   own dates. LISP, the Welcome programs and the compiled test programs have the
   date of the installation.
-- **Running the program again** gives the same 91 files with the same contents,
+- **The floppies it was made from** were B-Em's images, which the library had
+  then. Nothing that the installer copies differs on the kit's discs. The program
+  was run with those too: the same 91 files, with the same contents but for the
+  compile time in two object files, and dates up to about ten seconds apart.
+- **Running the program again** with the same floppies gives the same 91 files with the same contents,
   but for the time in a compiled file or two, and dates a few hundredths of a
   second apart, so the image's hash differs.
 

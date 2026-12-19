@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "floppy-disc",
   "filename": "panos-1_40-disc-7-welcome.dsd",
-  "sha1": "cdd1baa1a356125114cc8fe876bb8a82205072c8",
+  "sha1": "4c227425804a79c23ed534680d3b3977ef2b8eeb",
   "title": "Panos 1.40 Disc 7: Welcome",
   "publisher": "Acorn",
   "version": "1.40",
@@ -17,7 +17,7 @@
     "Welcome",
     "demonstration"
   ],
-  "source": "The B-Em emulator's disc images Pan141.dsd to Pan147.dsd, added to that project by David Banks in February 2017. Every file on them is byte-identical to J.G. Harston's extracted copy of the same discs at mdfs.net (compared 2026-12-19).",
+  "source": "The Panos 1.4 Upgrade Kit archived by VectorEyes in March 2026 (https://archive.org/details/panos-14-upgrade-kit): the kit's HFE image of the original floppy, converted from a Greaseweazle flux capture, decoded to DSD with every sector read. Every file is byte-identical to the one on the B-Em emulator's Pan147.dsd (compared 2026-12-19). The archivist noted recoverable errors in this disc's flux; it decodes without any.",
   "licence": "Acorn's software, out of commerce since the 1980s; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
   "requires": {
     "recording": "fm",

@@ -156,7 +156,7 @@ in `manifest.json` with their sizes and SHA-256 digests:
 
 | Image | Notes |
 |---|---|
-| V2.00 | The ROM of the measured board; 4 KB of code in a 32 KB image. The default |
+| V2.00 | The ROM of the measured board; 4 KB of code in a 32 KB image. Byte-identical to the pair of EPROMs (0201-763-02 and 0201-764-02) in the [Panos 1.4 Upgrade Kit](https://archive.org/details/panos-14-upgrade-kit), interleaved. The default |
 | V1.00 | Two copies of similar code; starts with a jump. Not analysed |
 | V0.61 | Nearly full, with Panos-like names; starts with a jump. Not analysed |
 
