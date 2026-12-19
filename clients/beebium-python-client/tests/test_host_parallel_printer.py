@@ -34,7 +34,10 @@ import pytest
 from beebium.client import Beebium
 from beebium.ext.peripheral.host_parallel_printer import HostParallelPrinter
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX FIFO")
+pytestmark = [
+    pytest.mark.smoke,
+    pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX FIFO"),
+]
 
 TIMEOUT = 20.0
 

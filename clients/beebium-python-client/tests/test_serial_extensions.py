@@ -29,6 +29,8 @@ from beebium.client.exceptions import ServerNotFoundError
 from beebium.ext.peripheral.host_serial import HostSerial
 from beebium.ext.peripheral.rpc_serial import RpcSerial
 
+pytestmark = pytest.mark.smoke
+
 # host-serial pty/device modes rely on POSIX pseudo-terminals.
 _posix_only = pytest.mark.skipif(sys.platform.startswith("win"), reason="host-serial pty/device is POSIX-only")
 

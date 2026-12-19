@@ -283,13 +283,14 @@ The Python client's suite (`clients/beebium-python-client/tests`) takes about
 |-------|------|------|
 | Linux | Every push | The whole suite and the README snippets |
 | Windows | Every push | The tests that need no server; the rest skip until [#314](https://github.com/rob-smallshire/beebium/issues/314) is fixed |
-| macOS arm64, macOS x86_64 | Every push | The tests marked `smoke`: about 3 minutes on the Intel Mac |
+| macOS arm64, macOS x86_64 | Every push | The tests marked `smoke`: about 5 minutes on the Intel Mac |
 | macOS arm64, macOS x86_64 | Weekly | The whole suite and the README snippets |
 
 The `smoke` modules cover what can differ by platform (launching and stopping a
-server, loading plugins, mDNS discovery, the host's filesystem, signals and
-fork) and one real boot. The emulation itself is the same code on every
-platform, and its C++ tests run on each of them on every push. To run the tier:
+server, loading plugins, mDNS discovery, the host's filesystem, serial ports
+and printers, signals and fork) and one real boot. The emulation itself is the
+same code on every platform, and its C++ tests run on each of them on every
+push. To run the tier:
 
 ```bash
 cd clients/beebium-python-client

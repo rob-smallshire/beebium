@@ -31,6 +31,8 @@ import pytest
 from beebium.client import Beebium
 from beebium.ext.peripheral.tcp_printer import TcpPrinter
 
+pytestmark = pytest.mark.smoke
+
 TIMEOUT = 20.0
 
 

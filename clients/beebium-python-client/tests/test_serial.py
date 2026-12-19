@@ -25,6 +25,8 @@ from unittest.mock import MagicMock
 from beebium.client._proto import serial_pb2
 from beebium.client.serial import Serial
 
+pytestmark = pytest.mark.smoke
+
 
 def _make_status_proto(**overrides):
     defaults = dict(

@@ -29,6 +29,8 @@ import pytest
 from beebium.client import Beebium
 from beebium.ext.peripheral.job_file_printer import JobFilePrinter
 
+pytestmark = pytest.mark.smoke
+
 TIMEOUT = 30.0
 
 JOB_FILENAME = re.compile(r"^job-\d{8}T\d{6}Z(-\d+)?\.prn$")

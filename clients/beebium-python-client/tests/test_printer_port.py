@@ -28,6 +28,8 @@ import pytest
 from beebium.client import Beebium
 from beebium.ext.peripheral.file_printer import FilePrinter
 
+pytestmark = pytest.mark.smoke
+
 TIMEOUT = 20.0
 
 

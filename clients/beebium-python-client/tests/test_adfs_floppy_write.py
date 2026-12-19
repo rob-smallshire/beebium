@@ -29,6 +29,8 @@ import pytest
 from beebium.client import Beebium
 from beebium.client.exceptions import ServerNotFoundError
 
+pytestmark = pytest.mark.smoke
+
 ADFS_ROM_FILENAME = "acorn-adfs_1_30.rom"
 ADFS_SLOT = 13  # below DFS in 14, so *ADFS selects it
 HELP_TITLE = "Advanced DFS 1.30"

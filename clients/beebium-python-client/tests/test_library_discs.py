@@ -30,6 +30,8 @@ from beebium.client.library import LibraryItemKind, LibraryItemOrigin
 from beebium.client.exceptions import ServerNotFoundError
 from beebium.client.installation import ServerInstallation
 
+pytestmark = pytest.mark.smoke
+
 MUSIC_SYSTEM = "hybrid-music-5000-system-4"
 MUSIC_SYSTEM_TITLE = "Hybrid Music 5000 System Disc 4"
 MUSIC_PRESET = "model-b-plus-128k-music-5000"
