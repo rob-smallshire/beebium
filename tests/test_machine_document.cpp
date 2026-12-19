@@ -160,7 +160,7 @@ TEST_CASE("the core's own entries are told from the machine's media", "[machine_
         INFO(name);
         CHECK(machine_layout::is_core_entry(name));
     }
-    for (const char* name : {"game.ssd", "l3fs-v1_26b.dat", "discs", "notes.txt"}) {
+    for (const char* name : {"game.ssd", "l3fs-v1_26c.dat", "discs", "notes.txt"}) {
         INFO(name);
         CHECK_FALSE(machine_layout::is_core_entry(name));
     }

@@ -31,7 +31,7 @@ and log on from the client with `*I AM SYST` (ANFS's default file server is
 station 254). The bundled disc has users `SYST`, `ChrisC` and `HermannH`; the
 root catalogue holds `Library` and `Passwords`.
 
-The SCSI image (`l3fs-v1_26b.dat`) is carried inside the preset, and each
+The SCSI image (`l3fs-v1_26c.dat`) is carried inside the preset, and each
 launch copies it into the machine's own directory, so a file server started
 from the preset starts from the shipped disc every time; what clients write
 to it lasts until the server shuts down, unless the machine is saved (below).
@@ -68,8 +68,9 @@ per-user `discs/` directory. That copy is left where it is and is no longer
 used. To carry it on, make a saved machine from the preset and either:
 
 - give the machine the old disc as its own: copy the old `l3fs-v1_26b.dat`
-  and `l3fs-v1_26b.dsc` over the ones in the machine directory, which the
-  machine then writes to; or
+  and `l3fs-v1_26b.dsc` over `l3fs-v1_26c.dat` and `l3fs-v1_26c.dsc` in the
+  machine directory, keeping the names that are there, and the machine then
+  writes to them; or
 - keep using the old file where it is: name it in place of the preset's hard
   disc, whose instance id is `disc`, when making the machine:
 
@@ -225,7 +226,7 @@ Beebium builds such images programmatically with the
 command creates the AFS0 partition, users and root directory without running
 WFSINIT in the emulator:
 
-- **The bundled image** (`l3fs-v1_26b`, used by the `model-b-l3fs-aun`
+- **The bundled image** (`l3fs-v1_26c`, used by the `model-b-l3fs-aun`
   preset) is built by `packaging/discs/build-l3fs-image.sh` from the parts in
   `packaging/discs/l3fs-parts/`: a 10 MB ADFS disc holding the `FS3v126`
   binary, an unattended-start program (`StartFS`, chained by `!BOOT`, which

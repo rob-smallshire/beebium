@@ -511,7 +511,7 @@ inline constexpr std::array<BundledImageKind, 1> kBundledImageKinds{{
 // plugin ships in its roms/ directory (kind "rom"), for that extension only.
 struct BundledImage {
     std::string kind;
-    std::string image;            // the bare name, e.g. "l3fs-v1_26b.dat"
+    std::string image;            // the bare name, e.g. "l3fs-v1_26c.dat"
     std::uintmax_t size_bytes = 0;
     std::string display_name;     // the name a user sees
     std::string extension;        // the extension it belongs to

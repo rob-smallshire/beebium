@@ -24,7 +24,7 @@ file(MAKE_DIRECTORY ${PRESETS_OUTPUT_DIR})
 # (discs/library/<id>.<ext>: the L3FS hard disc is <id>.dat + <id>.dsc, a
 # floppy its one image) and copied into the preset as it is put together, so
 # it ships inside the preset's archive.
-# l3fs-v1_26b is the auto-starting revision (see packaging/discs/build-l3fs-image.sh).
+# l3fs-v1_26c is the auto-starting revision (see packaging/discs/build-l3fs-image.sh).
 set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # hybrid-music-5000-system-4 (the Music 5000 System Disk, adapted; the AMPLE
 # ROMs extracted from it go to roms/) is built by
@@ -35,7 +35,7 @@ set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # seven Panos 1.40 floppies; no preset carries them. panos-1_40-winchester-30mb
 # is the hard disc those seven were installed on, by
 # packaging/discs/build-panos-image.py; the 32016 preset carries it.
-set(BUNDLED_DISC_IDS l3fs-v1_26b hybrid-music-5000-system-4 acorn-master-128-welcome-rel3
+set(BUNDLED_DISC_IDS l3fs-v1_26c hybrid-music-5000-system-4 acorn-master-128-welcome-rel3
     marconi-rb2-softball amx-art amx-super-art amx-paintpot amx-desk amx-database
     amx-super-art-master amx-pagemaker-plus amx-pagemaker-plus-fonts
     acorn-aes-disc-1-twin-and-assemblers acorn-aes-disc-2-utilities-1
@@ -874,7 +874,7 @@ if(TARGET beebium_ext_acorn_65c02_plugin
         --acorn-scsi
         # The disc has an id so that a machine made from the preset can be
         # given another image in its place (--scsi-hdd id=disc:image=...).
-        --scsi-hdd scsi-id=0:image=l3fs-v1_26b.dat:id=disc
+        --scsi-hdd scsi-id=0:image=l3fs-v1_26c.dat:id=disc
         --tube-65c02
         EXTRA_DEPENDS
             beebium_ext_acorn_scsi_plugin

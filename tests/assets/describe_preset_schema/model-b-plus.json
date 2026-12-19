@@ -406,7 +406,7 @@
       "bundled_images": {
         "hard-disc": [
           {
-            "image": "l3fs-v1_26b.dat",
+            "image": "l3fs-v1_26c.dat",
             "display_name": "Acorn Level 3 File Server 1.26",
             "size_bytes": 10002432,
             "extension": null

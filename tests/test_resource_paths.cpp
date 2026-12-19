@@ -51,7 +51,7 @@ TEST_CASE("anchor_reference: a path with a directory resolves from the container
 
 TEST_CASE("anchor_reference: a bare name is left for search",
           "[resource_paths][anchor_reference]") {
-    CHECK(anchor_reference("l3fs-v1_26b.dat", "/home/u/presets") == "l3fs-v1_26b.dat");
+    CHECK(anchor_reference("l3fs-v1_26c.dat", "/home/u/presets") == "l3fs-v1_26c.dat");
     CHECK(anchor_reference("none", "/home/u/presets") == "none");
 }
 

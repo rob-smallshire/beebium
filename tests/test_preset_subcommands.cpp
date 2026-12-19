@@ -3233,8 +3233,8 @@ ProcessResult run_command_in(const std::filesystem::path& dirpath, const std::st
 // to `dat_filepath`, with its geometry beside it as the .dsc.
 void put_l3fs_disc(const std::filesystem::path& dat_filepath) {
     beebium::zip::ZipReader preset(built_file("presets", "model-b-l3fs-aun.beebium-preset"));
-    preset.extract("l3fs-v1_26b.dat", dat_filepath);
-    preset.extract("l3fs-v1_26b.dsc", std::filesystem::path(dat_filepath).replace_extension(".dsc"));
+    preset.extract("l3fs-v1_26c.dat", dat_filepath);
+    preset.extract("l3fs-v1_26c.dsc", std::filesystem::path(dat_filepath).replace_extension(".dsc"));
 }
 
 std::string capture_command(const std::filesystem::path& png_filepath) {
@@ -3424,11 +3424,11 @@ TEST_CASE("a launch copies a template's disc into its own directory and removes 
     TempDirectory temp_dir;
     const auto user_dirpath = temp_dir.path() / "user";
     beebium::test::ScopedEnv user_env("BEEBIUM_USER_DIRPATH", user_dirpath.string());
-    put_l3fs_disc(temp_dir.path() / "l3fs-v1_26b.dat");
+    put_l3fs_disc(temp_dir.path() / "l3fs-v1_26c.dat");
     const auto preset_filepath = temp_dir.path() / "fs.preset.beebium";
     std::ofstream(preset_filepath) << R"({"model": "model-b", "extensions": [
         {"name": "acorn-scsi"},
-        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "image": "l3fs-v1_26b.dat"}}]})";
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "image": "l3fs-v1_26c.dat"}}]})";
 
     auto result = run_command(capture_command(temp_dir.path() / "fs.png") + " --preset \"" +
                               preset_filepath.string() + "\"");
@@ -3474,8 +3474,8 @@ TEST_CASE("a launch from a preset archive takes its discs and ROMs from inside i
     beebium::zip::write_zip(
         archive_filepath,
         {{"preset.json", std::vector<std::uint8_t>(document.begin(), document.end())},
-         {"discs/fs.dat", l3fs_member("l3fs-v1_26b.dat")},
-         {"discs/fs.dsc", l3fs_member("l3fs-v1_26b.dsc")},
+         {"discs/fs.dat", l3fs_member("l3fs-v1_26c.dat")},
+         {"discs/fs.dsc", l3fs_member("l3fs-v1_26c.dsc")},
          {"roms/dfs.rom", file_bytes(built_file("roms", "acorn-dfs_2_26.rom"))},
          {"acorn-tube-65c102_1_20.rom", file_bytes(built_file(std::filesystem::path("extensions") /
                                                  "acorn-65c102-coprocessor" / "roms",
@@ -3563,9 +3563,9 @@ TEST_CASE("the shipped L3FS preset carries its hard disc and needs nothing besid
                                       .parent_path() / "presets" / "model-b-l3fs-aun.beebium-preset";
     beebium::zip::ZipReader archive(archive_filepath);
     CHECK(archive.member_names() ==
-          std::vector<std::string>{"l3fs-v1_26b.dat", "l3fs-v1_26b.dsc", "preset.json",
+          std::vector<std::string>{"l3fs-v1_26c.dat", "l3fs-v1_26c.dsc", "preset.json",
                                    "thumbnail.png"});
-    CHECK(archive.read("l3fs-v1_26b.dat").size() == 10002432);  // the Level 3 image
+    CHECK(archive.read("l3fs-v1_26c.dat").size() == 10002432);  // the Level 3 image
 
     // With nothing anywhere else, the disc is found in the preset.
     TempDirectory temp_dir;

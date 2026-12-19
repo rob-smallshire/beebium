@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Rebuild the bundled Level 3 File Server master disc image from component
-# parts, producing discs/library/l3fs-v1_26b.dat and its geometry descriptor
-# l3fs-v1_26b.dsc -- the committed artifacts that the CMake build copies into
+# parts, producing discs/library/l3fs-v1_26c.dat and its geometry descriptor
+# l3fs-v1_26c.dsc -- the committed artifacts that the CMake build copies into
 # the preset that ships them (see DiscPaths / deployment.md).
 #
 #   build-l3fs-image.sh [OUT_DIRPATH]   build (default: discs/library/)
@@ -26,42 +26,50 @@
 #     both info sectors) and every file and directory entry -- and has no
 #     option to set any of them directly. Every oaknut command therefore runs
 #     with the calendar frozen (freezegun) at CREATED, and `set-datestamp -r`
-#     then pins every FILE to EPOCH, a fixed era-appropriate constant.
-#     set-datestamp cannot reach the partition's creation date or the root's
-#     entries for its directories, which keep CREATED. Both are FIXED
-#     constants -- never "now" or a release date -- so a rebuild equals the
-#     committed image across days and releases. CREATED is the day the
-#     committed master was first built, so pinning it reproduces that master
-#     exactly rather than revising it (a revised image would need a new name;
-#     see deployment.md). The ADFS side is date-free.
+#     then pins every file and directory to EPOCH, a fixed era-appropriate
+#     constant. It cannot reach the partition's creation date, which keeps
+#     CREATED. Both are FIXED constants -- never "now" or a release date --
+#     so a rebuild is the same disc as the committed one across days and
+#     releases. CREATED is the day revision b was first built, and is kept so
+#     that the partition's date does not change from one revision to the
+#     next. The ADFS side is date-free.
 #   * oaknut and its dependencies are pinned to exact versions, so a newer
 #     release cannot change the bytes it writes.
 # Verify with `build-l3fs-image.sh --check`.
+#
+# REVISIONS: a revised image has a new name (see deployment.md).
+#   * l3fs-v1_26c differs from l3fs-v1_26b only in the dates of $.ChrisC,
+#     $.HermannH, $.Library and $.Library1 in the AFS partition. They are
+#     EPOCH, as their files' are; in b they were CREATED, because oaknut
+#     before 16 dated only files.
 #
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PARTS="$HERE/l3fs-parts"
 COMMITTED_DIRPATH="$HERE/../../discs/library"
-IMAGE_ID="l3fs-v1_26b"          # disc-image revision (FS software stays v1.26)
+IMAGE_ID="l3fs-v1_26c"          # disc-image revision (FS software stays v1.26)
 EPOCH="1987-01-01T00:00:00"     # FIXED file datestamp -- L3FS v1.26 era; see note above
 CREATED="2026-09-15T00:00:00"   # FIXED "today" for oaknut; see note above
 
 # The tool set, pinned in full. oaknut-disc's dependencies are listed because
 # an unpinned resolve would float to their newest releases.
 OAKNUT=(uvx --python 3.13
-    --from "oaknut-disc==12.17.1"
-    --with "oaknut-adfs==13.1.3"
-    --with "oaknut-afs==13.1.3"
-    --with "oaknut-basic==13.1.3"
-    --with "oaknut-cli==13.1.3"
-    --with "oaknut-codecs==13.1.3"
-    --with "oaknut-dfs==13.1.3"
-    --with "oaknut-discimage==13.1.3"
-    --with "oaknut-exception==13.1.3"
-    --with "oaknut-extension==13.1.3"
-    --with "oaknut-file==13.1.3"
-    --with "oaknut-filesystem==13.1.3"
+    --from "oaknut-disc==16.0.1"
+    --with "oaknut-adfs==16.0.1"
+    --with "oaknut-afs==16.0.1"
+    --with "oaknut-basic==16.0.1"
+    --with "oaknut-cli==16.0.1"
+    --with "oaknut-codecs==16.0.1"
+    --with "oaknut-dfs==16.0.1"
+    --with "oaknut-discimage==16.0.1"
+    --with "oaknut-exception==16.0.1"
+    --with "oaknut-extension==16.0.1"
+    --with "oaknut-file==16.0.1"
+    --with "oaknut-filesystem==16.0.1"
+    --with "oaknut-hfe==16.0.1"
+    --with "oaknut-romfs==16.0.1"
+    --with "oaknut-zip==16.0.1"
     --with "freezegun==1.5.5"
     --with "python-dateutil==2.9.0.post0"
     python)
@@ -106,7 +114,7 @@ build() {
     #    never run. ADFS is already the boot filing system (it ran !BOOT), so a
     #    bare CHAIN loads StartFS from it. Then set the disc's boot option to
     #    *EXEC so a booted machine runs !BOOT.
-    printf 'CHAIN"StartFS"\r' | oakdisc put "$dat:\$.!BOOT" -
+    printf 'CHAIN"StartFS"\r' | oakdisc put "$dat:\$.!BOOT" - --load 0xFFFF --exec 0xFFFF
     oakdisc opt "$dat" EXEC
 
     # 5. The AFS (Level 3) data partition: users + the shipped Library trees.
@@ -123,7 +131,7 @@ build() {
     #     live under l3fs-parts/ as ordinary LF text (reviewable); convert
     #     LF -> CR on the way in, the Acorn text convention that *TYPE expects
     #     (cf. !BOOT above). Load/exec stay the 0xFFFF "not meaningful"
-    #     sentinel (put's stdin default). Each file carries its own note that
+    #     sentinel. Each file carries its own note that
     #     it is fictitious.
     local spec dest src
     for spec in \
@@ -133,7 +141,7 @@ build() {
         "HermannH.MEMO:HermannH-MEMO.txt"; do
         dest="${spec%%:*}"
         src="${spec##*:}"
-        tr '\n' '\r' < "$PARTS/$src" | oakdisc put "$dat:afs:\$.$dest" -
+        tr '\n' '\r' < "$PARTS/$src" | oakdisc put "$dat:afs:\$.$dest" - --load 0xFFFF --exec 0xFFFF
         # Public read so any logged-in station can *TYPE them, not just the
         # owner or Syst -- the memo exchange spans both users' directories.
         oakdisc chmod "$dat:afs:\$.$dest" WR/R
@@ -141,7 +149,7 @@ build() {
 
     # 6. Pin the AFS file datestamps to the fixed epoch (see DETERMINISM
     #    above). This runs AFTER 5b so the user files are pinned too.
-    oakdisc set-datestamp "$dat:afs:\$" "$EPOCH" -r
+    oakdisc set-datestamp "$dat:afs:\$.*" "$EPOCH" -r
 
     # 7. The image and its descriptor, readable by all, as they ship.
     mkdir -p "$out_dirpath"

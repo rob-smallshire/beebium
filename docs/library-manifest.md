@@ -54,7 +54,7 @@ An item is referred to by its stem, the file name without its extension:
 `acorn-adfs_1_30`, `hybrid-music-5000-system-4`. The stem is the item's id.
 It appears on the command line and in a saved machine, so it
 never changes once shipped; a corrected or different image is a new item
-with a new id (`l3fs-v1_26b`, not a changed `l3fs-v1_26`). A bare name,
+with a new id (`l3fs-v1_26c`, not a changed `l3fs-v1_26b`). A bare name,
 one with no directory component, is a library reference; a path is the
 user's own file.
 

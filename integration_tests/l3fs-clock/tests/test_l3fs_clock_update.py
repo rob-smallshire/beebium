@@ -36,7 +36,7 @@ from beebium.client.screen import screen_contains, dump_screen, read_mode7_scree
 from beebium.ext.peripheral.acorn_rtc import AcornRtc, RtcEventType
 
 # The server's Level 3 file server preset: ANFS, ADFS, Acorn SCSI with the
-# bundled l3fs-v1_26b hard disc, the RTC, a 65C02 coprocessor, station 254.
+# bundled l3fs-v1_26c hard disc, the RTC, a 65C02 coprocessor, station 254.
 L3FS_PRESET = "model-b-l3fs-aun"
 
 
@@ -81,7 +81,7 @@ def test_l3fs_clock_update_interval(server_filepath, roms_dirpath):
     """The L3FS should poll the RTC dongle approximately every 30 seconds.
 
     This test boots the L3FS from the server's Level 3 file server preset,
-    whose bundled hard disc (l3fs-v1_26b, a fresh copy per launch) starts
+    whose bundled hard disc (l3fs-v1_26c, a fresh copy per launch) starts
     the file server with no keystrokes. It monitors the RTC activity stream
     for ~3 minutes, and verifies that RDDONG calls (groups of 6 register
     reads) occur at approximately 30-second intervals, not the broken 3-5

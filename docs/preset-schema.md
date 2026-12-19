@@ -74,7 +74,7 @@ The shipped Level 3 File Server preset, as `create-preset` writes it:
   "extensions": [
     { "name": "acorn-rtc", "config": { "layout": "7bit-year-in-r7" } },
     { "name": "acorn-scsi" },
-    { "name": "scsi-hard-disc", "config": { "image": "l3fs-v1_26b.dat", "scsi-id": 0 } },
+    { "name": "scsi-hard-disc", "config": { "image": "l3fs-v1_26c.dat", "scsi-id": 0 } },
     { "name": "acorn-65c02-coprocessor" }
   ]
 }
@@ -404,7 +404,7 @@ from an older format, are rejected with a message giving the new form.
 ```json
 "extensions": [
   { "name": "acorn-scsi" },
-  { "name": "scsi-hard-disc", "config": { "id": "boot", "image": "l3fs-v1_26b.dat", "scsi-id": 0 } },
+  { "name": "scsi-hard-disc", "config": { "id": "boot", "image": "l3fs-v1_26c.dat", "scsi-id": 0 } },
   { "name": "host-serial", "config": { "mode": "device", "path": "/dev/ttyUSB0", "baud": 9600 } }
 ]
 ```
@@ -521,7 +521,7 @@ A SCSI hard disc, then, is two entries: the adapter and the disc.
 ```json
 "extensions": [
   { "name": "acorn-scsi" },
-  { "name": "scsi-hard-disc", "config": { "image": "l3fs-v1_26b.dat", "scsi-id": 0 } }
+  { "name": "scsi-hard-disc", "config": { "image": "l3fs-v1_26c.dat", "scsi-id": 0 } }
 ]
 ```
 
@@ -734,7 +734,7 @@ There is one section per preset key, its `type` being the key and its `label` wh
 | `sideways_bank` | `sockets` (label, `slots`, `capabilities`, `runtime_configurable`, and for a socket an extension brings `provided_by_point`, the attachment point it is placed at, such as the Master's `cartridge-rear`, whose own `capabilities` are only `empty`), `has_aliasing`, and `default_roms` (`slot`, `image`, `role`: `language`, `filing` or `board`); on the Master also `mos_rom_banks`: `slots` (9-15), `source` (`"mos"`, the marker), `default_mos`, `sets` (each `mos`, the MOS half's bare name, and its seven `banks`, `slot` and `image`) and a `description`, so a client can label those rows as the MOS's |
 | `econet` | `station`: `min`, `max`, `auto`, `auto_default_range`; `transports`: the transport extensions' names |
 | `library` | `hide_builtin`: `kinds`, the kinds it may name (`floppy-disc`, `tape`, `rom`), and `default` (`[]`), with a `description` |
-| `extensions` | `attachment_points`: each point on this model (its own connectors, then points an extension provides) with `display_name`, `description`, `min_occupancy`, `max_occupancy` (`null` for no fixed bound; for a provided point, per provider), `provided_by` (`null` or the providing extensions) and `extensions` (the names of those that attach to it). `catalogue`: every extension that can attach to one of those points, and on a model with Econet every transport, each exactly as `describe-extension <name> --json` gives it (`name`, `display_name`, `short_name`, `keywords`, `description`, `cli_name`, `kind`, `source`, `attaches_to`, `provides`, `parameters`, `roms`). `bundled_images`: by kind, the bundled images a `bundled` parameter may name, each with `image`, `display_name`, `size_bytes` and `extension` (the extension it belongs to, or `null` for any), e.g. `{"hard-disc": [{"image": "l3fs-v1_26b.dat", "display_name": "Acorn Level 3 File Server 1.26", "size_bytes": 10002432, "extension": null}], "rom": [{"image": "acorn-tube-6502_1_10.rom", "display_name": "Acorn 6502 Tube ROM 1.10", "size_bytes": 4096, "extension": "acorn-65c02-coprocessor"}, ...]}`. `bundled_image_kinds`: each kind with its `display_name`, what a user calls one, a noun to fit a sentence or, with an "s", a heading: `[{"kind": "hard-disc", "display_name": "hard disc"}, {"kind": "rom", "display_name": "ROM"}]`; every kind a parameter's `bundled` names is among them |
+| `extensions` | `attachment_points`: each point on this model (its own connectors, then points an extension provides) with `display_name`, `description`, `min_occupancy`, `max_occupancy` (`null` for no fixed bound; for a provided point, per provider), `provided_by` (`null` or the providing extensions) and `extensions` (the names of those that attach to it). `catalogue`: every extension that can attach to one of those points, and on a model with Econet every transport, each exactly as `describe-extension <name> --json` gives it (`name`, `display_name`, `short_name`, `keywords`, `description`, `cli_name`, `kind`, `source`, `attaches_to`, `provides`, `parameters`, `roms`). `bundled_images`: by kind, the bundled images a `bundled` parameter may name, each with `image`, `display_name`, `size_bytes` and `extension` (the extension it belongs to, or `null` for any), e.g. `{"hard-disc": [{"image": "l3fs-v1_26c.dat", "display_name": "Acorn Level 3 File Server 1.26", "size_bytes": 10002432, "extension": null}], "rom": [{"image": "acorn-tube-6502_1_10.rom", "display_name": "Acorn 6502 Tube ROM 1.10", "size_bytes": 4096, "extension": "acorn-65c02-coprocessor"}, ...]}`. `bundled_image_kinds`: each kind with its `display_name`, what a user calls one, a noun to fit a sentence or, with an "s", a heading: `[{"kind": "hard-disc", "display_name": "hard disc"}, {"kind": "rom", "display_name": "ROM"}]`; every kind a parameter's `bundled` names is among them |
 
 So one call gives a front-end everything it shows about extensions: what each
 one is called and does, in a sentence a user understands, and what it takes.
