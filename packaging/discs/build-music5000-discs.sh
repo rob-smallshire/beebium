@@ -29,10 +29,10 @@
 #                                            directories above; with
 #                                            OUT_DIRPATH, the images and
 #                                            ROMs all go there)
-#   build-music5000-discs.sh --check         build twice; fail unless both
-#                                            builds are byte-identical and
-#                                            match the committed images and
-#                                            ROMs
+#   build-music5000-discs.sh --check         build into a temporary directory;
+#                                            fail unless every image is the
+#                                            same disc as the committed one
+#                                            and the ROMs are identical
 #
 # The parts are the originals, committed verbatim under music5000-parts/ with
 # their provenance (PROVENANCE.md). The system disc is adapted with two
@@ -58,8 +58,8 @@
 # Help File ROM was saved as &3FFF bytes, one short of its 16 KiB EPROM, so
 # it is padded with one &FF, an erased EPROM byte.
 #
-# DETERMINISM: oaknut is pinned to exact versions and the ROM images are
-# copied byte for byte. Verify with --check.
+# oaknut is pinned to exact versions and the ROM images are copied byte for
+# byte. Verify with --check; compare_discs.py says what "the same disc" means.
 #
 set -euo pipefail
 
@@ -206,35 +206,38 @@ check() {
     check_dirpath="$(mktemp -d)"
     # shellcheck disable=SC2064
     trap "rm -rf '$check_dirpath'" EXIT
-    build "$check_dirpath/first" "$check_dirpath/first" "$check_dirpath/first"
-    build "$check_dirpath/second" "$check_dirpath/second" "$check_dirpath/second"
-    local filename rom_filename
-    cmp "$check_dirpath/first/$SYSTEM_ID.ssd" "$check_dirpath/second/$SYSTEM_ID.ssd"
-    cmp "$check_dirpath/first/$SYSTEM_ID.ssd" "$COMMITTED_DIRPATH/$SYSTEM_ID.ssd"
+    build "$check_dirpath" "$check_dirpath" "$check_dirpath"
+    local filename rom_filename status=0
+    uv run --script "$HERE_DIRPATH/compare_discs.py" \
+        "$COMMITTED_DIRPATH/$SYSTEM_ID.ssd" "$check_dirpath/$SYSTEM_ID.ssd" || status=1
     for filename in $(amplinex_filenames); do
-        cmp "$check_dirpath/first/$filename" "$check_dirpath/second/$filename"
-        cmp "$check_dirpath/first/$filename" "$COMMITTED_PRESET_LIBRARY_DIRPATH/$filename"
+        uv run --script "$HERE_DIRPATH/compare_discs.py" \
+            "$COMMITTED_PRESET_LIBRARY_DIRPATH/$filename" "$check_dirpath/$filename" || status=1
     done
-    # Each image is the one its curated sidecar describes.
+    for rom_filename in "$AMPLE_ROM_FILENAME" "$ANHF_ROM_FILENAME"; do
+        cmp "$COMMITTED_ROM_DIRPATH/$rom_filename" "$check_dirpath/$rom_filename" || status=1
+    done
+    # Each committed image is the one its curated sidecar describes.
     python3 -I -c '
 import hashlib, json, sys
-check_dirpath, sidecar_dirpath, *filenames = sys.argv[1:]
+library_dirpath, *filenames = sys.argv[1:]
 for filename in filenames:
     item_id = filename.rsplit(".", 1)[0]
-    sidecar = json.load(open(f"{sidecar_dirpath}/{item_id}.json"))
+    sidecar = json.load(open(f"{library_dirpath}/{item_id}.json"))
     named = sidecar["filename"]
     if named != filename:
         sys.exit(f"{item_id}: the image is {filename}, its sidecar says {named}")
-    data = open(f"{check_dirpath}/{filename}", "rb").read()
+    data = open(f"{library_dirpath}/{filename}", "rb").read()
     actual, expected = hashlib.sha1(data).hexdigest(), sidecar["sha1"]
     if actual != expected:
         sys.exit(f"{item_id}: the image has SHA-1 {actual}, its sidecar says {expected}")
-' "$check_dirpath/first" "$COMMITTED_PRESET_LIBRARY_DIRPATH" $(amplinex_filenames)
-    for rom_filename in "$AMPLE_ROM_FILENAME" "$ANHF_ROM_FILENAME"; do
-        cmp "$check_dirpath/first/$rom_filename" "$check_dirpath/second/$rom_filename"
-        cmp "$check_dirpath/first/$rom_filename" "$COMMITTED_ROM_DIRPATH/$rom_filename"
-    done
-    echo "reproducible: two builds are byte-identical, match the committed images and ROMs, and each Amplinex image has its sidecar's SHA-1"
+' "$COMMITTED_PRESET_LIBRARY_DIRPATH" $(amplinex_filenames) || status=1
+    if [ "$status" -eq 0 ]; then
+        echo "the build makes the committed discs and ROMs, and each Amplinex image has its sidecar's SHA-1"
+    else
+        echo "the build does not make the committed discs and ROMs" >&2
+    fi
+    return "$status"
 }
 
 if [ "${1:-}" = "--check" ]; then

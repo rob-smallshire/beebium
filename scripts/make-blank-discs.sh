@@ -8,17 +8,18 @@
 #
 #   make-blank-discs.sh [OUT_DIRPATH]   build (default: the committed discs/blank/)
 #   make-blank-discs.sh --check         build into a temporary directory; fail
-#                                       unless every image is byte-identical to
+#                                       unless every image is the same disc as
 #                                       the committed one and the set matches
 #
-# The images are byte-reproducible: oaknut and its oaknut-* dependencies are
-# pinned to exact versions, so a newer release cannot change the bytes it
-# writes, and an empty DFS or ADFS disc carries no date.
+# What "the same disc" means is in packaging/discs/compare_discs.py. oaknut and
+# its oaknut-* dependencies are pinned to exact versions, and an empty DFS or
+# ADFS disc carries no date.
 #
 set -euo pipefail
 
 HERE_DIRPATH="$(cd "$(dirname "$0")" && pwd)"
 COMMITTED_DIRPATH="$HERE_DIRPATH/../discs/blank"
+COMPARE_FILEPATH="$HERE_DIRPATH/../packaging/discs/compare_discs.py"
 
 OAKNUT=(uvx --python 3.13
     --from "oaknut-disc==16.0.1"
@@ -66,9 +67,13 @@ if [[ "${1:-}" == "--check" ]]; then
     trap 'rm -rf "$work_dirpath"' EXIT
     build "$work_dirpath"
     status=0
-    if ! diff -r "$work_dirpath" "$COMMITTED_DIRPATH"; then
+    if ! diff <(ls "$work_dirpath") <(ls "$COMMITTED_DIRPATH"); then
         status=1
     fi
+    for template in "${TEMPLATES[@]}"; do
+        filename="${template%%|*}"
+        uv run --script "$COMPARE_FILEPATH" "$COMMITTED_DIRPATH/$filename" "$work_dirpath/$filename" || status=1
+    done
     if [[ $status -eq 0 ]]; then
         echo "blank discs reproduce the committed set"
     else

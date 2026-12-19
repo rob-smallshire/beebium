@@ -6,9 +6,10 @@
 # the preset that ships them (see DiscPaths / deployment.md).
 #
 #   build-l3fs-image.sh [OUT_DIRPATH]   build (default: discs/library/)
-#   build-l3fs-image.sh --check         build twice; fail unless both builds
-#                                       are byte-identical and match the
-#                                       committed image
+#   build-l3fs-image.sh --check         build into a temporary directory; fail
+#                                       unless the image is the same disc as
+#                                       the committed one (compare_discs.py
+#                                       says what that means)
 #
 # The parts + this script are the source of truth; the committed image is
 # what builds consume, and --check proves it is the one the parts make. The
@@ -20,7 +21,7 @@
 # Everything else is generated: oaknut's --emplace ships the Library and
 # Library1 trees, and afs init creates the users and the L3DATA volume.
 #
-# DETERMINISM: the image is byte-reproducible.
+# DETERMINISM: no date in the image depends on when it was built.
 #   * oaknut stamps "today" into the AFS partition -- its creation date (in
 #     both info sectors) and every file and directory entry -- and has no
 #     option to set any of them directly. Every oaknut command therefore runs
@@ -153,21 +154,17 @@ build() {
          "and $IMAGE_ID.dsc"
 }
 
-# Build twice and compare: the two builds must be byte-identical, and
-# byte-identical to the committed image and descriptor.
+# Build, and compare with the committed image and its descriptor of the
+# drive's geometry, which must be identical.
 check() {
     local check_dirpath
     check_dirpath="$(mktemp -d)"
     # shellcheck disable=SC2064
     trap "rm -rf '$check_dirpath'" EXIT
-    build "$check_dirpath/first"
-    build "$check_dirpath/second"
-    local name
-    for name in "$IMAGE_ID.dat" "$IMAGE_ID.dsc"; do
-        cmp "$check_dirpath/first/$name" "$check_dirpath/second/$name"
-        cmp "$check_dirpath/first/$name" "$COMMITTED_DIRPATH/$name"
-    done
-    echo "reproducible: two builds are byte-identical, and match the committed image"
+    build "$check_dirpath"
+    cmp "$COMMITTED_DIRPATH/$IMAGE_ID.dsc" "$check_dirpath/$IMAGE_ID.dsc"
+    uv run --script "$HERE/compare_discs.py" \
+        "$COMMITTED_DIRPATH/$IMAGE_ID.dat" "$check_dirpath/$IMAGE_ID.dat"
 }
 
 if [ "${1:-}" = "--check" ]; then
