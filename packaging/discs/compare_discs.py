@@ -22,7 +22,8 @@
 This is the standard that a rebuilt disc image must meet to stand for the committed one. Compared:
 the size of the disc, its titles and boot option, every directory and file by name, the files'
 bytes, load and exec addresses, access, and the dates of an AFS (Level 3 File Server) partition and
-of what is in it. AFS user accounts are compared as the bytes of the file $.Passwords.
+of what is in it. An AFS partition's user accounts are compared one by one, and the file that holds
+them, $.Passwords, is not compared as bytes: the order of its records means nothing.
 
 Not compared: directory master sequence numbers, the free space map, disc identifiers, where files
 lie on the disc and the order in which they were written. They record how an image was made, not
@@ -41,7 +42,7 @@ from oaknut.adfs import ADFS
 from oaknut.dfs import DFS
 
 
-def _entries(prefix, root):
+def _entries(prefix, root, ignored_bytes=()):
     """What is on one volume, as {what: value}."""
     facts = {}
     for directory, directory_names, filenames in root.walk():
@@ -49,15 +50,15 @@ def _entries(prefix, root):
             path = directory / name
             stat, label = path.stat(), f"{prefix}{path}"
             facts[label] = "directory" if stat.is_directory else "file"
-            facts[f"{label} access"] = stat.access.name or "none"
+            facts[f"{label} access"] = getattr(stat, "afs_access", stat.access).name or "none"
+            facts[f"{label} load"] = f"{stat.load_address:08X}"
+            facts[f"{label} exec"] = f"{stat.exec_address:08X}"
             if stat.date is not None:
                 facts[f"{label} date"] = str(stat.date.date)
             if stat.is_directory:
                 if path.supports_title:
                     facts[f"{label} title"] = path.title
-            else:
-                facts[f"{label} load"] = f"{stat.load_address:08X}"
-                facts[f"{label} exec"] = f"{stat.exec_address:08X}"
+            elif str(path) not in ignored_bytes:
                 facts[f"{label} bytes"] = path.read_bytes()
     return facts
 
@@ -87,7 +88,12 @@ def describe(filepath):
                 facts["afs: disc name"] = info.disc_name
                 facts["afs: created"] = str(info.date.date)
                 facts["afs: cylinders"] = (info.start_cylinder, info.cylinders)
-                facts |= _entries("afs:", afs.root)
+                for user in afs.users.active:
+                    label = f"afs: user {user.full_id}"
+                    facts[label] = (f"quota {user.free_space}, boot option {user.boot_option}, "
+                                    f"system {user.is_system}, locked {user.is_privileges_locked}")
+                    facts[f"{label} password"] = user.password.encode("latin-1")  # so never shown
+                facts |= _entries("afs:", afs.root, ignored_bytes=["$.Passwords"])
     return facts
 
 
