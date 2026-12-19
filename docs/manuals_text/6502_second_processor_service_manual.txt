@@ -1,0 +1,472 @@
+6502 SECOND PROCESSOR SERVICE MANUAL
+
+Part no 0408,003
+Issue 1
+May 1984
+
+Source: https://www.microcomputer.org.uk/documents/manuals/second_processors/6502_processor_service.pdf
+
+Transcribed from scanned PDF.
+
+========================================================================
+
+1. Introduction
+
+This manual is intended to provide the information required to
+diagnose and repair faults on the 6502 second processor (a part of the
+BBC Microcomputer system) which was designed by Acorn Computers Ltd of
+Cambridge, England.
+
+The information contained in this manual is aimed at service engineers
+and Acorn dealers who will be servicing the 6502 second processor on
+behalf of Acorn Computers Ltd.
+
+
+2. Packaging and Installation
+
+The 6502 second processor is supplied in a two part moulded
+polystyrene packing which is further packaged within a cardboard
+sleeve. Supplied with the second processor is a User Guide, a ROM
+labelled DNFS, a ROM labelled HIBASIC, and a guarantee card.
+
+The DNFS ROM must be plugged into one of the BBC Microcomputer's
+sideways ROM sockets, or the second processor system will not work,
+see 3.2.
+
+The socket on the second processor ribbon cable should be plugged
+into the connector labelled TUBE under the BBC Microcomputer
+Keyboard.
+
+A mains power switch is located at the rear of the second processor.
+
+A T315mA fuse is located at the rear of the second processor. Before
+tampering with the fuse the second processor must be disconnected
+from the mains. Access to the fuse may be gained by undoing the
+round cover with the slot in it using a screwdriver. The mains must
+not be reconnected until the fuse is relocated correctly in its
+holder with the cover screwed shut.
+
+Do not use the second processor in conditions of extreme heat, cold,
+humidity or dust or in places subject to vibration. Do not block
+ventilation under or behind the second processor. Ensure that no
+foreign objects are inserted through any openings in the second
+processor.
+
+
+3. Specification
+
+3.1 The 6502 second processor
+
+A second processor for the BBC Microcomputer operating through THE
+TUBE giving faster processing speed, more user memory, faster BASIC.
+The second processor is contained in a rigid injection moulded
+thermoplastic case and contains the following:
+
+A 3MHz 6502
+
+64K of read/write Random Access Memory
+
+4K Read Only Memory containing part (2 Kbytes) of the Tube Operating
+System (TOS)
+
+The Tube - a fast asynchronous communication path connecting the
+second processor to the I/O processor (BBC Micro)
+
+3.2 Tube operating system
+
+The Tube operating system is divided between the second processor and
+the I/O processor. The 2K of code in the second processor is stored in
+a ROM labelled 6502 BR (boot ROM) and on power-up or BREAK is copied
+to RAM locations &F800 to &FFFF in the second processor. The second
+processor is thereafter executing code from RAM only, and the
+ROM is not accessed again.
+
+The 1K of code in the I/O processor is stored in a ROM labelled DNFS
+and on power-up or BREAK is copied to RAM locations &0400 to &07FF in
+the I/O processor. All the usual BBC Microcomputer OS calls are
+available on the second processor.
+
+3.3 BASIC
+
+On power-up, the rightmost language ROM in the I/O processor's
+sideways ROM sockets is copied across the Tube into the second
+processor's memory. Standard BBC BASIC (ROM identification number PB01
+or PB05) is copied into locations &8000 to &BFFF. HI-BASIC, which is
+supplied with the second processor, may be copied into locations &B800
+to &F7FF (allowing more user-RAM space for programs if required).
+
+All of BBC BASIC's facilities are available on the second processor,
+and execution speed is up to twice as fast as the BBC Microcomputer
+alone.
+
+3.4 Power supply
+
+Max AC input    264V AC
+Min AC input    216V AC
+Power rating    14 watts
+Supply frequency  47-63 Hz
+Max output current  1A at +5V
+
+3.5 Environmental
+
+Minimum operating temperature  +5 degrees C
+Maximum operating temperature  +35 degrees C
+Minimum storage temperature    -20 degrees C
+Maximum storage temperature    +70 degrees C
+
+Maximum operating humidity     95% RH at 35 degrees C
+Maximum storage humidity       95% RH at 55 degrees C
+
+3.6 Outside dimensions
+
+Height  72mm
+Width   207mm
+Depth   346mm
+
+
+4 Disassembly and assembly
+
+To service the 6502 second processor, disconnect it from the mains and
+undo the three fixing screws, two at the top of the back panel and one
+underneath nearest the front equidistant between the two rubber feet.
+(The assembly diagram is given in the Appendix.) The lid can now be
+removed revealing the transformer and power supply board held in place
+by six screws, and the main PCB. It is recommended that the
+transformer and power supply board are not unscrewed from the case
+unless absolutely necessary.
+
+To remove the main PCB from the case, pull off the two "fast on" tabs
+which connect the power supply (brown +5V and black 0V leads), and
+remove the four screws which hold the PCB in place.
+
+
+5 Circuit Description
+
+5.1 General
+
+The microprocessor used in the 6502 second processor is a 6502C with
+clock signals provided by a 12MHz crystal oscillator (IC8) in
+conjunction with divider circuitry (IC12). The processor runs at 3MHz.
+
+Random Access (Read/Write) Memory is provided by 8 64Kbit DRAMs (ICs
+18 to 25), giving 64Kbytes in all. Thus the memory map for the second
+processor consists entirely of RAM.
+
+5.2 Power-up
+
+On power-up, the second processor runs for about 0.25 of a second in
+"boot mode", and the Tube Operating System code in the second
+processor ROM is copied into RAM at locations &F800 to &FFFF. The
+second processor is thereafter executing code from RAM only, and the
+ROM is not accessed again.
+
+IC26 is a monostable which, on power-up, supplies a logic 0 to IC6 pin
+10 and IC2 pin 40 (RST) for approximately 100us. The D-type flip-flop
+contained in IC6, thus set, enables the divide by 16 counter (IC11 pin
+9), the ROM chip select (IC3 pin 18), and the read/write ROM/RAM
+toggle circuit (NAND gate pins 4 5 and 6 of IC10). When RST goes high
+the CPU starts to operate and accesses the ROM.
+
+PHI IN (the processor main clock input) to the second processor is
+supplied from IC12 pin 13 (divide by 4). In boot mode this counter
+(IC12) is enabled by the divide by 16 counter (IC11) and so the PHI IN
+frequency is 3/16MHz = 187.5 kHz.
+
+When R/W is high (read), the NAND gate (pins 4 5 and 6) in IC10
+applies a reset to pin 13 IC9 which disables the CAS input to the
+DRAMs. When R/W is low (write) then CAS is enabled. This means that in
+boot mode, read operations read from the ROM, and write operations
+write to the RAM, thus allowing the code to be copied across.
+
+Boot mode is terminated by the software when it selects any one of the
+Tube addresses. The address is decoded by the NAND gate in IC4, which
+pulls pin 12 of IC6 low, thereby resetting the output. This deselects
+the ROM, and disables IC11 which allows IC12 to generate PHI IN at
+3MHz.
+
+5.3 After power-up
+
+The second processor is now running at 3MHz and entirely in RAM. The
+NAND gate (pins 4 5 and 6 of IC10) now inhibits the action of the RAM
+by suppressing CAS only when the Tube chip itself (IC1) is being
+accessed, ie when IC4 pin 9 is logic 0.
+
+The whole second processor is halted when the NOR gate (pins 8 9 and
+10 of IC14) detects a collision. This happens when both the host (BBC
+Microcomputer) and parasite (second processor) select the Tube
+simultaneously, by pulling both HCS and PCS low.
+
+Timing of the DRAM refresh is handled by counter IC13, which requests
+a refresh by setting pin 15 high (which also pulls pin 7 low to stall
+the counter while the refresh is taking place). The NAND gate (pins 8
+9 and 10 of IC10) waits for SYNC to go high signalling the end of an
+instruction cycle and pulls the READY line low to stall the processor.
+It also pulls IC17 pin 19 low and IC15 pin 19 high which deselects the
+row address from the CPU and enables the refresh address from IC7. IC7
+is an 8-bit counter which holds the address of the next row to be
+refreshed, and ICs 15 16 and 17 are address buffers. RAS, driven
+directly (but inverted) from PHI IN, goes low to execute the refresh,
+and on its rising edge clocks pin 3 of the D-type flip-flop in IC6,
+which clears the refresh request and reloads the timer (IC13). This in
+turn increments the refresh address held in IC7.
+
+For information on the operation of the Tube (IC1) see section 6.
+
+5.4 PCB Links
+
+The second processor PCB has 5 links numbered LK1 to LK5 and a Disable
+link. These links are hard-wired in the correct position for normal
+use. The action of these links is as follows:
+
+LK1 when made powers the whole second processor from the BBC
+Microcomputer's power supply. The second processor power supply leads
+must be disconnected before LK1 is made. Running the second processor
+from the BBC's power supply may overload it and this practice is not
+recommended.
+
+LK2 when made connects the HIRQ line. HIRQ is the interrupt request
+line from the second processor to the I/O processor, and is not used
+by standard software. If LK2 is made the BBC Microcomputer will not
+work when the second processor is powered down.
+
+LK3 controls the source of the power supply to the BBC peripherals in
+the Tube chip. In its hard-wired position, LK3 selects power for the
+Tube chip from the BBC's power supply. LK3 must not be altered.
+
+LK4 is included to replace the diode D1. (D1 and R6 are not fitted
+because the disable feature is not implemented). If the Disable link
+is made then LK4 must be broken.
+
+LK5 ensures the correct refresh rate for use with a processor running
+at 4MHz. At 3MHz it must not be altered.
+
+Disable is not implemented, but may be used if LK4 is broken (see
+LK4).
+
+5.5 Tube connector pinout
+
+The tube connector pinout is as shown below:
+
+        TOP Pin No BOTTOM
+         0V  1    2 R/NW (read/not-write)
+         0V  3    4 2MHzE
+         0V  5    6 NIRQ (not-interrupt request)
+         0V  7    8 NTUBE
+         0V  9   10 NRST (not-reset)
+         0V 11   12 D0
+         0V 13   14 D1
+         0V 15   16 D2
+         0V 17   18 D3
+         0V 19   20 D4
+         0V 21   22 D5
+         0V 23   24 D6
+         0V 25   26 D7
+         0V 27   28 A0
+         0V 29   30 A1
+        +5V 31   32 A2
+        +5V 33   34 A3
+        +5V 35   36 A4
+        +5V 37   38 A5
+        +5V 39   40 A6
+
+
+6 The Tube
+
+The Tube (IC1) is a custom chip which provides parallel asynchronous
+communication between two processor systems, the BBC Microcomputer
+(host) and the second processor (parasite). To each processor system
+it resembles a conventional peripheral device, occupying 8 bytes of
+memory or I/O space.
+
+6.1 Tube Registers
+
+As can be seen from Figure 2 and Tables 1 and 2, each numbered
+register (eg register 1) is actually two registers, one for reading
+and one for writing. The register selected is determined by R/W on the
+host side, and by PNRDS/PNWDS on the parasite side (see 6.2).
+
+Some of the registers are single byte latches, and others are FIFO
+buffers which store two or more bytes to be read out in the same order
+they were put in. Data is stored in the Tube until removed by the
+receiving processor, thus allowing completely asynchronous operation
+of the two systems. Messages and data are passed to and fro through
+the various registers according to carefully designed software
+protocols which allow both systems to operate with the minimum waiting
+time.
+
+Table 1 Host system registers
+
+Address  Read
+000      Status flags and Register 1 flags
+001      Register 1 (24 byte FIFO read only)
+010      Register 2 flags
+011      Register 2 (1 byte read only)
+100      Register 3 flags
+101      Register 3 (2 byte FIFO read only)
+110      Register 4 flags
+111      Register 4 (1 byte read only)
+
+Address  Write
+000      Status flags
+001      Register 1 (1 byte write only)
+010      ------
+011      Register 2 (1 byte write only)
+100      ------
+101      Register 3 (2 byte FIFO write only)
+110      ------
+111      Register 4 (1 byte write only)
+
+Table 2 Parasite system registers
+
+Address  Read
+000      Status flags and Register 1 flags
+001      Register 1 (1 byte read only)
+010      Register 2 flags
+011      Register 2 (1 byte read only)
+100      Register 3 flags
+101      Register 3 (2 byte FIFO read only)
+110      Register 4 flags
+111      Register 4 (1 byte read only)
+
+Address  Write
+000      ------
+001      Register 1 (24 byte FIFO write only)
+010      ------
+011      Register 2 (1 byte write only)
+100      ------
+101      Register 3 (2 byte FIFO write only)
+110      ------
+111      Register 4 (1 byte write only)
+
+6.2 Tube Pinout
+
+Figure 3 shows the pinout diagram for the Tube IC.
+
+Description of pins:
+
+Power supply    GND     0V supply rail
+                VCC1    Parasite main +5V supply
+                VCC2    Parasite secondary supply
+                VCC3    Host +5V supply
+
+Data buses      HD0-7   8-bit data bus to host processor
+                PD0-7   8-bit data bus to parasite processor
+
+Address signals HA0-2   3 register select lines from host
+                PA0-2   3 register select lines from parasite
+                HCS     Host chip select
+                PCS     Parasite chip select
+
+Timing signals  HPHI2   Host PHI 2 - high level signifies valid
+                        address bus
+                HR/W    Host read/write line - determines whether
+                        read or write register is selected on
+                        address specified by HA0-2, and direction
+                        data flow on HD0-7
+                PNRDS   Parasite read strobe (active-low)
+                PNWDS   Parasite write strobe (active-low)
+
+Interrupt lines HRST    Host reset (RST) - initialises Tube to
+                        known state and generates PRST
+                PRST    Reset (RST) line to parasite processor
+                PIRQ    Interrupt to parasite
+                PNMI    Non-maskable interrupt to parasite
+                HIRQ    Interrupt to host (not used by 6502
+                        second processor)
+
+DMA lines       DRQ     Request for DMA transfer
+                DACK    DMA acknowledge from DMA controller
+DMA facility is not used by 6502 second processor.
+
+6.3 Timing
+
+Figure 4 gives the Tube timing diagram.
+
+Timing specifications:
+ 1 - R/W set up to PHI 2 (host PHI 2)   35ns maximum
+ 2 - timing strobe pulse width           110ns maximum
+ 3 - address set up time                 35ns maximum
+ 4 - address and chip select hold times  10ns maximum
+ 5 - data out delay time                 70ns minimum
+ 6 - data out hold time                  10ns maximum
+ 7 - data in set up time                 50ns maximum
+ 8 - data in hold time                   20ns minimum
+ 9 - R/W hold time                       10ns maximum
+10 - cycle time                          250ns maximum
+11 - CS set up time                      20ns maximum
+
+The timing reference for the host is PHI 2, and R/W gives the
+direction of transfer.
+
+For the parasite, both timing and direction are given by PNRDS or
+PNWDS.
+
+
+7 Fault Finding on the 6502 Second Processor
+
+7.1 General
+
+a) The 6502 second processor PCB has three socketed ICs (ICs 1 to 3),
+so these chips may easily be replaced if necessary.
+
+b) The second processor circuit is difficult to diagnose area by area
+because it contains only one subsystem which terminates, namely the
+12MHz oscillator. A check on any other subsystem on the board requires
+earlier subsystems to be working, but this same argument also applies
+to each of them.
+
+c) The second processor system runs entirely in RAM, except for the
+first quarter second when the Tube Operating System ROM contents are
+copied across at a reduced clock speed of 187.5kHz. It is useful to
+bear this in mind when debugging.
+
+7.2 Start-up message printed
+
+Remember from 3.2 that the Tube Operating System software is copied
+from ROM to RAM on power-up or CTRL BREAK. If the start-up message
+
+Acorn TUBE 6502 64K
+
+is printed on the screen then the second processor has completed the
+boot phase, and the Tube chip (IC1) is operating.
+
+The fault will lie in the DRAMs, see 7.5.3, or the refresh circuitry,
+see 7.5.2.
+
+7.3 Total Failure
+
+The usual result of plugging in a broken 6502 second processor is a
+blank screen with just the cursor flashing in the top left corner.
+Most faults manifest themselves in this way.
+
+If by any chance the "BBC Microcomputer 32K" message is printed on the
+screen, then the host is not recognising the presence of the second
+processor. This means that the DNFS ROM has not been plugged into the
+BBC, or that there is no power supply to the second processor (see
+7.3.1), or that the ribbon cable connection is faulty, or the Tube
+(IC1) has failed (see 7.5.5).
+
+
+APPENDIX
+
+IC Number and Function
+
+IC1   Tube ULA (custom chip)
+IC2   6502C CPU
+IC3   2732 EPROM (4K, top 2K used - boot ROM)
+IC4   74LS00 quad 2-input NAND gate (Tube address decode)
+IC5   not used
+IC6   74LS74 dual D-type flip-flop (boot mode latch, refresh request)
+IC7   74LS393 dual 4-bit binary counter (refresh address counter)
+IC8   12MHz crystal oscillator
+IC9   74LS08 quad 2-input AND gate (CAS generation)
+IC10  74LS10 triple 3-input NAND gate (ROM/RAM toggle, CAS suppress, refresh wait)
+IC11  74LS393 dual 4-bit binary counter (divide by 16 for boot mode clock)
+IC12  74LS393 dual 4-bit binary counter (divide by 4 for PHI IN)
+IC13  74LS393 dual 4-bit binary counter (refresh timer)
+IC14  74LS02 quad 2-input NOR gate (collision detect)
+IC15  74LS257 quad 2-input multiplexer (address buffer, row/refresh select)
+IC16  74LS257 quad 2-input multiplexer (address buffer)
+IC17  74LS257 quad 2-input multiplexer (address buffer)
+IC18-25  4164 64Kbit DRAM (8 chips = 64KB)
+IC26  monostable (power-on reset, ~100us pulse)
