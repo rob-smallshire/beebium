@@ -319,12 +319,12 @@ private:
             const int moved = rising ? value - first_value : first_value - value;
             // Until the units of a count are learned, it may move as far as
             // any software's count does.
-            const int units = units_per_count() > 0 ? units_per_count() : MAX_UNITS_PER_COUNT;
+            const int most_units = units_per_count() > 0 ? units_per_count() : MAX_UNITS_PER_COUNT;
             // Back by a count's units at most is software stepping past its
             // edge and back, read between.
             const int over = std::max(units_per_count(), 1);
             if (value >= limit || moved < -over ||
-                moved > units * (std::llabs(counts) + SLACK_COUNTS)) {
+                moved > most_units * (std::llabs(counts) + SLACK_COUNTS)) {
                 return Verdict::Miss;
             }
             // A word that moves a unit a count must move by half of them, as

@@ -786,10 +786,10 @@ inline PresetLoadResult load_preset(const PresetSource& source) {
                     error("/library", "Preset 'library' must be an object");
                     break;
                 }
-                for (const auto& [name, entry] : value.items()) {
-                    if (name != "hide_builtin") {
-                        diagnostics.push_back({"/library/" + name,
-                                               "unknown key '" + name + "' in 'library' is ignored",
+                for (const auto& [library_key, entry] : value.items()) {
+                    if (library_key != "hide_builtin") {
+                        diagnostics.push_back({"/library/" + library_key,
+                                               "unknown key '" + library_key + "' in 'library' is ignored",
                                                Diagnostic::Severity::Warning});
                     }
                 }
