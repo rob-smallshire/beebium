@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "kind": "rom",
+  "filename": "acorn-adfs_1_40.rom",
+  "sha1": "e72f1d7a0e06791f8f13e34a265826f6531834ea",
+  "title": "Acorn ADFS 1.40",
+  "publisher": "Acorn",
+  "version": "1.40",
+  "description": "Acorn's Advanced Disc Filing System for a hard disc on a Model B or B+ with the 32016 Second Processor. It waits longer at the Tube than ADFS 1.30, as the 32016 needs, and has no floppy disc support: use DFS for the floppies.",
+  "keywords": [
+    "ADFS",
+    "filing system",
+    "32016",
+    "Winchester",
+    "hard disc"
+  ],
+  "source": "The ADFS 1.40 image in the acornaeology project's acorn-adfs collection (https://github.com/acornaeology/acorn-adfs), which does not say where it came from.",
+  "licence": "Acorn's software; redistributed by the decision of Beebium's owner (2026-12-19). To be confirmed during curation.",
+  "requires": {
+    "socket": "sideways"
+  },
+  "models": [
+    "model-b",
+    "model-b-romram",
+    "model-b-atpl-sidewise",
+    "model-b-watford-rom-ram",
+    "model-b-integra-b",
+    "model-b-plus",
+    "model-b-plus-128k"
+  ],
+  "notes": "The version Acorn supplied for hard discs with the 32016: its Tube transfers are slowed to what the 32016 can keep up with, where ADFS 1.30 corrupts loads and hangs in saves. It has no floppy disc driver, so it declares no filing_system under provides: an ADFS floppy cannot be read through it. This is the Model B and B+ version; a Master version is known of but has not been found. Not offered on the Master, whose ADFS is built into its MOS ROM."
+}
