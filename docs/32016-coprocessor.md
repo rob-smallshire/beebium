@@ -188,12 +188,16 @@ real machine; one ran on a stack pointer a crash had spoiled).
 
 **CONFORM.** ns32k-probe's conformance programs, CONF1 to CONF5, whose
 expectations come from the board's own runs, are the definition of done:
-an emulator that passes them is good enough. At the time of writing every
-test of the revised CONFORM passes on Beebium (183, 183, 239, 159 and 404
-tests). CONFORM is run by hand against a built server, not in the test
-suite, because it is still being revised with the research side;
-`docs/conform.md` in ns32k-probe says what it tests and where its
-evidence comes from.
+an emulator that passes them is good enough. On 20 December 2026 the real
+board passed all 1,168 tests of the revised CONFORM, and the same five
+programs run on Beebium (183, 183, 239, 159 and 404 tests) produced logs
+byte-identical to the board's, so the emulator met that definition. A
+timing test logs only pass or fail, within CONFORM's tolerance of 3 % or
+two hundredths of a second, so identical logs show agreement within that
+tolerance, not equal times. CONFORM is run by hand against a built server,
+not in the test suite, because it is still being revised with the research
+side; `docs/conform.md` in ns32k-probe says what it tests and where its
+evidence comes from, and its results directory holds the board's logs.
 
 ### Where fidelity stops
 
