@@ -187,8 +187,7 @@ model, or take `--tube-aes` out of your own configuration.
 ### The Pandora prompt
 
 The 32016 preset boots in about a second into Pandora, the board's ROM
-kernel, which prints its banner with the memory fitted above the host's own
-lines and then its prompt:
+kernel. The screen then holds three lines from two processors and a prompt:
 
 ```
 Pandora 32000 V2.00     1024 KB
@@ -199,6 +198,15 @@ BASIC
 
 *
 ```
+
+Only the first line is the coprocessor's. `Acorn ADFS-32` is the host's
+filing system announcing itself: the string is in the ADFS 1.40 ROM in the
+B+'s sideways socket, and the `-32` is how that build, the version Acorn
+patched for the 32016 Second Processor, names itself (ADFS 1.30 prints a plain
+`Acorn ADFS` in the same place). `BASIC` is the title of the host's BASIC ROM,
+printed by the MOS as it enters the host's current language, exactly as on a
+machine with no coprocessor; the Pandora ROM contains neither string. The blank
+line between each is the MOS's own.
 
 The `*` is Pandora's prompt. Star commands go to the host, so `*HELP`
 lists the host's ROMs (Tube host 2.30, ADFS, the DFS, SRAM, the OS) and `*CAT`
