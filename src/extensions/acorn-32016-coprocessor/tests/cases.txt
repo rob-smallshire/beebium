@@ -206,9 +206,11 @@ trap: MOVSUW in user mode | MEASURED | MOVSUW 0(R1), 0(R2) | PSR=0100; R1=1000; 
 trap: MOVSUD in user mode | MEASURED | MOVSUD 0(R1), 0(R2) | PSR=0100; R1=1000; R2=1100; D@1000=12345678; D@1100=DEADBEEF | trap=ILL; D@1100=DEADBEEF
 trap: MOVUSW in user mode | MEASURED | MOVUSW 0(R1), 0(R2) | PSR=0100; R1=1000; R2=1100; W@1000=1234; W@1100=BEEF | trap=ILL; W@1100=BEEF
 trap: MOVUSD in user mode | MEASURED | MOVUSD 0(R1), 0(R2) | PSR=0100; R1=1000; R2=1100; D@1000=12345678; D@1100=DEADBEEF | trap=ILL; D@1100=DEADBEEF
-operand: a constant as the destination writes to the last address | INFERRED | SPRD SP, @H'1620; MOVD H'A2A2A2A2, R1; .byte H'17, H'05, H'00, H'00, H'00, H'00 | R0=12345678; R1=0; SP=4000 | R1=A2A2A2A2; D@1620=12345678; SP=4000
-operand: a byte with a constant as its destination leaves the rest | INFERRED | MOVD R1, @H'1620; .byte H'14, H'05, H'00 | R0=12345678; R1=AABBCCDD; SP=4000 | D@1620=AABBCC78; SP=4000
-operand: a constant is added to, and the last address takes the sum | INFERRED | MOVD R1, @H'1620; .byte H'03, H'05, H'00, H'00, H'00, H'05 | R0=3; R1=AABBCCDD; SP=4000 | D@1620=00000008; SP=4000; C=0; F=0
+# A constant as the destination is undefined, and is not pursued: the result is thrown away.
+operand: MOVD to a constant changes nothing | DECIDED | MOVD R1, @H'1620; .byte H'17, H'05, H'11, H'22, H'33, H'44; MOVQD 1, R2 | R0=12345678; R1=AABBCCDD; R2=0; SP=4000 | D@1620=AABBCCDD; D@9006=44332211; R2=1; SP=4000; PC=900C
+operand: MOVB to a constant changes nothing | DECIDED | MOVD R1, @H'1620; .byte H'14, H'05, H'11; MOVQD 1, R2 | R0=12345678; R1=AABBCCDD; R2=0; SP=4000 | D@1620=AABBCCDD; B@9006=11; R2=1; SP=4000; PC=9009
+operand: ADDD to a constant sets the flags alone | DECIDED | MOVD R1, @H'1620; .byte H'03, H'05, H'FF, H'FF, H'FF, H'FF; MOVQD 1, R2 | R0=3; R1=AABBCCDD; R2=0; SP=4000; C=0; F=1 | D@1620=AABBCCDD; D@9006=FFFFFFFF; R2=1; SP=4000; PC=900C; C=1; F=0
+operand: MOVQD to a constant changes nothing | DECIDED | MOVD R1, @H'1620; .byte H'DF, H'A1, H'11, H'22, H'33, H'44; MOVQD 1, R2 | R0=12345678; R1=AABBCCDD; R2=0; SP=4000 | D@1620=AABBCCDD; D@9006=44332211; R2=1; SP=4000; PC=900C
 
 # Families that the probes do not reach, or reach once
 move: MOVZBW fills with zeros | DOC | MOVZBW R0, R1 | R0=000000FE; R1=AAAAAAAA | R1=AAAA00FE

@@ -145,13 +145,10 @@ def _run_once(bbc, name, screen, emulated_seconds):
     return False
 
 
-def run_probe(name, program, results_name, work_dirpath, emulated_seconds, starts=1, progress=print):
+def run_probe(name, program, results_name, work_dirpath, emulated_seconds, progress=print):
     """Runs the program to its end on a Master 128, as the board's own host was, from DFS in the
     Master's MOS 3.20, and returns the path of its results file. The program is started by typing
-    its name alone, as the tester did, because it records the registers it was entered with.
-
-    `starts` is how many times it may be started. Some of PROBE6's tests crash the real machine, so
-    its instructions are to press BREAK and start it again; it then skips the test it died in."""
+    its name alone, as the tester did, because it records the registers it was entered with."""
     host.need_extension()
     ssd_filepath = Path(work_dirpath) / f"{name}.ssd"
     write_probe_disc(ssd_filepath, name, program)
@@ -159,16 +156,10 @@ def run_probe(name, program, results_name, work_dirpath, emulated_seconds, start
         def screen():
             return "\n".join(line.rstrip() for line in read_mode7_screen(bbc) if line.strip())
 
-        for start in range(1, starts + 1):
-            finished = _run_once(bbc, name, screen, emulated_seconds)
-            progress(f"--- {name}, start {start}\n{screen()}")
-            if finished or start == starts:
-                break
-            bbc.debugger.ensure_running()
-            bbc.keyboard.press_break()
-            bbc.run_until_or_timeout(lambda: False, emulated_seconds=1.0)
+        finished = _run_once(bbc, name, screen, emulated_seconds)
+        progress(f"--- {name}\n{screen()}")
         bbc.run_until_or_timeout(lambda: False, emulated_seconds=5.0)  # back to the prompt
-        assert finished, f"{name} did not finish in {starts} starts\n{screen()}"
+        assert finished, f"{name} did not finish\n{screen()}"
     results_filepath = Path(work_dirpath) / results_name
     results_filepath.write_bytes(read_disc_file(ssd_filepath, results_name))
     return results_filepath

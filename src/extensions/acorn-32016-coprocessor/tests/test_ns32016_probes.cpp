@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cstring>
 #include <iomanip>
+#include <set>
 
 #include "Data.hpp"
 #include "Machine.hpp"
@@ -29,8 +30,6 @@ using namespace ns32k::testing;
 namespace {
 
 constexpr uint32_t kHeaderBytes = 256, kRecordBytes = 128, kProgram = 0x1000;
-constexpr uint32_t kRomArea = 0x800000;     // from here up, a write to the board's memory is lost
-constexpr int kMostStarts = 10;
 
 using Files = std::map<uint32_t, std::vector<uint8_t>>;     // by the first three letters of the name
 constexpr uint32_t kResults = 0x534552;                     // "RES"
@@ -44,17 +43,12 @@ uint32_t word(std::span<const uint8_t> bytes, size_t offset) {
 // has the values. A call is SVC and a byte with its number.
 class Pandora {
 public:
-    // The program carries on from the files that an earlier run left.
     Pandora(const std::string& name, std::span<const uint8_t> hardware, Files& files)
         : hardware_(hardware), files_(files) {
         machine_.memory.load(kProgram, read_bytes(name + ".bin"));
-        machine_.memory.cycle_hook = [this](const BusCycle& cycle) {
-            if (cycle.is_write && cycle.address >= kRomArea) is_astray_ = true;
-        };
     }
 
-    // Runs the program from its entry; false if it goes astray. It has when it writes to the ROM area: its
-    // stack is there, and so the return address is lost.
+    // Runs the program from its entry; false if it does not finish.
     bool run() {
         Cpu& cpu = machine_.cpu;
         cpu.reset();
@@ -69,7 +63,7 @@ public:
         cpu.set(Register::INTBASE, word(hardware_, 76));
         cpu.set(Register::CFG, 2);
         cpu.set(Register::PC, kProgram);
-        for (int step = 0; step < 20'000'000 && !is_astray_; ++step) {
+        for (int step = 0; step < 20'000'000; ++step) {
             const uint32_t pc = cpu.get(Register::PC);
             if (machine_.memory.at(pc) == 0xE2) {
                 const auto next = call(machine_.memory.at(pc + 1), pc + 2);
@@ -134,16 +128,20 @@ private:
     Machine machine_{kAcorn32016Board};
     std::span<const uint8_t> hardware_;
     Files& files_;
-    bool is_astray_ = false;
 };
 
 struct Outcome {
     std::vector<uint8_t> hardware, core;
-    int starts = 0;
 };
 
-// Each program is run once, for both of the test cases that look at it. Like the person at the real machine,
-// we start it again when it goes astray: it marks the test that it was in, and goes on from its last save.
+// PROBE6's records that are not compared. Its tests 303 to 305 write to a constant. On the board, 303 spoiled
+// the SP that the program had saved, so that 313 ran on another stack, and 304 and 305 crashed it, so that the
+// program had to be started twice more. What such a write does is undefined, and by decision it is not pursued
+// (see Cpu::State::store): the core throws the result away, runs the three tests, and keeps its SP.
+const std::set<std::string> kNotCompared = {"operand.addd-immediate", "operand.movqd-immediate",
+                                            "operand.jsr-register"};
+
+// Each program is run once, for both of the test cases that look at it.
 const Outcome& outcome(const std::string& name) {
     static std::map<std::string, Outcome> outcomes;
     const auto [at, is_new] = outcomes.try_emplace(name);
@@ -151,12 +149,7 @@ const Outcome& outcome(const std::string& name) {
         Outcome& result = at->second;
         result.hardware = read_bytes(name + ".results");
         Files files;
-        bool is_finished = false;
-        while (!is_finished && result.starts < kMostStarts) {
-            ++result.starts;
-            is_finished = Pandora(name, result.hardware, files).run();
-        }
-        if (is_finished) result.core = files[kResults];
+        if (Pandora(name, result.hardware, files).run()) result.core = files[kResults];
     }
     return at->second;
 }
@@ -171,26 +164,29 @@ std::string hex(std::span<const uint8_t> bytes) {
 void check_probe(const std::string& name, bool with_fpu) {
     const Outcome& result = outcome(name);
     REQUIRE(result.core.size() == result.hardware.size());
-    // Two of PROBE6's tests write to a constant, spoil the SP that the program saved, and stop it.
-    CHECK(result.starts == (name == "probe6" ? 3 : 1));
     const std::span<const uint8_t> hardware = result.hardware, core = result.core;
     if (!with_fpu) {
         INFO("the header, but for the number of runs");
         CHECK(hex(core.first(16)) == hex(hardware.first(16)));
         CHECK(hex(core.subspan(20, 80)) == hex(hardware.subspan(20, 80)));
     }
-    int checked = 0;
+    int checked = 0, passed_over = 0;
     for (const Row& row : read_table("probes.tsv")) {
         if (row.at("probe") != name) continue;
         const size_t index = std::stoul(row.at("index"));
         const auto wanted = hardware.subspan(kHeaderBytes + kRecordBytes * index, kRecordBytes);
         const auto actual = core.subspan(kHeaderBytes + kRecordBytes * index, kRecordBytes);
         if ((row.at("fpu") == "1") != with_fpu) continue;
+        if (name == "probe6" && kNotCompared.contains(row.at("id"))) {
+            ++passed_over;
+            continue;
+        }
         INFO(row.at("id") << ": " << row.at("code"));
         CHECK(hex(actual) == hex(wanted));
         ++checked;
     }
     CHECK(checked > 0);
+    CHECK(passed_over == (name == "probe6" && !with_fpu ? 3 : 0));
 }
 
 }  // namespace

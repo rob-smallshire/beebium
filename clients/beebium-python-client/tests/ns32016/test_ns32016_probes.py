@@ -25,7 +25,11 @@ import ns32016_probe as probe
 
 BOARD_DIRPATH = probe.RESULTS_DIRPATH / "2026-12-11-cruxinc"
 HEADER_BYTES = 256  # before the records: the run's circumstances, not a test's result
-STARTS_OFFSET = 16  # in PROBE6's header
+RECORD_BYTES = 128
+# PROBE6's records that are not compared. Its tests 303 to 305 write to a constant, which is undefined
+# and by decision not pursued: the core throws the result away. On the board 303 spoiled the SP that the
+# program had saved, so that 313 (operand.jsr-register) ran on another stack, and 304 and 305 crashed it.
+PROBE6_NOT_COMPARED = (304, 305, 313)
 
 
 @pytest.mark.slow
@@ -81,15 +85,17 @@ def test_probe5_finds_the_boards_transfer_edges(tmp_path):
 
 @pytest.mark.slow
 def test_probe6_gives_the_boards_results(tmp_path):
-    """PROBE6, build 8DF2FA55: 377 tests of undocumented behaviour. Tests 304 and 305 crash the
-    machine, on the board as here, so the program has to be started three times. Every record is the
-    board's, byte for byte, and so is the number of starts the program counted, which is four."""
+    """PROBE6, build 8DF2FA55: 377 tests of undocumented behaviour. Every record is the board's, byte
+    for byte, but for those of PROBE6_NOT_COMPARED. The program finishes in one start; on the board two
+    of those tests crashed it."""
     board_dirpath = probe.RESULTS_DIRPATH / "2026-12-17-cruxinc"
     program = probe.program_from_zip("PROBE6", board_dirpath / "program6-8DF2FA55.zip")
     results_filepath = probe.run_probe("PROBE6", program, "RESULT6", tmp_path,
-                                       emulated_seconds=3000.0, starts=6)
+                                       emulated_seconds=3000.0)
     print(probe.probe_tool("compare", board_dirpath / "RESULT6", results_filepath,
                            "--manifest", board_dirpath / "manifest6-8DF2FA55.json"))
     board, ours = (board_dirpath / "RESULT6").read_bytes(), results_filepath.read_bytes()
-    assert ours[HEADER_BYTES:] == board[HEADER_BYTES:]
-    assert ours[STARTS_OFFSET] == board[STARTS_OFFSET]
+    assert len(ours) == len(board) == HEADER_BYTES + 377 * RECORD_BYTES
+    differ = [index for index, at in enumerate(range(HEADER_BYTES, len(board), RECORD_BYTES))
+              if ours[at:at + RECORD_BYTES] != board[at:at + RECORD_BYTES]]
+    assert set(differ) <= set(PROBE6_NOT_COMPARED), differ

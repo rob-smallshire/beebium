@@ -63,11 +63,6 @@ struct CpuOptions {
     // ROUNDfi, TRUNCfi and FLOORfi of some negative fractions do not report inexact (MEASURED: PROBE8 and
     // CONFORM, Rev. D; the rule is INFERRED from a few numbers).
     bool fpu_missed_inexact = true;
-    // A result whose destination is a constant is written to memory, at the last address that was
-    // worked out for an operand. (INFERRED: PROBE6 saves SP to memory before each test, and reloads it after.
-    // Its operand.movd-immediate wrote H'12345678, and a later test found SP to be H'345678.) When false, it
-    // goes nowhere.
-    bool constant_destination_writes_last_address = true;
     // Take an NMI at any instruction boundary, its own handler's included (DOC: the datasheet). When
     // false, an NMI that arrives in the NMI handler waits until RETT or RETI has finished.
     bool nmi_nests = true;

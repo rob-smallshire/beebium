@@ -122,7 +122,6 @@ struct Cpu::State {
         uint32_t pc = 0, fp = 0, sb = 0, mod = 0, intbase = 0, psr = 0, cfg = 0, fsr = 0;
         bool in_nmi_handler = false;
         bool was_long = false;                          // the last instruction was one of is_long()
-        uint32_t last_address = 0;                      // of the last data operand in memory
         bool in_string = false;                         // between the elements of the string at pc
         Bus bus;
 
@@ -365,8 +364,6 @@ struct Cpu::State {
         find(k);
         const Operand& operand = record.operands[k];
         if (operand.mode == Mode::Immediate) return;
-        // UNKNOWN: whether a push, or an operand that gives only an address, counts too. Neither does here.
-        if (operand.mode != Mode::Register && operand.access != Access::Address) core.last_address = operand.address;
         const bool modifies = operand.access == Access::ReadModifyWrite;
         if (operand.mode == Mode::Register) {
             values[k] = from_registers(operand, instruction.operands[k].is_float);
@@ -394,7 +391,6 @@ struct Cpu::State {
         const size_t n = operand.register_number;
         const bool pairs = is_pair(instruction.operation);
         const int half = instruction.size;
-        uint32_t destination = operand.address;
         switch (operand.mode) {
             case Mode::Register:
                 if (instruction.operands[k].is_float) {
@@ -413,16 +409,16 @@ struct Cpu::State {
                 }
                 return;
             case Mode::Immediate:
-                // INFERRED: an option, with what is known of it. UNKNOWN with an index: it goes nowhere.
-                if (!options.constant_destination_writes_last_address || operand.scale) return;
-                destination = core.last_address;
-                [[fallthrough]];
+                // Undefined, and not pursued: the result is thrown away, and the program goes on after the constant.
+                // The chip writes it to an address that it used before, by rules known only in part, and it can
+                // hang the board (ns32k-probe, results/2026-12-20-cruxinc, findings B22).
+                return;
             default:
                 if (pairs) {
-                    write(destination, half, value & mask_of(half));
-                    write(destination + static_cast<uint32_t>(half), half, value >> 8 * half & mask_of(half));
+                    write(operand.address, half, value & mask_of(half));
+                    write(operand.address + static_cast<uint32_t>(half), half, value >> 8 * half & mask_of(half));
                 } else {
-                    write(destination, operand.size, value);
+                    write(operand.address, operand.size, value);
                 }
         }
     }
