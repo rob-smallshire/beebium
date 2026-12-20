@@ -53,12 +53,12 @@ def command(capsys):
 def launch(command, server_installation):
     """Launches a machine, ten times as fast as a real one, and returns its start-up screen."""
 
-    def start(*argv: str) -> str:
+    def start(*argv: str, server_args: tuple[str, ...] = ()) -> str:
         try:
             server_filepath = server_installation.executable_filepath()
         except ServerNotFoundError as e:
             pytest.skip(str(e))
-        status, screen = command("launch", "--server", str(server_filepath), *argv, "--", "--speed", "10")
+        status, screen = command("launch", "--server", str(server_filepath), *argv, "--", "--speed", "10", *server_args)
         assert status == 0
         return screen
 

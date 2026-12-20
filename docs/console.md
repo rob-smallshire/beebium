@@ -39,25 +39,45 @@ disc, copy it there with Panos's own `copy`.
 |---|---|
 | `launch [--preset P] [--model M] [--server FILE] [--tx-buffer N] [-- SERVER ARGUMENTS]` | Starts a machine and prints its screen. `--server` is `beebium-server` or any of its `beebium-<model>` names; the preset or `--model` says which machine it runs, a Model B otherwise. The arguments after `--` go to the server: `-- --speed 10` makes it ten times as fast as a real one. |
 | `attach --port N` | Uses a machine that is already running with `--rpc-serial`. |
-| `run LINE [--prompt STR] [--timeout SECS] [--raw]` | Types the line and prints what comes back, up to the next prompt. |
-| `read [--prompt STR] [--timeout SECS] [--raw]` | Prints what has arrived, without typing. With a time-out, waits for the prompt. |
+| `run LINE [--prompt STR] [--until TEXT] [--no-wait] [--timeout SECS] [--raw]` | Types the line and prints what comes back, up to the next prompt, or until the text is printed. With `--no-wait` it returns as soon as the line is typed. |
+| `read [--prompt STR] [--until TEXT] [--timeout SECS] [--raw]` | Prints what has arrived, without typing. With a time-out, waits for the prompt, or for the text. |
 | `escape [--prompt STR] [--timeout SECS] [--raw]` | Presses ESCAPE and prints what comes back, up to the prompt. |
 | `break [--ctrl] [--shift] [--prompt STR] [--timeout SECS] [--raw]` | Presses Break and does the same. With CTRL it is a hard reset; with SHIFT it starts the disc's `!BOOT`. |
 | `screen` | Prints the text on the screen. |
 | `arm` | Turns the serial copy on again, at 19200 baud. `run` does this when it is needed. |
-| `put FILE... [--as NAME]` | Writes files to the console's floppy and puts it in drive 0. |
-| `get NAME... --to DIR` | Reads files from the floppy. |
-| `rm NAME...` | Deletes files from the floppy. |
+| `put FILE... [--as NAME]` | Writes files to the floppy in drive 0, or, when the drive is empty, to the console's own floppy, which it puts there. |
+| `get NAME... --to DIR` | Reads files from the floppy in drive 0, or from the console's own. |
+| `rm NAME...` | Deletes files from the floppy in drive 0, or from the console's own. |
 | `stop` | Shuts the machine down. |
 
 `run` waits for the prompt that is on the screen when it starts: `>` (BASIC),
-`*` (Pandora), `->` (Panos) or `A*` (the ARM Evaluation System). Give `--prompt`
-when the line leads somewhere else, as `*Panos` does. The prompt must be alone
-at the start of a line, with nothing after it for a fifth of a second.
+`*` (Pandora), `->` (Panos) or `A*` (the ARM Evaluation System). Such a prompt
+must be alone at the start of a line, with nothing after it for a fifth of a
+second, since one or two characters at the end of any line would match too much.
+Give `--prompt` when the line leads somewhere else, as `*Panos` does. A prompt
+given so need only end the unfinished line, whatever is before it on that line,
+still with nothing after it for a fifth of a second: `--prompt "->"` finds
+Panos's prompt after a program that ends with `printf("done>")`, which leaves
+`done>->` on the screen. `read`, `escape` and `break` look for a given prompt at
+the end of the bottom line of the screen in the same way.
 
-Time-outs are in emulated seconds. The exit status is 0 at the prompt, 2 if the
-time ran out, with what had arrived printed, and 1 for an error. After a 2,
-`read --timeout` goes on waiting.
+`--until TEXT` waits instead for the text to be printed, and ends as soon as it
+is, whether a newline follows or not and with no fifth of a second to wait: for
+`run`, anywhere in what the machine prints after it echoes the line typed; for
+`read`, anywhere in what has arrived since the last command. It is matched
+literally, within a line. With `--prompt` as well, whichever comes first ends
+it. Whatever the program goes on to print waits for the next `read`. `read
+--until` waits 60 seconds unless given a `--timeout`.
+
+`run --no-wait` types the line and returns at once, printing only what was
+already waiting, so that a script can start a long program and then drive it:
+keys through the Python client, output through `read`. Until that `read`, a
+program that turns the serial copy off stops there and waits for it, as after a
+time-out (see How it works), so nothing it prints is lost.
+
+Time-outs are in emulated seconds. The exit status is 0 at the prompt, or when
+the text has appeared, 2 if the time ran out, with what had arrived printed, and
+1 for an error. After a 2, `read --timeout` goes on waiting.
 
 The line is typed exactly as given: the console turns CAPS LOCK off first.
 
@@ -73,8 +93,19 @@ directory back to the root, after which `*Panos` starts as it did at first.
 
 ## Files
 
-The floppy is a single-sided 80-track DFS disc, kept from one `put` to the next.
-Panos writes a file's type after its name and DFS keeps it as the directory:
+`put`, `get` and `rm` work on the DFS disc in drive 0, `.ssd` or `.dsd`: the one
+the machine was launched with (`-- --floppy 0:work.dsd`) or one inserted since
+from a file. A borrowed library disc is refused, since the drive names it by its
+library id, not by a file; save a copy of it and insert that. The console finds
+the image's file from the drive, takes the disc out, changes the file with oaknut, and puts
+it back; the drive must be one the machine has finished with, and the disc not
+write-protected. A name that starts with the drive, `:2.c.zmach` as DFS writes
+it or `::2.zmach-c` as Panos does, is on the disc's second side (drive 2);
+without one, or with `:0.`, it is on the first. `get` names the host file
+without the drive: `get ::2.zmach-o --to .` writes `./zmach-o`.
+
+When drive 0 is empty they use the console's own floppy, a single-sided 80-track
+DFS disc kept from one `put` to the next. Panos writes a file's type after its name and DFS keeps it as the directory:
 `hello-c` is `c.hello`. `get`, `rm` and `put --as` accept both forms. `put` goes
 by the host file's extension, so `chess.h` becomes `h.chess`, which Panos finds
 as `chess-h`. Any other extension is dropped: `data.bin` becomes `$.data`.
@@ -91,8 +122,9 @@ as `chess-h`. Any other extension is dropped: `data.bin` becomes `$.data`.
 A DFS name has seven characters at most. Files go across byte for byte. `put`,
 `get` and `rm` need `oaknut-dfs`: `pip install 'beebium[console]'`.
 
-The floppy holds 31 files and about 200,000 bytes. When there is no room `put`
-says so and writes nothing. `get` what you want to keep, then `rm` what you do
+The console's floppy holds 31 files and about 200,000 bytes, and each side of a
+double-sided 80-track disc as much. When there is no room `put` says so and
+writes nothing, on either side. `get` what you want to keep, then `rm` what you do
 not need there; a compilation's `-aof` and `-rif` files are the large ones. To
 start again with an empty floppy, `stop` the machine and delete `NAME.ssd`.
 
@@ -102,7 +134,7 @@ start again with an empty floppy, `stop` the machine and delete `NAME.ssd`.
 
 - `NAME.json`: where the machine is;
 - `NAME.transcript`: every line typed and every byte received;
-- `NAME.ssd`: the floppy.
+- `NAME.ssd`: the console's own floppy.
 
 They are not in the machine's own directory because an unsaved machine's is
 removed when it stops.
@@ -142,3 +174,4 @@ could show faster than that gains from 19200.
 - The console types lines, and presses ESCAPE and Break, but no other single key.
 - One command at a time for each machine.
 - The floppy is a file on this host, so the server must be on this host too.
+- `--until` matches literal text; there is no pattern form.

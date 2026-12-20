@@ -21,6 +21,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from beebium.client import Beebium
 from beebium.client.connection import Connection
@@ -65,7 +67,7 @@ class ConsoleError(BeebiumError):
 
 @dataclass(frozen=True)
 class RunResult:
-    """What a machine printed, and whether it came back to its prompt."""
+    """What a machine printed, and whether it came back to its prompt, or printed what was waited for."""
 
     data: bytes
     text: str
@@ -177,15 +179,29 @@ class Console:
         """The text on the screen, without the cursor or blank lines."""
         return "\n".join(self._screen_lines())
 
-    def run(self, line: str, *, prompt: str | None = None, timeout: float = 60.0) -> RunResult:
+    def run(
+        self,
+        line: str,
+        *,
+        prompt: str | None = None,
+        until: str | None = None,
+        wait: bool = True,
+        timeout: float = 60.0,
+    ) -> RunResult:
         """Type a line and return what the machine prints, up to its next prompt.
 
         Args:
             line: The line, without its RETURN. Typed exactly: CAPS LOCK is
                 turned off first, and left off.
-            prompt: What the machine prints when it is ready for another line.
-                When None, the prompt that is on the screen now.
-            timeout: Emulated seconds to wait for it, from the end of typing.
+            prompt: What the machine prints when it is ready for another line,
+                at the end of the line it is on. When None, the prompt that is
+                on the screen now, alone at the start of its line; when None
+                and ``until`` is given, no prompt.
+            until: Text to wait for instead, or as well: the run ends as soon as
+                it is in the output that follows the line typed.
+            wait: False to return as soon as the line is given to the keyboard,
+                with only what was already waiting.
+            timeout: Emulated seconds to wait, from the end of typing.
 
         Returns:
             What arrived, from anything that was already waiting onwards. Its
@@ -194,13 +210,17 @@ class Console:
         """
         self._require_running()
         self._wait_for_reset()
-        if prompt is None:
-            prompt = self._prompt_on_screen()
-            if prompt is None:
+        finished = _never
+        if prompt is not None:
+            finished = _new_prompt(prompt, at_end=True)
+        elif until is None and wait:
+            on_screen = self._prompt_on_screen()
+            if on_screen is None:
                 raise ConsoleError(
-                    "there is no known prompt on the screen; say what to wait for with --prompt. "
+                    "there is no known prompt on the screen; say what to wait for with --prompt or --until. "
                     f"On the screen:\n{self.screen()}"
                 )
+            finished = _new_prompt(on_screen, at_end=False)
         if not self._is_copying():
             self.arm()
         if self._bbc.keyboard.get_lock_state().caps_lock:
@@ -209,7 +229,11 @@ class Console:
             waiting = self._drain()
             self.transcript.note(f"typed {line!r}")
             self._bbc.keyboard.type(line + "\r")
-            return self._collect(_new_prompt(prompt), timeout, waiting, keep)
+            if not wait:
+                keep()  # a program it starts may turn the copy off before the next command
+                return _result(waiting, True)
+            appeared = None if until is None else (lambda _everything, reply: until in _after_echo(reply))
+            return self._collect(finished, timeout, waiting, keep, appeared=appeared)
 
     def escape(self, *, prompt: str | None = None, timeout: float = 60.0) -> RunResult:
         """Press ESCAPE, and return what the machine prints up to its prompt.
@@ -272,26 +296,30 @@ class Console:
                 lambda reply: keyboard.typing_status().guest_ready and showing(reply), timeout, bytes(data), keep
             )
 
-    def read(self, *, prompt: str | None = None, timeout: float = 0.0) -> RunResult:
+    def read(self, *, prompt: str | None = None, until: str | None = None, timeout: float = 0.0) -> RunResult:
         """What has arrived and not been read, without typing anything.
 
         Args:
-            prompt: What to wait for at the bottom of the screen. When None,
-                any prompt the console knows.
-            timeout: Emulated seconds to wait for it. 0 returns what there is.
+            prompt: What to wait for, at the end of the bottom line of the
+                screen. When None, any prompt the console knows, alone on it;
+                when None and ``until`` is given, no prompt.
+            until: Text to wait for instead, or as well: the read ends as soon
+                as it is in what has arrived since the last command.
+            timeout: Emulated seconds to wait. 0 returns what there is.
         """
-        finished = self._prompt_showing(prompt)
+        finished = _never if prompt is None and until is not None else self._prompt_showing(prompt)
+        appeared = None if until is None else (lambda everything, _reply: until in everything.text)
         was_held = self._find_hold() is not None
         with self._held_copy() as keep:
             waiting = self._drain()
             if timeout > 0:
-                return self._collect(finished, timeout, waiting, keep)
+                return self._collect(finished, timeout, waiting, keep, appeared=appeared)
+            result = _result(waiting, False)
             at_prompt = finished(VduText())
             if was_held and not at_prompt:
                 keep()
-            text = VduText()
-            text.feed(waiting)
-            return RunResult(waiting, text.text, at_prompt)
+            found = appeared is not None and appeared(_text(waiting), VduText())
+            return RunResult(result.data, result.text, at_prompt or found)
 
     def arm(self) -> None:
         """Copy the machine's output to the serial port, at 19200 baud.
@@ -306,42 +334,56 @@ class Console:
             return
         with self._held_copy() as keep:
             self._bbc.keyboard.type(_TRANSMIT_RATE_COMMAND[prompt] + "\r")
-            result = self._collect(_new_prompt(prompt), 10.0, b"", keep)
+            result = self._collect(_new_prompt(prompt, at_end=False), 10.0, b"", keep)
         if not result.at_prompt:
             raise ConsoleError(f"the machine did not answer on the serial port. On the screen:\n{self.screen()}")
 
     # -- Files ----------------------------------------------------------------
 
     def put(self, files: dict[str, bytes]) -> None:
-        """Write files, by DFS name, to the console's floppy and put it in drive 0."""
-        with self._floppy_out():
-            floppy.put(self._record.floppy_filepath, files)
+        """Write files, by DFS name, to the floppy in drive 0, or to the console's own.
+
+        With drive 0 empty, the files go on the console's floppy, made for the
+        purpose, and it goes in.
+        """
+        with self._floppy_out(writing=True) as floppy_filepath:
+            floppy.put(floppy_filepath, files)
 
     def get(self, names: list[str]) -> dict[str, bytes]:
-        """Read files, by DFS name, from the console's floppy."""
-        self._require_floppy()
-        with self._floppy_out():
-            return floppy.get(self._record.floppy_filepath, names)
+        """Read files, by DFS name, from the floppy in drive 0, or from the console's own."""
+        with self._floppy_out() as floppy_filepath:
+            return floppy.get(floppy_filepath, names)
 
     def remove(self, names: list[str]) -> None:
-        """Delete files, by DFS name, from the console's floppy."""
-        self._require_floppy()
-        with self._floppy_out():
-            floppy.remove(self._record.floppy_filepath, names)
-
-    def _require_floppy(self) -> None:
-        if not self._record.floppy_filepath.exists():
-            raise ConsoleError("the console has no floppy yet; put a file first")
+        """Delete files, by DFS name, from the floppy in drive 0, or from the console's own."""
+        with self._floppy_out(writing=True) as floppy_filepath:
+            floppy.remove(floppy_filepath, names)
 
     @contextmanager
-    def _floppy_out(self) -> Iterator[None]:
-        """Take the console's floppy out of drive 0 for the host to use, and put it back."""
+    def _floppy_out(self, *, writing: bool = False) -> Iterator[Path]:
+        """Take the floppy out of drive 0 for the host to use, and put it back.
+
+        Yields the image's file: the one in the drive, or the console's own
+        when the drive is empty.
+        """
         self._require_running()
         drive = self._bbc.disc.drive(0)
         status = drive.status
-        if status.disc is not None:
-            if not status.disc_url.endswith("/" + self._record.floppy_filepath.name):
-                raise ConsoleError(f"drive 0 holds {status.disc_name}; eject it first")
+        if status.disc is None:
+            floppy_filepath = self._record.floppy_filepath
+            if not writing and not floppy_filepath.exists():
+                raise ConsoleError("drive 0 is empty and the console has no floppy yet; put a file first")
+        else:
+            if status.library_id:
+                raise ConsoleError(
+                    f"drive 0 holds the library disc {status.disc_name}, whose file the console cannot reach; "
+                    "eject it, or save a copy of it and insert that"
+                )
+            floppy_filepath = _image_filepath(status.disc_url)
+            if floppy_filepath is None or not floppy_filepath.is_file():
+                raise ConsoleError(f"drive 0 holds {status.disc_name}, which is not a file the console can reach")
+            if writing and status.write_protected:
+                raise ConsoleError(f"the floppy in drive 0, {status.disc_name}, is write-protected")
             drive.eject()
             deadline = time.monotonic() + _EJECT_SECONDS
             while drive.status.disc is not None:
@@ -350,10 +392,10 @@ class Console:
                     raise ConsoleError("drive 0 is still running; wait for the machine to finish with it")
                 time.sleep(0.05)
         try:
-            yield
+            yield floppy_filepath
         finally:
-            if self._record.floppy_filepath.exists():
-                drive.insert(self._record.floppy_filepath)
+            if floppy_filepath.exists():
+                drive.insert(floppy_filepath)
 
     # -- The serial copy ------------------------------------------------------
 
@@ -428,11 +470,19 @@ class Console:
         return data
 
     def _collect(
-        self, finished: Callable[[VduText], bool], timeout: float, waiting: bytes, keep: Callable[[], None]
+        self,
+        finished: Callable[[VduText], bool],
+        timeout: float,
+        waiting: bytes,
+        keep: Callable[[], None],
+        *,
+        appeared: Callable[[VduText, VduText], bool] | None = None,
     ) -> RunResult:
-        """Receive until the output has paused and ``finished`` says it has ended.
+        """Receive until the output has paused and ``finished`` says it has ended,
+        or ``appeared`` says what was waited for has come, which it need not stop for.
 
-        ``finished`` is given what has arrived since the call, without ``waiting``.
+        ``finished`` is given what has arrived since the call, without ``waiting``;
+        ``appeared`` is given everything, and what has arrived since the call.
         """
         clock_hz = self._bbc.system.clock_speed_hz or 2_000_000
         data = bytearray(waiting)
@@ -450,6 +500,9 @@ class Console:
                 everything.feed(arrived)
                 reply.feed(arrived)
                 last_arrival = now
+            if appeared is not None and appeared(everything, reply):
+                keep()  # what follows is still on its way
+                return RunResult(bytes(data), everything.text, True)
             if now != last_cycles:
                 last_cycles, moved_at = now, time.monotonic()
             if not state.is_running:
@@ -481,9 +534,10 @@ class Console:
         return [line for line in lines if line]
 
     def _prompt_showing(self, prompt: str | None) -> Callable[[VduText], bool]:
-        """Whether the prompt, or any the console knows, is at the bottom of the screen."""
-        wanted = PROMPTS if prompt is None else (prompt,)
-        return lambda _reply: self._screen_lines()[-1:] in [[p] for p in wanted]
+        """Whether the prompt ends the bottom line of the screen, or any the console knows is that line."""
+        if prompt is None:
+            return lambda _reply: self._screen_lines()[-1:] in [[p] for p in PROMPTS]
+        return lambda _reply: any(line.endswith(prompt) for line in self._screen_lines()[-1:])
 
     def _prompt_on_screen(self) -> str | None:
         lines = self._screen_lines()
@@ -517,12 +571,43 @@ class Console:
             raise ConsoleError("the machine is stopped, by a debugger perhaps")
 
 
-def _new_prompt(prompt: str) -> Callable[[VduText], bool]:
-    """Whether the reply to a typed line ends with the prompt, on a line of its own.
+def _new_prompt(prompt: str, *, at_end: bool) -> Callable[[VduText], bool]:
+    """Whether the reply to a typed line ends with the prompt: at the end of the
+    unfinished line, or alone on it.
 
     The line typed is echoed after the old prompt, so a new one is on a later line.
     """
+    if at_end:
+        return lambda reply: reply.line_count > 1 and reply.last_line.endswith(prompt)
     return lambda reply: reply.line_count > 1 and reply.last_line == prompt
+
+
+def _never(_reply: VduText) -> bool:
+    return False
+
+
+def _after_echo(reply: VduText) -> str:
+    """The reply to a typed line, without the line itself, which the machine echoes."""
+    return reply.text.partition("\n")[2]
+
+
+def _text(data: bytes) -> VduText:
+    text = VduText()
+    text.feed(data)
+    return text
+
+
+def _result(data: bytes, at_prompt: bool) -> RunResult:
+    return RunResult(data, _text(data).text, at_prompt)
+
+
+def _image_filepath(disc_url: str) -> Path | None:
+    """The host file of a disc the DiscService names by URL, if it is one."""
+    if disc_url.startswith("file://"):
+        return Path(url2pathname(urlparse(disc_url).path))
+    if disc_url.startswith("/"):
+        return Path(disc_url)
+    return None
 
 
 def _record_of(bbc: Beebium, name: str, *, launched: bool) -> ConsoleRecord:

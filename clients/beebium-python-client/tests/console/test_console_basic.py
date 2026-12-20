@@ -114,6 +114,60 @@ def test_files_go_on_and_off_the_floppy(launch, command, tmp_path):
     assert command("get", "chess-h", "--to", str(tmp_path / "back"))[0] == 1
 
 
+def test_files_go_on_either_side_of_the_floppy_the_machine_was_given(launch, command, tmp_path):
+    from oaknut import dfs
+
+    image_filepath = tmp_path / "work.dsd"
+    with dfs.DFS.create_file(image_filepath, dfs.ACORN_DFS_80T_DOUBLE_SIDED_INTERLEAVED, title="WORK"):
+        pass
+    launch("--model", "model-b-plus", server_args=("--floppy", f"0:{image_filepath}"))
+    (tmp_path / "zmach.c").write_bytes(b"int main() { return 0; }\n")
+    (tmp_path / "zmach.h").write_bytes(b"#define Z 1\n")
+    assert command("put", str(tmp_path / "zmach.c"), "--as", "::2.zmach-c") == (0, ":2.c.zmach\n")
+    assert command("put", str(tmp_path / "zmach.h")) == (0, "h.zmach\n")
+    assert "c.zmach" in command("run", "*INFO :2.*.*")[1]
+    assert "h.zmach" in command("run", "*INFO :0.*.*")[1]
+    assert command("get", "::2.zmach-c", "--to", str(tmp_path / "back"))[0] == 0
+    assert (tmp_path / "back" / "zmach-c").read_bytes() == b"int main() { return 0; }\n"
+    assert command("rm", ":2.c.zmach")[0] == 0
+    assert command("get", "::2.zmach-c", "--to", str(tmp_path / "back"))[0] == 1
+    assert command("get", "zmach-h", "--to", str(tmp_path / "back"))[0] == 0
+    # The machine's own disc, changed, and back in its drive.
+    with Beebium.connect(ConsoleRecord.load("default").target) as bbc:
+        assert bbc.disc.drive(0).status.disc_name == "work.dsd"
+    with dfs.DFS.from_file(image_filepath) as disc:
+        assert disc.path("h.zmach").read_bytes() == b"#define Z 1\n"
+
+
+def test_a_prompt_given_ends_a_line_whatever_comes_before_it(launch, command):
+    launch()
+    # The old prompt rule would wait for "ready" alone on its line.
+    status, output = command("run", 'PRINT"T1 ready";:A$=GET$', "--prompt", "ready")
+    assert status == 0
+    assert output.splitlines()[-1] == "T1 ready"
+    assert command("escape")[0] == 0
+
+
+def test_until_returns_when_the_text_appears(launch, command):
+    launch()
+    status, output = command("run", 'PRINT"T1 ready":A$=GET$', "--until", "T1 ready")
+    assert status == 0
+    assert "T1 ready" in output.splitlines()
+    assert command("escape")[0] == 0
+    # The line typed, echoed, is not what is waited for.
+    assert command("run", 'PRINT"x"', "--until", "PRINT", "--timeout", "1")[0] == 2
+
+
+def test_no_wait_returns_at_once_and_read_waits_for_the_text(launch, command):
+    launch()
+    assert command("run", "--no-wait", 'T%=TIME:REPEAT:UNTILTIME>T%+300:PRINT"LATER":A$=GET$') == (0, "")
+    assert command("read", "--until", "NEVER", "--timeout", "0.5")[0] == 2
+    status, output = command("read", "--until", "LATER")
+    assert status == 0
+    assert "LATER" in output.splitlines()
+    assert command("escape")[0] == 0
+
+
 def test_the_master_128(launch, command):
     assert "Acorn MOS" in launch("--model", "master-128")
     assert command("run", "PRINT 2+2") == (0, "PRINT 2+2\n         4\n>\n")

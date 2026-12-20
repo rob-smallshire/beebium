@@ -72,16 +72,25 @@ def _parser() -> argparse.ArgumentParser:
         epilog=f"Exit status: {EXIT_OK} at the prompt, {EXIT_TIMEOUT} if the time ran out, {EXIT_ERROR} on an error.",
     )
     run.add_argument("line")
-    run.add_argument("--prompt", help=f"what to wait for (default: the one on the screen, {' '.join(PROMPTS)})")
+    run.add_argument(
+        "--prompt",
+        help=f"the prompt to wait for, at the end of a line (default: the one on the screen, {' '.join(PROMPTS)})",
+    )
+    run.add_argument("--until", metavar="TEXT", help="wait until this text is printed, rather than for a prompt")
+    run.add_argument("--no-wait", action="store_true", help="type the line and return at once")
     run.add_argument(
         "--timeout", type=float, default=60.0, metavar="SECS", help="emulated seconds (default: %(default)s)"
     )
     run.add_argument("--raw", action="store_true", help="print the bytes as sent, VDU codes included")
 
     read = commands.add_parser("read", help="print what has arrived, without typing")
-    read.add_argument("--prompt", help="what to wait for (default: any prompt it knows)")
+    read.add_argument("--prompt", help="the prompt to wait for, at the end of a line (default: any it knows)")
+    read.add_argument("--until", metavar="TEXT", help="wait until this text has been printed, rather than a prompt")
     read.add_argument(
-        "--timeout", type=float, default=0.0, metavar="SECS", help="emulated seconds to wait for it (default: none)"
+        "--timeout",
+        type=float,
+        metavar="SECS",
+        help="emulated seconds to wait (default: none, or 60 with --until)",
     )
     read.add_argument("--raw", action="store_true", help="print the bytes as sent, VDU codes included")
 
@@ -99,16 +108,23 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("screen", help="print the text on the screen")
     commands.add_parser("arm", help="copy the machine's output to the serial port again")
 
-    put = commands.add_parser("put", help="write files to the console's floppy, in drive 0")
+    floppy_epilog = (
+        "The floppy is the one in drive 0, or the console's own when the drive is empty. "
+        "A name starting :2. or ::2. is on its second side."
+    )
+    put = commands.add_parser("put", help="write files to the floppy in drive 0", epilog=floppy_epilog)
     put.add_argument("host_filepaths", nargs="+", type=Path, metavar="HOSTFILE")
     put.add_argument(
-        "--as", dest="guest_name", metavar="NAME", help="name on the floppy: c.hello or, as in Panos, hello-c"
+        "--as",
+        dest="guest_name",
+        metavar="NAME",
+        help="name on the floppy: c.hello or, as in Panos, hello-c; ::2.hello-c on the second side",
     )
 
-    rm = commands.add_parser("rm", help="delete files from the console's floppy")
+    rm = commands.add_parser("rm", help="delete files from the floppy in drive 0", epilog=floppy_epilog)
     rm.add_argument("guest_names", nargs="+", metavar="GUESTNAME")
 
-    get = commands.add_parser("get", help="read files from the console's floppy")
+    get = commands.add_parser("get", help="read files from the floppy in drive 0", epilog=floppy_epilog)
     get.add_argument("guest_names", nargs="+", metavar="GUESTNAME")
     get.add_argument("--to", type=Path, required=True, metavar="DIR", dest="host_dirpath")
 
@@ -124,9 +140,10 @@ def _print_result(result: RunResult, raw: bool) -> None:
         print(result.text, end="" if result.text.endswith("\n") else "\n")
 
 
-def _timed_out(seconds: float) -> int:
+def _timed_out(seconds: float, until: str | None = None) -> int:
+    awaited = "no prompt" if until is None else f"{until!r} has not appeared"
     print(
-        f"beebium-console: no prompt after {seconds:g} emulated seconds; 'read --timeout SECS' goes on waiting",
+        f"beebium-console: {awaited} after {seconds:g} emulated seconds; 'read --timeout SECS' goes on waiting",
         file=sys.stderr,
     )
     return EXIT_TIMEOUT
@@ -165,7 +182,9 @@ def _perform(args: argparse.Namespace, server_args: list[str]) -> int:
                 )
             case "run" | "escape" | "break":
                 if args.command == "run":
-                    result = console.run(args.line, prompt=args.prompt, timeout=args.timeout)
+                    result = console.run(
+                        args.line, prompt=args.prompt, until=args.until, wait=not args.no_wait, timeout=args.timeout
+                    )
                 elif args.command == "escape":
                     result = console.escape(prompt=args.prompt, timeout=args.timeout)
                 else:
@@ -174,12 +193,13 @@ def _perform(args: argparse.Namespace, server_args: list[str]) -> int:
                     )
                 _print_result(result, args.raw)
                 if not result.at_prompt:
-                    return _timed_out(args.timeout)
+                    return _timed_out(args.timeout, getattr(args, "until", None))
             case "read":
-                result = console.read(prompt=args.prompt, timeout=args.timeout)
+                timeout = args.timeout if args.timeout is not None else 0.0 if args.until is None else 60.0
+                result = console.read(prompt=args.prompt, until=args.until, timeout=timeout)
                 _print_result(result, args.raw)
-                if args.timeout > 0 and not result.at_prompt:
-                    return _timed_out(args.timeout)
+                if (timeout > 0 or args.until is not None) and not result.at_prompt:
+                    return _timed_out(timeout, args.until)
             case "screen":
                 print(console.screen())
             case "arm":
@@ -194,7 +214,7 @@ def _perform(args: argparse.Namespace, server_args: list[str]) -> int:
                 contents = console.get([floppy.guest_name(name) for name in args.guest_names])
                 args.host_dirpath.mkdir(parents=True, exist_ok=True)
                 for name, data in zip(args.guest_names, contents.values(), strict=True):
-                    host_filepath = args.host_dirpath / name
+                    host_filepath = args.host_dirpath / floppy.host_name(name)
                     host_filepath.write_bytes(data)
                     print(host_filepath)
             case "stop":
@@ -211,9 +231,10 @@ def main(argv: list[str] | None = None) -> int:
         split = argv.index("--")
         argv, server_args = argv[:split], argv[split + 1 :]
     # Panos's prompt, ->, looks like an option to argparse unless it is joined on.
-    if "--prompt" in argv[:-1]:
-        at = argv.index("--prompt")
-        argv[at : at + 2] = [f"--prompt={argv[at + 1]}"]
+    for option in ("--prompt", "--until"):
+        if option in argv[:-1]:
+            at = argv.index(option)
+            argv[at : at + 2] = [f"{option}={argv[at + 1]}"]
     args = _parser().parse_args(argv)
     try:
         return _perform(args, server_args)
