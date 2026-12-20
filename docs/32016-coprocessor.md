@@ -208,7 +208,7 @@ MOS) drives the board as it drives any coprocessor.
 
 | Where | What |
 |---|---|
-| `src/extensions/acorn-32016-coprocessor/tests/` (`test_ns32016_core`) | The core alone: decoding and every instruction family's results, the clocks table against the research's fitted model, the 2,837-loop timing oracle in replay and run freely with the registers checked against the research's own interpreter, interrupts, cycle-level deferral at the Tube, the NS32081 against the hardware's PROBE records |
+| `src/extensions/acorn-32016-coprocessor/tests/` (`test_ns32016_core`) | The core alone: decoding and every instruction family's results, the clocks table against the research's fitted model, the 3,067-loop timing oracle in replay and run freely with the registers checked against the research's own interpreter, interrupts, cycle-level deferral at the Tube, the NS32081 against the hardware's PROBE records |
 | `tests/board/` (`test_ns32016_board`) | The board: decoding, the boot latch, the links, RAM sizes and Pandora's size probe, the Tube window |
 | `tests/machine/` (`ns32016_machine`) | An in-process Model B+ with the plugin: Pandora boots to its banner, the unmeasured paths a boot touches, the debugger's sequence contract |
 | `clients/beebium-python-client/tests/ns32016/` | Through a real server: the plugin loads, Pandora boots on all three hosts, the Tube status row, the clock ratio, the entry stack pointer by both launch paths (slow, needs panasm and oaknut), the debugger and the disassembler |

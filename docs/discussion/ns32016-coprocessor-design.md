@@ -55,7 +55,7 @@ real board.
    explicit yes, per item.
 4. **ns32k-probe**, `~/Code/ns32k-probe` (MIT). `src/ns32k_probe/timing/`
    is the fitted timing model (`bus.py`, `chip.py`, `timings.py`,
-   `events.py`), `results/timing-oracle.tsv` its 2,837 measured loops, and
+   `events.py`), `results/timing-oracle.tsv` its 3,067 measured loops, and
    `results/*/RESULTS`, `RESULT6` the behaviour of the real chip in 422
    cases. `build/` holds the probe discs (`probe.adl` and friends), which
    Beebium can run end to end with a real emulated host.
@@ -162,7 +162,7 @@ room, the queue as (arrival time, byte count) entries with its total and
 next fetch address (not the bytes themselves), when the last cycle's T2
 began, when the next refresh is due, and whether the last instruction was
 a long one. It is kept exactly as accurate as the Python: the acceptance
-test runs the oracle's 2,837 loops through both and requires the same
+test runs the oracle's 3,067 loops through both and requires the same
 clocks to the printed 0.01, allowing about 0.1% for averaging. Where the
 Python raises `UnknownInstruction`, the C++ uses the fallback rules of
 section 4.3, each tagged modelled-not-measured so that a test can list
@@ -385,15 +385,23 @@ Already measured, not gaps: CXP, CXPD, RXP, SVC, BPT, FLAG, UND and the
 divide-by-zero trap, RETT, ENTER/EXIT/SAVE/RESTORE with any register
 count, strings with options. The fallbacks, all tagged modelled-not-measured:
 
-- Trap and return: only the sum is measured, about 146 clocks; the split in
-  `timings.py` is arbitrary. National gives 40 for SVC and 35 for RETT
-  beside their bus cycles, so moving 20 to 30 clocks from `UND.trap` to
-  `RETT.before` may be nearer the truth [I]. Keep the sum.
+- Trap and return: PROBE9 (2026-12-20) split the sum: `RETT.before` 28,
+  the traps 30 to 46 (`UND` 30, `SVC`/`BPT` 31, `FLAG` 34, `DEIi` 40,
+  `QUOi` 46) [M, #363]; the sum is unchanged, and the two move together.
 - NMI and INT entry: the UND trap's cost plus one byte read for the
-  acknowledge [G]. Bus order: acknowledge read; push PSR (2), MOD (2),
+  acknowledge [G]; PROBEA's totals (NMI 189.9, INT 194.0 with the handler)
+  were within 3 clocks before the trap refit took 26 clocks off `UND.trap`,
+  and have not been re-checked since. Bus order: acknowledge read; push PSR (2), MOD (2),
   PC (4); read the dispatch entry (4); then SB from MOD+0 and the program
   base from MOD+8.
-- RETI: RETT plus 4 clocks plus its extra bus reads [G, ISR Appendix B].
+- RETI: measured at 48 before its bus cycles from a pushed frame [M,
+  PROBE9; #363]. The model leaves out what RETI reads of the interrupt
+  controllers; the core makes those cycles, and with an undriven FF as the
+  vector takes the cascaded path (two end-of-interrupt cycles and a double
+  word of the table, 16 clocks), so it waits 32, RETT's 28 plus Appendix
+  B's 4 [I: that the board takes the cascaded path]. Open: PROBEA has RETI
+  only 13 clocks longer than RETT after a real INT, against 28 in PROBE9,
+  so the undriven byte may not always be FF.
 - MMU instructions without an MMU: the UND trap [M].
 - The FPU trap (vector 3): the operation's normal time, then the UND
   trap's cost [G].
