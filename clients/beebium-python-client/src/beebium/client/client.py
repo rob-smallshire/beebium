@@ -348,6 +348,13 @@ class Beebium:
         return self._connection.target
 
     @property
+    def instance_uuid(self) -> str | None:
+        """This client's identity. For a client that launched its server it is the
+        server's provenance too: a later client constructed with it may shut the
+        server down, whoever else is connected."""
+        return self._instance_uuid
+
+    @property
     def debugger(self) -> Debugger:
         """Access debugger control (execution, breakpoints)."""
         if self._debugger is None:
