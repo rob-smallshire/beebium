@@ -399,9 +399,14 @@ count, strings with options. The fallbacks, all tagged modelled-not-measured:
   controllers; the core makes those cycles, and with an undriven FF as the
   vector takes the cascaded path (two end-of-interrupt cycles and a double
   word of the table, 16 clocks), so it waits 32, RETT's 28 plus Appendix
-  B's 4 [I: that the board takes the cascaded path]. Open: PROBEA has RETI
-  only 13 clocks longer than RETT after a real INT, against 28 in PROBE9,
-  so the undriven byte may not always be FF.
+  B's 4 [I: that the board takes the cascaded path; the end-of-interrupt
+  cycles have ST3 low, so the Tube is not selected and nothing drives the
+  byte, and FF is an assumption]. Known limit, not pursued under 4.2a:
+  PROBEA has RETI only 13 clocks longer than RETT after a real INT,
+  against 28 in PROBE9, which the undriven byte or the two handlers'
+  alignment could each explain; the board has no interrupt controller, so
+  working software uses RETT, either path leaves the same state, and a
+  program cannot read the byte (a normal read selects the Tube).
 - MMU instructions without an MMU: the UND trap [M].
 - The FPU trap (vector 3): the operation's normal time, then the UND
   trap's cost [G].
