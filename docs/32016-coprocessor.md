@@ -94,8 +94,14 @@ section 4.3 gives each fallback and its reasoning.
   cases measured (#356); `MOVSUB` and `MOVUSB` run in user mode without an
   MMU while the word and double forms trap ILL (#357); and `LMR`, `SMR`,
   `RDVAL` and `WRVAL` in user mode without an MMU trap UND, not the ILL the
-  manual's note suggests (#362). Open from the same board runs: #360, the
-  IBITD memory timing, which waits on ns32k-probe's timing model.
+  manual's note suggests (#362); and the bit instructions in memory take
+  the board's clocks (IBIT three more, TBIT two fewer; #360), a constant bit
+  number staying 1 to 2.4 clocks slow as a known limit.
+- **A write to a constant destination** (`MOVD R0, 5`) is undefined, not
+  pursued (the design discussion, 4.2a): National does not define it, no
+  assembler produces it, and on the board it can stop the machine. Beebium
+  does not trap, discards the result, leaves the constant unchanged and
+  continues.
 - **ADFS 1.30 corrupts hard-disc transfers**, as the research predicted from
   its loop speeds against the board's limits, and under Beebium it does too:
   short loads come back with bytes wrong and saves hang. ADFS 1.40 is the

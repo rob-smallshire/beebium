@@ -204,9 +204,9 @@ TUBE   = A23 and A19 and A18 and ST3
   in one place so it can be changed [G: unknown; the bus is multiplexed so
   leftover address bits are possible]. Pandora V2.00 never reads the links:
   `OS_CONFIG` always returns 1 [R: F0029A, F0090E].
-- A Tube read costs 2 clocks more than a RAM read, as a named board
-  constant that can be turned off [M: at least 1.7, cause unknown; writes
-  unmeasured, given the same by guess].
+- A Tube read costs about 1 clock more than a RAM read (0.8 to 1.0), and a
+  write 0.9; the ROM and the links cost the same as RAM [M, PROBE9
+  2026-12-20; an earlier estimate of 2 was replaced in cfaca724].
 - The Tube registers drive AD0 to AD7 only, at even addresses; a word read
   gives the register in the low byte and an undriven high byte. The Tube's
   select ignores A0 and HBE [T], so an odd access strobes the register
@@ -350,6 +350,35 @@ The full model, because it can be checked exactly against the oracle and a
 "3 clocks in 71" rule cannot. The transfer edges depend more on NMI entry,
 which was never measured, than on refresh.
 
+### 4.2a Where fidelity stops (20 December 2026)
+
+Rob's decision, on the research peer's recommendation, after the
+2026-12-20 board round. A question about the chips' behaviour is pursued
+only if a manual defines the behaviour and the chip might differ, or
+working software could plausibly depend on it, or it could hang or corrupt
+an emulated machine that the real one survives. Everything else is
+recorded as "undefined, not pursued", and nothing that can hang the real
+board is tested on it again. The timing model counts as finished at an
+average error below 1% with ordinary instructions within 3%; it stands at
+0.58% over 3,067 loops, with 126 loops more than 3% out published as known
+limits, reopened only if real software shows a problem. CONFORM is the
+definition of done: an emulator that passes it is good enough, and a new
+question needs a reason under the rule to get in. The revised CONFORM is
+the last planned run on this board; other chip revisions and an MMU would
+be new projects.
+
+Under the rule, **a write to a constant destination** (`MOVD R0, 5`) is
+undefined, not pursued: National does not define it, no assembler produces
+it, on the board it can stop the machine (ADDD and MOVQD to a constant
+upset the next file operation and one MOVD after a memory-relative read
+hung it, cause unknown), the rule found for where the result goes covers
+MOVD only, and following even that would mean carrying an address through
+almost every instruction for the sake of broken programs. Beebium does not
+trap, discards the result, leaves the constant unchanged, steps over it
+and continues; the measurements stay on record in ns32k-probe
+(`results/2026-12-20-cruxinc/`, findings B22). This replaces the
+last-address behaviour below.
+
 ### 4.3 Fallbacks for what the probes did not measure
 
 Already measured, not gaps: CXP, CXPD, RXP, SVC, BPT, FLAG, UND and the
@@ -472,7 +501,15 @@ hardware probe.
   written to the last effective address of a data operand in memory, which
   in the harness is the saved-SP variable. The core's PROBE6 replay no
   longer forces anything: it crashes at 304 and 305 and restarts as the
-  board did, and all 377 records match (ddebeffe).
+  board did, and all 377 records match (ddebeffe). On 20 December the rule
+  was retired in turn: the board's fuller measurements (findings B22) show
+  the target depends on operand kind, stack use and string state, two
+  forms upset the next file operation and one hung the machine, and Rob
+  ruled a write to a constant undefined, not pursued (section 4.2a); the
+  result is discarded (5ac962b7). The PROBE6 replay now finishes in one
+  start and compares 374 of the 377 records byte for byte; 304, 305 (the
+  board crashed, ours finish) and 313 (ran on the SP that 303 had spoiled)
+  are excluded with a comment citing the decision.
 - An MMU instruction in user mode with CFG.M clear takes UND, not ILL
   [M, PROBE8 2026-12-20; #362]: the board reads ISR note 1 before note 2,
   where the first reading here took the opposite; supervisor mode is UND
@@ -741,8 +778,11 @@ the Step copy the core-alone profile suggested.
   ADDR-type operands do not update the address, a TOS operand does, a
   constant with an index still writes nowhere) and run blind against three
   predictions: 377 of 377 byte-identical, 304/305 still hang, 4 starts
-  recorded. All three held (1bdbfd03). The research findings and the Guide
-  are being corrected; a direct test is on PROBE8's list.
+  recorded. All three held (1bdbfd03). PROBE8 then measured the target
+  directly (findings B22): the rule above covers MOVD only, ADDD and MOVQD
+  to a constant upset the next file operation and one MOVD hung the board,
+  so on 20 December the option was removed and the result is discarded
+  (section 4.2a, 5ac962b7); the replay excludes 304, 305 and 313.
 
 ## 6. Testing conventions for this plugin
 
