@@ -77,8 +77,12 @@ struct Options {
     //   fpu_false_inexact
     //       converting some exact values to integers reports them inexact; emulated only for the
     //       values the open-behaviour table lists, the general rule being unknown (design 3.7).
+    //   fpu_missed_inexact
+    //       converting some negative fractions to integers does not report them inexact [M]; the
+    //       rule is inferred from a few numbers [I].
     bool fpu_movlf_checks_exponent_only = true;
     bool fpu_false_inexact = true;
+    bool fpu_missed_inexact = true;
 
     // RAM fitted, in bytes, from ram_kbytes.
     uint32_t ram_bytes() const { return static_cast<uint32_t>(ram_kbytes) * 1024u; }

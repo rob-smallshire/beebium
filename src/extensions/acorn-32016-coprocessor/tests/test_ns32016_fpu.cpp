@@ -18,6 +18,7 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <vector>
 
 #include "Fpu.hpp"
 
@@ -83,4 +84,40 @@ TEST_CASE("ns32016_fpu: the faults of the Rev. D are options", "[fpu]") {
     }
     CHECK(run_float({Operation::TRUNCfi, 4, 4, 0x40400000, 0}, 0, {}).fsr == 0x46);
     CHECK(run_float({Operation::TRUNCfi, 4, 4, 0x40400000, 0}, 0, repaired).fsr == 0);
+}
+
+// PROBE8's trunc and round groups: which conversions of fractions the Rev. D does not report as inexact. It is
+// the same in every rounding mode. The probe did not try every value with every operation; those are left out.
+TEST_CASE("ns32016_fpu: some negative fractions are converted without a report", "[fpu]") {
+    struct Row {
+        Operation operation;
+        std::vector<double> reported, missed;
+    };
+    const std::vector<Row> rows = {
+        {Operation::TRUNCfi,
+         {0.25, 0.5, 0.75, 0.875, 1.25, 1.5, 1.75, 1.875, 2.25, 2.5, 2.75, 2.875, -0.25, -0.5, -0.875, -1.25, -1.5,
+          -1.75, -1.875, -2.25, -2.5, -2.875},
+         {-0.75, -2.75}},
+        {Operation::ROUNDfi, {0.25, 0.5, 0.75, 1.25, 1.5, 1.75, 2.5, -0.25, -0.5, -0.75, -1.25, -1.5, -2.5}, {-1.75}},
+        {Operation::FLOORfi, {0.25, 0.5, 0.75, 1.25, 1.5, 1.75, 2.5, -0.25, -0.5, -0.75, -1.25, -1.5, -2.5}, {-1.75}},
+    };
+    constexpr uint32_t kIen = 0x20;
+    CpuOptions repaired;
+    repaired.fpu_missed_inexact = false;
+    for (const Row& row : rows) {
+        for (const uint32_t mode : {0x000u, 0x080u, 0x100u, 0x180u}) {
+            const auto check = [&](double value, bool is_reported) {
+                INFO(name(row.operation) << " of " << value << ", RM " << (mode >> 7));
+                const auto as_single = std::bit_cast<uint32_t>(static_cast<float>(value));
+                for (const FloatInstruction& in : {FloatInstruction{row.operation, 4, 4, as_single, 0},
+                                                   FloatInstruction{row.operation, 8, 4, std::bit_cast<uint64_t>(value), 0}}) {
+                    CHECK(run_float(in, mode, {}).fsr == (is_reported ? mode | 0x46 : mode));
+                    CHECK(run_float(in, mode | kIen, {}).traps == is_reported);
+                    CHECK(run_float(in, mode, repaired).fsr == (mode | 0x46));
+                }
+            };
+            for (const double value : row.reported) check(value, true);
+            for (const double value : row.missed) check(value, false);
+        }
+    }
 }

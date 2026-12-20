@@ -13,6 +13,8 @@
 #include "Fpu.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 
 extern "C" {
 #include "softfloat.h"
@@ -69,7 +71,17 @@ FloatException to_integer(const FloatInstruction& in, const CpuOptions& options,
         return FloatException::Overflow;
     }
     value = static_cast<uint64_t>(result) & (2 * static_cast<uint64_t>(limit) - 1);
-    if (softfloat_exceptionFlags & softfloat_flag_inexact) return FloatException::Inexact;
+    if (softfloat_exceptionFlags & softfloat_flag_inexact) {
+        // A fault of the Rev. D. MEASURED: TRUNC of -0.75 and -2.75, and ROUND and FLOOR of -1.75, are not
+        // reported as inexact, in any rounding mode, and TRUNC of -1.75 and all the positive numbers tried are
+        // (PROBE8 trunc and round). INFERRED: what is missed is each negative number that ends in exactly .75
+        // and has an even result.
+        const double number = std::bit_cast<double>(to_long(in.source, in.source_size).v);
+        const bool is_missed = options.fpu_missed_inexact && std::fmod(number, 1.0) == -0.75 && !(result & 1);
+        if (!is_missed) return FloatException::Inexact;
+        softfloat_exceptionFlags = 0;       // run_float looks at it again
+        return FloatException::None;
+    }
     // MEASURED: a fault of the Rev. D. 1, 3, 5, 7, 101, -1, -2, -3 and -100 are reported as inexact, and 0,
     // 2, 4 and 100 are not (PROBE4). INFERRED: that all odd numbers and all negative ones are.
     if (options.fpu_false_inexact && (result < 0 || result & 1)) return FloatException::Inexact;

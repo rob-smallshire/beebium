@@ -124,6 +124,7 @@ const std::vector<OptionRow>& option_table() {
         boolean("tube.clock_pause", FIELD(clock_pause)),
         boolean("fpu.movlf_checks_exponent_only", FIELD(fpu_movlf_checks_exponent_only)),
         boolean("fpu.false_inexact", FIELD(fpu_false_inexact)),
+        boolean("fpu.missed_inexact", FIELD(fpu_missed_inexact)),
     };
     return table;
 }

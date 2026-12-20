@@ -165,6 +165,9 @@ fpu: TRUNC of 2 is exact | MEASURED | TRUNCFD F0, R0 | F0=40000000; R0=0 | R0=2;
 fpu: TRUNC of 100 is exact | MEASURED | TRUNCFD F0, R0 | F0=42C80000; R0=0 | R0=64; FSR=00000000
 fpu: TRUNC of 3 is falsely inexact | MEASURED | TRUNCFD F0, R0 | F0=40400000; R0=0 | R0=3; FSR=00000046
 fpu: TRUNC of -2 is falsely inexact | MEASURED | TRUNCFD F0, R0 | F0=C0000000; R0=0 | R0=FFFFFFFE; FSR=00000046
+fpu: TRUNC of -0.75 is not reported as inexact | MEASURED | TRUNCFD F0, R0 | F0=BF400000; R0=AAAAAAAA | R0=0; FSR=00000000
+fpu: TRUNC of -0.75 does not trap if inexact results do | MEASURED | TRUNCFD F0, R0 | FSR=00000020; F0=BF400000; R0=AAAAAAAA | R0=0; FSR=00000020
+fpu: TRUNC of 0.25 traps if inexact results do | MEASURED | TRUNCFD F0, R0 | FSR=00000020; F0=3E800000; R0=AAAAAAAA | R0=AAAAAAAA; trap=FPU; FSR=00000066
 fpu: TRUNC of 3 traps if inexact results do | MEASURED | TRUNCFD F0, R0 | FSR=00000020; F0=40400000; R0=0 | R0=0; trap=FPU; FSR=00000066
 fpu: ROUND of -2.5 goes to even | MEASURED | ROUNDFD F0, R0 | F0=C0200000; R0=0 | R0=FFFFFFFE; FSR=00000046
 fpu: an integer that does not fit is an overflow | DOC | TRUNCFB F0, R0 | F0=43000000; R0=AAAAAAAA | R0=AAAAAAAA; trap=FPU; FSR=00000002
