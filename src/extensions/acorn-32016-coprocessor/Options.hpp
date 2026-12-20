@@ -43,21 +43,14 @@ struct Options {
     std::string rom;
 
     // Whether an NMI that arrives before a handler's RETT is taken at once, nesting inside it. The
-    // datasheet says it is [D], so it is here, provisionally. Nesting also fits PROBE5's transfer
-    // edges best: without it the byte transfers (types 0 and 1) need 2 and 3 us more a byte than on
-    // the board. But that fit rests on the cost of entering an NMI, which has never been timed and
-    // is charged as an UND trap's [G]; with a cheaper entry the bytes might fit without nesting.
-    // Only the hardware can settle it: PROBE8 is to time NMI entry alone, and to see whether a
-    // second NMI is taken before RETT.
+    // datasheet says it is [D], and on the board three NMIs 40 us apart, with a handler of about
+    // 150 us, nested three deep [M, PROBEA, 2026-12-20].
     bool nmi_nesting = true;
 
-    // Clocks a Tube access costs beyond a RAM access, the same for a read and a write. That a read
-    // costs something is measured: PROBE5's loop of Tube reads with the BBC quiet takes 5.772 us a
-    // turn on the board, 5.772 here at 1 or 2, and 5.484 at 0 [M, build 0C062F77]. The value 1 is
-    // inferred: at 2, page transfers to the 32016 fail at the 9 us a byte that the board keeps up
-    // with, and ns32k-research's own model of PROBE5's loops finds 2 too slow and 1 the best [I].
-    // Nothing shows what a write costs; that model allows 0 to 2, so it is charged as a read [I].
-    // The cause is unknown.
+    // Clocks a Tube access costs beyond a RAM access, the same for a read and a write. On the board a
+    // read costs 0.8 to 1.0 more and a write 0.9, while the ROM and the links cost the same as RAM
+    // [M, PROBE9, 2026-12-20]. At 2, page transfers to the 32016 fail here at the 9 us a byte that
+    // the board keeps up with [M, PROBE5]. The cause is unknown.
     int tube_access_penalty = 1;
 
     // What every undriven data line reads as: the configuration link's spare bits, the Tube's
