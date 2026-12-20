@@ -24,7 +24,7 @@
 from pathlib import Path
 
 from ns32k_probe.timing.interpreter import Machine
-from ns32k_probe.timing.kernels import Kernels
+from ns32k_probe.timing.kernels import Kernels, unmodelled
 from ns32k_probe.timing.oracle import PROBE_NUMBERS
 
 DATA_DIRPATH = Path(__file__).resolve().parents[1] / "data"
@@ -55,7 +55,7 @@ def main() -> None:
                         f"\t{addresses['kernel_done']:X}\t{addresses['buf1']:X}")
         assert addresses["buf2"] == addresses["buf1"] + BUFFER_BYTES // 2
         for row in kernels.manifest["rows"]:
-            if row["kind"] != 0:
+            if row["kind"] != 0 or unmodelled(row):
                 continue
             psr = machine.psr
             kernels._run(machine, row)

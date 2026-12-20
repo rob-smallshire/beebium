@@ -162,10 +162,9 @@ int from_integer_clocks(int64_t value, int size) {
     return length + shift_clocks(32 - bits) + (value < 0 ? MOVif_negative : 0);
 }
 
-Cost to_integer_cost(Operation operation, double value) {
+int to_integer_clocks(Operation operation, double value) {
     using namespace clocks;
-    // UNKNOWN: zero was never timed. The base alone, with no shift, is a guess.
-    if (value == 0) return {0, UnmeasuredPath("to_integer.zero")};
+    if (value == 0) return integer_zero;
     int result = shift_clocks(std::max(36 - (exponent(value) - 1), 0));
     // The host rounds to nearest, ties to even, as the chip does here.
     if (operation == Operation::ROUNDfi && std::fabs(std::nearbyint(value)) > std::fabs(value)) {
@@ -174,7 +173,7 @@ Cost to_integer_cost(Operation operation, double value) {
     if (operation == Operation::FLOORfi && value < 0) {
         result += FLOORfi_negative + (value != std::floor(value) ? FLOORfi_adjust : 0);
     }
-    return {result};
+    return result;
 }
 
 }  // namespace
@@ -280,11 +279,9 @@ Cost float_cost(const Step& step) {
         case Operation::MOVif: return {MOVif_base + from_integer_clocks(step.facts.source, step.size)};
         case Operation::ROUNDfi:
         case Operation::TRUNCfi:
-        case Operation::FLOORfi: {
-            Cost cost = to_integer_cost(step.operation, source);
-            cost.clocks += ROUNDfi_base;        // the same for all three
-            return cost;
-        }
+        case Operation::FLOORfi:
+            // The base is the same for all three.
+            return {ROUNDfi_base + (step.size < 4 ? integer_short : 0) + to_integer_clocks(step.operation, source)};
         case Operation::MOVf: return {MOVf};
         case Operation::NEGf: return {NEGf};
         case Operation::ABSf: return {ABSf};

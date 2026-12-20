@@ -746,9 +746,7 @@ struct Cpu::State {
                 return_from_trap(disp);
                 return;
             case Operation::RETI: {
-                // UNKNOWN: never timed. RETT, and four clocks besides its bus cycles (DOC: ISR Appendix B).
-                begin_control(RETT_before);
-                wait(Cost{4, UnmeasuredPath("RETI")});
+                begin_control(kRetiClocks);
                 const uint32_t vector = table_status(kController, BusStatus::EndOfInterrupt);
                 if (const auto controller = cascaded(vector)) {
                     table_status(*controller, BusStatus::EndOfInterruptCascaded);
@@ -770,7 +768,7 @@ struct Cpu::State {
                     return;
                 }
                 break;
-            // UNKNOWN: these three were never timed (DOC: ISR Appendix B's figures).
+            // UNKNOWN: these two were never timed (DOC: ISR Appendix B's figures).
             case Operation::DIA:
                 wait(Cost{3, UnmeasuredPath("DIA")});
                 branch_to(start.pc);
@@ -780,7 +778,7 @@ struct Cpu::State {
                 waiting = true;
                 return;
             case Operation::SETCFG:
-                wait(Cost{15, UnmeasuredPath("SETCFG")});
+                wait(clocks::decode + clocks::SETCFG);
                 core.cfg = in.field;
                 return;
             default: break;
@@ -1000,15 +998,14 @@ struct Cpu::State {
         const int n = instruction.size;
         const uint32_t bounds = record.operands[0].address;
         const int64_t value = sign_extend(values[1], n);
-        // INFERRED: both bounds are always read. National counts two reads whatever the result (DOC: ISR
-        // Appendix B), and the lower is subtracted even when the number is above the upper (MEASURED: PROBE6
-        // edge.checkd.above).
+        // Both bounds are always read, even if the number is above the upper one (MEASURED: PROBE9 check-*, by
+        // what odd addresses cost).
         const int64_t upper = sign_extend(read(bounds, n), n);
         const uint64_t lower_bits = read(bounds + static_cast<uint32_t>(n), n);
         const int64_t lower = sign_extend(lower_bits, n);
         record.facts.bound = value > upper ? 1 : value < lower ? -1 : 0;
         const int bound = record.facts.bound;
-        wait(bound > 0 ? kCheckHighClocks : bound < 0 ? CHECKi_low : CHECKi_inside);
+        wait(bound > 0 ? CHECKi_high : bound < 0 ? CHECKi_low : CHECKi_inside);
         // The bounds are compared as signed numbers, but the index is a 32-bit subtraction of the number and
         // the lower bound extended with zeros: 27 - (-100) leaves FFFFFF7F as bytes and FFFF007F as words, not
         // the 0000007F of ISR 5-38. A number that is out of bounds is no different (MEASURED: CONFORM, CONF2

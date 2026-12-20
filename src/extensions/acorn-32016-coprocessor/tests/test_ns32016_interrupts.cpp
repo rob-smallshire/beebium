@@ -307,12 +307,12 @@ TEST_CASE("ns32016_interrupts: what was never timed is named", "[interrupts]") {
     Interrupts m("setcfg");
     m.step();
     CHECK(m.get(Register::CFG) == 3);
-    REQUIRE(m.cpu.unmeasured_paths().size() == 1);
-    CHECK(m.cpu.unmeasured_paths()[0] == "SETCFG");
+    CHECK(m.cpu.unmeasured_paths().empty());
     m.step();
     m.cpu.signal_nmi();
     m.step();
-    CHECK(m.cpu.unmeasured_paths().size() == 2);
+    REQUIRE(m.cpu.unmeasured_paths().size() == 1);
+    CHECK(m.cpu.unmeasured_paths()[0] == "NMI");
     const auto all = Cpu::all_unmeasured_paths();
     for (const std::string_view name : m.cpu.unmeasured_paths()) {
         CAPTURE(name);

@@ -213,6 +213,8 @@ void Replay::control(const Step& step) {
         case Operation::RXP: wait(RXP_before); break;
         case Operation::RET: wait(RET_before); break;
         case Operation::RETT: wait(RETT_before); break;
+        // The core has accesses that the Python leaves out: those of the interrupt controllers.
+        case Operation::RETI: wait(step.access_count > kRetiAccesses ? kRetiClocks : RETI_before); break;
         default: throw std::logic_error("no timing for a taken " + std::string(name(op)));
     }
     static_assert(module_access == 0, "each access of CXP, CXPD and RXP would need this wait");
@@ -269,9 +271,8 @@ void Replay::integer(const Step& step) {
             operands(step);
             const uint32_t bounds = step.operands[0].address;
             read(bounds, step.size);
-            const bool high = step.facts.bound > 0;
-            if (!high || !check_reads_one_) read(bounds + step.size, step.size);
-            wait(high ? (check_reads_one_ ? CHECKi_high : kCheckHighClocks) : step.facts.bound < 0 ? CHECKi_low : CHECKi_inside);
+            read(bounds + step.size, step.size);
+            wait(step.facts.bound > 0 ? CHECKi_high : step.facts.bound < 0 ? CHECKi_low : CHECKi_inside);
             return;
         }
         case Operation::MOVSUi:

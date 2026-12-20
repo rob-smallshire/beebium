@@ -17,6 +17,7 @@
 #include <string_view>
 
 #include "Step.hpp"
+#include "Timings.hpp"
 
 namespace ns32k {
 
@@ -25,8 +26,8 @@ namespace ns32k {
 
 // Every rule that stands in where the probes measured nothing (the design's section 4.3).
 inline constexpr std::string_view kUnmeasuredPaths[] = {
-    "trace", "NMI", "INT", "inert", "RETI", "DIA", "WAIT", "SETCFG", "BICPSRi.4",
-    "operation.form", "float.operation", "to_integer.zero", "FPU.trap", "divide.trap", "trap",
+    "trace", "NMI", "INT", "inert", "DIA", "WAIT", "BICPSRi.4",
+    "operation.form", "float.operation", "FPU.trap", "divide.trap", "trap",
     "MOVSi.stopped", "MOVSi.options.stopped", "MOVST.stopped", "CMPST.stopped", "SKPST.stopped",
 };
 
@@ -75,9 +76,13 @@ Cost integer_cost(const Step& step);
 // What the NS32081 takes over an operation, without the passing of operands.
 Cost float_cost(const Step& step);
 
-// CHECKi of a number above the upper bound, after both bounds are read (INFERRED). The Python model has one
-// read and 18 clocks instead, CHECKi_high. On Acorn's board the two take as long as each other.
-inline constexpr int kCheckHighClocks = 10;
+// RETI's work besides its bus cycles. The Python model leaves out what RETI reads of the interrupt
+// controllers, so its RETI_before has those clocks as well. INFERRED: nothing answers on Acorn's board, and
+// the vector is FF, which names a cascaded controller. So there are two end-of-interrupt cycles and a
+// double word of the table: four bus cycles. What is left is four clocks more than RETT's, the difference in
+// ISR Appendix B.
+inline constexpr int kRetiClocks = clocks::RETI_before - 4 * 4;
+static_assert(kRetiClocks == clocks::RETT_before + 4);
 
 // The trap that an instruction takes before it has changed anything, up to its first push.
 Cost trap_cost(Operation operation);

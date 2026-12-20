@@ -56,7 +56,7 @@ def main() -> None:
     out += [f"// {line}".rstrip() for line in licence.splitlines()]
     out += ["", "#pragma once", "", "#include <array>", "#include <cstdint>", "",
             "namespace ns32k::clocks {", "",
-            "// MEASURED: fitted to the clocks of an NS32016 Rev. K and an NS32081 Rev. D, over 2,837 loops. Only totals",
+            "// MEASURED: fitted to the clocks of an NS32016 Rev. K and an NS32081 Rev. D, over 3,067 loops. Only totals",
             "// are measured, so how one is split between two entries is arbitrary. pp, pm, mp and mm are the signs of a",
             "// dividend and divisor, plus or minus."]
     out += [f"inline constexpr int {identifier(key)} = {value};" for key, value in sorted(TIMINGS.items())]

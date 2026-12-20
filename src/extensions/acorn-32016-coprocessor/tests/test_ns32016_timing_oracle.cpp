@@ -11,13 +11,14 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 
-// The bus model and the clocks table against ns32k-probe's timing oracle: 2,837 loops that ran on a
+// The bus model and the clocks table against ns32k-probe's timing oracle: 3,067 loops that ran on a
 // real NS32016 with an NS32081, replayed here from the events that the probes' own programs gave. Then
 // the same programs on the core itself.
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -169,9 +170,9 @@ const std::map<RowKey, Loop>& loops() {
 }
 
 // Four passes to settle, then those that the Python timed, as its oracle.pass_clocks does.
-Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeasured, bool check_reads_one = true) {
+Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeasured) {
     constexpr int kWarmUpPasses = 4;
-    Replay chip(board, row.steps.front().address, check_reads_one);
+    Replay chip(board, row.steps.front().address);
     const auto run = [&](int times) {
         for (int k = 0; k < times; ++k) {
             for (const Step& step : row.steps) chip.run(step);
@@ -223,7 +224,7 @@ void compare(const BoardTiming& board, Passes Loop::* expected, const char* colu
         if (column) CHECK(actual.mean() == entry.at(column));
         ++compared;
     }
-    CHECK(compared == 2837);
+    CHECK(compared == 3067);
     CHECK(unmeasured == 0);
 }
 
@@ -255,7 +256,48 @@ TEST_CASE("ns32016_timing: bits in memory take the board's time", "[timing]") {
         CHECK(std::abs(model / board - 1) < 0.015);
         ++compared;
     }
-    CHECK(compared == 22);
+    CHECK(compared == 46);
+}
+
+// What PROBE9 timed for the first time, or timed better, against the board itself and not the model. Each
+// kind's tolerance is how far the model is from the board there.
+TEST_CASE("ns32016_timing: traps, returns, SETCFG, CHECK and conversions take the board's time", "[timing]") {
+    struct Kind {
+        const char* name;
+        int loops;
+        double tolerance;
+        bool (*matches)(const std::string& body, const std::string& note);
+    };
+    static const Kind kKinds[] = {
+        {"SVC", 2, 0.01, [](const std::string& body, const std::string&) { return body.starts_with("SVC"); }},
+        {"BPT", 2, 0.01, [](const std::string& body, const std::string&) { return body.starts_with("BPT"); }},
+        {"RETT", 1, 0.025, [](const std::string& body, const std::string&) { return body.ends_with("RETT 0; {k}n: LPRD SP, R6"); }},
+        {"RETI", 1, 0.01, [](const std::string& body, const std::string&) { return body.ends_with("RETI; {k}n: LPRD SP, R6"); }},
+        {"SETCFG", 1, 0.01, [](const std::string& body, const std::string&) { return body.starts_with("SETCFG"); }},
+        {"CHECK above", 12, 0.035,
+         [](const std::string& body, const std::string& note) { return body.starts_with("CHECK") && note == "above"; }},
+        {"conversion of zero", 18, 0.005,
+         [](const std::string& body, const std::string& note) {
+             return (body.starts_with("ROUND") || body.starts_with("TRUNC") || body.starts_with("FLOOR")) &&
+                    (note == "of 0.0" || note == "of -0.0");
+         }},
+    };
+    const auto rows = read_table("timing-oracle.tsv");
+    for (const Kind& kind : kKinds) {
+        INFO(kind.name);
+        int compared = 0, unmeasured = 0;
+        for (const Row& entry : rows) {
+            if (entry.at("probe") != "9" || !kind.matches(entry.at("body"), entry.at("note"))) continue;
+            const Loop& row = loops().at({entry.at("probe"), entry.at("row")});
+            const double ours = std::stod(replay(row, kAcorn32016Board, row.acorn.count, unmeasured).mean());
+            const double board = std::stod(entry.at("measured"));
+            INFO(entry.at("body") << " takes " << ours << " clocks, and " << board << " on the board");
+            CHECK(std::abs(ours / board - 1) < kind.tolerance);
+            ++compared;
+        }
+        CHECK(compared == kind.loops);
+        CHECK(unmeasured == 0);
+    }
 }
 
 // The programs on the core, as ns32k_probe.timing.kernels runs them on its interpreter: every loop in
@@ -276,6 +318,7 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
     for (const Row& program : read_table("timing-programs.tsv")) {
         const std::string& probe = program.at("probe");
         TestMemory memory;
+        memory.poke(0xFFFE00, 1, 0xFF);                     // no interrupt controller: nothing drives the bus
         memory.load(hex(program, "origin"), read_bytes("timing" + probe + ".bin"));
         for (const Row& row : rows) {
             if (row.at("probe") != probe) continue;
@@ -285,7 +328,8 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             Step step;
             cpu.record_to(&step);
             cpu.set(Register::CFG, 2);
-            cpu.set(Register::SP0, hex(program, "stack"));
+            // The interpreter has one stack pointer, and PROBE9's frames are popped with S set.
+            for (const Register id : {Register::SP0, Register::SP1}) cpu.set(id, hex(program, "stack"));
             for (size_t n = 0; n < 7; ++n) {
                 cpu.set(static_cast<Register>(n), hex(row, "r" + std::to_string(n)));
             }
@@ -297,7 +341,7 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             cpu.set(Register::PC, hex(row, "start"));
             Replay chip(board, hex(row, "start"));
             int pass = 0;
-            Loop actual;
+            Loop actual, with_cycles;
             for (int steps = 0; cpu.get(Register::PC) != hex(program, "end"); ++steps) {
                 REQUIRE(steps < 10000);
                 if (cpu.get(Register::PC) == hex(row, "loop")) ++pass;
@@ -308,6 +352,14 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
                 chip.run(step);
                 INFO(describe(step));
                 REQUIRE(cpu.clock() == chip.time());
+                if (pass == kPasses / 2 + 1) with_cycles.steps.push_back(step);
+                if (step.operation == Operation::RETI) {
+                    // The interpreter leaves out the end-of-interrupt cycles and the table's entry between
+                    // them, so they are left out of what is compared.
+                    REQUIRE(step.access_count == Replay::kRetiAccesses + 3);
+                    std::rotate(step.accesses.begin(), step.accesses.begin() + 3, step.accesses.end());
+                    step.access_count = Replay::kRetiAccesses;
+                }
                 if (pass == kPasses / 2 + 1) actual.steps.push_back(step);
             }
             // The results too are the interpreter's, which is not our code. It leaves out some flags, so those
@@ -325,7 +377,7 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             for (size_t n = 0; n < 8 && row.at("fpu") == "1"; ++n) {
                 after(static_cast<Register>(static_cast<size_t>(Register::F0) + n), "f" + std::to_string(n));
             }
-            after(Register::SP0, "sp");
+            after(cpu.get(Register::PSR) & psr::S ? Register::SP1 : Register::SP0, "sp");
             uint32_t hash = 0x811C9DC5;                 // FNV-1a
             for (uint32_t k = 0; k < 512; ++k) hash = (hash ^ memory.at(hex(program, "buffers") + k)) * 0x01000193;
             INFO("buffers: " << body);
@@ -339,19 +391,13 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             CHECK(time.start == wanted.acorn.start);
             CHECK(time.end == wanted.acorn.end);
             CHECK(cpu.unmeasured_paths().empty());
+            if (body.find("RETI") != std::string::npos) {
+                // On the board that was timed, they make no difference to the total.
+                CHECK(replay(with_cycles, kAcorn32016Board, wanted.acorn.count, unmeasured).mean() == time.mean());
+            }
             ++compared;
         }
     }
-    CHECK(compared == 2837);
+    CHECK(compared == 3067);
     CHECK(unmeasured == 0);
-}
-
-// Our two reads for CHECKi above the upper bound, against the one loop that timed it, where the Python has
-// one read. Its clocks for a pass are the same.
-TEST_CASE("ns32016_timing: CHECK above the upper bound may read both bounds", "[timing]") {
-    const Loop& loop = loops().at({"3", "741"});
-    int unmeasured = 0;
-    for (const bool reads_one : {true, false}) {
-        CHECK(replay(loop, kAcorn32016Board, loop.acorn.count, unmeasured, reads_one).mean() == "284.00");
-    }
 }
