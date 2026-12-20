@@ -264,7 +264,9 @@ The hard disc is your machine's own copy. The seven floppies it was installed
 from are in the library, as `panos-1_40-disc-1-startup-and-utilities` to
 `panos-1_40-disc-7-welcome`; to start Panos from a floppy, put disc 1 in drive 0
 and type `*DISC` and then `*Panos`; any Break returns to ADFS and the hard
-disc. Use ADFS 1.40, as the preset does, for any hard disc with the 32016: ADFS
+disc. If `*Panos` answers `No!` after a plain Break, ADFS's current directory
+is still where Panos left it, `$.PanosLib._lib`, which holds the linker's
+library of the same name; type `*DIR` and try again, or use Ctrl-Break. Use ADFS 1.40, as the preset does, for any hard disc with the 32016: ADFS
 1.30 is too fast for it and loses data. ADFS 1.40 has no floppy disc support, so
 floppies go through DFS.
 

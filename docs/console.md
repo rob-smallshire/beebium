@@ -64,8 +64,11 @@ The line is typed exactly as given: the console turns CAPS LOCK off first.
 
 `escape` stops a BASIC program, and a program under Panos, which says
 `Fatal event: Escape`. `break` stops anything. On the 32016 it leaves Panos for
-Pandora's `*` prompt, and `*Panos` then answers `No!` on the preset's hard disc,
-so use `break --ctrl`, after which `*Panos` starts as it did at first.
+Pandora's `*` prompt. A plain Break keeps ADFS's current directory, which Panos
+moves as it looks for files, and if it was last in its own library directory
+(after a `link`, say) `*Panos` finds the linker library of that name there and
+ADFS answers `No!`; type `*DIR` first, or use `break --ctrl`, which puts the
+directory back to the root, after which `*Panos` starts as it did at first.
 
 ## Files
 
