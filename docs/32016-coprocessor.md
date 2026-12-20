@@ -5,11 +5,13 @@ and the board inside the Acorn Cambridge Co-Processor and the Cambridge
 Workstation) as built in Beebium: a National Semiconductor NS32016 at 6 MHz
 with an NS32081 floating-point unit, up to 1 MB of dynamic RAM, and the
 Pandora ROM, connected to a BBC Micro through the Tube. This document is the
-user's and maintainer's view of what was built. The design, with the evidence
-behind every decision, is `discussion/ns32016-coprocessor-design.md`; the
-Tube itself, the coprocessor contract and the debugger are
-`tube-subsystem.md`; the first steps at the keyboard are in
-`coprocessors-getting-started.md`.
+user's and maintainer's view of what was built and how it is held to the
+real board. It does not describe the processors or the board where the
+[NS32000 Guide](https://rob-smallshire.github.io/ns32000-guide/) does; it
+links there instead. The design, with the evidence behind every decision,
+is `discussion/ns32016-coprocessor-design.md`; the Tube itself, the
+coprocessor contract and the debugger are `tube-subsystem.md`; the first
+steps at the keyboard are in `coprocessors-getting-started.md`.
 
 ## What it is
 
@@ -18,95 +20,255 @@ Tube itself, the coprocessor contract and the debugger are
 | Plugin | `acorn-32016-coprocessor`, in `src/extensions/acorn-32016-coprocessor/` |
 | Command-line flag | `--tube-32016` on any model with a Tube (Model B, B+, Master 128) |
 | Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with ADFS 1.40 in slot 11 above its 1770 DFS 2.26 in slot 9 (so the hard disc is current after any Break), 1 MB and Pandora V2.00, and a 30 MB hard disc with Panos 1.40 installed |
-| Processor | NS32016 at 6 MHz (the board's 12 MHz crystal halved), no memory management unit |
-| Floating point | NS32081, on the coprocessor bus, with the Rev. D faults the real chip has |
+| Processor | NS32016 Rev. K at 6 MHz (the board's 12 MHz crystal halved), no memory management unit |
+| Floating point | NS32081 Rev. D on the coprocessor bus, with the faults that revision has |
 | Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default |
 | Firmware | Pandora V2.00 by default; V1.00 and V0.61 also ship (`rom`) |
 | Debugger name | `32016`, through `CoprocessorDebuggerControl` and the Python client's `connect_coprocessor()` |
 
-Pandora is the ROM-based kernel. It owns the Tube protocol, loads and runs
-programs the host sends, and gives the `*` prompt; it is what the board does
-before Panos, the disc-based operating system, is loaded. Panos 1.40 and
-the languages Acorn supplied with it (BASIC 32, C, Pascal, FORTRAN 77, Lisp)
-are installed on the preset's hard disc, and their seven floppies are in the
-disc library; `coprocessors-getting-started.md` shows how to start Panos.
+Pandora is the ROM-based kernel: it owns the Tube protocol, loads and runs
+programs the host sends, and gives the `*` prompt; the guide describes it and
+its system calls under
+[Pandora](https://rob-smallshire.github.io/ns32000-guide/systems/pandora/).
+Panos 1.40, the disc operating system, and the languages Acorn supplied with
+it (BASIC 32, C, Pascal, FORTRAN 77, Lisp) are installed on the preset's hard
+disc, and their seven floppies are in the disc library;
+`coprocessors-getting-started.md` shows how to start Panos.
+
+## Where the knowledge lives
+
+Three public projects stand behind the plugin, and this document leans on
+them rather than repeating them:
+
+- **The NS32000 Guide** (https://rob-smallshire.github.io/ns32000-guide/):
+  the processors, the board, the Tube, the timing model and the open
+  behaviour. Page paths are stable; heading anchors may move.
+- **ns32k-probe** (https://github.com/rob-smallshire/ns32k-probe): the
+  measurement programs run on a real board, their results by date under
+  `results/`, the fitted timing model (`src/ns32k_probe/timing/`), the
+  3,067-loop timing oracle (`results/timing-oracle.tsv`), CONFORM
+  (`docs/conform.md`) and `QUESTIONS.md`, which records every question
+  asked of the hardware and where the line was drawn.
+- **panasm** (https://rob-smallshire.github.io/panasm/): the assembler, and
+  how to run a program under Pandora.
+
+What the guide does not cover, this document keeps: the board's full
+decoding, the interrupt wiring, the undriven data lines, and the Pandora
+ROM versions.
+
+## Architecture
+
+The plugin is three layers. The chips know nothing of the board, the board
+knows nothing of Beebium, and the Beebium side is small.
+
+```
+beebium/Extension      the plugin as Beebium sees it: settings and lifetime
+beebium/Tube32016      the beebium::Coprocessor: host time to CPU clocks, interrupts, PRST
+beebium/Debug32016     the debugger: registers, memory, steps, breakpoints, watchpoints
+Board, Options         the board: decoding, boot latch, RAM, ROM, links, the Tube window
+ns32k/Cpu              the interpreter: registers, instructions, traps, interrupts, deferral
+ns32k/Decoder          bytes to an Instruction, before any register is read
+ns32k/Step             the operation names and the record of one executed instruction
+ns32k/Fpu              what the NS32081 computes, its FSR and the Rev. D faults; no time
+ns32k/Bus              time only: the execution unit's clock, the prefetch queue, cycles, refresh
+ns32k/Timing           the rules for internal clocks; the names of the unmeasured paths
+ns32k/Timings.hpp      the generated constants (never edited by hand)
+```
+
+`ns32k/` is a port of ns32k-probe's Python timing model (`bus.py`,
+`chip.py`, `events.py`) into a cycle-level core: `Bus` is `bus.py`, `Timing`
+is `chip.py`'s rules, `Timings.hpp` is `timings.py`'s constants, and `Step`
+records an instruction as `events.py` does, so the two can be compared
+instruction by instruction. The guide describes the model under
+[the full model](https://rob-smallshire.github.io/ns32000-guide/timing/full-model/)
+and what an emulator needs of it under
+[emulation](https://rob-smallshire.github.io/ns32000-guide/emulation/timing/).
+
+### The board
+
+`Board` implements the core's `Memory` interface: for every bus cycle it
+decides what the address selects, what is read or written, how many extra
+clocks the cycle costs, and whether the cycle is time-ordered (only the
+Tube's are). The guide gives the
+[memory map](https://rob-smallshire.github.io/ns32000-guide/systems/acorn-32016/#memory-map)
+and the [links](https://rob-smallshire.github.io/ns32000-guide/systems/acorn-32016/#configuration);
+the details it leaves out are these:
+
+- **Decoding.** Only A23, A19 and A18 are decoded, so RAM repeats through
+  the bottom 8 MB, and ROM, the configuration links and the Tube registers
+  repeat through the top 8 MB exactly as on the board. The **boot latch**
+  puts the ROM at address 0 from reset until the first write, as Pandora
+  expects.
+- **The Tube window.** The Tube chip drives AD0 to AD7 only, at even
+  addresses; a word read gives the register in the low byte and an undriven
+  high byte. The Tube's select ignores A0 and the high-byte enable, so an
+  odd access strobes the register at the even address. An instruction fetch
+  from the window reads undriven bytes and strobes nothing.
+- **Undriven lines.** Whatever no device drives reads as `0xFF`: the
+  links' spare bits, the Tube's high byte, and the byte the chip reads in
+  its interrupt-acknowledge and end-of-interrupt cycles. The real value has
+  never been measured (a guess, `undriven_byte` in `Options.hpp`); the
+  multiplexed bus could leave old address bits there.
+- **Interrupts.** The Tube's PIRQ is a level on the chip's INT in
+  non-vectored mode and PNMI's asserting edge is its NMI. Both are sampled
+  at the start of a batch, before each instruction and on each coprocessor
+  Tube access, and taken at instruction boundaries and between string
+  elements. The acknowledge and end-of-interrupt cycles have ST3 low, so
+  they do not select the Tube though their addresses fall in its window.
+- **Refresh.** The board's refresh counter asks for the bus after 64 busy
+  clocks and holds it for 4, restarting after 8 idle clocks or at T2 of
+  the held cycle; it is counted in `ns32k/Bus`, not on the board. The guide
+  explains why this matters under
+  [refresh](https://rob-smallshire.github.io/ns32000-guide/systems/acorn-32016/#refresh).
+- **The FPU and MMU links** are constants in `Board.hpp` (FPU fitted, MMU
+  not); Pandora V2.00 never reads them.
+
+### Running in step with the BBC
+
+`Tube32016` converts the host's time to CPU clocks through
+`CoprocessorClock`: six ticks of the 12 MHz crystal per 2 MHz host cycle,
+two ticks per CPU clock, so exactly three CPU clocks a host cycle with
+nothing to carry. Each batch runs the core until an absolute deadline in
+clocks. The only state carried across batches is overshoot: an instruction
+with no Tube cycle may finish past the deadline, the core's clock is never
+wound back, and the next batch is shorter by that much.
+
+The Tube-ordering rule of the coprocessor contract is kept at bus-cycle
+granularity. A Tube cycle's time is the end of its strobe, the start of T4.
+If that falls past the deadline the whole unit (an instruction, a string
+element or an interrupt entry) is undone, registers and bus back to its
+start, and the next batch runs it again; cycles already performed are
+answered from a log, so no device sees one twice and the clocks come out
+as if nothing had been interrupted. A batch therefore ends at the deadline,
+on such a deferral, on a `WAIT` that reaches the deadline, or when a
+breakpoint or watchpoint pauses the core. While PRST is active nothing
+steps; on release the core and board restart, and time due while held or
+paused is dropped, not owed.
+
+### The debugger
+
+`Debug32016` implements Beebium's `CpuDebugTarget` over the board and core:
+the registers and signals, memory through the board (so the debugger sees
+RAM, ROM, the links and the Tube registers exactly as the chip does, boot
+latch included), steps, reset, breakpoints and data watchpoints. A step is
+one instruction or one string element; a cycle step is an instruction step.
+A watchpoint is matched against bus cycles at the addresses the chip drives
+but reported when the instruction has finished, with PC at the next one,
+since the core cannot stop between an instruction's cycles. The debugger's
+names are `R0`-`R7`, `PC`, `SP` (the stack the PSR selects), `SP0`, `SP1`,
+`FP`, `SB`, `MOD`, `INTBASE`, `PSR`, `CFG`, and the FPU's `FSR` and
+`F0`-`F7`. The Python client's `connect_coprocessor()` drives it, and
+`disassembler_for("ns32016")` shows code in National's syntax, which
+panasm reassembles to the same bytes; `python-debugger-repl.md` has a
+session at Pandora's prompt loop.
 
 ## Fidelity
 
 The core was built from measurements of a real board, not from another
-emulator. The research project behind it timed about 2,800 instruction forms
-on a working Acorn 32016 Second Processor, and the emulated core reproduces
-those timings exactly in replay and to the same mean error as the research
-model (0.55 % mean, 0.16 % median) when run freely. Every record of the
-research's PROBE and PROBE6 test programs, floating point included, matches
-the hardware byte for byte; the two tests that hang the real machine are the
-only ones skipped.
+emulator, and it is held to three kinds of evidence.
 
-What is modelled:
+**The timing oracle.** ns32k-probe timed 3,067 instruction loops on the
+board and fitted its model to them; the model's error against the board is
+0.58 % mean and 0.16 % median, with 2,581 loops within 1 % and 3,021 within
+5 % (a goodness of fit, since the constants were fitted to these loops).
+Beebium's core is required to equal that model exactly: the oracle test
+replays the model's recorded steps through our bus and timing with the
+start and end clock of every loop exact, and then runs the probes' programs
+through the core itself and requires the same clock after every
+instruction and the same steps and results as the model's interpreter. So
+the model's figures are ours. The guide describes the oracle under
+[testing times](https://rob-smallshire.github.io/ns32000-guide/emulation/test-data/#testing-times)
+and what the model does not explain under
+[its limits](https://rob-smallshire.github.io/ns32000-guide/timing/full-model/#what-it-doesn-t-explain).
 
-- **The bus and prefetch queue.** Every bus cycle takes its four clocks plus
-  any wait the board adds; the 8-byte instruction queue is filled and
-  flushed as the chip does it, so a branch costs what it costs.
-- **Dynamic RAM refresh.** The board's refresh counter takes the bus for
-  3 clocks in every 71 busy clocks, as the circuit does; that is the
-  largest single difference between a datasheet model and the real board,
-  and it is why plain loops run a few per cent slower than the datasheet
-  says.
-- **The address decoding.** Only A23, A19 and A18 are decoded, as on the
-  board, so RAM, ROM, the configuration links and the Tube registers repeat
-  through the 16 MB map exactly as they do in hardware, and the boot latch
-  (ROM at address 0 until the first write) behaves as Pandora expects.
-- **Interrupts.** The Tube's PIRQ is the chip's INT in non-vectored mode and
-  PNMI is its NMI, sampled a clock late as the chip samples them; the
-  interrupt-acknowledge read goes to the address the chip uses, not to the
-  Tube.
-- **The NS32081.** All instructions, both precisions, IEEE rounding modes
-  and traps, on Berkeley SoftFloat; the Rev. D faults are on by default
-  because the real chip has them: `MOVLF` checks only the exponent, so a
-  NaN or infinity traps as overflow and a denormal or -0 gives a signed
-  zero with underflow flagged (#358); some exact conversions report
-  inexact; and a negative value ending in exactly .75 with an even result
-  is not reported inexact, by an inferred rule (#359).
-- **The Tube.** The same `TubeUla` as every other coprocessor, with the
-  measured penalty of a Tube read over a RAM read.
+**The probe records.** Every record of the research's PROBE, PROBE4 and
+PROBE6 programs, floating point included, matches the hardware byte for
+byte, except three PROBE6 records excluded by decision (two crashed the
+real machine; one ran on a stack pointer a crash had spoiled).
 
-What is known not to be measured and is modelled from the datasheet with a
-stated fallback is listed by the core itself (`Cpu::all_unmeasured_paths()`,
-twenty paths), and the in-process machine test reports which of them a
-Pandora boot touches (SETCFG and the INT entry). The design document's
-section 4.3 gives each fallback and its reasoning.
+**CONFORM.** ns32k-probe's conformance programs, CONF1 to CONF5, whose
+expectations come from the board's own runs, are the definition of done:
+an emulator that passes them is good enough. At the time of writing every
+test of the revised CONFORM passes on Beebium (183, 183, 239, 159 and 404
+tests). CONFORM is run by hand against a built server, not in the test
+suite, because it is still being revised with the research side;
+`docs/conform.md` in ns32k-probe says what it tests and where its
+evidence comes from.
 
-### Deviations, deliberate
+### Where fidelity stops
 
-- **Self-modifying code within the prefetch queue** is executed as the
-  emulated queue holds it, which for the Tube-ordering rule can differ from
-  the chip by a byte or two of queue state; no Acorn software does this.
-- **The clock pause** when host and coprocessor select the Tube together is
-  not yet built (the board's LK13 turns it off); the research found no
-  software that depends on it.
-- **NMI nesting** follows the datasheet (an NMI arriving during a handler is
-  taken at once), and the board agrees: three NMIs 40 us apart nested three
-  deep there as here (PROBEA, 2026-12-20), with entry clocks within 3 of
-  ours (NMI with RETT 189.9 against 187.3; INT 194.0 against 194.1).
-- **Measured departures from the manual** are followed where the board
-  decides them: `CHECKB`/`CHECKW` keep ones in the upper bits of the
-  destination when the lower bound is negative, in or out of bounds, 57
-  cases measured (#356); `MOVSUB` and `MOVUSB` run in user mode without an
-  MMU while the word and double forms trap ILL (#357); and `LMR`, `SMR`,
-  `RDVAL` and `WRVAL` in user mode without an MMU trap UND, not the ILL the
-  manual's note suggests (#362); and the bit instructions in memory take
-  the board's clocks (IBIT three more, TBIT two fewer; #360), a constant bit
-  number staying 1 to 2.4 clocks slow as a known limit.
+A question about the chips' behaviour is pursued only if a manual defines
+the behaviour and the chip might differ, or working software could
+plausibly depend on it, or it could hang or corrupt an emulated machine
+that the real one survives. Everything else is recorded as undefined, not
+pursued; nothing that can hang the real board is tested on it again. The
+timing model counts as finished at an average error below 1 % with
+ordinary instructions within 3 %, and the 126 loops more than 3 % out are
+published as known limits, reopened only if real software shows a problem.
+ns32k-probe's `QUESTIONS.md` keeps the list, and the guide's
+[open behaviour](https://rob-smallshire.github.io/ns32000-guide/emulation/open-behaviour/)
+page the behaviours where the chips differ from the manual.
+
+### What is measured, inferred and guessed
+
+Every behaviour in the source names its evidence with the research's
+labels: measured on hardware, read from the ROM, traced on the circuit
+diagram, documented, inferred, or a guess. The ones a maintainer should
+know:
+
+- **Departures from the manual, measured on the board and followed:**
+  `CHECKB`/`CHECKW` store the 32-bit difference of the zero-extended
+  number and lower bound, so a negative lower bound leaves ones in the
+  upper bits (#356); `MOVSUB` and `MOVUSB` run in user mode without an MMU
+  while the word and double forms trap ILL (#357); `LMR`, `SMR`, `RDVAL`
+  and `WRVAL` in user mode without an MMU trap UND, not ILL (#362); the
+  bit instructions in memory take the board's clocks, IBIT three more and
+  TBIT two fewer than the set and clear forms (#360). The guide's
+  [where the chips differ](https://rob-smallshire.github.io/ns32000-guide/emulation/open-behaviour/#where-the-chips-differ-from-the-manual)
+  has the full list.
+- **The NS32081 Rev. D faults**, on by default because the chip has them:
+  `MOVLF` looks only at its source's exponent, so a NaN or infinity traps
+  as overflow and a denormal or -0 gives a signed zero with underflow
+  flagged (#358); some exact conversions report inexact, emulated for the
+  values measured because the general rule is unknown; and a negative
+  value ending in exactly .75 with an even result is not reported inexact,
+  by an inferred rule (#359). See the guide's
+  [errata](https://rob-smallshire.github.io/ns32000-guide/chips/errata/#ns32081).
 - **A write to a constant destination** (`MOVD R0, 5`) is undefined, not
-  pursued (the design discussion, 4.2a): National does not define it, no
-  assembler produces it, and on the board it can stop the machine. Beebium
-  does not trap, discards the result, leaves the constant unchanged and
-  continues.
-- **ADFS 1.30 corrupts hard-disc transfers**, as the research predicted from
-  its loop speeds against the board's limits, and under Beebium it does too:
-  short loads come back with bytes wrong and saves hang. ADFS 1.40 is the
-  cure, verified here with no byte wrong; there is no forgiving-Tube option
-  to hide the fault.
+  pursued: National does not define it, no assembler produces it, and on
+  the board it can stop the machine. Beebium does not trap, discards the
+  result, leaves the constant unchanged and continues (the guide's
+  [immediate mode](https://rob-smallshire.github.io/ns32000-guide/addressing-modes/immediate/)).
+- **NMI nesting** follows the datasheet and the board agrees: three NMIs
+  40 us apart nested three deep there as here, with entry clocks within
+  3 of ours (the guide's
+  [interrupt times](https://rob-smallshire.github.io/ns32000-guide/architecture/traps/#how-long-an-interrupt-takes)).
+- **RETI** waits 32 clocks before its bus cycles: the measured 48 less the
+  16 of the cascaded vector path the core takes because the undriven byte
+  reads `0xFF`. That the board takes that path is inferred and a known
+  limit; change `undriven_byte` and RETI's time changes.
+- **The Tube access penalty** is one clock over a RAM access, read or
+  write, which the board's measured 0.8 to 1.0 supports; the ROM and the
+  links cost the same as RAM.
+- **Seventeen unmeasured paths** stand in where the probes measured
+  nothing, each modelled from the datasheet with a stated fallback (the
+  design discussion, 4.3) and named in `Timing.hpp` so the list cannot
+  drift: trace, NMI and INT entry (charged as the UND trap after the
+  acknowledge cycle; the board's measured totals with a handler are within
+  3 clocks but not yet used directly), the inert, `DIA` and `WAIT` paths,
+  `BICPSRi` bit 4, the generic operation form and float operation costs,
+  the FPU and divide traps, the trap split, and the five stopped string
+  forms. `Cpu::all_unmeasured_paths()` returns them, and the in-process
+  machine test reports which a Pandora V2.00 boot touches: INT only.
+- **Not built:** the clock pause when host and coprocessor select the Tube
+  together (`clock_pause` exists but nothing reads it; the board's LK13
+  turns it off, and no software is known to depend on it), and
+  self-modifying code within the prefetch queue, executed as the emulated
+  queue holds it.
+- **ADFS 1.30 corrupts hard-disc transfers**, as the research predicted
+  from its loop speeds against the board's limits, and under Beebium it
+  does too. ADFS 1.40 is the cure, verified with no byte wrong; there is no
+  forgiving-Tube option to hide the fault.
 
 ## Using it
 
@@ -133,10 +295,11 @@ processors and Pandora returns to its banner and prompt.
 
 Programs for Pandora are written with the panasm assembler
 (`uv tool install panasm`; `panasm asm hello.s --disc hello.ssd --boot`
-writes a DFS disc whose `!BOOT` runs the program on Shift-Break; the 0.1.0
-release writes ADFS images only, so `.ssd` needs a newer panasm). Pandora's
-system calls are `SVC` with a call number, listed in panasm's
-`pandora.inc`; `OS_EXIT` returns to the prompt.
+writes a DFS disc whose `!BOOT` runs the program on Shift-Break). Pandora's
+system calls are `SVC` with a call number, listed in panasm's `pandora.inc`
+and in the guide's
+[system calls](https://rob-smallshire.github.io/ns32000-guide/systems/pandora/#system-calls);
+`OS_EXIT` returns to the prompt.
 
 ### Settings
 
@@ -171,29 +334,22 @@ board is known of, nothing more. The Cambridge Workstation's 4 MB board decodes
 A20 to A22 and is a different board, outside this setting (see the design
 discussion, section 4.8).
 
-The remaining switches (NMI nesting, the Tube read penalty, the undriven
-byte, the clock pause, the forgiving Tube, the three Rev. D faults) are
-compile-time defaults in the plugin's `Options.hpp`, each with its evidence
-label, and are changed by editing and rebuilding.
+### Compile-time switches
 
-## Debugging
-
-The family-agnostic coprocessor debugger sees the 32016 by its own names:
-`R0`-`R7`, `PC`, `SP` (the stack the PSR selects), `SP0`, `SP1`, `FP`, `SB`,
-`MOD`, `INTBASE`, `PSR`, `CFG`, and the FPU's `FSR` and `F0`-`F7`. The
-Python client's `connect_coprocessor()` stops, steps, reads and writes it,
-sets execution breakpoints and data watchpoints, and
-`disassembler_for("ns32016")` shows its code in National's syntax, which
-panasm reassembles to the same bytes (`python-debugger-repl.md` has a
-session at Pandora's prompt loop). A single step is one instruction; a step
-across a string instruction is the whole string. Memory is read and written
-through the board, so the debugger sees RAM, ROM, the links and the Tube
-registers exactly as the chip does, with the boot latch honoured.
+The remaining switches are defaults in the plugin's `Options.hpp`, each
+with its evidence label, changed by editing and rebuilding; the test
+`options_defaults_are_in_range` checks the edit. They are `nmi_nesting`
+(on), `tube_access_penalty` (1 clock), `undriven_byte` (`0xFF`),
+`clock_pause` (off, and not built), and the three Rev. D faults
+`fpu_movlf_checks_exponent_only`, `fpu_false_inexact` and
+`fpu_missed_inexact` (all on). The chips' own behavioural options live in
+`ns32k/Cpu.hpp` (`CpuOptions`), defaulting to the measured board.
 
 ## Firmware
 
 Three Pandora images ship with the plugin, in its `roms/` directory, declared
-in `manifest.json` with their sizes and SHA-256 digests:
+in `manifest.json` with their sizes and SHA-256 digests, which the Python
+firmware test checks; at run time the board checks only the size:
 
 | Image | Notes |
 |---|---|
@@ -204,25 +360,63 @@ in `manifest.json` with their sizes and SHA-256 digests:
 The host needs no special ROM: the Tube host code in the DFS (or the Master's
 MOS) drives the board as it drives any coprocessor.
 
+## Maintaining it
+
+- **The clocks table is generated.** `tests/tools/generate_timings.py`
+  imports ns32k-probe's `TIMINGS` and writes `ns32k/Timings.hpp`, one
+  constant per key plus the per-form table that resolves the model's
+  fallbacks; the header is stamped with the ns32k-probe commit it came
+  from, so run it from a clean ns32k-probe checkout in that project's
+  environment. The model's *rules* (`chip.py`) are not generated: a change
+  there is ported by hand to `Timing.cpp`, `Cpu.cpp` and `tests/Replay.cpp`.
+- **Regenerating the oracle data.** `results/timing-oracle.tsv` is copied
+  unchanged; `generate_timing_steps.py` writes the recorded steps and
+  `copy_timing_programs.py` the probe programs and row tables; then the
+  loop count in the oracle test is updated. `tests/data/SOURCES.md` records
+  provenance. The oracle's interpreter has one stack pointer and is wrong
+  for six rows the test lists.
+- **Fitted constants move together.** Only totals are measured, so the
+  split between two constants is arbitrary and some are negative; a trap
+  and `RETT` were fitted apart only by PROBE9 and must change together or
+  CONFORM's SVC and undefined-instruction timings break.
+- **A new unmeasured path** must be added to the list in `Timing.hpp` or
+  the core does not compile.
+- **`Memory::fetch` and `Memory::traits` must have no side effect**: the
+  core calls them speculatively.
+- **A zero divisor** is found after the instruction has started; the core
+  goes back and runs it again as a trap, because a trap is timed from its
+  own start.
+- **After any change,** run `test_ns32016_core`, `test_ns32016_board` and
+  `ns32016_machine`, then the Python `tests/ns32016/` set including the
+  slow tests, and CONFORM by hand against the built server.
+
 ## Tests
 
 | Where | What |
 |---|---|
-| `src/extensions/acorn-32016-coprocessor/tests/` (`test_ns32016_core`) | The core alone: decoding and every instruction family's results, the clocks table against the research's fitted model, the 3,067-loop timing oracle in replay and run freely with the registers checked against the research's own interpreter, interrupts, cycle-level deferral at the Tube, the NS32081 against the hardware's PROBE records |
-| `tests/board/` (`test_ns32016_board`) | The board: decoding, the boot latch, the links, RAM sizes and Pandora's size probe, the Tube window |
-| `tests/machine/` (`ns32016_machine`) | An in-process Model B+ with the plugin: Pandora boots to its banner, the unmeasured paths a boot touches, the debugger's sequence contract |
-| `clients/beebium-python-client/tests/ns32016/` | Through a real server: the plugin loads, Pandora boots on all three hosts, the Tube status row, the clock ratio, the entry stack pointer by both launch paths (slow, needs panasm and oaknut), the debugger and the disassembler |
+| `src/extensions/acorn-32016-coprocessor/tests/` (`test_ns32016_core`, 43 cases) | The core alone: decoding and every instruction family's results, the clocks table against the fitted model, the 3,067-loop timing oracle in replay and through the core with the registers checked against the model's interpreter, the board-measured cases (memory bits within 1.5 %; traps, returns, `SETCFG`, `CHECK` above the bound and conversions of zero within 0.5 to 3.5 %), interrupts, cycle-level deferral at the Tube, the NS32081 against the hardware's PROBE records |
+| `tests/board/` (`test_ns32016_board`, 24) | The board: decoding, the boot latch, the links, RAM sizes and Pandora's size probe, the Tube window |
+| `tests/machine/` (`ns32016_machine`, 8) | An in-process Model B+ with the plugin: Pandora boots to its banner, the unmeasured paths a boot touches, the debugger's sequence contract |
+| `clients/beebium-python-client/tests/ns32016/` | Through a real server: the plugin loads, Pandora boots on all three hosts, the Tube status row, the clock ratio, the entry stack pointer by both launch paths (slow, needs panasm and oaknut), the debugger and the disassembler, the ROM digests, Panos on the preset's hard disc |
 
-The PROBE, PROBE6 and PROBE5 comparisons against the hardware's result files
-are slow Python tests, skipped in CI lanes and when the research checkout is
-absent.
+The PROBE, PROBE5 and PROBE6 comparisons against the hardware's result files
+are slow Python tests, skipped in CI lanes and when the ns32k-probe checkout
+is absent. CONFORM is not in the suite.
 
 ## References
 
-- `discussion/ns32016-coprocessor-design.md`: the design and the research
-  peer's answers.
-- The NS32000 Guide (https://rob-smallshire.github.io/ns32000-guide/) for the
-  processors; panasm (https://rob-smallshire.github.io/panasm/) for the
-  assembler and running programs under Pandora.
-- ns32k-probe (https://github.com/rob-smallshire/ns32k-probe): the
-  measurement programs and the hardware results the core is held to.
+- `discussion/ns32016-coprocessor-design.md`: the design, the evidence
+  labels, the research peer's answers and the history of every decision.
+- The NS32000 Guide (https://rob-smallshire.github.io/ns32000-guide/): the
+  [Acorn 32016 board](https://rob-smallshire.github.io/ns32000-guide/systems/acorn-32016/),
+  the [Tube](https://rob-smallshire.github.io/ns32000-guide/systems/tube/),
+  [Pandora](https://rob-smallshire.github.io/ns32000-guide/systems/pandora/),
+  the [timing model](https://rob-smallshire.github.io/ns32000-guide/timing/full-model/),
+  the [errata](https://rob-smallshire.github.io/ns32000-guide/chips/errata/)
+  and the [open behaviour](https://rob-smallshire.github.io/ns32000-guide/emulation/open-behaviour/).
+- ns32k-probe (https://github.com/rob-smallshire/ns32k-probe): the probes
+  (`docs/probes.md`), the timing model (`docs/timing-model.md`), CONFORM
+  (`docs/conform.md`), the questions and the line drawn (`QUESTIONS.md`),
+  and the results by date under `results/`, each with a README.
+- panasm (https://rob-smallshire.github.io/panasm/): the assembler and
+  running programs under Pandora.
