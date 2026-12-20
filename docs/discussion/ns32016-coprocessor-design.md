@@ -302,10 +302,14 @@ trap; underflow and inexact trap only if enabled; `MOVf` copies reserved
 operands without trapping; a trap leaves the destination and PSR unchanged
 but updates the FSR; TT is set after every FPU instruction, not only on
 traps; L cleared by `CMPf`; the UND against FPU trap distinctions as the
-open-behaviour table has them. The two Rev. D faults are options defaulting
-to the real behaviour: `MOVLF` of zero sets underflow (and traps if
-enabled); the false-inexact fault is emulated for the values the table
-lists, marked incomplete, because the general rule is unknown. The
+open-behaviour table has them. The three Rev. D faults are options
+defaulting to the real behaviour: `MOVLF` checks only the exponent, so a
+NaN or infinity traps as overflow and a denormal or -0 gives a signed zero
+with underflow (and a trap if enabled) [M, PROBE8 2026-12-20; #358]; the
+false-inexact fault is emulated for the values the table lists, marked
+incomplete, because the general rule is unknown; and the missed inexact
+report for a negative value ending in exactly .75 with an even result
+follows the findings' rule [I, PROBE8 2026-12-20; #359]. The
 divider's SRT timing rule (`overshoots` in `chip.py`, about twenty lines in
 64-bit integers) is ported; over 200 oracle rows check it. The result of a
 division is the ordinary IEEE one; the rule affects only the time.
@@ -469,17 +473,17 @@ hardware probe.
   in the harness is the saved-SP variable. The core's PROBE6 replay no
   longer forces anything: it crashes at 304 and 305 and restarts as the
   board did, and all 377 records match (ddebeffe).
-- An MMU instruction in user mode with CFG.M clear takes Trap (ILL), not
-  UND [D, ambiguous: ISR note 2 before 3.13 overrides note 1]; supervisor
-  mode is UND [M]. `MOVSUi`/`MOVUSi` work in supervisor mode and give ILL in
-  user mode [D], except `MOVSUB`, which the board executes in user mode with
-  no MMU [M, CONF3 test 229, 2026-12-19; #357]; `MOVUSD` traps as documented,
-  and the other four forms are unmeasured.
+- An MMU instruction in user mode with CFG.M clear takes UND, not ILL
+  [M, PROBE8 2026-12-20; #362]: the board reads ISR note 1 before note 2,
+  where the first reading here took the opposite; supervisor mode is UND
+  [M]. `MOVSUi`/`MOVUSi` work in supervisor mode; in user mode the byte
+  forms execute and the word and double forms give ILL [M, PROBE8
+  2026-12-20, all six forms; #357].
 - `CHECKB`/`CHECKW` store the 32-bit difference of the zero-extended number
   and lower bound, so a negative lower bound leaves ones in the upper bits
   (`FFFFFF7F`, `FFFF007F` for 27 against -100) [M, CONF2 tests 182 and 183;
   #356]; the signed comparison and F are as documented, `CHECKD` is right,
-  and the out-of-bounds destination for B and W is unmeasured.
+  and the rule holds out of bounds too [M, PROBE8 2026-12-20, 57 cases].
 - `DEIW`/`DEID` with the high half at least twice the divisor follow a
   shift-and-subtract divider with one lost quotient bit at the start [I,
   nine points], not "all ones and low half plus divisor"; the remainder

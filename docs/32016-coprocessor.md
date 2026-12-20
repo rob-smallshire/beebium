@@ -61,9 +61,12 @@ What is modelled:
   interrupt-acknowledge read goes to the address the chip uses, not to the
   Tube.
 - **The NS32081.** All instructions, both precisions, IEEE rounding modes
-  and traps, on Berkeley SoftFloat; the Rev. D faults (a MOVLF of zero
-  reports underflow, some exact conversions report inexact) are on by
-  default because the real chip has them.
+  and traps, on Berkeley SoftFloat; the Rev. D faults are on by default
+  because the real chip has them: `MOVLF` checks only the exponent, so a
+  NaN or infinity traps as overflow and a denormal or -0 gives a signed
+  zero with underflow flagged (#358); some exact conversions report
+  inexact; and a negative value ending in exactly .75 with an even result
+  is not reported inexact, by an inferred rule (#359).
 - **The Tube.** The same `TubeUla` as every other coprocessor, with the
   measured penalty of a Tube read over a RAM read.
 
@@ -87,10 +90,12 @@ section 4.3 gives each fallback and its reasoning.
   ours (NMI with RETT 189.9 against 187.3; INT 194.0 against 194.1).
 - **Measured departures from the manual** are followed where the board
   decides them: `CHECKB`/`CHECKW` keep ones in the upper bits of the
-  destination when the lower bound is negative (#356), and `MOVSUB` runs in
-  user mode without an MMU (#357). The unmeasured neighbours (out-of-bounds
-  CHECK destinations, the other five MOVSU/MOVUS forms) follow the manual
-  until the board says otherwise; the open ones are #358, #359 and #360.
+  destination when the lower bound is negative, in or out of bounds, 57
+  cases measured (#356); `MOVSUB` and `MOVUSB` run in user mode without an
+  MMU while the word and double forms trap ILL (#357); and `LMR`, `SMR`,
+  `RDVAL` and `WRVAL` in user mode without an MMU trap UND, not the ILL the
+  manual's note suggests (#362). Open from the same board runs: #360, the
+  IBITD memory timing, which waits on ns32k-probe's timing model.
 - **ADFS 1.30 corrupts hard-disc transfers**, as the research predicted from
   its loop speeds against the board's limits, and under Beebium it does too:
   short loads come back with bytes wrong and saves hang. ADFS 1.40 is the
@@ -161,7 +166,7 @@ A20 to A22 and is a different board, outside this setting (see the design
 discussion, section 4.8).
 
 The remaining switches (NMI nesting, the Tube read penalty, the undriven
-byte, the clock pause, the forgiving Tube, the two Rev. D faults) are
+byte, the clock pause, the forgiving Tube, the three Rev. D faults) are
 compile-time defaults in the plugin's `Options.hpp`, each with its evidence
 label, and are changed by editing and rebuilding.
 
