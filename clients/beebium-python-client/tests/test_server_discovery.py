@@ -148,6 +148,13 @@ class TestCommand:
             str(root / "bin" / "beebium-master-128")
         ]
 
+    def test_the_server_executable_named_explicitly_runs_the_variant_asked_for(self, tmp_path: Path) -> None:
+        root = _make_install_tree(tmp_path / "wheel", variants=())
+        server = _make_executable(root / "bin", _multi_call_exe_name())
+        installation = ServerInstallation.from_executable(server)
+        assert installation.command() == [str(server), "model-b"]
+        assert installation.command("master-128") == [str(server), "master-128"]
+
     def test_a_launch_from_the_server_executable_alone_names_the_variant_first(self, tmp_path: Path) -> None:
         root = _make_install_tree(tmp_path / "wheel", variants=())
         server = _make_executable(root / "bin", _multi_call_exe_name())

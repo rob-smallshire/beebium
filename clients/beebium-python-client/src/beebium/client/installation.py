@@ -321,7 +321,8 @@ class ServerInstallation:
     def _named_executable(self, variant: str) -> Path | None:
         """The variant's own name in this installation, ensured executable, or
         None when it has none."""
-        if self.explicit_executable is not None and variant == DEFAULT_VARIANT:
+        explicit = self.explicit_executable
+        if explicit is not None and variant == DEFAULT_VARIANT and explicit.name != _multi_call_exe_name():
             candidate = self.explicit_executable
         else:
             candidate = self.bin_dirpath / _exe_name(variant)
