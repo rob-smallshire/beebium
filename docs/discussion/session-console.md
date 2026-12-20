@@ -2,6 +2,11 @@
 
 A design discussion, December 2026. Non-normative.
 
+Phase 1 is built: [console.md](../console.md) is the tool as it is. One thing
+here turned out otherwise. Panos, and each program it starts, sets the output
+destination itself, so `*FX3,1` does not survive `*Panos`, and the console
+keeps the copy on from outside.
+
 ## The use case
 
 Rob wants to write programs with Acorn's C compiler under Panos on the 32016

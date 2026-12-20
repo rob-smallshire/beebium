@@ -39,6 +39,10 @@ imaging = [
 discovery = [
     "zeroconf>=0.131.0",
 ]
+# beebium-console's put and get, which write and read DFS floppies.
+console = [
+    "oaknut-dfs>=16.1.1",
+]
 
 # PEP 735 dependency-groups: local development tooling, kept out of published
 # metadata. `uv run`/`uv sync` install the `dev` group by default. The `test`
@@ -69,6 +73,9 @@ dev = [
     "Pillow>=10.0.0",
     "zeroconf>=0.131.0",
 ]
+
+[project.scripts]
+beebium-console = "beebium.console.cli:main"
 
 [project.entry-points.pytest11]
 beebium = "beebium.client.pytest_plugin"

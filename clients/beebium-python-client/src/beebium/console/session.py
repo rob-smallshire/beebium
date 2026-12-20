@@ -1,0 +1,470 @@
+# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+#
+# This file is part of Beebium.
+#
+# Beebium is free software: you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version. Beebium is distributed in the hope that it will
+# be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+# FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+# You should have received a copy of the GNU General Public License along with Beebium.
+# If not, see <https://www.gnu.org/licenses/>.
+
+"""One machine operated as a console: a line in, and everything it prints out."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from beebium.client import Beebium
+from beebium.client.connection import Connection
+from beebium.client.debugger import Watchpoint
+from beebium.client.exceptions import BeebiumError
+from beebium.client.installation import DEFAULT_VARIANT, ServerInstallation
+from beebium.client.system import ShutdownMode
+from beebium.console import floppy
+from beebium.console.record import ConsoleRecord, Transcript, console_dirpath
+from beebium.console.stream import VduText
+from beebium.ext.peripheral.rpc_serial import RpcSerial
+
+# BASIC, Pandora, Panos, and the ARM Evaluation System.
+PROMPTS = (">", "*", "->", "A*")
+
+DEFAULT_TX_BUFFER = 65536
+
+# The MOS keeps the variables OSBYTE 166 to 255 read and write at the address
+# this word holds plus the call's number. OSBYTE 236 is the one *FX3 sets: where
+# characters go, with bit 0 for the serial port.
+_MOS_VARIABLES_POINTER = 0x0236
+_OUTPUT_DESTINATION_OSBYTE = 236
+_SERIAL_OUTPUT_BIT = 0x01
+_COPY_GOES_OFF = f"write && (value & {_SERIAL_OUTPUT_BIT}) == 0"
+
+# The far end of the line runs at the machine's own rate. 8 is 19200 baud, the
+# fastest; the MOS starts at 9600.
+_TRANSMIT_RATE_COMMAND = {">": "*FX8,8", "*": "*FX8,8", "A*": "*FX8,8", "->": "star fx8,8"}
+
+_POLL_SECONDS = 0.005  # host time
+_SETTLE_SECONDS = 0.2  # emulated: how long a prompt stands before it is one
+_STALL_SECONDS = 10.0  # host time without the machine's clock moving
+_RESET_SECONDS = 30.0  # host time for a Break to reach a prompt
+_EJECT_SECONDS = 30.0  # host time for a drive's motor to stop
+
+
+class ConsoleError(BeebiumError):
+    """The console could not do what was asked."""
+
+
+@dataclass(frozen=True)
+class RunResult:
+    """What a machine printed, and whether it came back to its prompt."""
+
+    data: bytes
+    text: str
+    at_prompt: bool
+
+
+class Console:
+    """A machine whose serial port the console holds, and its transcript.
+
+    Panos and the programs it starts set the machine's output destination for
+    themselves, and a Break resets it, so the serial copy that ``*FX3,1`` asks
+    for does not last. While the console waits for output it therefore keeps a
+    watchpoint on the MOS's variable: the machine stops at a write that turns
+    the copy off, before it has printed anything more, and the console turns
+    the copy back on and lets it run.
+    """
+
+    def __init__(self, bbc: Beebium, record: ConsoleRecord) -> None:
+        self._bbc = bbc
+        self._record = record
+        if RpcSerial.EXTENSION_NAME not in bbc.extensions:
+            raise ConsoleError("the machine has no rpc-serial; start it with --rpc-serial")
+        self._serial = bbc.extensions[RpcSerial]
+        self.transcript = Transcript(Path(record.transcript_filepath))
+
+    # -- Finding and leaving a machine ----------------------------------------
+
+    @classmethod
+    def launch(
+        cls,
+        name: str,
+        *,
+        server: str | Path | None = None,
+        model: str | None = None,
+        preset: str | None = None,
+        tx_buffer: int = DEFAULT_TX_BUFFER,
+        server_args: list[str] | None = None,
+        startup_timeout: float = 30.0,
+    ) -> Console:
+        """Start a machine that runs on when this process ends, and arm its serial copy.
+
+        Without a ``model`` it is the preset's, or a Model B.
+        """
+        existing = ConsoleRecord.load(name)
+        if existing is not None and _answers(existing.target):
+            raise ConsoleError(f"{name!r} is already running at {existing.target}; stop it, or give another --name")
+        installation = ServerInstallation.coerce(server) if server else ServerInstallation.default()
+        variant = model or (model_of_preset(installation, preset) if preset else None) or DEFAULT_VARIANT
+        args = ["--rpc-serial", f"tx_buffer={tx_buffer}", *(server_args or [])]
+        bbc = Beebium.launch(
+            server=installation, variant=variant, preset=preset, extra_args=args, startup_timeout=startup_timeout
+        )
+        try:
+            console = cls(bbc, _record_of(bbc, name, launched=True))
+            console.transcript.note(f"launched at {bbc.target}")
+            console._wait_for_start_up()
+            console.arm()
+            bbc.detach()
+        except BaseException:
+            bbc.close()
+            raise
+        console._record.save()
+        return console
+
+    @classmethod
+    def attach(cls, name: str, target: str) -> Console:
+        """Use a machine that is already running with the rpc-serial extension."""
+        bbc = Beebium.connect(target)
+        console = cls(bbc, _record_of(bbc, name, launched=False))
+        console._record.save()
+        console.transcript.note(f"attached to {target}")
+        console.arm()
+        return console
+
+    @classmethod
+    def open(cls, name: str) -> Console:
+        """The machine launched or attached to earlier under this name."""
+        record = ConsoleRecord.load(name)
+        if record is None:
+            raise ConsoleError(f"there is no machine called {name!r}; launch or attach to one")
+        try:
+            if record.instance_uuid:
+                bbc = Beebium(Connection(record.target, timeout=5.0), instance_uuid=record.instance_uuid)
+            else:
+                bbc = Beebium.connect(record.target)
+        except BeebiumError as e:
+            raise ConsoleError(f"{name!r} does not answer at {record.target}: {e}") from e
+        return cls(bbc, record)
+
+    def close(self) -> None:
+        """Disconnect. The machine runs on."""
+        self._bbc.close()
+
+    def stop(self) -> None:
+        """Shut the machine down."""
+        response = self._bbc.system.request_shutdown(mode=ShutdownMode.GRACEFUL)
+        if not response.accepted:
+            raise ConsoleError("the server refused to shut down: another client is connected")
+        self.transcript.note("stopped")
+        self._record.remove()
+
+    @property
+    def record(self) -> ConsoleRecord:
+        return self._record
+
+    # -- Output ---------------------------------------------------------------
+
+    def screen(self) -> str:
+        """The text on the screen, without the cursor or blank lines."""
+        return "\n".join(self._screen_lines())
+
+    def run(self, line: str, *, prompt: str | None = None, timeout: float = 60.0) -> RunResult:
+        """Type a line and return what the machine prints, up to its next prompt.
+
+        Args:
+            line: The line, without its RETURN. Typed exactly: CAPS LOCK is
+                turned off first, and left off.
+            prompt: What the machine prints when it is ready for another line.
+                When None, the prompt that is on the screen now.
+            timeout: Emulated seconds to wait for it, from the end of typing.
+
+        Returns:
+            What arrived, from anything that was already waiting onwards. Its
+            ``at_prompt`` is False if the time ran out, in which case
+            :meth:`read` has the rest.
+        """
+        self._require_running()
+        self._wait_for_reset()
+        if prompt is None:
+            prompt = self._prompt_on_screen()
+            if prompt is None:
+                raise ConsoleError(
+                    "there is no known prompt on the screen; say what to wait for with --prompt. "
+                    f"On the screen:\n{self.screen()}"
+                )
+        if not self._is_copying():
+            self.arm()
+        if self._bbc.keyboard.get_lock_state().caps_lock:
+            self._bbc.keyboard.tap_caps_lock()
+        with self._held_copy() as keep:
+            waiting = self._drain()
+            self.transcript.note(f"typed {line!r}")
+            self._bbc.keyboard.type(line + "\r")
+            return self._collect(_new_prompt(prompt), timeout, waiting, keep)
+
+    def read(self, *, prompt: str | None = None, timeout: float = 0.0) -> RunResult:
+        """What has arrived and not been read, without typing anything.
+
+        Args:
+            prompt: What to wait for at the bottom of the screen. When None,
+                any prompt the console knows.
+            timeout: Emulated seconds to wait for it. 0 returns what there is.
+        """
+        wanted = PROMPTS if prompt is None else (prompt,)
+
+        def finished(_reply: VduText) -> bool:
+            return self._screen_lines()[-1:] in [[p] for p in wanted]
+
+        was_held = self._find_hold() is not None
+        with self._held_copy() as keep:
+            waiting = self._drain()
+            if timeout > 0:
+                return self._collect(finished, timeout, waiting, keep)
+            at_prompt = finished(VduText())
+            if was_held and not at_prompt:
+                keep()
+            text = VduText()
+            text.feed(waiting)
+            return RunResult(waiting, text.text, at_prompt)
+
+    def arm(self) -> None:
+        """Copy the machine's output to the serial port, at 19200 baud.
+
+        The copy is set as ``*FX3,1`` sets it but not by typing, since Panos
+        has no star commands at its prompt and undoes it. The rate is typed,
+        if the machine is at a prompt that takes it; otherwise it stays as it is.
+        """
+        self._set_copying()
+        prompt = self._prompt_on_screen()
+        if prompt is None:
+            return
+        with self._held_copy() as keep:
+            self._bbc.keyboard.type(_TRANSMIT_RATE_COMMAND[prompt] + "\r")
+            result = self._collect(_new_prompt(prompt), 10.0, b"", keep)
+        if not result.at_prompt:
+            raise ConsoleError(f"the machine did not answer on the serial port. On the screen:\n{self.screen()}")
+
+    # -- Files ----------------------------------------------------------------
+
+    def put(self, files: dict[str, bytes]) -> None:
+        """Write files, by DFS name, to the console's floppy and put it in drive 0."""
+        with self._floppy_out():
+            floppy.put(self._record.floppy_filepath, files)
+
+    def get(self, names: list[str]) -> dict[str, bytes]:
+        """Read files, by DFS name, from the console's floppy."""
+        if not self._record.floppy_filepath.exists():
+            raise ConsoleError("the console has no floppy yet; put a file first")
+        with self._floppy_out():
+            return floppy.get(self._record.floppy_filepath, names)
+
+    @contextmanager
+    def _floppy_out(self) -> Iterator[None]:
+        """Take the console's floppy out of drive 0 for the host to use, and put it back."""
+        self._require_running()
+        drive = self._bbc.disc.drive(0)
+        status = drive.status
+        if status.disc is not None:
+            if not status.disc_url.endswith("/" + self._record.floppy_filepath.name):
+                raise ConsoleError(f"drive 0 holds {status.disc_name}; eject it first")
+            drive.eject()
+            deadline = time.monotonic() + _EJECT_SECONDS
+            while drive.status.disc is not None:
+                if time.monotonic() > deadline:
+                    drive.cancel_eject()
+                    raise ConsoleError("drive 0 is still running; wait for the machine to finish with it")
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            if self._record.floppy_filepath.exists():
+                drive.insert(self._record.floppy_filepath)
+
+    # -- The serial copy ------------------------------------------------------
+
+    def _output_destination_address(self) -> int:
+        peek = self._bbc.memory.address.peek
+        return (peek[_MOS_VARIABLES_POINTER] | peek[_MOS_VARIABLES_POINTER + 1] << 8) + _OUTPUT_DESTINATION_OSBYTE
+
+    def _is_copying(self) -> bool:
+        return bool(self._bbc.memory.address.peek[self._output_destination_address()] & _SERIAL_OUTPUT_BIT)
+
+    def _set_copying(self) -> None:
+        """Turn the copy on, and leave the machine running."""
+        self._bbc.debugger.ensure_stopped()
+        address = self._output_destination_address()
+        self._bbc.memory.address.bus[address] = self._bbc.memory.address.peek[address] | _SERIAL_OUTPUT_BIT
+        self._bbc.debugger.run()
+
+    @contextmanager
+    def _held_copy(self) -> Iterator[Callable[[], None]]:
+        """Keep the copy on. Yields a function that keeps it so after the block.
+
+        Kept so, the machine stops at the next program that turns the copy off
+        and waits there for :meth:`read` or :meth:`run`, as it waits when the
+        serial buffer is full, so nothing it prints is lost.
+        """
+        address = self._output_destination_address()
+        watchpoint = self._find_hold() or self._bbc.debugger.add_watchpoint(
+            address, address + 1, "write", condition=_COPY_GOES_OFF
+        )
+        kept = False
+
+        def keep() -> None:
+            nonlocal kept
+            kept = True
+
+        try:
+            self._resume_if_held()
+            yield keep
+        finally:
+            if not kept:
+                watchpoint.remove()
+                self._resume_if_held()
+
+    def _find_hold(self) -> Watchpoint | None:
+        address = self._output_destination_address()
+        return next(
+            (
+                w
+                for w in self._bbc.debugger.list_watchpoints()
+                if (w.start_address, w.condition) == (address, _COPY_GOES_OFF)
+            ),
+            None,
+        )
+
+    def _resume_if_held(self) -> None:
+        """Turn the copy back on if the machine has stopped because it went off."""
+        if not self._bbc.debugger.is_running and not self._is_copying():
+            self._set_copying()
+
+    def _drain(self) -> bytes:
+        data = self._serial.receive()
+        self.transcript.received(data)
+        return data
+
+    def _collect(
+        self, finished: Callable[[VduText], bool], timeout: float, waiting: bytes, keep: Callable[[], None]
+    ) -> RunResult:
+        """Receive until the output has paused and ``finished`` says it has ended.
+
+        ``finished`` is given what has arrived since the call, without ``waiting``.
+        """
+        clock_hz = self._bbc.system.clock_speed_hz or 2_000_000
+        data = bytearray(waiting)
+        everything, reply = VduText(), VduText()
+        everything.feed(waiting)
+        typed_at: int | None = None
+        last_arrival = last_cycles = self._bbc.debugger.cycle_count
+        moved_at = time.monotonic()
+        while True:
+            state = self._bbc.debugger.get_state()
+            arrived = self._drain()
+            now = state.cycle_count
+            if arrived:
+                data += arrived
+                everything.feed(arrived)
+                reply.feed(arrived)
+                last_arrival = now
+            if now != last_cycles:
+                last_cycles, moved_at = now, time.monotonic()
+            if not state.is_running:
+                if self._is_copying():
+                    keep()
+                    raise ConsoleError("something else has stopped the machine, a debugger perhaps")
+                self._set_copying()
+            elif time.monotonic() - moved_at > _STALL_SECONDS:
+                keep()
+                raise ConsoleError(f"the machine has made no progress for {_STALL_SECONDS:.0f} seconds")
+            if typed_at is None:
+                if self._bbc.keyboard.typing_status().idle:
+                    typed_at = now
+            elif not arrived and now - last_arrival >= _SETTLE_SECONDS * clock_hz and finished(reply):
+                return RunResult(bytes(data), everything.text, True)
+            elif now - typed_at > timeout * clock_hz:
+                keep()
+                return RunResult(bytes(data), everything.text, False)
+            if not arrived:
+                time.sleep(_POLL_SECONDS)
+
+    # -- The screen -----------------------------------------------------------
+
+    def _screen_lines(self) -> list[str]:
+        lines = [line.rstrip() for line in self._bbc.video.screen_text(search="aligned").text.splitlines()]
+        lines = [line for line in lines if line]
+        if lines:
+            lines[-1] = lines[-1].rstrip("_ ")  # the cursor, which flashes
+        return [line for line in lines if line]
+
+    def _prompt_on_screen(self) -> str | None:
+        lines = self._screen_lines()
+        return lines[-1] if lines and lines[-1] in PROMPTS else None
+
+    def _wait_for_start_up(self) -> None:
+        """Wait until the guest wants input and its screen has stopped changing."""
+        self._bbc.wait_until_ready(ready_within=30.0)
+        clock_hz = self._bbc.system.clock_speed_hz or 2_000_000
+        seen, since = None, 0
+        while True:
+            now, lines = self._bbc.debugger.cycle_count, self._screen_lines()
+            if lines != seen:
+                seen, since = lines, now
+            elif now - since > clock_hz:
+                return
+            time.sleep(0.05)
+
+    def _wait_for_reset(self) -> None:
+        """Let a Break finish: until it has, the copy may be turned off again."""
+        deadline = time.monotonic() + _RESET_SECONDS
+        while not self._bbc.keyboard.typing_status().guest_ready:
+            self._resume_if_held()
+            if time.monotonic() > deadline:
+                raise ConsoleError(f"the machine is not asking for input. On the screen:\n{self.screen()}")
+            time.sleep(_POLL_SECONDS)
+
+    def _require_running(self) -> None:
+        self._resume_if_held()
+        if not self._bbc.debugger.is_running:
+            raise ConsoleError("the machine is stopped, by a debugger perhaps")
+
+
+def _new_prompt(prompt: str) -> Callable[[VduText], bool]:
+    """Whether the reply to a typed line ends with the prompt, on a line of its own.
+
+    The line typed is echoed after the old prompt, so a new one is on a later line.
+    """
+    return lambda reply: reply.line_count > 1 and reply.last_line == prompt
+
+
+def _record_of(bbc: Beebium, name: str, *, launched: bool) -> ConsoleRecord:
+    return ConsoleRecord(
+        name=name,
+        target=bbc.target,
+        instance_uuid=(bbc.instance_uuid or "") if launched else "",
+        machine_dirpath=bbc.system.machine_dirpath,
+        # Not in the machine's directory, which goes when an unsaved machine stops.
+        transcript_filepath=str(console_dirpath() / f"{name}.transcript"),
+    )
+
+
+def model_of_preset(installation: ServerInstallation, preset: str) -> str | None:
+    """The model a preset is for, if it is one the server lists."""
+    command = [*installation.command(), "list-presets", "--all-models", "--json"]
+    listing = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
+    rows = [json.loads(line) for line in listing.stdout.splitlines() if line.startswith("{")]
+    return next((row["model"] for row in rows if row["id"] == preset and row.get("model")), None)
+
+
+def _answers(target: str) -> bool:
+    try:
+        Connection(target, timeout=1.0).close()
+    except BeebiumError:
+        return False
+    return True
