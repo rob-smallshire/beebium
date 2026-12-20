@@ -38,11 +38,9 @@ PROMPTS = (">", "*", "->", "A*")
 
 DEFAULT_TX_BUFFER = 65536
 
-# The MOS keeps the variables OSBYTE 166 to 255 read and write at the address
-# this word holds plus the call's number. OSBYTE 236 is the one *FX3 sets: where
-# characters go, with bit 0 for the serial port.
-_MOS_VARIABLES_POINTER = 0x0236
-_OUTPUT_DESTINATION_OSBYTE = 236
+# Where the MOS sends characters: the variable OSBYTE 236 and *FX3 set, at this
+# address in every MOS from 1.20 to 3.50. Bit 0 is the serial port.
+_OUTPUT_DESTINATION_ADDRESS = 0x027C
 _SERIAL_OUTPUT_BIT = 0x01
 _COPY_GOES_OFF = f"write && (value & {_SERIAL_OUTPUT_BIT}) == 0"
 
@@ -53,6 +51,10 @@ _TRANSMIT_RATE_COMMAND = {">": "*FX8,8", "*": "*FX8,8", "A*": "*FX8,8", "->": "s
 _POLL_SECONDS = 0.005  # host time
 _SETTLE_SECONDS = 0.2  # emulated: how long a prompt stands before it is one
 _STALL_SECONDS = 10.0  # host time without the machine's clock moving
+# Emulated: how long keys are held for a Break, as the keyboard's own methods do.
+_KEY_SETTLE_SECONDS = 0.002
+_BREAK_HOLD_SECONDS = 0.02
+_SHIFT_HOLD_SECONDS = 0.5  # the filing system reads SHIFT late in the reset
 _RESET_SECONDS = 30.0  # host time for a Break to reach a prompt
 _EJECT_SECONDS = 30.0  # host time for a drive's motor to stop
 
@@ -209,6 +211,67 @@ class Console:
             self._bbc.keyboard.type(line + "\r")
             return self._collect(_new_prompt(prompt), timeout, waiting, keep)
 
+    def escape(self, *, prompt: str | None = None, timeout: float = 60.0) -> RunResult:
+        """Press ESCAPE, and return what the machine prints up to its prompt.
+
+        Args:
+            prompt: What to wait for at the bottom of the screen. When None,
+                any prompt the console knows.
+            timeout: Emulated seconds to wait for it.
+        """
+        self._require_running()
+        with self._held_copy() as keep:
+            waiting = self._drain()
+            self.transcript.note("pressed ESCAPE")
+            self._bbc.keyboard.press_escape()
+            return self._collect(self._prompt_showing(prompt), timeout, waiting, keep)
+
+    def press_break(
+        self, *, ctrl: bool = False, shift: bool = False, prompt: str | None = None, timeout: float = 60.0
+    ) -> RunResult:
+        """Press Break, and return what the machine prints up to its prompt.
+
+        Args:
+            ctrl: Hold CTRL, for a hard reset.
+            shift: Hold SHIFT, to start the disc's !BOOT.
+            prompt: As for :meth:`escape`.
+            timeout: As for :meth:`escape`.
+        """
+        self._require_running()
+        keyboard = self._bbc.keyboard
+        data = bytearray()
+        keys = [name for name, held in (("CTRL", ctrl), ("SHIFT", shift), ("BREAK", True)) if held]
+        showing = self._prompt_showing(prompt)
+        with self._held_copy() as keep:
+            data += self._drain()
+            self.transcript.note(f"pressed {'-'.join(keys)}")
+            # Not the keyboard's own Break methods: the reset turns the copy off
+            # while they hold a key, and they do not expect the machine to stop.
+            try:
+                if ctrl:
+                    keyboard.ctrl_down()
+                if shift:
+                    keyboard.shift_down()
+                data += self._run_for(_KEY_SETTLE_SECONDS)
+                keyboard.break_down()
+                try:
+                    data += self._run_for(_BREAK_HOLD_SECONDS)
+                finally:
+                    keyboard.break_up()
+                data += self._run_for(_KEY_SETTLE_SECONDS)
+                if ctrl:
+                    keyboard.ctrl_up()
+                if shift:
+                    data += self._run_for(_SHIFT_HOLD_SECONDS)
+            finally:
+                if ctrl:
+                    keyboard.ctrl_up()
+                if shift:
+                    keyboard.shift_up()
+            return self._collect(
+                lambda reply: keyboard.typing_status().guest_ready and showing(reply), timeout, bytes(data), keep
+            )
+
     def read(self, *, prompt: str | None = None, timeout: float = 0.0) -> RunResult:
         """What has arrived and not been read, without typing anything.
 
@@ -217,11 +280,7 @@ class Console:
                 any prompt the console knows.
             timeout: Emulated seconds to wait for it. 0 returns what there is.
         """
-        wanted = PROMPTS if prompt is None else (prompt,)
-
-        def finished(_reply: VduText) -> bool:
-            return self._screen_lines()[-1:] in [[p] for p in wanted]
-
+        finished = self._prompt_showing(prompt)
         was_held = self._find_hold() is not None
         with self._held_copy() as keep:
             waiting = self._drain()
@@ -289,18 +348,14 @@ class Console:
 
     # -- The serial copy ------------------------------------------------------
 
-    def _output_destination_address(self) -> int:
-        peek = self._bbc.memory.address.peek
-        return (peek[_MOS_VARIABLES_POINTER] | peek[_MOS_VARIABLES_POINTER + 1] << 8) + _OUTPUT_DESTINATION_OSBYTE
-
     def _is_copying(self) -> bool:
-        return bool(self._bbc.memory.address.peek[self._output_destination_address()] & _SERIAL_OUTPUT_BIT)
+        return bool(self._bbc.memory.address.peek[_OUTPUT_DESTINATION_ADDRESS] & _SERIAL_OUTPUT_BIT)
 
     def _set_copying(self) -> None:
         """Turn the copy on, and leave the machine running."""
         self._bbc.debugger.ensure_stopped()
-        address = self._output_destination_address()
-        self._bbc.memory.address.bus[address] = self._bbc.memory.address.peek[address] | _SERIAL_OUTPUT_BIT
+        destination = self._bbc.memory.address.peek[_OUTPUT_DESTINATION_ADDRESS]
+        self._bbc.memory.address.bus[_OUTPUT_DESTINATION_ADDRESS] = destination | _SERIAL_OUTPUT_BIT
         self._bbc.debugger.run()
 
     @contextmanager
@@ -311,7 +366,7 @@ class Console:
         and waits there for :meth:`read` or :meth:`run`, as it waits when the
         serial buffer is full, so nothing it prints is lost.
         """
-        address = self._output_destination_address()
+        address = _OUTPUT_DESTINATION_ADDRESS
         watchpoint = self._find_hold() or self._bbc.debugger.add_watchpoint(
             address, address + 1, "write", condition=_COPY_GOES_OFF
         )
@@ -330,12 +385,11 @@ class Console:
                 self._resume_if_held()
 
     def _find_hold(self) -> Watchpoint | None:
-        address = self._output_destination_address()
         return next(
             (
                 w
                 for w in self._bbc.debugger.list_watchpoints()
-                if (w.start_address, w.condition) == (address, _COPY_GOES_OFF)
+                if (w.start_address, w.condition) == (_OUTPUT_DESTINATION_ADDRESS, _COPY_GOES_OFF)
             ),
             None,
         )
@@ -348,6 +402,20 @@ class Console:
     def _drain(self) -> bytes:
         data = self._serial.receive()
         self.transcript.received(data)
+        return data
+
+    def _run_for(self, emulated_seconds: float) -> bytes:
+        """Let the machine run on, and return what it prints meanwhile."""
+        clock_hz = self._bbc.system.clock_speed_hz or 2_000_000
+        until = self._bbc.debugger.cycle_count + int(emulated_seconds * clock_hz)
+        deadline = time.monotonic() + _STALL_SECONDS
+        data = b""
+        while self._bbc.debugger.cycle_count < until:
+            self._resume_if_held()
+            data += self._drain()
+            if time.monotonic() > deadline:
+                raise ConsoleError(f"the machine has made no progress for {_STALL_SECONDS:.0f} seconds")
+            time.sleep(_POLL_SECONDS)
         return data
 
     def _collect(
@@ -402,6 +470,11 @@ class Console:
         if lines:
             lines[-1] = lines[-1].rstrip("_ ")  # the cursor, which flashes
         return [line for line in lines if line]
+
+    def _prompt_showing(self, prompt: str | None) -> Callable[[VduText], bool]:
+        """Whether the prompt, or any the console knows, is at the bottom of the screen."""
+        wanted = PROMPTS if prompt is None else (prompt,)
+        return lambda _reply: self._screen_lines()[-1:] in [[p] for p in wanted]
 
     def _prompt_on_screen(self) -> str | None:
         lines = self._screen_lines()

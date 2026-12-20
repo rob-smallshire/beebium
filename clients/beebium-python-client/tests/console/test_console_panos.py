@@ -66,6 +66,24 @@ def test_compile_link_and_run_a_c_program(panos, tmp_path):
     assert (tmp_path / "back" / "hello-rif").stat().st_size > 1000
 
 
+def test_escape_and_break_stop_a_c_program(panos, tmp_path):
+    (tmp_path / "loop.c").write_bytes(b"main()\n{\n    for (;;) ;\n}\n")
+    assert panos("put", str(tmp_path / "loop.c"))[0] == 0
+    assert panos("run", "cc dfs::0.loop", "--timeout", "600")[0] == 0
+    assert panos("run", "link dfs::0.loop c,pas", "--timeout", "600")[0] == 0
+
+    assert panos("run", "dfs::0.loop", "--timeout", "5")[0] == 2
+    status, output = panos("escape")
+    assert status == 0
+    assert "Fatal event: Escape" in output and output.splitlines()[-1] == "-> "
+    assert panos("run", ".echo back") == (0, ".echo back\nback\n-> \n")
+
+    assert panos("run", "dfs::0.loop", "--timeout", "5")[0] == 2
+    status, output = panos("break", "--ctrl")
+    assert status == 0
+    assert "Pandora" in output and output.splitlines()[-1] == "*"
+
+
 def test_a_long_listing_and_a_command_file_arrive_complete(panos):
     status, output = panos("run", "cat adfs::0.$.PanosTests -full")
     assert status == 0

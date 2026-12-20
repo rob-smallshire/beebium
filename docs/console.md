@@ -37,10 +37,12 @@ disc, copy it there with Panos's own `copy`.
 
 | Command | |
 |---|---|
-| `launch [--preset P] [--model M] [--server FILE] [--tx-buffer N] [-- SERVER ARGUMENTS]` | Starts a machine and prints its screen. The arguments after `--` go to the server: `-- --speed 10` makes it ten times as fast as a real one. |
+| `launch [--preset P] [--model M] [--server FILE] [--tx-buffer N] [-- SERVER ARGUMENTS]` | Starts a machine and prints its screen. `--server` is `beebium-server` or any of its `beebium-<model>` names; the preset or `--model` says which machine it runs, a Model B otherwise. The arguments after `--` go to the server: `-- --speed 10` makes it ten times as fast as a real one. |
 | `attach --port N` | Uses a machine that is already running with `--rpc-serial`. |
 | `run LINE [--prompt STR] [--timeout SECS] [--raw]` | Types the line and prints what comes back, up to the next prompt. |
 | `read [--prompt STR] [--timeout SECS] [--raw]` | Prints what has arrived, without typing. With a time-out, waits for the prompt. |
+| `escape [--prompt STR] [--timeout SECS] [--raw]` | Presses ESCAPE and prints what comes back, up to the prompt. |
+| `break [--ctrl] [--shift] [--prompt STR] [--timeout SECS] [--raw]` | Presses Break and does the same. With CTRL it is a hard reset; with SHIFT it starts the disc's `!BOOT`. |
 | `screen` | Prints the text on the screen. |
 | `arm` | Turns the serial copy on again, at 19200 baud. `run` does this when it is needed. |
 | `put FILE... [--as NAME]` | Writes files to the console's floppy and puts it in drive 0. |
@@ -57,6 +59,13 @@ time ran out, with what had arrived printed, and 1 for an error. After a 2,
 `read --timeout` goes on waiting.
 
 The line is typed exactly as given: the console turns CAPS LOCK off first.
+
+### Stopping a program
+
+`escape` stops a BASIC program, and a program under Panos, which says
+`Fatal event: Escape`. `break` stops anything. On the 32016 it leaves Panos for
+Pandora's `*` prompt, and `*Panos` then answers `No!` on the preset's hard disc,
+so use `break --ctrl`, after which `*Panos` starts as it did at first.
 
 ## Files
 
@@ -118,6 +127,6 @@ could show faster than that gains from 19200.
 
 - Only what goes through OSWRCH is copied. A program that writes to screen
   memory is seen with `screen`.
-- The console types lines. It has no way yet to press ESCAPE or Break.
+- The console types lines, and presses ESCAPE and Break, but no other single key.
 - One command at a time for each machine.
 - The floppy is a file on this host, so the server must be on this host too.

@@ -85,6 +85,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     read.add_argument("--raw", action="store_true", help="print the bytes as sent, VDU codes included")
 
+    escape = commands.add_parser("escape", help="press ESCAPE and print what the machine answers")
+    break_ = commands.add_parser("break", help="press Break and print what the machine answers")
+    break_.add_argument("--ctrl", action="store_true", help="hold CTRL: a hard reset")
+    break_.add_argument("--shift", action="store_true", help="hold SHIFT: start the disc's !BOOT")
+    for key in (escape, break_):
+        key.add_argument("--prompt", help="what to wait for (default: any prompt it knows)")
+        key.add_argument(
+            "--timeout", type=float, default=60.0, metavar="SECS", help="emulated seconds (default: %(default)s)"
+        )
+        key.add_argument("--raw", action="store_true", help="print the bytes as sent, VDU codes included")
+
     commands.add_parser("screen", help="print the text on the screen")
     commands.add_parser("arm", help="copy the machine's output to the serial port again")
 
@@ -149,8 +160,15 @@ def _perform(args: argparse.Namespace, server_args: list[str]) -> int:
                     f"[{args.name} at {console.record.target}; transcript {console.transcript.filepath}]",
                     file=sys.stderr,
                 )
-            case "run":
-                result = console.run(args.line, prompt=args.prompt, timeout=args.timeout)
+            case "run" | "escape" | "break":
+                if args.command == "run":
+                    result = console.run(args.line, prompt=args.prompt, timeout=args.timeout)
+                elif args.command == "escape":
+                    result = console.escape(prompt=args.prompt, timeout=args.timeout)
+                else:
+                    result = console.press_break(
+                        ctrl=args.ctrl, shift=args.shift, prompt=args.prompt, timeout=args.timeout
+                    )
                 _print_result(result, args.raw)
                 if not result.at_prompt:
                     return _timed_out(args.timeout)

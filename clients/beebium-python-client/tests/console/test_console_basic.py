@@ -23,6 +23,7 @@ from beebium.console.record import ConsoleRecord
 
 
 def _press_break() -> None:
+    """Break pressed by someone else, at the machine's own window perhaps."""
     with Beebium.connect(ConsoleRecord.load("default").target) as bbc:
         bbc.keyboard.press_break()
 
@@ -57,6 +58,54 @@ def test_a_break_while_a_program_runs_is_seen(launch, command):
     assert status == 0
     assert "BBC Computer" in output and output.splitlines()[-1] == ">"
     assert command("run", "PRINT 1")[0] == 0
+
+
+def test_escape_stops_a_program_and_returns_what_it_had_printed(launch, command):
+    launch()
+    assert command("run", 'REPEAT:PRINT"round":UNTIL0', "--timeout", "1")[0] == 2
+    status, output = command("escape")
+    assert status == 0
+    assert "round" in output.splitlines()
+    assert output.splitlines()[-3:] == ["", "Escape", ">"]
+    assert command("run", "PRINT 1")[0] == 0
+
+
+def test_break_stops_a_program_that_ignores_escape(launch, command):
+    launch()
+    command("run", "*FX229,1")  # ESCAPE is an ordinary key
+    assert command("run", "REPEAT:UNTIL0", "--timeout", "1")[0] == 2
+    assert command("escape", "--timeout", "1")[0] == 2
+    status, output = command("break")
+    assert status == 0
+    assert "BBC Computer" in output and output.splitlines()[-1] == ">"
+    assert command("run", "PRINT 1") == (0, "PRINT 1\n         1\n>\n")
+
+
+def test_ctrl_break_is_a_hard_reset(launch, command):
+    launch()
+    last_reset = "PRINT ?&28D"  # 0 after Break, 2 after CTRL-Break
+    assert command("break")[0] == 0
+    assert command("run", last_reset)[1].split()[-2] == "0"
+    assert command("break", "--ctrl")[0] == 0
+    assert command("run", last_reset)[1].split()[-2] == "2"
+
+
+def test_shift_break_starts_the_disc(launch, command, tmp_path):
+    launch("--model", "model-b-plus")
+    (tmp_path / "boot").write_bytes(b"PRINT 6*7\r")
+    assert command("put", str(tmp_path / "boot"), "--as", "$.!BOOT")[0] == 0
+    assert command("run", "*OPT 4,3")[0] == 0  # EXEC it
+    status, output = command("break", "--shift")
+    assert status == 0
+    assert "        42" in output.splitlines()
+    assert "        42" not in command("break")[1].splitlines()
+
+
+def test_the_master_128(launch, command):
+    assert "Acorn MOS" in launch("--model", "master-128")
+    assert command("run", "PRINT 2+2") == (0, "PRINT 2+2\n         4\n>\n")
+    assert command("run", "REPEAT:UNTIL0", "--timeout", "1")[0] == 2
+    assert command("break")[0] == 0
 
 
 def test_a_time_out_gives_what_arrived_and_read_gives_the_rest(launch, command):
