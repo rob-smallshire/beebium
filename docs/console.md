@@ -47,6 +47,7 @@ disc, copy it there with Panos's own `copy`.
 | `arm` | Turns the serial copy on again, at 19200 baud. `run` does this when it is needed. |
 | `put FILE... [--as NAME]` | Writes files to the console's floppy and puts it in drive 0. |
 | `get NAME... --to DIR` | Reads files from the floppy. |
+| `rm NAME...` | Deletes files from the floppy. |
 | `stop` | Shuts the machine down. |
 
 `run` waits for the prompt that is on the screen when it starts: `>` (BASIC),
@@ -73,19 +74,27 @@ directory back to the root, after which `*Panos` starts as it did at first.
 ## Files
 
 The floppy is a single-sided 80-track DFS disc, kept from one `put` to the next.
-Panos writes a file's type after its name and DFS keeps it as the directory, and
-both forms are accepted:
+Panos writes a file's type after its name and DFS keeps it as the directory:
+`hello-c` is `c.hello`. `get`, `rm` and `put --as` accept both forms. `put` goes
+by the host file's extension, so `chess.h` becomes `h.chess`, which Panos finds
+as `chess-h`. Any other extension is dropped: `data.bin` becomes `$.data`.
 
-| Panos | DFS | |
-|---|---|---|
-| `hello-c` | `c.hello` | C source; what `put hello.c` writes |
-| `hello-aof` | `o.hello` | object file |
-| `hello-rif` | `r.hello` | program |
-| `hello-lis` | `y.hello` | listing |
-| `hello-tmp` | `z.hello` | left by a compilation that failed |
+| Type | DFS | | Type | DFS | | Type | DFS |
+|---|---|---|---|---|---|---|---|
+| `aof` object | `o` | | `f77` FORTRAN | `f` | | `map` | `m` |
+| `asm` assembler | `a` | | `h` C header | `h` | | `pas` Pascal | `p` |
+| `bbc` | `6` | | `lib` library | `q` | | `rif` program | `r` |
+| `c` C source | `c` | | `lim` | `i` | | `src` | `s` |
+| `cmd` command file | `e` | | `lis` listing | `y` | | `tmp` temporary | `z` |
+| `dat` data | `d` | | `lsp` LISP | `l` | | `txt` text | `t` |
 
-A DFS name has seven characters at most. Files go across byte for byte. `put`
-and `get` need `oaknut-dfs`: `pip install 'beebium[console]'`.
+A DFS name has seven characters at most. Files go across byte for byte. `put`,
+`get` and `rm` need `oaknut-dfs`: `pip install 'beebium[console]'`.
+
+The floppy holds 31 files and about 200,000 bytes. When there is no room `put`
+says so and writes nothing. `get` what you want to keep, then `rm` what you do
+not need there; a compilation's `-aof` and `-rif` files are the large ones. To
+start again with an empty floppy, `stop` the machine and delete `NAME.ssd`.
 
 ## Where things are kept
 

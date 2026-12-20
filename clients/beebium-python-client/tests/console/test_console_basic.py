@@ -101,6 +101,19 @@ def test_shift_break_starts_the_disc(launch, command, tmp_path):
     assert "        42" not in command("break")[1].splitlines()
 
 
+def test_files_go_on_and_off_the_floppy(launch, command, tmp_path):
+    launch("--model", "model-b-plus")
+    (tmp_path / "chess.h").write_bytes(b"#define SIZE 8\n")
+    (tmp_path / "big").write_bytes(bytes(250_000))
+    assert command("put", str(tmp_path / "chess.h")) == (0, "h.chess\n")
+    assert command("put", str(tmp_path / "big"))[0] == 1  # and the floppy goes back in
+    assert "h.chess" in command("run", "*INFO *.*")[1]
+    assert command("get", "chess-h", "--to", str(tmp_path / "back"))[0] == 0
+    assert (tmp_path / "back" / "chess-h").read_bytes() == b"#define SIZE 8\n"
+    assert command("rm", "chess-h")[0] == 0
+    assert command("get", "chess-h", "--to", str(tmp_path / "back"))[0] == 1
+
+
 def test_the_master_128(launch, command):
     assert "Acorn MOS" in launch("--model", "master-128")
     assert command("run", "PRINT 2+2") == (0, "PRINT 2+2\n         4\n>\n")

@@ -319,10 +319,19 @@ class Console:
 
     def get(self, names: list[str]) -> dict[str, bytes]:
         """Read files, by DFS name, from the console's floppy."""
-        if not self._record.floppy_filepath.exists():
-            raise ConsoleError("the console has no floppy yet; put a file first")
+        self._require_floppy()
         with self._floppy_out():
             return floppy.get(self._record.floppy_filepath, names)
+
+    def remove(self, names: list[str]) -> None:
+        """Delete files, by DFS name, from the console's floppy."""
+        self._require_floppy()
+        with self._floppy_out():
+            floppy.remove(self._record.floppy_filepath, names)
+
+    def _require_floppy(self) -> None:
+        if not self._record.floppy_filepath.exists():
+            raise ConsoleError("the console has no floppy yet; put a file first")
 
     @contextmanager
     def _floppy_out(self) -> Iterator[None]:

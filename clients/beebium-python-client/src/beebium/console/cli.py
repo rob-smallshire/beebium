@@ -105,6 +105,9 @@ def _parser() -> argparse.ArgumentParser:
         "--as", dest="guest_name", metavar="NAME", help="name on the floppy: c.hello or, as in Panos, hello-c"
     )
 
+    rm = commands.add_parser("rm", help="delete files from the console's floppy")
+    rm.add_argument("guest_names", nargs="+", metavar="GUESTNAME")
+
     get = commands.add_parser("get", help="read files from the console's floppy")
     get.add_argument("guest_names", nargs="+", metavar="GUESTNAME")
     get.add_argument("--to", type=Path, required=True, metavar="DIR", dest="host_dirpath")
@@ -185,6 +188,8 @@ def _perform(args: argparse.Namespace, server_args: list[str]) -> int:
                 files = _files_to_put(args.host_filepaths, args.guest_name)
                 console.put(files)
                 print("\n".join(files))
+            case "rm":
+                console.remove([floppy.guest_name(name) for name in args.guest_names])
             case "get":
                 contents = console.get([floppy.guest_name(name) for name in args.guest_names])
                 args.host_dirpath.mkdir(parents=True, exist_ok=True)

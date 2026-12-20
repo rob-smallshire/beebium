@@ -27,6 +27,9 @@ from beebium.console import floppy
         ("hello-aof", "o.hello"),
         ("hello-rif", "r.hello"),
         ("hello-LIS", "y.hello"),
+        ("chess-h", "h.chess"),
+        ("make-cmd", "e.make"),
+        ("prog-bbc", "6.prog"),
         ("notes", "$.notes"),
         ("a-b", "$.a-b"),
     ],
@@ -35,7 +38,10 @@ def test_guest_names(name, expected):
     assert floppy.guest_name(name) == expected
 
 
-@pytest.mark.parametrize("filename, expected", [("hello.c", "c.hello"), ("NOTES.TXT", "$.NOTES"), ("data", "$.data")])
+@pytest.mark.parametrize(
+    "filename, expected",
+    [("hello.c", "c.hello"), ("chess.h", "h.chess"), ("NOTES.TXT", "t.NOTES"), ("a.out", "$.a"), ("data", "$.data")],
+)
 def test_names_for_host_files(filename, expected):
     assert floppy.guest_name_for(Path("work") / filename) == expected
 
@@ -54,3 +60,40 @@ def test_errors_say_what_is_wrong(tmp_path):
     floppy.put(filepath, {"c.hello": b"x"})
     with pytest.raises(floppy.FloppyError, match=r"no r\.hello on the floppy; it holds: c\.hello"):
         floppy.get(filepath, ["r.hello"])
+
+
+def test_a_full_floppy_is_a_sentence_and_leaves_the_files_as_they_were(tmp_path):
+    filepath = tmp_path / "console.ssd"
+    floppy.put(filepath, {"c.hello": b"old", "o.big": bytes(150_000)})
+    with pytest.raises(floppy.FloppyError, match="the floppy is full: h.more is 60,000 bytes and .* are free"):
+        floppy.put(filepath, {"c.hello": b"new", "h.more": bytes(60_000)})
+    assert floppy.get(filepath, ["c.hello"]) == {"c.hello": b"old"}
+    assert [f.name for f in tmp_path.iterdir()] == ["console.ssd"]
+
+
+def test_a_full_catalogue_is_a_sentence(tmp_path):
+    with pytest.raises(floppy.FloppyError, match="the floppy is full: it has its 31 files"):
+        floppy.put(tmp_path / "console.ssd", {f"$.F{i}": b"x" for i in range(32)})
+
+
+def test_free_space_in_pieces_is_used(tmp_path):
+    filepath = tmp_path / "console.ssd"
+    files = {f"$.F{i}": bytes([i]) * 48_000 for i in range(4)}
+    floppy.put(filepath, files)
+    floppy.remove(filepath, ["$.F0", "$.F2"])
+    floppy.put(filepath, {"$.BIG": b"B" * 90_000})
+    assert floppy.get(filepath, ["$.BIG", "$.F1", "$.F3"]) == {
+        "$.BIG": b"B" * 90_000,
+        "$.F1": files["$.F1"],
+        "$.F3": files["$.F3"],
+    }
+
+
+def test_remove(tmp_path):
+    filepath = tmp_path / "console.ssd"
+    floppy.put(filepath, {"c.one": b"1", "c.two": b"2"})
+    with pytest.raises(floppy.FloppyError, match=r"no c\.three on the floppy"):
+        floppy.remove(filepath, ["c.one", "c.three"])
+    floppy.remove(filepath, ["c.one"])
+    with pytest.raises(floppy.FloppyError, match=r"it holds: c\.two"):
+        floppy.get(filepath, ["c.one"])
