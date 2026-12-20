@@ -644,9 +644,12 @@ private:
                 ++tx_bit_index_;
                 break;
             case Mc6850::BitType::Stop:
-                if (sink_) {
+                // A format with two stop bits reports both; the byte is
+                // complete at the first.
+                if (sink_ && tx_bit_index_ != 0) {
                     sink_->add_byte(tx_byte_);
                 }
+                tx_bit_index_ = 0;
                 break;
             default:
                 break;

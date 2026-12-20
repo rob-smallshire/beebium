@@ -320,6 +320,31 @@ TEST_CASE("SerialUla shifts a transmitted byte to the sink", "[serial][ula]") {
     CHECK(device.sent()[0] == 0x53);
 }
 
+TEST_CASE("SerialUla sends each byte once in every ACIA word format", "[serial][ula]") {
+    // The Master's MOS selects two stop bits (8N2), the Model B's one.
+    const uint8_t word_select = GENERATE(values<uint8_t>({0, 1, 2, 3, 4, 5, 6, 7}));
+    INFO("word select " << int(word_select));
+    const bool eight_bit = word_select >= 4;
+
+    Mc6850 acia;
+    SerialUla ula(acia);
+    SerialTestDevice device;
+    ula.set_sink(&device);
+
+    acia.write_control(control_for_word_select(word_select));
+    ula.write(0, ULA_RS423_19200);
+    for (const uint8_t byte : {0x53, 0xC1}) {
+        acia.write_data(byte);
+        // Several times the longest character (12 bits * 104 ticks a bit).
+        for (int i = 0; i < 4000; ++i) {
+            ula.tick();
+        }
+    }
+
+    const std::vector<uint8_t> expected{0x53, static_cast<uint8_t>(eight_bit ? 0xC1 : 0x41)};
+    CHECK(device.sent() == expected);
+}
+
 TEST_CASE("SerialUla shifts a received byte into the ACIA", "[serial][ula]") {
     Mc6850 acia;
     SerialUla ula(acia);
