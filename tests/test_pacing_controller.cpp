@@ -387,16 +387,20 @@ TEST_CASE("PacingClock going unlimited releases a thread waiting for a tick", "[
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     clock.wait_for_tick();  // consume the tick left over from before the pause
 
-    std::thread speed_setter([&clock] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        clock.set_speed_multiplier(0.0);
+    // Waits again after a time-out, as the emulation loop does, so that it is
+    // waiting at the change however late this thread's sleep ends.
+    std::chrono::steady_clock::time_point released;
+    std::thread waiter([&clock, &released] {
+        while (clock.speed_multiplier() != 0.0) clock.wait_for_tick();
+        released = std::chrono::steady_clock::now();
     });
-    const auto before = std::chrono::steady_clock::now();
-    clock.wait_for_tick();
-    const auto waited = std::chrono::steady_clock::now() - before;
-    speed_setter.join();
-    // Without the release it waits for the 100 ms timeout.
-    CHECK(waited < std::chrono::milliseconds(80));
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const auto changed = std::chrono::steady_clock::now();
+    clock.set_speed_multiplier(0.0);
+    waiter.join();
+    // Timed from the change, not from the start of the wait: a host may stretch
+    // the sleep tenfold. Without the release, the rest of the wait's 100 ms.
+    CHECK(released - changed < std::chrono::milliseconds(50));
     clock.stop();
 }
 
