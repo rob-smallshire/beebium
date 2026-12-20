@@ -178,7 +178,10 @@ arithmetic: CHECKD of a negative lower bound | MEASURED | CHECKD R0, 0(R3), R2 |
 arithmetic: CHECKB of a number and a lower bound below zero | MEASURED | CHECKB R0, 0(R3), R2 | R3=1000; B@1000=FF; B@1001=F6; R2=C0DE11FF; R0=AAAAAAAA; F=1 | R0=9; F=0
 arithmetic: CHECKW of a number and a lower bound below zero | MEASURED | CHECKW R0, 0(R3), R2 | R3=1000; W@1000=FFFF; W@1002=FFF6; R2=C0DEFFFF; R0=AAAAAAAA; F=1 | R0=9; F=0
 arithmetic: CHECKW of a number and a lower bound above zero | MEASURED | CHECKW R0, 0(R3), R2 | R3=1000; W@1000=000A; W@1002=0001; R2=C0DE000A; R0=AAAAAAAA; F=1 | R0=9; F=0
-trap: an MMU instruction in user mode | DOC | LMR PTB0, R0 | PSR=0100 | trap=ILL
+trap: LMR in user mode | MEASURED | LMR PTB0, R0 | PSR=0100 | trap=UND
+trap: SMR in user mode | MEASURED | SMR PTB0, R0 | PSR=0100 | trap=UND
+trap: RDVAL in user mode | MEASURED | RDVAL 0(R1) | PSR=0100; R1=1000 | trap=UND
+trap: WRVAL in user mode | MEASURED | WRVAL 0(R1) | PSR=0100; R1=1000 | trap=UND
 trap: an MMU instruction in supervisor mode | MEASURED | LMR PTB0, R0 | | trap=UND
 trap: MOVSUB in user mode is a move | MEASURED | MOVSUB 0(R1), 0(R2); MOVQD 1, R0 | PSR=0100; R1=1000; R2=1100; B@1000=12; W@1100=BEEF; R0=0 | W@1100=BE12; R0=1
 trap: MOVUSB in user mode is a move | MEASURED | MOVUSB 0(R1), 0(R2); MOVQD 1, R0 | PSR=0100; R1=1000; R2=1100; B@1000=12; W@1100=BEEF; R0=0 | W@1100=BE12; R0=1

@@ -582,14 +582,13 @@ struct Cpu::State {
             }
             return;
         }
-        // No board of ours has an MMU, so M is taken to be clear, whatever CFG says. In supervisor mode that is
-        // Trap (UND) (MEASURED: PROBE6). In user mode Trap (ILL) comes first (DOC: the notes before ISR 3.13,
-        // the only statement of priority found, and not a clear one).
-        if (is_user_mode() && (is_mmu(op) || is_privileged())) {
+        if (is_user_mode() && is_privileged()) {
             record.operand_count = 0;
             refuse(Trap::ILL);
             return;
         }
+        // No board of ours has an MMU, so M is taken to be clear, whatever CFG says. The MMU's instructions are
+        // then Trap (UND), in user mode as in supervisor mode (MEASURED: PROBE8 user.lmr and the like, PROBE6).
         if (is_mmu(op) || (is_float(op) && !has_fpu())) {
             record.operand_count = 0;
             refuse(Trap::UND);
