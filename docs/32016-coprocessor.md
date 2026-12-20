@@ -82,8 +82,9 @@ section 4.3 gives each fallback and its reasoning.
   not yet built (the board's LK13 turns it off); the research found no
   software that depends on it.
 - **NMI nesting** follows the datasheet (an NMI arriving during a handler is
-  taken at once). No hardware evidence decides this; the PROBE5 transfer
-  measurements in phase 6 of the programme will say which setting fits.
+  taken at once), and the board agrees: three NMIs 40 us apart nested three
+  deep there as here (PROBEA, 2026-12-20), with entry clocks within 3 of
+  ours (NMI with RETT 189.9 against 187.3; INT 194.0 against 194.1).
 - **Measured departures from the manual** are followed where the board
   decides them: `CHECKB`/`CHECKW` keep ones in the upper bits of the
   destination when the lower bound is negative (#356), and `MOVSUB` runs in
