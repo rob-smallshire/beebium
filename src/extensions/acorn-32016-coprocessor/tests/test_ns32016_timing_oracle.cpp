@@ -247,7 +247,7 @@ TEST_CASE("ns32016_timing: bits in memory take the board's time", "[timing]") {
     int compared = 0, unmeasured = 0;
     for (const Row& entry : read_table("timing-oracle.tsv")) {
         const std::string& body = entry.at("body");
-        if (body.substr(1, 3) != "BIT" || !body.ends_with(" R1, 0(R3)")) continue;
+        if (body.find("BIT") != 1 || !body.ends_with(" R1, 0(R3)")) continue;
         const Loop& row = loops().at({entry.at("probe"), entry.at("row")});
         const Passes actual = replay(row, kAcorn32016Board, row.acorn.count, unmeasured);
         const double model = std::stod(actual.mean()), board = std::stod(entry.at("measured"));
