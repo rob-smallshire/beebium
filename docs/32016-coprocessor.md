@@ -194,10 +194,16 @@ programs run on Beebium (183, 183, 239, 159 and 404 tests) produced logs
 byte-identical to the board's, so the emulator met that definition. A
 timing test logs only pass or fail, within CONFORM's tolerance of 3 % or
 two hundredths of a second, so identical logs show agreement within that
-tolerance, not equal times. CONFORM is run by hand against a built server,
-not in the test suite, because it is still being revised with the research
-side; `docs/conform.md` in ns32k-probe says what it tests and where its
-evidence comes from, and its results directory holds the board's logs.
+tolerance, not equal times. CONFORM tests the processor and FPU, not
+interrupts or the Tube; those rest on the probe records and Beebium's own
+tests. CONFORM is run by hand against a built server, not in the test
+suite, because it is still being revised with the research side.
+[`docs/conform.md`](https://github.com/rob-smallshire/ns32k-probe/blob/master/docs/conform.md)
+in ns32k-probe says what it tests and where its evidence comes from, and
+[`results/2026-12-20-cruxinc/conform/`](https://github.com/rob-smallshire/ns32k-probe/tree/master/results/2026-12-20-cruxinc/conform)
+holds the board's run: the README with the builds, counts and SHA-256s,
+the reference logs LOG1 to LOG5, the programs that ran, and a catalogue of
+what each test does and expects.
 
 ### Where fidelity stops
 
