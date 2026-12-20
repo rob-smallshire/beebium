@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -239,6 +240,22 @@ TEST_CASE("ns32016_timing: every oracle loop replays to the clock without refres
 // No such board was measured, and the published table has no column for one: this is the Python's word.
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock with a wait state", "[timing]") {
     compare(BoardTiming{64, 1}, &Loop::waiting, nullptr);
+}
+
+// TBIT, SBIT and CBIT, and IBIT each have a time of their own. The bit's number is in a register.
+TEST_CASE("ns32016_timing: bits in memory take the board's time", "[timing]") {
+    int compared = 0, unmeasured = 0;
+    for (const Row& entry : read_table("timing-oracle.tsv")) {
+        const std::string& body = entry.at("body");
+        if (body.substr(1, 3) != "BIT" || !body.ends_with(" R1, 0(R3)")) continue;
+        const Loop& row = loops().at({entry.at("probe"), entry.at("row")});
+        const Passes actual = replay(row, kAcorn32016Board, row.acorn.count, unmeasured);
+        const double model = std::stod(actual.mean()), board = std::stod(entry.at("measured"));
+        INFO(body << " takes " << model << " clocks, and " << board << " on the board");
+        CHECK(std::abs(model / board - 1) < 0.015);
+        ++compared;
+    }
+    CHECK(compared == 22);
 }
 
 // The programs on the core, as ns32k_probe.timing.kernels runs them on its interpreter: every loop in

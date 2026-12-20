@@ -1086,7 +1086,9 @@ struct Cpu::State {
         wait(bit_memory);
         const auto value = static_cast<uint32_t>(
             read(record.facts.address, 1, tests ? BusStatus::Data : BusStatus::ReadForModify));
-        wait(tests ? bit_memory_test : bit_memory_set);
+        // A constant bit number takes 1 to 2.4 clocks less than this on the board (MEASURED: PROBE9). Why is not
+        // known, and it is not modelled.
+        wait(tests ? bit_memory_test : op == Operation::IBITi ? bit_memory_invert : bit_memory_set);
         const uint32_t result = changed(value, 1u << (number & 7));
         if (!tests) write(record.facts.address, 1, result);
     }

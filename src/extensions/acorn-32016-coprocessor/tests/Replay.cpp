@@ -311,7 +311,7 @@ void Replay::bits(const Step& step) {
         }
         wait(bit_memory);
         read(facts.address, 1);
-        wait(tests ? bit_memory_test : bit_memory_set);
+        wait(tests ? bit_memory_test : op == Operation::IBITi ? bit_memory_invert : bit_memory_set);
         if (!tests) write(facts.address, 1);
         return;
     }

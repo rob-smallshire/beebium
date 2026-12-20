@@ -2,9 +2,9 @@
 
 | File | Repository and commit | Path there, or the generator |
 |---|---|---|
-| `timing-oracle.tsv` | ns32k-probe 74683ee | `results/timing-oracle.tsv`, unchanged |
-| `timing-steps.txt` | ns32k-probe 74683ee | Written by `tools/generate_timing_steps.py`, from `results/*/programN-HASH.zip` and `kernelsN-HASH.json` |
-| `../../ns32k/Timings.hpp` | ns32k-probe, the commit it names | Written by `tools/generate_timings.py` |
+| `timing-oracle.tsv` | ns32k-probe 74683ee, with the bit clocks below | `results/timing-oracle.tsv`, written again by its `timing/oracle.py` |
+| `timing-steps.txt` | ns32k-probe 74683ee, with the bit clocks below | Written by `tools/generate_timing_steps.py`, from `results/*/programN-HASH.zip` and `kernelsN-HASH.json` |
+| `../../ns32k/Timings.hpp` | ns32k-probe, the commits it names | Written by `tools/generate_timings.py` |
 | `timing2.bin`, `timing3.bin`, `timing4.bin`, `timing7.bin` | ns32k-probe 74683ee | The programs of `results/*/programN-HASH.zip` |
 | `timing-programs.tsv`, `timing-rows.tsv` | ns32k-probe 74683ee | Written by `tools/copy_timing_programs.py`, from the manifests and `kernelsN-HASH.json` |
 | `encodings.tsv` | panasm 0.1.0 | Written by `tools/generate_instructions.py`, as are those below |
@@ -18,6 +18,10 @@
 | `probe6.bin` | ns32k-probe 74683ee | `results/2026-12-17-cruxinc/program6-8DF2FA55.zip` |
 | `probe6.results` | ns32k-probe 74683ee | `results/2026-12-17-cruxinc/RESULT6`, unchanged |
 | `probes.tsv` | ns32k-probe, the manifests of those two builds | Written by `tools/copy_probes.py` |
+
+The bit clocks are `bit.memory.invert` = 3 and `bit.memory.set` = 0, and the line of `timing/chip.py` that
+uses them, from ns32k-probe 030e141. Only the two loops of `IBITi` in memory differ from 74683ee's. The rest
+of what 030e141 changed, such as the times of traps and `CHECKi`, is not here.
 
 The probes ran on a real Acorn 32016 Co-Processor. Cruxinc ran them.
 
