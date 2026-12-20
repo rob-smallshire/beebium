@@ -45,7 +45,7 @@ sudo apt install ./beebium-client_@@V@@.ubuntu26.04_arm64.deb ./beebium-server_@
 
 ## Headless emulator servers
 
-For developers and advanced users: drive Beebium from the **Python** or **TypeScript** client, from **CI**, from your own **gRPC** client - or from the **macOS application** above, which can connect over the network to a server running on another machine (it discovers them on your LAN automatically via mDNS/Bonjour). Each package puts every server (Model B, B+, B+ 128K, and Model B with the ROM/RAM, ATPL Sidewise, Watford ROM/RAM and Integra-B boards) on your `PATH`, with the ROMs and extensions bundled.
+For developers and advanced users: drive Beebium from the **Python** or **TypeScript** client, from **CI**, from your own **gRPC** client - or from the **macOS application** above, which can connect over the network to a server running on another machine (it discovers them on your LAN automatically via mDNS/Bonjour). Each package puts every server (Model B, B+, B+ 128K, Model B with the ROM/RAM, ATPL Sidewise, Watford ROM/RAM and Integra-B boards, and the Master 128) on your `PATH`, with the ROMs and extensions bundled.
 
 ### Python — any platform
 
