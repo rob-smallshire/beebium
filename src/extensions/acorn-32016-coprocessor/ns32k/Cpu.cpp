@@ -1015,8 +1015,8 @@ struct Cpu::State {
         wait(bound > 0 ? kCheckHighClocks : bound < 0 ? CHECKi_low : CHECKi_inside);
         // The bounds are compared as signed numbers, but the index is a 32-bit subtraction of the number and
         // the lower bound extended with zeros: 27 - (-100) leaves FFFFFF7F as bytes and FFFF007F as words, not
-        // the 0000007F of ISR 5-38 (MEASURED: CONFORM, CONF2 182 and 183; the rule is INFERRED from them).
-        // UNKNOWN: a byte or word that is out of bounds. It is taken to follow the same rule.
+        // the 0000007F of ISR 5-38. A number that is out of bounds is no different (MEASURED: CONFORM, CONF2
+        // 182 and 183, and PROBE8's 57 cases, 50 of them bytes and words).
         core.r[instruction.field] = low32(static_cast<int64_t>((values[1] & mask_of(n)) - lower_bits));
         set_flag(psr::F, bound != 0);
     }
