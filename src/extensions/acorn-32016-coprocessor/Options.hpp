@@ -70,12 +70,14 @@ struct Options {
     // then low priority; LK13 on the real board turns it off.
     bool clock_pause = false;
 
-    // NS32081 Rev. D faults, kept as the real chip has them [D, National's errata]:
-    //   fpu_movlf_zero_underflow  MOVLF of zero reports an underflow (and traps if enabled).
-    //   fpu_false_inexact         converting some exact values to integers reports them inexact;
-    //                             emulated only for the values the open-behaviour table lists, the
-    //                             general rule being unknown (design 3.7).
-    bool fpu_movlf_zero_underflow = true;
+    // NS32081 Rev. D faults, kept as the real chip has them [D, National's errata; M]:
+    //   fpu_movlf_checks_exponent_only
+    //       MOVLF of a zero or a denormal gives a zero and reports an underflow (and traps if
+    //       enabled), and MOVLF of a NaN or an infinity traps as an overflow.
+    //   fpu_false_inexact
+    //       converting some exact values to integers reports them inexact; emulated only for the
+    //       values the open-behaviour table lists, the general rule being unknown (design 3.7).
+    bool fpu_movlf_checks_exponent_only = true;
     bool fpu_false_inexact = true;
 
     // RAM fitted, in bytes, from ram_kbytes.

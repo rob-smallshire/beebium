@@ -53,8 +53,10 @@ inline constexpr uint32_t C = 1u << 0, T = 1u << 1, L = 1u << 2, F = 1u << 5, Z 
 struct CpuOptions {
     // Without one, every floating-point instruction takes Trap (UND), whatever CFG says.
     bool has_fpu = true;
-    // MOVLF of zero reports an underflow (MEASURED: PROBE, Rev. D).
-    bool fpu_movlf_zero_underflows = true;
+    // MOVLF looks at no more than its source's exponent: all ones is an overflow, and all zeros an underflow,
+    // so that NaNs, infinities, denormals and zeros are not told apart (MEASURED: PROBE, PROBE4 and PROBE8,
+    // Rev. D). When false, zero is exact and the others are reserved operands.
+    bool fpu_movlf_checks_exponent_only = true;
     // ROUNDfi, TRUNCfi and FLOORfi of some whole numbers report inexact (MEASURED, Rev. D; only the
     // values tried are known).
     bool fpu_false_inexact = true;

@@ -75,9 +75,12 @@ TEST_CASE("ns32016_fpu: double precision is the host's", "[fpu]") { compare_with
 
 TEST_CASE("ns32016_fpu: the faults of the Rev. D are options", "[fpu]") {
     CpuOptions repaired;
-    repaired.fpu_movlf_zero_underflows = repaired.fpu_false_inexact = false;
+    repaired.fpu_movlf_checks_exponent_only = repaired.fpu_false_inexact = false;
     CHECK(run_float({Operation::MOVLF, 8, 4, 0, 0}, 0, {}).fsr == 0x11);
     CHECK(run_float({Operation::MOVLF, 8, 4, 0, 0}, 0, repaired).fsr == 0);
+    for (const uint64_t reserved : {uint64_t{0x7FF8000000000000}, uint64_t{0xFFF0000000000000}, uint64_t{1}}) {
+        CHECK(run_float({Operation::MOVLF, 8, 4, reserved, 0}, 0, repaired).fsr == 5);
+    }
     CHECK(run_float({Operation::TRUNCfi, 4, 4, 0x40400000, 0}, 0, {}).fsr == 0x46);
     CHECK(run_float({Operation::TRUNCfi, 4, 4, 0x40400000, 0}, 0, repaired).fsr == 0);
 }

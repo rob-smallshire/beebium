@@ -31,7 +31,7 @@ const beebium::BoardTiming kLabel{kTicksPerHostCycle, 2, 2, 0, 1};
 ns32k::CpuOptions Tube32016::cpu_options(const Options& options) {
     ns32k::CpuOptions cpu;
     cpu.has_fpu = true;  // Link H is made on the board as drawn; Pandora runs SETCFG [F] (design 3.3).
-    cpu.fpu_movlf_zero_underflows = options.fpu_movlf_zero_underflow;
+    cpu.fpu_movlf_checks_exponent_only = options.fpu_movlf_checks_exponent_only;
     cpu.fpu_false_inexact = options.fpu_false_inexact;
     cpu.nmi_nests = options.nmi_nesting;
     return cpu;

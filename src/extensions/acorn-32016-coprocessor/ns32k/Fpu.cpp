@@ -97,8 +97,15 @@ FloatResult run_float(const FloatInstruction& in, uint32_t fsr, const CpuOptions
     softfloat_exceptionFlags = 0;
     bool may_underflow = false;
 
-    if ((reads_float && is_reserved_operand(in.source, in.source_size)) ||
-        (reads_dest && is_reserved_operand(in.dest, in.dest_size))) {
+    const uint64_t exponent = in.source & exponent_mask(in.source_size);
+    if (options.fpu_movlf_checks_exponent_only && in.operation == Operation::MOVLF &&
+        (exponent == 0 || exponent == exponent_mask(in.source_size))) {
+        // MEASURED: a fault of the Rev. D. A zero or a denormal becomes a zero of the same sign and is an
+        // underflow, and a NaN or an infinity is an overflow (PROBE4 and PROBE8 movlf).
+        exception = exponent ? FloatException::Overflow : FloatException::Underflow;
+        result.value = in.source >> 32 & sign_bit(in.dest_size);
+    } else if ((reads_float && is_reserved_operand(in.source, in.source_size)) ||
+               (reads_dest && is_reserved_operand(in.dest, in.dest_size))) {
         exception = FloatException::InvalidOperation;
     } else {
         switch (in.operation) {
@@ -121,8 +128,6 @@ FloatResult run_float(const FloatInstruction& in, uint32_t fsr, const CpuOptions
             case Operation::MOVLF:
                 result.value = f64_to_f32({in.source}).v;
                 may_underflow = true;
-                // MEASURED: a fault of the Rev. D. The result is right, with its sign (PROBE4).
-                if (options.fpu_movlf_zero_underflows && is_zero(in.source, 8)) exception = FloatException::Underflow;
                 break;
             case Operation::MOVFL: result.value = f32_to_f64(single(in.source)).v; break;
             case Operation::MOVif: {
