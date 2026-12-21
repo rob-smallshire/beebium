@@ -2353,18 +2353,22 @@ Profile: Core.
 
 Behaviour. As 9.3, for the SCSI hard discs of the New Machine configurator
 (section 5.2), where a hard disc is chosen, since a running machine's hardware is
-fixed. The client fetches the server's blank hard-disc templates once on connect
-(a failure is non-fatal and leaves the feature empty) and offers each by its
-server-supplied label (`Acorn ADFS 10 MB`, `20 MB`, `30 MB`) under New Blank Hard
+fixed. The client asks the server for its blank hard-disc templates once, when the
+configurator first needs them, through the local server's CLI as the configurator's
+other queries go (section 5.2's CLI side) or through the RPCs where it holds a
+connection; a failure is non-fatal and leaves the feature empty. It offers each by
+its server-supplied label (`Acorn ADFS 10 MB`, `20 MB`, `30 MB`) under New Blank Hard
 Disc in the disc row's Browse menu. Choosing one asks for a destination restricted
 to `.dat` and creates it; the server writes the image and its `.dsc` geometry file
 beside it, inflating the template it ships compressed, and the row takes the new
 image's path. Create and choose are distinct steps; the row shows the path as a
 browsed one.
 
-Rests on: `disc.proto DiscService.ListBlankHardDiscs`, `CreateHardDisc`; errors are
+Rests on: `disc.proto DiscService.ListBlankHardDiscs`, `CreateHardDisc`, or the
+CLI `list-blank-hard-discs --format jsonl` and `create-hard-disc`; errors are
 classified as for discs (unknown label, destination exists, write failed, wrong
-extension).
+extension), by kind on the RPC and by exit code on the CLI, each with the server's
+sentence.
 
 Conformance:
 
