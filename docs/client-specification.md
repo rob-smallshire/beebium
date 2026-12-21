@@ -106,6 +106,7 @@ Section 3 states cross-cutting foundations that every later section assumes.
 | 9.1 | Mounting disc images | Core |
 | 9.2 | Recent discs | Core |
 | 9.3 | Creating blank discs | Core |
+| 9.3.1 | Creating blank hard discs | Core |
 | 9.4 | Drag and drop of disc images | Core |
 | 9.5 | Write-back and eject | Core |
 | 9.6 | Disc error reporting | Core |
@@ -731,7 +732,10 @@ units 0-3 of ID 0 as drives 0-3; a new disc takes SCSI ID 0 and the lowest free
 logical unit on it; a row whose pair is already used on the same adapter is
 flagged at once, ahead of the server's own diagnostic, which names both values.
 The client never derives the pair's uniqueness itself beyond this instant flag:
-`resolve-preset` is the oracle.
+`resolve-preset` is the oracle. A disc row's image control is a Browse menu
+holding Browse... and New Blank Hard Disc, the latter a submenu of the server's
+blank hard-disc templates (section 9.3.1); creating one puts the new image's
+path in the row.
 
 Conformance:
 
@@ -2342,6 +2346,41 @@ Scenarios: a server with no templates -> the feature is disabled. Create with a
 name lacking the extension -> the extension is added and the server accepts. Save
 over an existing file -> the chooser confirms and the create replaces it. Create
 success -> the disc is inserted and appears in recents.
+
+#### 9.3.1 Creating blank hard discs
+
+Profile: Core.
+
+Behaviour. As 9.3, for the SCSI hard discs of the New Machine configurator
+(section 5.2), where a hard disc is chosen, since a running machine's hardware is
+fixed. The client fetches the server's blank hard-disc templates once on connect
+(a failure is non-fatal and leaves the feature empty) and offers each by its
+server-supplied label (`Acorn ADFS 10 MB`, `20 MB`, `30 MB`) under New Blank Hard
+Disc in the disc row's Browse menu. Choosing one asks for a destination restricted
+to `.dat` and creates it; the server writes the image and its `.dsc` geometry file
+beside it, inflating the template it ships compressed, and the row takes the new
+image's path. Create and choose are distinct steps; the row shows the path as a
+browsed one.
+
+Rests on: `disc.proto DiscService.ListBlankHardDiscs`, `CreateHardDisc`; errors are
+classified as for discs (unknown label, destination exists, write failed, wrong
+extension).
+
+Conformance:
+
+- MANDATORY: templates are enumerated by the server, not invented; creation writes
+  a `.dat` and `.dsc` pair to a server-host path; the server refuses a wrong
+  extension, so the client preserves `.dat`; create and choose are distinct.
+- LATITUDE: the save flow; the menu's form.
+- MACOS-ONLY: the save panel.
+
+Gating: as 9.3, on the server sharing the filesystem.
+
+Scenarios: a server with no hard-disc templates -> no New Blank Hard Disc entry.
+Create `Acorn ADFS 20 MB` as `data` -> `data.dat` and `data.dsc` exist, the row
+shows `data.dat`, and the launched machine's ADFS catalogues an empty disc of
+that size. Create over an existing pair -> the chooser confirms and both files
+are replaced.
 
 ### 9.4 Drag and drop of disc images
 
