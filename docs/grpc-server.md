@@ -618,8 +618,11 @@ Watchpoints fire when a memory address within a range is read, written, or eithe
 | `type` | `WATCHPOINT_READ` (0), `WATCHPOINT_WRITE` (1), or `WATCHPOINT_BOTH` (2) |
 | `condition` | Optional expression. Same syntax as breakpoint conditions. |
 | `stop_counterpart` | Signal the other processor to stop. |
+| `action` | Optional `WatchpointAction`: what the watchpoint does when it fires, in place of only stopping (below). |
 
 When a watchpoint fires, the `ExecutionStateEvent` includes a `WatchpointHitInfo` with the watchpoint ID, the accessed address, the value, and whether it was a write. The machine stops at the end of the accessing instruction (see "Stops land on instruction boundaries" above).
+
+**Actions.** A watchpoint may carry a `WatchpointAction`: a list of `WatchpointWrite`s and a `resume` flag. The emulation thread makes the writes itself, just after the access that fired the watchpoint and before the next one, through the same path as `WriteMemory` (a byte the target does not take is passed over; the writes do not themselves fire watchpoints), so the program sees them at once and no client need be connected. With `resume` true the machine runs on and no stop is reported; with it false the machine stops after the writes, as a watchpoint without an action does. Each write names an `address` and either `data` (the bytes) or an `expression`, one byte evaluated at the hit in the condition's scope, so it can name the access: `value | 1` is the byte being written with bit 0 set. A write that runs past the end of the address space is refused with `OUT_OF_RANGE`, an expression that does not compile with `INVALID_ARGUMENT`. `WatchpointInfo` reports the action, and `fired_count`, the hits whose condition held (each stopped the machine or ran the action), beside `hit_count`, every matching access. This is how the session console (`docs/console.md`) keeps the MOS's serial copy on without ever holding the machine; it exists so that a machine never waits on a client that may not be there.
 
 #### Memory Access
 
