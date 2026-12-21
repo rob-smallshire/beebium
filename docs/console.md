@@ -148,10 +148,13 @@ The output is the MOS's own copy to the serial port, as `*FX3,1` gives, with the
 The copy does not last by itself. Panos sets the output destination when it
 starts and so does each program run from its prompt, and a Break resets it. So
 while the console waits for output it keeps a watchpoint on the MOS's output
-destination (OSBYTE 236). The machine stops at a write that turns the copy off,
-before it prints anything more, and the console turns the copy back on and lets
-it run. After a time-out the watchpoint stays, so a machine left alone then may
-stop at the start of its next program, until a `read` or `run` lets it go on.
+destination (OSBYTE 236) whose action turns the copy back on: at a write that
+turns it off, the server itself writes the destination again with the serial
+bit set, keeping the rest of what the program wrote, before the program prints
+anything more, and the machine runs on. It never stops for the console. After a
+time-out, a `run --no-wait` or an `--until` match the watchpoint stays, so what
+the machine prints after the command has returned is still copied, for the
+next `read`.
 
 ### Speed
 
@@ -183,9 +186,3 @@ copy off with `*FX3,0` for the measurement.
 - One command at a time for each machine.
 - The floppy is a file on this host, so the server must be on this host too.
 - `--until` matches literal text; there is no pattern form.
-- After a time-out, a `run --no-wait` or an `--until` match, the watchpoint
-  stays, and the machine stops where a program next turns the serial copy off
-  (Panos does at its prompt, after every command) and stays stopped until the
-  next console command. A GUI on the same machine then sees it frozen, and a
-  drive's motor that was running never times out, so the disc cannot be
-  ejected. A `read` resumes it.

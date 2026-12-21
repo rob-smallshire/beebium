@@ -26,7 +26,7 @@ from urllib.request import url2pathname
 
 from beebium.client import Beebium
 from beebium.client.connection import Connection
-from beebium.client.debugger import Watchpoint
+from beebium.client.debugger import Watchpoint, WatchpointAction, WatchpointWrite
 from beebium.client.exceptions import BeebiumError
 from beebium.client.installation import DEFAULT_VARIANT, ServerInstallation
 from beebium.client.system import ShutdownMode
@@ -45,6 +45,12 @@ DEFAULT_TX_BUFFER = 65536
 _OUTPUT_DESTINATION_ADDRESS = 0x027C
 _SERIAL_OUTPUT_BIT = 0x01
 _COPY_GOES_OFF = f"write && (value & {_SERIAL_OUTPUT_BIT}) == 0"
+# The server turns the copy back on at such a write, keeping the rest of what
+# the program wrote, and lets the machine run on: the console never holds it.
+_REARM_COPY = WatchpointAction(
+    writes=(WatchpointWrite(_OUTPUT_DESTINATION_ADDRESS, expression=f"value | {_SERIAL_OUTPUT_BIT}"),),
+    resume=True,
+)
 
 # The far end of the line runs at the machine's own rate. 8 is 19200 baud, the
 # fastest; the MOS starts at 9600.
@@ -269,8 +275,9 @@ class Console:
         with self._held_copy() as keep:
             data += self._drain()
             self.transcript.note(f"pressed {'-'.join(keys)}")
-            # Not the keyboard's own Break methods: the reset turns the copy off
-            # while they hold a key, and they do not expect the machine to stop.
+            # Not the keyboard's own Break methods: what the machine prints while
+            # the keys are held, as the reset turns the copy off and on, is
+            # collected here.
             try:
                 if ctrl:
                     keyboard.ctrl_down()
@@ -309,14 +316,14 @@ class Console:
         """
         finished = _never if prompt is None and until is not None else self._prompt_showing(prompt)
         appeared = None if until is None else (lambda everything, _reply: until in everything.text)
-        was_held = self._find_hold() is not None
+        was_kept = self._find_hold() is not None
         with self._held_copy() as keep:
             waiting = self._drain()
             if timeout > 0:
                 return self._collect(finished, timeout, waiting, keep, appeared=appeared)
             result = _result(waiting, False)
             at_prompt = finished(VduText())
-            if was_held and not at_prompt:
+            if was_kept and not at_prompt:
                 keep()
             found = appeared is not None and appeared(_text(waiting), VduText())
             return RunResult(result.data, result.text, at_prompt or found)
@@ -413,13 +420,13 @@ class Console:
     def _held_copy(self) -> Iterator[Callable[[], None]]:
         """Keep the copy on. Yields a function that keeps it so after the block.
 
-        Kept so, the machine stops at the next program that turns the copy off
-        and waits there for :meth:`read` or :meth:`run`, as it waits when the
-        serial buffer is full, so nothing it prints is lost.
+        A watchpoint on the output destination does it: when a program turns
+        the copy off, the server turns it back on at once and the machine runs
+        on, so nothing it prints is lost and no one waits for the console.
         """
         address = _OUTPUT_DESTINATION_ADDRESS
         watchpoint = self._find_hold() or self._bbc.debugger.add_watchpoint(
-            address, address + 1, "write", condition=_COPY_GOES_OFF
+            address, address + 1, "write", condition=_COPY_GOES_OFF, action=_REARM_COPY
         )
         kept = False
 
@@ -428,27 +435,21 @@ class Console:
             kept = True
 
         try:
-            self._resume_if_held()
             yield keep
         finally:
             if not kept:
                 watchpoint.remove()
-                self._resume_if_held()
 
     def _find_hold(self) -> Watchpoint | None:
         return next(
             (
                 w
                 for w in self._bbc.debugger.list_watchpoints()
-                if (w.start_address, w.condition) == (_OUTPUT_DESTINATION_ADDRESS, _COPY_GOES_OFF)
+                if (w.start_address, w.condition, w.action)
+                == (_OUTPUT_DESTINATION_ADDRESS, _COPY_GOES_OFF, _REARM_COPY)
             ),
             None,
         )
-
-    def _resume_if_held(self) -> None:
-        """Turn the copy back on if the machine has stopped because it went off."""
-        if not self._bbc.debugger.is_running and not self._is_copying():
-            self._set_copying()
 
     def _drain(self) -> bytes:
         data = self._serial.receive()
@@ -462,7 +463,6 @@ class Console:
         deadline = time.monotonic() + _STALL_SECONDS
         data = b""
         while self._bbc.debugger.cycle_count < until:
-            self._resume_if_held()
             data += self._drain()
             if time.monotonic() > deadline:
                 raise ConsoleError(f"the machine has made no progress for {_STALL_SECONDS:.0f} seconds")
@@ -506,11 +506,9 @@ class Console:
             if now != last_cycles:
                 last_cycles, moved_at = now, time.monotonic()
             if not state.is_running:
-                if self._is_copying():
-                    keep()
-                    raise ConsoleError("something else has stopped the machine, a debugger perhaps")
-                self._set_copying()
-            elif time.monotonic() - moved_at > _STALL_SECONDS:
+                keep()
+                raise ConsoleError("something else has stopped the machine, a debugger perhaps")
+            if time.monotonic() - moved_at > _STALL_SECONDS:
                 keep()
                 raise ConsoleError(f"the machine has made no progress for {_STALL_SECONDS:.0f} seconds")
             if typed_at is None:
@@ -560,13 +558,11 @@ class Console:
         """Let a Break finish: until it has, the copy may be turned off again."""
         deadline = time.monotonic() + _RESET_SECONDS
         while not self._bbc.keyboard.typing_status().guest_ready:
-            self._resume_if_held()
             if time.monotonic() > deadline:
                 raise ConsoleError(f"the machine is not asking for input. On the screen:\n{self.screen()}")
             time.sleep(_POLL_SECONDS)
 
     def _require_running(self) -> None:
-        self._resume_if_held()
         if not self._bbc.debugger.is_running:
             raise ConsoleError("the machine is stopped, by a debugger perhaps")
 

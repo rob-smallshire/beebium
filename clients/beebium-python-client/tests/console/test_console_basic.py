@@ -168,6 +168,21 @@ def test_no_wait_returns_at_once_and_read_waits_for_the_text(launch, command):
     assert command("escape")[0] == 0
 
 
+def test_a_program_that_turns_the_copy_off_after_no_wait_runs_on(launch, command):
+    # The program turns the copy off once the command has returned. The
+    # console's watchpoint turns it back on there and the machine never stops.
+    launch()
+    line = 'T%=TIME:REPEAT:UNTILTIME>T%+100:OSCLI"FX3,0":PRINT"AFTER"'
+    assert command("run", line, "--no-wait")[0] == 0
+    with Beebium.connect(ConsoleRecord.load("default").target) as bbc:
+        time.sleep(1)  # about ten emulated seconds: the program has turned the copy off
+        assert bbc.debugger.is_running
+        assert bbc.memory.address.peek[0x027C] & 1
+    status, rest = command("read", "--until", "AFTER", "--timeout", "30")
+    assert status == 0
+    assert "AFTER" in rest
+
+
 def test_the_master_128(launch, command):
     assert "Acorn MOS" in launch("--model", "master-128")
     assert command("run", "PRINT 2+2") == (0, "PRINT 2+2\n         4\n>\n")
