@@ -73,18 +73,18 @@ public:
     void shutdown() override;
     std::vector<ExtensionRpcDispatcher*> rpc_dispatchers() override;
 
-    // Register a per-LUN activity indicator. Called by SCSI target extensions
+    // Register an activity indicator for one logical unit of a target. Called by SCSI target extensions
     // (e.g. scsi-hard-disc) during their own init() after the adapter has been
     // initialised. The adapter owns the filter policy (RetriggerableMonostable
     // with a fixed pulse width) so that all SCSI activity LEDs share the same
     // visual semantics. The caller supplies the indicator name and metadata
     // (label, color, shape) which determine its presentation.
     //
-    // Subsequent SCSI activity on this LUN will drive the indicator value
+    // Subsequent SCSI commands for this unit will drive the indicator value
     // through the adapter's bus activity callback.
     //
     // Throws if init() has not yet been called (no Indicators registry
-    // available) or if the LUN is out of range.
+    // available) or if the ID or logical unit is out of range.
     //
     // Defined inline because each plugin dylib that depends on the SCSI
     // extension point (e.g. scsi-hard-disc) compiles its own caller to this
@@ -94,6 +94,7 @@ public:
     // to keep the filter's vtable out of plugin DLLs on MSVC -- see
     // IndicatorFilter.cpp for the full rationale (issue #42).
     void register_target_indicator(
+        uint8_t scsi_id,
         uint8_t lun,
         std::string name,
         std::unordered_map<std::string, std::string> metadata) {
@@ -103,15 +104,15 @@ public:
                 "no Indicators registry (init() must run first, and the machine "
                 "must provide one)");
         }
-        if (lun >= indicator_ids_.size()) {
+        if (scsi_id >= scsi::MAX_TARGETS || lun >= scsi::MAX_LUNS) {
             throw std::out_of_range(
-                "AcornScsiHostAdapter::register_target_indicator: LUN out of range");
+                "AcornScsiHostAdapter::register_target_indicator: SCSI ID or LUN out of range");
         }
         uint16_t id = indicators_->register_indicator(
             std::move(name),
             make_retriggerable_monostable_filter(kActivityPulseWidth),
             std::move(metadata));
-        indicator_ids_[lun] = id;
+        indicator_ids_[unit_index(scsi_id, lun)] = id;
     }
 
     // OneMHzBusDevice
@@ -144,8 +145,12 @@ private:
     // which makes single-transaction pulses reliably observable.
     static constexpr std::chrono::milliseconds kActivityPulseWidth{250};
 
-    // 0xFFFF means "no indicator registered for this LUN".
+    // 0xFFFF means "no indicator registered for this unit".
     static constexpr uint16_t kNoIndicator = 0xFFFF;
+
+    static constexpr size_t unit_index(uint8_t scsi_id, uint8_t lun) {
+        return static_cast<size_t>(scsi_id) * scsi::MAX_LUNS + lun;
+    }
 
     ScsiBus bus_;
     ScsiTargetRegistry registry_;
@@ -155,9 +160,9 @@ private:
     // managed by the machine.
     Indicators* indicators_ = nullptr;
 
-    // Per-LUN indicator IDs. kNoIndicator means no indicator has been
-    // registered for that LUN; activity events for it are silently dropped.
-    std::array<uint16_t, scsi::MAX_TARGETS> indicator_ids_{};
+    // Indicator IDs by unit (unit_index). kNoIndicator means no indicator
+    // has been registered for that unit; activity events for it are dropped.
+    std::array<uint16_t, scsi::MAX_TARGETS * scsi::MAX_LUNS> indicator_ids_{};
 };
 
 }  // namespace beebium

@@ -46,7 +46,7 @@ class ScsiHostAdapterServiceStub:
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> ScsiHostAdapterServiceAsyncStub: ...
     ListTargets: _grpc.UnaryUnaryMultiCallable[_scsi_host_adapter_pb2.ListScsiTargetsRequest, _scsi_host_adapter_pb2.ListScsiTargetsResponse]
-    """List all SCSI targets (installed devices on the bus)."""
+    """List all SCSI units (installed devices on the bus), by ID then logical unit."""
     GetBusStatus: _grpc.UnaryUnaryMultiCallable[_scsi_host_adapter_pb2.GetScsiBusStatusRequest, _scsi_host_adapter_pb2.GetScsiBusStatusResponse]
     """Query the current SCSI bus state."""
     WatchBusEvents: _grpc.UnaryStreamMultiCallable[_scsi_host_adapter_pb2.WatchScsiBusEventsRequest, _scsi_host_adapter_pb2.ScsiBusEvent]
@@ -61,7 +61,7 @@ class ScsiHostAdapterServiceAsyncStub(ScsiHostAdapterServiceStub):
 
     def __init__(self, channel: _aio.Channel) -> None: ...
     ListTargets: _aio.UnaryUnaryMultiCallable[_scsi_host_adapter_pb2.ListScsiTargetsRequest, _scsi_host_adapter_pb2.ListScsiTargetsResponse]  # type: ignore[assignment]
-    """List all SCSI targets (installed devices on the bus)."""
+    """List all SCSI units (installed devices on the bus), by ID then logical unit."""
     GetBusStatus: _aio.UnaryUnaryMultiCallable[_scsi_host_adapter_pb2.GetScsiBusStatusRequest, _scsi_host_adapter_pb2.GetScsiBusStatusResponse]  # type: ignore[assignment]
     """Query the current SCSI bus state."""
     WatchBusEvents: _aio.UnaryStreamMultiCallable[_scsi_host_adapter_pb2.WatchScsiBusEventsRequest, _scsi_host_adapter_pb2.ScsiBusEvent]  # type: ignore[assignment]
@@ -79,7 +79,7 @@ class ScsiHostAdapterServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _scsi_host_adapter_pb2.ListScsiTargetsRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_scsi_host_adapter_pb2.ListScsiTargetsResponse, _abc.Awaitable[_scsi_host_adapter_pb2.ListScsiTargetsResponse]]:
-        """List all SCSI targets (installed devices on the bus)."""
+        """List all SCSI units (installed devices on the bus), by ID then logical unit."""
 
     @_abc_1.abstractmethod
     def GetBusStatus(

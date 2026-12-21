@@ -38,13 +38,13 @@ void AcornScsiHostAdapter::init(ExtensionContext& ctx) {
 
     if (ctx.has_indicators()) {
         indicators_ = &ctx.indicators();
-        // Single bus-level activity callback dispatches to the per-LUN
-        // indicator (if one has been registered for that LUN). Activity for
-        // unregistered LUNs is silently dropped.
+        // Single bus-level activity callback dispatches to the unit's
+        // indicator (if one has been registered for it). Activity for
+        // other units is dropped.
         bus_.set_activity_callback(
-            [this](uint8_t lun, bool active) {
-                if (lun >= indicator_ids_.size()) return;
-                uint16_t id = indicator_ids_[lun];
+            [this](uint8_t scsi_id, uint8_t lun, bool active) {
+                if (scsi_id >= scsi::MAX_TARGETS || lun >= scsi::MAX_LUNS) return;
+                uint16_t id = indicator_ids_[unit_index(scsi_id, lun)];
                 if (id == kNoIndicator) return;
                 indicators_->set(id, active ? uint8_t{255} : uint8_t{0});
             });

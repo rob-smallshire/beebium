@@ -69,7 +69,7 @@ class ScsiHostAdapterServiceServicer(object):
     """
 
     def ListTargets(self, request, context):
-        """List all SCSI targets (installed devices on the bus).
+        """List all SCSI units (installed devices on the bus), by ID then logical unit.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

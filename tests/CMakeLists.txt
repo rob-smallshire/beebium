@@ -343,6 +343,11 @@ add_executable(test_scsi_bus test_scsi_bus.cpp)
 target_link_libraries(test_scsi_bus PRIVATE beebium_scsi_core Catch2::Catch2WithMain)
 catch_discover_tests(test_scsi_bus)
 
+# SCSI logical units (#366)
+add_executable(test_scsi_logical_units test_scsi_logical_units.cpp)
+target_link_libraries(test_scsi_logical_units PRIVATE beebium_scsi_core Catch2::Catch2WithMain)
+catch_discover_tests(test_scsi_logical_units)
+
 # SCSI target registry tests
 add_executable(test_scsi_target_registry test_scsi_target_registry.cpp)
 target_link_libraries(test_scsi_target_registry PRIVATE beebium_scsi_core Catch2::Catch2WithMain)

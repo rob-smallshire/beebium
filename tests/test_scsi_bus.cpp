@@ -818,6 +818,7 @@ TEST_CASE("ScsiBus multiple transactions on same target", "[scsi][bus]") {
 namespace {
 
 struct ActivityEvent {
+    uint8_t id;
     uint8_t lun;
     bool active;
 };
@@ -845,8 +846,8 @@ TEST_CASE("ScsiBus activity callback fires on/off for TEST UNIT READY", "[scsi][
     bus.set_target(0, &dev);
 
     std::vector<ActivityEvent> events;
-    bus.set_activity_callback([&](uint8_t lun, bool active) {
-        events.push_back({lun, active});
+    bus.set_activity_callback([&](uint8_t id, uint8_t lun, bool active) {
+        events.push_back({id, lun, active});
     });
 
     select_target(bus);
@@ -855,9 +856,10 @@ TEST_CASE("ScsiBus activity callback fires on/off for TEST UNIT READY", "[scsi][
     complete_transaction(bus);
 
     REQUIRE(events.size() == 2);
+    REQUIRE(events[0].id == 0);
     REQUIRE(events[0].lun == 0);
     REQUIRE(events[0].active == true);
-    REQUIRE(events[1].lun == 0);
+    REQUIRE(events[1].id == 0);
     REQUIRE(events[1].active == false);
 }
 
@@ -870,8 +872,8 @@ TEST_CASE("ScsiBus activity callback fires for READ(6) transaction", "[scsi][bus
     bus.set_target(0, &dev);
 
     std::vector<ActivityEvent> events;
-    bus.set_activity_callback([&](uint8_t lun, bool active) {
-        events.push_back({lun, active});
+    bus.set_activity_callback([&](uint8_t id, uint8_t lun, bool active) {
+        events.push_back({id, lun, active});
     });
 
     select_target(bus);
@@ -892,8 +894,8 @@ TEST_CASE("ScsiBus activity callback fires for WRITE(6) transaction", "[scsi][bu
     bus.set_target(0, &dev);
 
     std::vector<ActivityEvent> events;
-    bus.set_activity_callback([&](uint8_t lun, bool active) {
-        events.push_back({lun, active});
+    bus.set_activity_callback([&](uint8_t id, uint8_t lun, bool active) {
+        events.push_back({id, lun, active});
     });
 
     select_target(bus);
@@ -919,8 +921,8 @@ TEST_CASE("ScsiBus activity callback does not fire for absent target", "[scsi][b
     // No target attached at any ID.
 
     std::vector<ActivityEvent> events;
-    bus.set_activity_callback([&](uint8_t lun, bool active) {
-        events.push_back({lun, active});
+    bus.set_activity_callback([&](uint8_t id, uint8_t lun, bool active) {
+        events.push_back({id, lun, active});
     });
 
     bus.write_register(REG_DATA, 0x01);   // try to select target 0
@@ -929,15 +931,15 @@ TEST_CASE("ScsiBus activity callback does not fire for absent target", "[scsi][b
     REQUIRE(events.empty());
 }
 
-TEST_CASE("ScsiBus activity callback reports correct LUN", "[scsi][bus][activity]") {
+TEST_CASE("ScsiBus activity callback reports the target ID", "[scsi][bus][activity]") {
     ScsiBus bus;
     ScsiTestDevice dev;
     dev.set_present(true);
     bus.set_target(3, &dev);
 
     std::vector<ActivityEvent> events;
-    bus.set_activity_callback([&](uint8_t lun, bool active) {
-        events.push_back({lun, active});
+    bus.set_activity_callback([&](uint8_t id, uint8_t lun, bool active) {
+        events.push_back({id, lun, active});
     });
 
     bus.write_register(REG_DATA, 1 << 3);    // select target 3
@@ -947,9 +949,10 @@ TEST_CASE("ScsiBus activity callback reports correct LUN", "[scsi][bus][activity
     complete_transaction(bus);
 
     REQUIRE(events.size() == 2);
-    REQUIRE(events[0].lun == 3);
+    REQUIRE(events[0].id == 3);
+    REQUIRE(events[0].lun == 0);
     REQUIRE(events[0].active == true);
-    REQUIRE(events[1].lun == 3);
+    REQUIRE(events[1].id == 3);
     REQUIRE(events[1].active == false);
 }
 
@@ -960,8 +963,8 @@ TEST_CASE("ScsiBus activity callback fires for back-to-back transactions", "[scs
     bus.set_target(0, &dev);
 
     std::vector<ActivityEvent> events;
-    bus.set_activity_callback([&](uint8_t lun, bool active) {
-        events.push_back({lun, active});
+    bus.set_activity_callback([&](uint8_t id, uint8_t lun, bool active) {
+        events.push_back({id, lun, active});
     });
 
     // Two TEST UNIT READY transactions.

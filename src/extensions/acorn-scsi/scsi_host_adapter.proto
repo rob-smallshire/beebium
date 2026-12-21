@@ -3,7 +3,7 @@ package beebium;
 
 // Service for managing the Acorn SCSI host adapter and its attached targets.
 service ScsiHostAdapterService {
-    // List all SCSI targets (installed devices on the bus).
+    // List all SCSI units (installed devices on the bus), by ID then logical unit.
     rpc ListTargets(ListScsiTargetsRequest) returns (ListScsiTargetsResponse);
 
     // Query the current SCSI bus state.
@@ -21,9 +21,12 @@ message ListScsiTargetsResponse {
     repeated ScsiTargetInfo targets = 1;
 }
 
+// One logical unit of a SCSI target. ADFS's drives 0-3 are units 0-3 of
+// target 0, so a target can be listed once for each unit it holds.
 message ScsiTargetInfo {
     uint32 id = 1;              // SCSI ID 0-7
-    bool present = 2;           // target responding on the bus
+    uint32 lun = 5;             // logical unit 0-7 at that ID (ADFS's drive number)
+    bool present = 2;           // unit responding on the bus
     string device_type = 3;     // e.g. "hard-disc", "test-device", "vp415"
     string description = 4;     // human-readable description
 }

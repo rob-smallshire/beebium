@@ -20,17 +20,29 @@ namespace beebium {
 // Target management
 // ---------------------------------------------------------------------------
 
-void ScsiBus::set_target(uint8_t id, ScsiTarget* target) {
-    if (id < scsi::MAX_TARGETS) {
-        targets_[id] = target;
+void ScsiBus::set_target(uint8_t id, ScsiTarget* target, uint8_t lun) {
+    if (id < scsi::MAX_TARGETS && lun < scsi::MAX_LUNS) {
+        units_[id][lun] = target;
     }
 }
 
-ScsiTarget* ScsiBus::target(uint8_t id) const {
-    if (id < scsi::MAX_TARGETS) {
-        return targets_[id];
+ScsiTarget* ScsiBus::target(uint8_t id, uint8_t lun) const {
+    if (id < scsi::MAX_TARGETS && lun < scsi::MAX_LUNS) {
+        return units_[id][lun];
     }
     return nullptr;
+}
+
+bool ScsiBus::id_present(uint8_t id) const {
+    for (const ScsiTarget* unit : units_[id]) {
+        if (unit && unit->is_present()) return true;
+    }
+    return false;
+}
+
+ScsiTarget* ScsiBus::addressed_unit() const {
+    ScsiTarget* unit = target(selected_id_, selected_lun_);
+    return unit && unit->is_present() ? unit : nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -265,10 +277,11 @@ void ScsiBus::enter_bus_free() {
     phase_ = ScsiBusPhase::BusFree;
     emit_phase_change(old_phase, scsi_phase_name(phase_));
     if (activity_callback_ && last_active_id_ != 0xFF) {
-        activity_callback_(last_active_id_, false);
+        activity_callback_(last_active_id_, last_active_lun_, false);
     }
     last_active_id_ = 0xFF;
     selected_id_ = 0xFF;
+    selected_lun_ = 0;
     sel_asserted_ = false;
     cdb_index_ = 0;
     cdb_expected_length_ = 0;
@@ -280,16 +293,12 @@ void ScsiBus::enter_selection() {
     // Enter Selection phase. The target is identified from the selection_data_
     // byte written to the data register before the selection trigger. Each
     // bit corresponds to a SCSI ID (bit 0 = ID 0, bit 1 = ID 1, etc.).
-    // Select the first target whose bit is set and that is present.
+    // Select the first target whose bit is set and that has a unit present.
     for (uint8_t id = 0; id < scsi::MAX_TARGETS; ++id) {
-        if ((selection_data_ & (1 << id)) && targets_[id] && targets_[id]->is_present()) {
+        if ((selection_data_ & (1 << id)) && id_present(id)) {
             phase_ = ScsiBusPhase::Selection;
             selected_id_ = id;
             emit_selection(id, true);
-            if (activity_callback_) {
-                activity_callback_(id, true);
-            }
-            last_active_id_ = id;
             return;
         }
     }
@@ -322,6 +331,11 @@ void ScsiBus::enter_data_out(size_t expected_bytes) {
 }
 
 void ScsiBus::enter_status(uint8_t status, uint8_t message) {
+    // A failing status names the unit in bits 5-7, as BeebSCSI's does
+    // ((lun << 5) | 0x02); GOOD is 0x00 whatever the unit.
+    if (status != scsi::STATUS_GOOD) {
+        status = static_cast<uint8_t>((status & 0x1F) | (selected_lun_ << 5));
+    }
     emit_phase_change(scsi_phase_name(phase_), "STATUS");
     emit_status(selected_id_, status, message);
     phase_ = ScsiBusPhase::Status;
@@ -359,13 +373,21 @@ void ScsiBus::receive_cdb_byte(uint8_t byte) {
     if (cdb_index_ >= cdb_expected_length_) {
         // CDB complete -- determine what to do
         auto cdb = std::span<const uint8_t>(cdb_buffer_.data(), cdb_expected_length_);
+        selected_lun_ = cdb.size() > 1 ? scsi::lun_of(cdb[1]) : 0;
         emit_command(selected_id_, cdb);
+        auto* tgt = addressed_unit();
+        if (!tgt) {
+            answer_for_absent_unit(cdb);
+            return;
+        }
+        if (activity_callback_) activity_callback_(selected_id_, selected_lun_, true);
+        last_active_id_ = selected_id_;
+        last_active_lun_ = selected_lun_;
         auto transfer = decode_transfer(cdb);
 
         switch (transfer.direction) {
             case TransferInfo::Direction::DataIn: {
                 // Execute immediately, then deliver data to host
-                auto* tgt = targets_[selected_id_];
                 auto result = tgt->execute(cdb, {});
                 status_byte_ = result.status;
                 message_byte_ = result.message;
@@ -386,7 +408,6 @@ void ScsiBus::receive_cdb_byte(uint8_t byte) {
 
             case TransferInfo::Direction::None: {
                 // No data transfer -- execute immediately
-                auto* tgt = targets_[selected_id_];
                 auto result = tgt->execute(cdb, {});
                 enter_status(result.status, result.message);
                 break;
@@ -403,9 +424,42 @@ void ScsiBus::dispatch_command() {
     auto cdb = std::span<const uint8_t>(cdb_buffer_.data(), cdb_expected_length_);
     auto data_out = std::span<const uint8_t>(data_buffer_.data(), data_buffer_.size());
 
-    auto* tgt = targets_[selected_id_];
+    auto* tgt = addressed_unit();
     auto result = tgt->execute(cdb, data_out);
     enter_status(result.status, result.message);
+}
+
+// ---------------------------------------------------------------------------
+// A logical unit that is not there
+// ---------------------------------------------------------------------------
+
+// As BeebSCSI answers for an unavailable LUN: REQUEST SENSE is GOOD and says
+// what went wrong; every other command fails at once, with no data phase (so a
+// WRITE collects nothing), and leaves the sense "unit not ready".
+void ScsiBus::answer_for_absent_unit(std::span<const uint8_t> cdb) {
+    bool& sense_pending = absent_unit_sense_[selected_id_][selected_lun_];
+    if (cdb[0] != scsi::OP_REQUEST_SENSE) {
+        sense_pending = true;
+        enter_status(scsi::STATUS_CHECK_CONDITION, scsi::MSG_COMMAND_COMPLETE);
+        return;
+    }
+    const uint8_t allocation_length = cdb.size() >= 5 ? cdb[4] : 0;
+    std::vector<uint8_t> sense;
+    if (allocation_length == 0) {
+        // The four-byte form ADFS asks for: class 0, code 2, no address.
+        sense = {static_cast<uint8_t>(sense_pending ? 0x02 : 0x00), 0, 0, 0};
+    } else {
+        // The extended form, as the hard disc gives it: current error, key NOT READY.
+        sense.assign(18, 0);
+        sense[0] = 0x70;
+        sense[2] = sense_pending ? scsi::SENSE_NOT_READY : scsi::SENSE_NO_SENSE;
+        sense[7] = 10;
+        if (sense.size() > allocation_length) sense.resize(allocation_length);
+    }
+    sense_pending = false;
+    status_byte_ = scsi::STATUS_GOOD;
+    message_byte_ = scsi::MSG_COMMAND_COMPLETE;
+    enter_data_in(std::move(sense));
 }
 
 // ---------------------------------------------------------------------------

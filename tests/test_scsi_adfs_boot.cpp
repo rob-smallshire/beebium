@@ -146,7 +146,7 @@ TEST_CASE("ScsiHardDiscExtension registers hdd-N-activity-led when indicators ar
     REQUIRE(meta.count("shape") == 1);
 }
 
-TEST_CASE("ScsiHardDiscExtension uses configured scsi-id in indicator name",
+TEST_CASE("ScsiHardDiscExtension names its indicator for its unit",
           "[scsi][hdd][indicators]") {
     if (!adfs_available()) SKIP("SCSI disc image not available");
 
@@ -158,6 +158,7 @@ TEST_CASE("ScsiHardDiscExtension uses configured scsi-id in indicator name",
     auto hdd_ext = ScsiHardDiscExtension::create();
     hdd_ext->set_config({
         {"scsi-id", "5"},
+        {"lun", "2"},
         {"image", (kAssetsDir / "scsi" / "scsi0.dat").string()},
         {"id", "test-hdd"},
     });
@@ -167,9 +168,12 @@ TEST_CASE("ScsiHardDiscExtension uses configured scsi-id in indicator name",
         &machine.memory().one_mhz_bus(), nullptr, nullptr, &machine.memory().indicators);
     registry.resolve_and_init(ctx);
 
+    // The drive number is the logical unit; a SCSI ID other than 0 is added.
     auto names = machine.memory().indicators.names();
-    REQUIRE(std::find(names.begin(), names.end(), "hdd-5-activity-led") != names.end());
+    REQUIRE(std::find(names.begin(), names.end(), "hdd-2-id-5-activity-led") != names.end());
     REQUIRE(std::find(names.begin(), names.end(), "hdd-0-activity-led") == names.end());
+    REQUIRE(machine.memory().indicators.metadata("hdd-2-id-5-activity-led")["label"] ==
+            "HDD 2 (ID 5)");
 }
 
 TEST_CASE("ScsiHardDiscExtension init without indicators does not throw",

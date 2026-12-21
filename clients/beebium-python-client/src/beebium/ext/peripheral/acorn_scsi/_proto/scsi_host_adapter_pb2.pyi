@@ -67,16 +67,23 @@ Global___ListScsiTargetsResponse: _TypeAlias = ListScsiTargetsResponse  # noqa: 
 
 @_typing.final
 class ScsiTargetInfo(_message.Message):
+    """One logical unit of a SCSI target. ADFS's drives 0-3 are units 0-3 of
+    target 0, so a target can be listed once for each unit it holds.
+    """
+
     DESCRIPTOR: _descriptor.Descriptor
 
     ID_FIELD_NUMBER: _builtins.int
+    LUN_FIELD_NUMBER: _builtins.int
     PRESENT_FIELD_NUMBER: _builtins.int
     DEVICE_TYPE_FIELD_NUMBER: _builtins.int
     DESCRIPTION_FIELD_NUMBER: _builtins.int
     id: _builtins.int
     """SCSI ID 0-7"""
+    lun: _builtins.int
+    """logical unit 0-7 at that ID (ADFS's drive number)"""
     present: _builtins.bool
-    """target responding on the bus"""
+    """unit responding on the bus"""
     device_type: _builtins.str
     """e.g. "hard-disc", "test-device", "vp415" """
     description: _builtins.str
@@ -85,13 +92,14 @@ class ScsiTargetInfo(_message.Message):
         self,
         *,
         id: _builtins.int = ...,
+        lun: _builtins.int = ...,
         present: _builtins.bool = ...,
         device_type: _builtins.str = ...,
         description: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["description", b"description", "device_type", b"device_type", "id", b"id", "present", b"present"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["description", b"description", "device_type", b"device_type", "id", b"id", "lun", b"lun", "present", b"present"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

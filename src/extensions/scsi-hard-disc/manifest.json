@@ -18,7 +18,17 @@
             "position": 0,
             "default": "0",
             "unique": true,
+            "unique_with": ["lun"],
             "description": "SCSI target ID (0-7)",
+            "min": 0,
+            "max": 7
+        },
+        {
+            "key": "lun",
+            "label": "Logical unit",
+            "type": "integer",
+            "default": "0",
+            "description": "Logical unit at that SCSI ID (0-7): the drive number ADFS gives it, as in *MOUNT 1",
             "min": 0,
             "max": 7
         },

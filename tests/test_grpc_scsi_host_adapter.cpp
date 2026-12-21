@@ -84,11 +84,11 @@ public:
         return status;
     }
 
-    void install_test_device(uint8_t id, bool present = true) {
+    void install_test_device(uint8_t id, bool present = true, uint8_t lun = 0) {
         auto dev = std::make_unique<beebium::ScsiTestDevice>();
         dev->set_present(present);
         dev->set_description("Test device at ID " + std::to_string(id));
-        adapter_->target_registry().install(id, std::move(dev));
+        adapter_->target_registry().install(id, std::move(dev), lun);
         adapter_->target_registry().wire_to_bus(adapter_->bus());
     }
 
@@ -137,6 +137,24 @@ TEST_CASE("ScsiHostAdapterService ListTargets returns installed targets",
 
     REQUIRE(response.targets(1).id() == 3);
     REQUIRE(response.targets(1).present() == false);
+}
+
+TEST_CASE("ScsiHostAdapterService ListTargets lists each logical unit of a target",
+          "[grpc][scsi]") {
+    ScsiGrpcFixture fixture;
+    fixture.install_test_device(0, true, 1);
+    fixture.install_test_device(0, true, 0);
+
+    beebium::ListScsiTargetsRequest request;
+    beebium::ListScsiTargetsResponse response;
+
+    auto status = fixture.invoke("ListTargets", request, &response);
+    REQUIRE(status.ok());
+    REQUIRE(response.targets_size() == 2);
+    CHECK(response.targets(0).id() == 0);
+    CHECK(response.targets(0).lun() == 0);
+    CHECK(response.targets(1).id() == 0);
+    CHECK(response.targets(1).lun() == 1);
 }
 
 TEST_CASE("ScsiHostAdapterService GetBusStatus returns BUS_FREE initially",

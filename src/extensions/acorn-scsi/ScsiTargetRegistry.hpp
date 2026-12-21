@@ -26,65 +26,58 @@ namespace beebium {
 
 class ScsiBus;
 
-// Manages SCSI target slots (IDs 0-7). Owns target lifetime
-// and provides enumeration for gRPC discovery.
+// Holds the logical units of the SCSI targets (IDs 0-7, units 0-7 at each).
+// Owns their lifetime and enumerates them for gRPC discovery.
 class ScsiTargetRegistry {
 public:
     struct TargetInfo {
         uint8_t id;
+        uint8_t lun;
         bool present;
         std::string_view device_type;
         std::string_view description;
     };
 
-    // Install a target at the given SCSI ID. Takes ownership.
-    void install(uint8_t id, std::unique_ptr<ScsiTarget> target) {
-        if (id < scsi::MAX_TARGETS) {
-            targets_[id] = std::move(target);
-        }
+    // Install a unit at the given SCSI ID and logical unit. Takes ownership.
+    void install(uint8_t id, std::unique_ptr<ScsiTarget> target, uint8_t lun = 0) {
+        if (in_range(id, lun)) units_[id][lun] = std::move(target);
     }
 
-    // Remove and return a target.
-    std::unique_ptr<ScsiTarget> remove(uint8_t id) {
-        if (id < scsi::MAX_TARGETS) {
-            return std::move(targets_[id]);
-        }
-        return nullptr;
+    // Remove and return a unit.
+    std::unique_ptr<ScsiTarget> remove(uint8_t id, uint8_t lun = 0) {
+        return in_range(id, lun) ? std::move(units_[id][lun]) : nullptr;
     }
 
-    // Query a target (non-owning).
-    ScsiTarget* target(uint8_t id) const {
-        if (id < scsi::MAX_TARGETS) {
-            return targets_[id].get();
-        }
-        return nullptr;
+    // Query a unit (non-owning).
+    ScsiTarget* target(uint8_t id, uint8_t lun = 0) const {
+        return in_range(id, lun) ? units_[id][lun].get() : nullptr;
     }
 
-    bool has_target(uint8_t id) const {
-        return id < scsi::MAX_TARGETS && targets_[id] != nullptr;
-    }
+    bool has_target(uint8_t id, uint8_t lun = 0) const { return target(id, lun) != nullptr; }
 
-    // Enumerate all targets for gRPC discovery.
+    // Enumerate every installed unit, by target then logical unit.
     std::vector<TargetInfo> enumerate() const {
         std::vector<TargetInfo> infos;
         for (uint8_t id = 0; id < scsi::MAX_TARGETS; ++id) {
-            if (targets_[id]) {
-                infos.push_back({
-                    id,
-                    targets_[id]->is_present(),
-                    targets_[id]->device_type(),
-                    targets_[id]->description()
-                });
+            for (uint8_t lun = 0; lun < scsi::MAX_LUNS; ++lun) {
+                if (const auto& unit = units_[id][lun]) {
+                    infos.push_back({id, lun, unit->is_present(), unit->device_type(),
+                                     unit->description()});
+                }
             }
         }
         return infos;
     }
 
-    // Connect all installed targets to a ScsiBus instance.
+    // Connect all installed units to a ScsiBus instance.
     void wire_to_bus(ScsiBus& bus) const;
 
 private:
-    std::array<std::unique_ptr<ScsiTarget>, scsi::MAX_TARGETS> targets_;
+    static bool in_range(uint8_t id, uint8_t lun) {
+        return id < scsi::MAX_TARGETS && lun < scsi::MAX_LUNS;
+    }
+
+    std::array<std::array<std::unique_ptr<ScsiTarget>, scsi::MAX_LUNS>, scsi::MAX_TARGETS> units_;
 };
 
 }  // namespace beebium

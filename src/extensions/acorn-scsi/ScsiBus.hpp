@@ -61,10 +61,12 @@ constexpr std::string_view scsi_phase_name(ScsiBusPhase phase) {
 // unit-testable with ScsiTestDevice.
 class ScsiBus {
 public:
-    // Register a target at a SCSI ID (0-7). Non-owning pointer.
-    // The caller (ScsiTargetRegistry) owns the target lifetime.
-    void set_target(uint8_t id, ScsiTarget* target);
-    ScsiTarget* target(uint8_t id) const;
+    // Register a logical unit (0-7) of the target at a SCSI ID (0-7).
+    // Non-owning pointer; the caller (ScsiTargetRegistry) owns its lifetime.
+    // Selection is by ID: an ID answers if any of its units is present. Each
+    // command then goes to the unit its CDB names, in byte 1, bits 5-7.
+    void set_target(uint8_t id, ScsiTarget* target, uint8_t lun = 0);
+    ScsiTarget* target(uint8_t id, uint8_t lun = 0) const;
 
     // Register interface (called by the host adapter extension).
     // reg = 0-3 (offsets within the 4-byte register window).
@@ -85,11 +87,12 @@ public:
     void set_event_buffer(ScsiBusEventBuffer* buffer) { event_buffer_ = buffer; }
     void set_event_register_access(bool enabled) { event_register_access_ = enabled; }
 
-    // Activity callback. Fires (lun, true) when a target is successfully
-    // selected and (lun, false) when the bus returns to BusFree. Used by the
-    // host adapter to drive per-LUN activity indicators. The callback runs on
-    // the emulation thread and must not block.
-    using ActivityCallback = std::function<void(uint8_t lun, bool active)>;
+    // Activity callback. Fires (id, lun, true) when a command for a present
+    // unit is complete, naming the unit, and (id, lun, false) when the bus
+    // then returns to BusFree. Used by the host adapter to drive per-unit
+    // activity indicators. The callback runs on the emulation thread and must
+    // not block.
+    using ActivityCallback = std::function<void(uint8_t id, uint8_t lun, bool active)>;
     void set_activity_callback(ActivityCallback cb) {
         activity_callback_ = std::move(cb);
     }
@@ -113,6 +116,9 @@ private:
     // Command processing
     void receive_cdb_byte(uint8_t byte);
     void dispatch_command();
+    bool id_present(uint8_t id) const;
+    ScsiTarget* addressed_unit() const;
+    void answer_for_absent_unit(std::span<const uint8_t> cdb);
 
     // Decode transfer direction and size from a complete CDB.
     struct TransferInfo {
@@ -124,8 +130,13 @@ private:
 
     // Bus state
     ScsiBusPhase phase_ = ScsiBusPhase::BusFree;
-    std::array<ScsiTarget*, scsi::MAX_TARGETS> targets_{};
+    std::array<std::array<ScsiTarget*, scsi::MAX_LUNS>, scsi::MAX_TARGETS> units_{};
     uint8_t selected_id_ = 0xFF;
+    uint8_t selected_lun_ = 0;  // the unit the current command names
+
+    // A unit that is not there reports "unit not ready" to the next REQUEST
+    // SENSE for it, once, as BeebSCSI does.
+    std::array<std::array<bool, scsi::MAX_LUNS>, scsi::MAX_TARGETS> absent_unit_sense_{};
 
     // Selection state
     bool sel_asserted_ = false;
@@ -153,10 +164,12 @@ private:
     ScsiBusEventBuffer* event_buffer_ = nullptr;
     bool event_register_access_ = false;
 
-    // Activity callback. last_active_id_ tracks the most recently selected LUN
-    // so that enter_bus_free() can fire the matching off event.
+    // Activity callback. last_active_id_ and last_active_lun_ record the unit
+    // the callback was last told of, so that enter_bus_free() can fire the
+    // matching off event.
     ActivityCallback activity_callback_;
     uint8_t last_active_id_ = 0xFF;
+    uint8_t last_active_lun_ = 0;
 
     // Event emission helpers
     void emit_phase_change(std::string_view from, std::string_view to);

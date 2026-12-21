@@ -53,21 +53,22 @@ struct ScsiIntegrationFixture {
         registry.shutdown();
     }
 
-    void install_test_device(uint8_t id) {
+    void install_test_device(uint8_t id, uint8_t lun = 0) {
         auto dev = std::make_unique<ScsiTestDevice>();
         dev->set_present(true);
-        adapter->target_registry().install(id, std::move(dev));
+        adapter->target_registry().install(id, std::move(dev), lun);
         adapter->target_registry().wire_to_bus(adapter->bus());
     }
 
     // Drive a complete TEST UNIT READY transaction on the given target ID
-    // through the memory map. The bus fires its activity callback on/off
-    // around this transaction.
-    void run_test_unit_ready(uint8_t target_id) {
+    // and logical unit through the memory map. The bus fires its activity
+    // callback on/off around this transaction.
+    void run_test_unit_ready(uint8_t target_id, uint8_t lun = 0) {
         hw.write(0xFC40, static_cast<uint8_t>(1 << target_id));
         hw.write(0xFC42, 0x00);
         hw.write(0xFC40, OP_TEST_UNIT_READY);
-        for (int i = 0; i < 5; ++i) hw.write(0xFC40, 0x00);
+        hw.write(0xFC40, static_cast<uint8_t>(lun << 5));
+        for (int i = 0; i < 4; ++i) hw.write(0xFC40, 0x00);
         hw.read(0xFC40);  // status
         hw.read(0xFC40);  // message
     }
@@ -177,14 +178,14 @@ TEST_CASE("AcornScsiHostAdapter READ(6) through memory map",
 }
 
 // ---------------------------------------------------------------------------
-// Per-LUN activity indicators
+// Activity indicators, one per logical unit
 // ---------------------------------------------------------------------------
 
 TEST_CASE("AcornScsiHostAdapter register_target_indicator registers the indicator",
           "[scsi][integration][indicators]") {
     ScsiIntegrationFixture f;
     f.adapter->register_target_indicator(
-        0, "hdd-0-activity-led",
+        0, 0, "hdd-0-activity-led",
         {{"label", "HDD 0"}, {"color", "rgb(255,191,0)"}, {"shape", "rectangular"}});
 
     auto names = f.hw.indicators.names();
@@ -196,15 +197,15 @@ TEST_CASE("AcornScsiHostAdapter register_target_indicator registers the indicato
     REQUIRE(meta["shape"] == "rectangular");
 }
 
-TEST_CASE("AcornScsiHostAdapter SCSI activity drives the registered LUN indicator",
+TEST_CASE("AcornScsiHostAdapter SCSI activity drives the registered unit's indicator",
           "[scsi][integration][indicators]") {
     ScsiIntegrationFixture f;
     f.install_test_device(0);
-    f.adapter->register_target_indicator(0, "hdd-0-activity-led", {});
+    f.adapter->register_target_indicator(0, 0, "hdd-0-activity-led", {});
 
     f.run_test_unit_ready(0);
 
-    // The bus fired (lun=0, true) and (lun=0, false) around the transaction.
+    // The bus fired (0, 0, true) and (0, 0, false) around the transaction.
     // The RetriggerableMonostable filter holds the LED on for the configured
     // pulse width regardless of the off event, so immediately after the
     // transaction the published value should be 255.
@@ -219,10 +220,10 @@ TEST_CASE("AcornScsiHostAdapter SCSI activity drives the registered LUN indicato
     REQUIRE(f.hw.indicators.get("hdd-0-activity-led") == 0);
 }
 
-TEST_CASE("AcornScsiHostAdapter activity for unregistered LUN is silently dropped",
+TEST_CASE("AcornScsiHostAdapter activity for an unregistered unit is silently dropped",
           "[scsi][integration][indicators]") {
     ScsiIntegrationFixture f;
-    f.install_test_device(2);  // present at LUN 2, but no indicator registered
+    f.install_test_device(2);  // present at ID 2, but no indicator registered
 
     f.run_test_unit_ready(2);  // must not crash
 
@@ -235,17 +236,33 @@ TEST_CASE("AcornScsiHostAdapter activity for unregistered LUN is silently droppe
     REQUIRE_FALSE(any_hdd);
 }
 
-TEST_CASE("AcornScsiHostAdapter activity does not bleed across LUNs",
+TEST_CASE("AcornScsiHostAdapter activity does not bleed across targets",
           "[scsi][integration][indicators]") {
     ScsiIntegrationFixture f;
     f.install_test_device(0);
     f.install_test_device(3);
-    f.adapter->register_target_indicator(0, "hdd-0-activity-led", {});
-    f.adapter->register_target_indicator(3, "hdd-3-activity-led", {});
+    f.adapter->register_target_indicator(0, 0, "hdd-0-activity-led", {});
+    f.adapter->register_target_indicator(3, 0, "hdd-0-id-3-activity-led", {});
 
     f.run_test_unit_ready(0);
 
     f.hw.indicators.process_pending();
     REQUIRE(f.hw.indicators.get("hdd-0-activity-led") == 255);
-    REQUIRE(f.hw.indicators.get("hdd-3-activity-led") == 0);
+    REQUIRE(f.hw.indicators.get("hdd-0-id-3-activity-led") == 0);
+}
+
+TEST_CASE("AcornScsiHostAdapter activity lights the logical unit the command names",
+          "[scsi][integration][indicators]") {
+    // ADFS's drives 0 and 1 are units 0 and 1 of target 0 (#366).
+    ScsiIntegrationFixture f;
+    f.install_test_device(0, 0);
+    f.install_test_device(0, 1);
+    f.adapter->register_target_indicator(0, 0, "hdd-0-activity-led", {});
+    f.adapter->register_target_indicator(0, 1, "hdd-1-activity-led", {});
+
+    f.run_test_unit_ready(0, 1);
+
+    f.hw.indicators.process_pending();
+    REQUIRE(f.hw.indicators.get("hdd-1-activity-led") == 255);
+    REQUIRE(f.hw.indicators.get("hdd-0-activity-led") == 0);
 }

@@ -17,7 +17,9 @@ namespace beebium {
 
 void ScsiTargetRegistry::wire_to_bus(ScsiBus& bus) const {
     for (uint8_t id = 0; id < scsi::MAX_TARGETS; ++id) {
-        bus.set_target(id, targets_[id].get());
+        for (uint8_t lun = 0; lun < scsi::MAX_LUNS; ++lun) {
+            bus.set_target(id, units_[id][lun].get(), lun);
+        }
     }
 }
 

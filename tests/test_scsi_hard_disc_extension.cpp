@@ -105,12 +105,12 @@ TEST_CASE("ScsiHardDiscExtension publishes exactly one FIXED hard-disc device",
     // the row back to the Peripherals tree node.
     REQUIRE(dev.id == "scsi-hard-disc");
     // Storage-context name uses the "Hard Disc Drive N" convention --
-    // device-class naming for the Storage sidebar -- with N == SCSI
-    // ID. Distinct from the extension's own label "Hard Disc (SCSI
+    // device-class naming for the Storage sidebar -- with N the drive
+    // number ADFS uses, the logical unit. Distinct from the extension's own label "Hard Disc (SCSI
     // ID 0)", which the Peripherals sidebar shows.
     REQUIRE(dev.name == "Hard Disc Drive 0");
     // Activity LED name matches the existing IndicatorService convention
-    // (AcornScsiHostAdapter registers hdd-{N}-activity-led per LUN).
+    // (the extension registers hdd-{N}-activity-led for its unit).
     REQUIRE(dev.activity_indicator_name == "hdd-0-activity-led");
 }
 
@@ -118,7 +118,8 @@ TEST_CASE("ScsiHardDiscExtension storage device id matches the SCSI ID suffix",
           "[scsi][hard-disc][extension][storage]") {
     auto ext = ScsiHardDiscExtension::create();
     ext->set_config({{"id", "scsi-hard-disc-1"},
-                     {"scsi-id", "1"},
+                     {"scsi-id", "0"},
+                     {"lun", "1"},
                      {"image", "/tmp/two.dat"}});
 
     auto devices = ext->storage()->devices();
@@ -128,19 +129,33 @@ TEST_CASE("ScsiHardDiscExtension storage device id matches the SCSI ID suffix",
     REQUIRE(devices[0].name == "Hard Disc Drive 1");
 }
 
-TEST_CASE("ScsiHardDiscExtension drive number stays the SCSI ID, not a positional index",
+TEST_CASE("ScsiHardDiscExtension drive number is the logical unit, as ADFS numbers it",
           "[scsi][hard-disc][extension][storage]") {
-    // Independence check: a single HDD configured at SCSI ID 2
-    // (with no drives at 0 or 1) still names itself "Hard Disc
-    // Drive 2", not "Hard Disc Drive 0". The drive number is the
-    // bus address, not a positional ordinal.
+    // ADFS's drive 1 is logical unit 1 of target 0 (*MOUNT 1, #366).
+    auto ext = ScsiHardDiscExtension::create();
+    ext->set_config({{"id", "scsi-hard-disc"},
+                     {"scsi-id", "0"},
+                     {"lun", "1"},
+                     {"image", "/tmp/two.dat"}});
+    auto devices = ext->storage()->devices();
+    REQUIRE(devices[0].name == "Hard Disc Drive 1");
+    REQUIRE(devices[0].activity_indicator_name == "hdd-1-activity-led");
+    REQUIRE(ext->default_label() == "Hard Disc (SCSI ID 0, LUN 1)");
+}
+
+TEST_CASE("ScsiHardDiscExtension names a target other than 0 beside the drive number",
+          "[scsi][hard-disc][extension][storage]") {
+    // A disc at SCSI ID 2 is not one of ADFS's drives; its name says where
+    // it is, and its indicator id differs from that of logical unit 2 of
+    // target 0.
     auto ext = ScsiHardDiscExtension::create();
     ext->set_config({{"id", "scsi-hard-disc"},
                      {"scsi-id", "2"},
                      {"image", "/tmp/two.dat"}});
     auto devices = ext->storage()->devices();
-    REQUIRE(devices[0].name == "Hard Disc Drive 2");
-    REQUIRE(devices[0].activity_indicator_name == "hdd-2-activity-led");
+    REQUIRE(devices[0].name == "Hard Disc Drive 0 (SCSI ID 2)");
+    REQUIRE(devices[0].activity_indicator_name == "hdd-0-id-2-activity-led");
+    REQUIRE(ext->default_label() == "Hard Disc (SCSI ID 2)");
 }
 
 TEST_CASE("ScsiHardDiscExtension publishes empty path when no image configured",

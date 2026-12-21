@@ -84,6 +84,11 @@ constexpr uint16_t ACORN_BLOCK_SIZE = 256;
 // Maximum SCSI targets on one bus
 constexpr int MAX_TARGETS = 8;
 
+// Logical units a target can hold. A CDB names its unit in byte 1, bits 5-7,
+// and a CHECK CONDITION status carries it in the same bits (#366).
+constexpr int MAX_LUNS = 8;
+constexpr uint8_t lun_of(uint8_t cdb_byte_1) { return static_cast<uint8_t>(cdb_byte_1 >> 5); }
+
 // CDB length by opcode group
 constexpr size_t cdb_length_for_opcode(uint8_t opcode) {
     uint8_t group = (opcode >> 5) & 0x07;

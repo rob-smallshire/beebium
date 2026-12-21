@@ -36,7 +36,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x17scsi_host_adapter.proto\x12\x07\x62\x65\x65\x62ium\"\x18\n\x16ListScsiTargetsRequest\"C\n\x17ListScsiTargetsResponse\x12(\n\x07targets\x18\x01 \x03(\x0b\x32\x17.beebium.ScsiTargetInfo\"W\n\x0eScsiTargetInfo\x12\n\n\x02id\x18\x01 \x01(\r\x12\x0f\n\x07present\x18\x02 \x01(\x08\x12\x13\n\x0b\x64\x65vice_type\x18\x03 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x04 \x01(\t\"\x19\n\x17GetScsiBusStatusRequest\"p\n\x18GetScsiBusStatusResponse\x12\r\n\x05phase\x18\x01 \x01(\t\x12\x17\n\x0fselected_target\x18\x02 \x01(\r\x12\x17\n\x0fstatus_register\x18\x03 \x01(\r\x12\x13\n\x0birq_pending\x18\x04 \x01(\x08\"<\n\x19WatchScsiBusEventsRequest\x12\x1f\n\x17include_register_access\x18\x01 \x01(\x08\"\xcd\x02\n\x0cScsiBusEvent\x12\x13\n\x0b\x63ycle_count\x18\x01 \x01(\x04\x12\x31\n\x0cphase_change\x18\x02 \x01(\x0b\x32\x19.beebium.PhaseChangeEventH\x00\x12(\n\x07\x63ommand\x18\x03 \x01(\x0b\x32\x15.beebium.CommandEventH\x00\x12\x33\n\rdata_transfer\x18\x04 \x01(\x0b\x32\x1a.beebium.DataTransferEventH\x00\x12&\n\x06status\x18\x05 \x01(\x0b\x32\x14.beebium.StatusEventH\x00\x12\x37\n\x0fregister_access\x18\x06 \x01(\x0b\x32\x1c.beebium.RegisterAccessEventH\x00\x12,\n\tselection\x18\x07 \x01(\x0b\x32\x17.beebium.SelectionEventH\x00\x42\x07\n\x05\x65vent\"8\n\x10PhaseChangeEvent\x12\x12\n\nfrom_phase\x18\x01 \x01(\t\x12\x10\n\x08to_phase\x18\x02 \x01(\t\"u\n\x0c\x43ommandEvent\x12\x11\n\ttarget_id\x18\x01 \x01(\r\x12\x0e\n\x06opcode\x18\x02 \x01(\r\x12\x13\n\x0bopcode_name\x18\x03 \x01(\t\x12\x0b\n\x03\x63\x64\x62\x18\x04 \x01(\x0c\x12\x0b\n\x03lba\x18\x05 \x01(\r\x12\x13\n\x0b\x62lock_count\x18\x06 \x01(\r\"k\n\x11\x44\x61taTransferEvent\x12\x11\n\tdirection\x18\x01 \x01(\t\x12\x16\n\x0e\x62ytes_expected\x18\x02 \x01(\r\x12\x19\n\x11\x62ytes_transferred\x18\x03 \x01(\r\x12\x10\n\x08\x63omplete\x18\x04 \x01(\x08\"`\n\x0bStatusEvent\x12\x11\n\ttarget_id\x18\x01 \x01(\r\x12\x13\n\x0bstatus_byte\x18\x02 \x01(\r\x12\x13\n\x0bstatus_name\x18\x03 \x01(\t\x12\x14\n\x0cmessage_byte\x18\x04 \x01(\r\"4\n\x0eSelectionEvent\x12\x11\n\ttarget_id\x18\x01 \x01(\r\x12\x0f\n\x07success\x18\x02 \x01(\x08\"u\n\x13RegisterAccessEvent\x12\x11\n\toperation\x18\x01 \x01(\t\x12\x16\n\x0eregister_index\x18\x02 \x01(\r\x12\x15\n\rregister_name\x18\x03 \x01(\t\x12\r\n\x05value\x18\x04 \x01(\r\x12\r\n\x05phase\x18\x05 \x01(\t2\x8e\x02\n\x16ScsiHostAdapterService\x12P\n\x0bListTargets\x12\x1f.beebium.ListScsiTargetsRequest\x1a .beebium.ListScsiTargetsResponse\x12S\n\x0cGetBusStatus\x12 .beebium.GetScsiBusStatusRequest\x1a!.beebium.GetScsiBusStatusResponse\x12M\n\x0eWatchBusEvents\x12\".beebium.WatchScsiBusEventsRequest\x1a\x15.beebium.ScsiBusEvent0\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x17scsi_host_adapter.proto\x12\x07\x62\x65\x65\x62ium\"\x18\n\x16ListScsiTargetsRequest\"C\n\x17ListScsiTargetsResponse\x12(\n\x07targets\x18\x01 \x03(\x0b\x32\x17.beebium.ScsiTargetInfo\"d\n\x0eScsiTargetInfo\x12\n\n\x02id\x18\x01 \x01(\r\x12\x0b\n\x03lun\x18\x05 \x01(\r\x12\x0f\n\x07present\x18\x02 \x01(\x08\x12\x13\n\x0b\x64\x65vice_type\x18\x03 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x04 \x01(\t\"\x19\n\x17GetScsiBusStatusRequest\"p\n\x18GetScsiBusStatusResponse\x12\r\n\x05phase\x18\x01 \x01(\t\x12\x17\n\x0fselected_target\x18\x02 \x01(\r\x12\x17\n\x0fstatus_register\x18\x03 \x01(\r\x12\x13\n\x0birq_pending\x18\x04 \x01(\x08\"<\n\x19WatchScsiBusEventsRequest\x12\x1f\n\x17include_register_access\x18\x01 \x01(\x08\"\xcd\x02\n\x0cScsiBusEvent\x12\x13\n\x0b\x63ycle_count\x18\x01 \x01(\x04\x12\x31\n\x0cphase_change\x18\x02 \x01(\x0b\x32\x19.beebium.PhaseChangeEventH\x00\x12(\n\x07\x63ommand\x18\x03 \x01(\x0b\x32\x15.beebium.CommandEventH\x00\x12\x33\n\rdata_transfer\x18\x04 \x01(\x0b\x32\x1a.beebium.DataTransferEventH\x00\x12&\n\x06status\x18\x05 \x01(\x0b\x32\x14.beebium.StatusEventH\x00\x12\x37\n\x0fregister_access\x18\x06 \x01(\x0b\x32\x1c.beebium.RegisterAccessEventH\x00\x12,\n\tselection\x18\x07 \x01(\x0b\x32\x17.beebium.SelectionEventH\x00\x42\x07\n\x05\x65vent\"8\n\x10PhaseChangeEvent\x12\x12\n\nfrom_phase\x18\x01 \x01(\t\x12\x10\n\x08to_phase\x18\x02 \x01(\t\"u\n\x0c\x43ommandEvent\x12\x11\n\ttarget_id\x18\x01 \x01(\r\x12\x0e\n\x06opcode\x18\x02 \x01(\r\x12\x13\n\x0bopcode_name\x18\x03 \x01(\t\x12\x0b\n\x03\x63\x64\x62\x18\x04 \x01(\x0c\x12\x0b\n\x03lba\x18\x05 \x01(\r\x12\x13\n\x0b\x62lock_count\x18\x06 \x01(\r\"k\n\x11\x44\x61taTransferEvent\x12\x11\n\tdirection\x18\x01 \x01(\t\x12\x16\n\x0e\x62ytes_expected\x18\x02 \x01(\r\x12\x19\n\x11\x62ytes_transferred\x18\x03 \x01(\r\x12\x10\n\x08\x63omplete\x18\x04 \x01(\x08\"`\n\x0bStatusEvent\x12\x11\n\ttarget_id\x18\x01 \x01(\r\x12\x13\n\x0bstatus_byte\x18\x02 \x01(\r\x12\x13\n\x0bstatus_name\x18\x03 \x01(\t\x12\x14\n\x0cmessage_byte\x18\x04 \x01(\r\"4\n\x0eSelectionEvent\x12\x11\n\ttarget_id\x18\x01 \x01(\r\x12\x0f\n\x07success\x18\x02 \x01(\x08\"u\n\x13RegisterAccessEvent\x12\x11\n\toperation\x18\x01 \x01(\t\x12\x16\n\x0eregister_index\x18\x02 \x01(\r\x12\x15\n\rregister_name\x18\x03 \x01(\t\x12\r\n\x05value\x18\x04 \x01(\r\x12\r\n\x05phase\x18\x05 \x01(\t2\x8e\x02\n\x16ScsiHostAdapterService\x12P\n\x0bListTargets\x12\x1f.beebium.ListScsiTargetsRequest\x1a .beebium.ListScsiTargetsResponse\x12S\n\x0cGetBusStatus\x12 .beebium.GetScsiBusStatusRequest\x1a!.beebium.GetScsiBusStatusResponse\x12M\n\x0eWatchBusEvents\x12\".beebium.WatchScsiBusEventsRequest\x1a\x15.beebium.ScsiBusEvent0\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -48,27 +48,27 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_LISTSCSITARGETSRESPONSE']._serialized_start=62
   _globals['_LISTSCSITARGETSRESPONSE']._serialized_end=129
   _globals['_SCSITARGETINFO']._serialized_start=131
-  _globals['_SCSITARGETINFO']._serialized_end=218
-  _globals['_GETSCSIBUSSTATUSREQUEST']._serialized_start=220
-  _globals['_GETSCSIBUSSTATUSREQUEST']._serialized_end=245
-  _globals['_GETSCSIBUSSTATUSRESPONSE']._serialized_start=247
-  _globals['_GETSCSIBUSSTATUSRESPONSE']._serialized_end=359
-  _globals['_WATCHSCSIBUSEVENTSREQUEST']._serialized_start=361
-  _globals['_WATCHSCSIBUSEVENTSREQUEST']._serialized_end=421
-  _globals['_SCSIBUSEVENT']._serialized_start=424
-  _globals['_SCSIBUSEVENT']._serialized_end=757
-  _globals['_PHASECHANGEEVENT']._serialized_start=759
-  _globals['_PHASECHANGEEVENT']._serialized_end=815
-  _globals['_COMMANDEVENT']._serialized_start=817
-  _globals['_COMMANDEVENT']._serialized_end=934
-  _globals['_DATATRANSFEREVENT']._serialized_start=936
-  _globals['_DATATRANSFEREVENT']._serialized_end=1043
-  _globals['_STATUSEVENT']._serialized_start=1045
-  _globals['_STATUSEVENT']._serialized_end=1141
-  _globals['_SELECTIONEVENT']._serialized_start=1143
-  _globals['_SELECTIONEVENT']._serialized_end=1195
-  _globals['_REGISTERACCESSEVENT']._serialized_start=1197
-  _globals['_REGISTERACCESSEVENT']._serialized_end=1314
-  _globals['_SCSIHOSTADAPTERSERVICE']._serialized_start=1317
-  _globals['_SCSIHOSTADAPTERSERVICE']._serialized_end=1587
+  _globals['_SCSITARGETINFO']._serialized_end=231
+  _globals['_GETSCSIBUSSTATUSREQUEST']._serialized_start=233
+  _globals['_GETSCSIBUSSTATUSREQUEST']._serialized_end=258
+  _globals['_GETSCSIBUSSTATUSRESPONSE']._serialized_start=260
+  _globals['_GETSCSIBUSSTATUSRESPONSE']._serialized_end=372
+  _globals['_WATCHSCSIBUSEVENTSREQUEST']._serialized_start=374
+  _globals['_WATCHSCSIBUSEVENTSREQUEST']._serialized_end=434
+  _globals['_SCSIBUSEVENT']._serialized_start=437
+  _globals['_SCSIBUSEVENT']._serialized_end=770
+  _globals['_PHASECHANGEEVENT']._serialized_start=772
+  _globals['_PHASECHANGEEVENT']._serialized_end=828
+  _globals['_COMMANDEVENT']._serialized_start=830
+  _globals['_COMMANDEVENT']._serialized_end=947
+  _globals['_DATATRANSFEREVENT']._serialized_start=949
+  _globals['_DATATRANSFEREVENT']._serialized_end=1056
+  _globals['_STATUSEVENT']._serialized_start=1058
+  _globals['_STATUSEVENT']._serialized_end=1154
+  _globals['_SELECTIONEVENT']._serialized_start=1156
+  _globals['_SELECTIONEVENT']._serialized_end=1208
+  _globals['_REGISTERACCESSEVENT']._serialized_start=1210
+  _globals['_REGISTERACCESSEVENT']._serialized_end=1327
+  _globals['_SCSIHOSTADAPTERSERVICE']._serialized_start=1330
+  _globals['_SCSIHOSTADAPTERSERVICE']._serialized_end=1600
 # @@protoc_insertion_point(module_scope)

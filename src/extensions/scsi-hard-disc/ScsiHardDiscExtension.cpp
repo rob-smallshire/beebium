@@ -37,9 +37,38 @@ std::unique_ptr<ScsiHardDiscExtension> ScsiHardDiscExtension::create() {
     return ext;
 }
 
+namespace {
+
+// The drive as ADFS names it: its logical unit is the drive number (*MOUNT 1
+// is logical unit 1 of target 0). A target other than 0 is added, since ADFS
+// itself only reaches target 0.
+std::string drive_number(std::string_view scsi_id, std::string_view lun) {
+    std::string name(lun);
+    if (scsi_id != "0") name += " (SCSI ID " + std::string(scsi_id) + ")";
+    return name;
+}
+
+std::string indicator_name_for(std::string_view scsi_id, std::string_view lun) {
+    std::string name = "hdd-" + std::string(lun);
+    if (scsi_id != "0") name += "-id-" + std::string(scsi_id);
+    return name + "-activity-led";
+}
+
+std::string indicator_label_for(std::string_view scsi_id, std::string_view lun) {
+    std::string label = "HDD " + std::string(lun);
+    if (scsi_id != "0") label += " (ID " + std::string(scsi_id) + ")";
+    return label;
+}
+
+}  // namespace
+
 std::string ScsiHardDiscExtension::default_label() const {
+    // The Peripherals tree shows the bus address; the logical unit is added
+    // when it is not 0.
     if (auto scsi_id = config_value("scsi-id")) {
-        return "Hard Disc (SCSI ID " + std::string(*scsi_id) + ")";
+        std::string label = "Hard Disc (SCSI ID " + std::string(*scsi_id);
+        if (auto lun = config_value("lun"); lun && *lun != "0") label += ", LUN " + std::string(*lun);
+        return label + ")";
     }
     return Extension::default_label();
 }
@@ -61,16 +90,14 @@ std::vector<StorageDeviceInfo> ScsiHardDiscExtension::devices() const {
     }
 
     if (auto scsi_id = config_value("scsi-id")) {
-        // Storage-context name: "Hard Disc Drive N" with N == SCSI
-        // ID. SCSI ID is the stable, user-meaningful drive number
-        // here -- the same number that appears in the status bar
-        // ("HDD N") and on the activity indicator.
-        dev.name = "Hard Disc Drive " + std::string(*scsi_id);
-        // Matches AcornScsiHostAdapter::register_target_indicator's
-        // naming convention so the macOS frontend (and the existing
-        // StatusBarView) subscribe to the same IndicatorService entry.
-        dev.activity_indicator_name =
-            "hdd-" + std::string(*scsi_id) + "-activity-led";
+        // Storage-context name: "Hard Disc Drive N", with N the drive
+        // number ADFS uses, the logical unit, and the SCSI ID added when
+        // it is not 0. The same number appears in the status bar ("HDD N")
+        // and in the activity indicator's name, which init() registers, so
+        // the clients subscribe to the same IndicatorService entry.
+        const auto lun = config_value("lun").value_or("0");
+        dev.name = "Hard Disc Drive " + drive_number(*scsi_id, lun);
+        dev.activity_indicator_name = indicator_name_for(*scsi_id, lun);
     } else {
         // No SCSI ID configured: still publish the device, fall back
         // to the extension's general label rather than fabricate a
@@ -112,6 +139,12 @@ void ScsiHardDiscExtension::init(ExtensionContext& ctx) {
         target_id = scsi_id_;
     }
 
+    // Read the logical unit from config (default 0)
+    uint8_t lun = 0;
+    if (auto lun_str = config_value("lun")) {
+        lun = static_cast<uint8_t>(std::stoi(std::string(*lun_str)));
+    }
+
     // Read image filepath from config
     std::filesystem::path image_path;
     auto image_str = config_value("image");
@@ -135,19 +168,23 @@ void ScsiHardDiscExtension::init(ExtensionContext& ctx) {
         write_protected_ = image->is_write_protected();
         disc_ = std::make_unique<ScsiHardDisc>(std::move(image));
         target_ = disc_.get();
-        scsi_adapter->target_registry().install(target_id, std::move(disc_));
+        scsi_adapter->target_registry().install(target_id, std::move(disc_), lun);
         scsi_adapter->target_registry().wire_to_bus(scsi_adapter->bus());
 
-        // Register a per-LUN activity indicator with the adapter, which owns
-        // the filter policy. The indicator is named for the SCSI ID, matching
-        // the floppy convention (floppy-N-activity-led -> hdd-N-activity-led).
+        // Register this unit's activity indicator with the adapter, which
+        // owns the filter policy. The indicator is named for the drive
+        // number, matching the floppy convention (floppy-N-activity-led ->
+        // hdd-N-activity-led), with the SCSI ID added when it is not 0.
         // Skipped silently when the machine has no Indicators registry, so
         // tests that don't care about LEDs work unchanged.
         if (ctx.has_indicators()) {
-            std::string indicator_name = "hdd-" + std::to_string(target_id) + "-activity-led";
-            std::string label = "HDD " + std::to_string(target_id);
+            const std::string id_text = std::to_string(target_id);
+            const std::string lun_text = std::to_string(lun);
+            std::string indicator_name = indicator_name_for(id_text, lun_text);
+            std::string label = indicator_label_for(id_text, lun_text);
             scsi_adapter->register_target_indicator(
                 target_id,
+                lun,
                 std::move(indicator_name),
                 {{"label", std::move(label)},
                  {"color", "600nm"},        // orange HDD activity LED

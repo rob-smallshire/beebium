@@ -49,6 +49,7 @@ public:
             for (const auto& info : adapter_.target_registry().enumerate()) {
                 auto* target = resp.add_targets();
                 target->set_id(info.id);
+                target->set_lun(info.lun);
                 target->set_present(info.present);
                 target->set_device_type(std::string(info.device_type));
                 target->set_description(std::string(info.description));
