@@ -32,6 +32,26 @@ enum BlankDiscNaming {
     }
 }
 
+/// Which indicator a floppy drive row follows, as a pure rule so the per-drive
+/// binding is tested without a view. Each drive has its own activity LED in the
+/// indicator stream ("floppy-0-activity-led", "floppy-1-activity-led", matching
+/// the server), so a drive's row lights only for that drive. This replaces a
+/// binding to the shared motor line, which is on for both drives during any
+/// access and so lit both rows (#370). The status bar, which reflects the same
+/// per-name stream, was already right.
+enum FloppyActivityIndicator {
+    /// The indicator-stream name for a drive's own activity LED.
+    static func name(forDrive drive: Int) -> String {
+        "floppy-\(drive)-activity-led"
+    }
+
+    /// Whether a drive's own activity LED is lit (any non-zero brightness) in
+    /// the indicator values. A drive-0 access lights drive 0's LED, not drive 1's.
+    static func isActive(drive: Int, indicatorValues: [String: UInt32]) -> Bool {
+        (indicatorValues[name(forDrive: drive)] ?? 0) > 0
+    }
+}
+
 /// Storage mode view: floppy drives at the top (powered by DiscClient
 /// as before), then a section per media type for storage devices
 /// published by peripheral extensions (hard discs today; RAM discs,
@@ -160,6 +180,7 @@ struct StorageModeView: View {
                 DriveRowView(
                     drive: drive,
                     discClient: discClient,
+                    indicatorClient: indicatorClient,
                     isServerLocal: isServerLocal
                 )
                 if index < discClient.drives.count - 1 {
@@ -280,6 +301,7 @@ extension Beebium_DriveStatus {
 private struct DriveRowView: View {
     let drive: Beebium_DriveStatus
     @ObservedObject var discClient: DiscClient
+    @ObservedObject var indicatorClient: IndicatorClient
     /// The shared recent-discs list, behind the Browse icon's menu and fed by
     /// every successful insert this row makes.
     @ObservedObject private var recentDiscs = RecentDiscsManager.shared
@@ -314,6 +336,14 @@ private struct DriveRowView: View {
         drive.state == .loaded
     }
 
+    /// Lit from this drive's own activity LED in the indicator stream, so a
+    /// drive-0 access does not light drive 1's row (#370). The status bar shows
+    /// the same per-name stream.
+    private var isActive: Bool {
+        FloppyActivityIndicator.isActive(
+            drive: Int(drive.drive), indicatorValues: indicatorClient.values)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Drive header
@@ -321,11 +351,11 @@ private struct DriveRowView: View {
                 Text("Floppy Disc Drive \(drive.drive)")
                     .font(.headline)
                 Spacer()
-                if drive.motorOn {
+                if isActive {
                     Image(systemName: "circle.fill")
                         .font(.system(size: 6))
                         .foregroundColor(.green)
-                        .help("Motor running")
+                        .help("Disc activity")
                 }
             }
 
