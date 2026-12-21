@@ -81,14 +81,29 @@ final class ScsiDiscEditorTests: XCTestCase {
         let names = (draft.extensions ?? []).map(\.name)
         XCTAssertEqual(names.sorted(), ["acorn-scsi", "scsi-hard-disc"])
         XCTAssertEqual(e.discs(in: draft).map(\.scsiId), [0])
+        XCTAssertEqual(e.discs(in: draft).map(\.lun), [0])
     }
 
-    func testAddingSecondDiscKeepsOneAdapterAndPicksNextId() {
+    func testAddingSecondDiscKeepsOneAdapterAndPicksNextLun() {
+        // #366: a second ADFS drive is lun 1 of SCSI ID 0, not a second target
+        // (ADFS reaches units 0-3 of ID 0 only), so both discs stay at ID 0.
         let e = editor()
         var draft = e.draft(addingDiscTo: MachineDraft(model: "model-b"))
         draft = e.draft(addingDiscTo: draft)
         XCTAssertEqual(e.adapterIndices(in: draft).count, 1)
-        XCTAssertEqual(e.discs(in: draft).map(\.scsiId), [0, 1])
+        XCTAssertEqual(e.discs(in: draft).map(\.scsiId), [0, 0])
+        XCTAssertEqual(e.discs(in: draft).map(\.lun), [0, 1])
+    }
+
+    func testAddingSecondDiscWritesScsiIdAndLunConfig() {
+        let e = editor()
+        var draft = e.draft(addingDiscTo: MachineDraft(model: "model-b"))
+        draft = e.draft(addingDiscTo: draft)
+        // The second disc's written config is the (ID, unit) pair, lun explicit.
+        let second = (draft.extensions ?? []).last
+        XCTAssertEqual(second?.name, "scsi-hard-disc")
+        XCTAssertEqual(second?.configInt("scsi-id"), 0)
+        XCTAssertEqual(second?.configInt("lun"), 1)
     }
 
     func testRemovingLastDiscRemovesAdapter() {
@@ -109,14 +124,42 @@ final class ScsiDiscEditorTests: XCTestCase {
         XCTAssertEqual(e.adapterIndices(in: draft).count, 1)
     }
 
-    func testNextFreeScsiIdSkipsUsed() {
+    func testNextFreeUnitSkipsUsedLunsOnId0() {
+        // New discs land at SCSI ID 0 on the lowest free logical unit there;
+        // units on other IDs do not affect the choice.
         let e = editor()
         let draft = MachineDraft(model: "model-b", extensions: [
             Ext(name: "acorn-scsi"),
-            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(0)]),
-            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(2)]),
+            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(0), "lun": .int(0)]),
+            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(0), "lun": .int(2)]),
+            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(1), "lun": .int(0)]),
         ])
-        XCTAssertEqual(e.nextFreeScsiId(in: draft), 1)
+        let unit = e.nextFreeUnit(in: draft)
+        XCTAssertEqual(unit.scsiId, 0)
+        XCTAssertEqual(unit.lun, 1)
+    }
+
+    func testSettingLunWritesConfig() {
+        let e = editor()
+        var draft = e.draft(addingDiscTo: MachineDraft(model: "model-b"))
+        let disc = e.discs(in: draft)[0]
+        draft = e.draft(settingLun: 3, forDiscAt: disc.instanceIndex, in: draft)
+        XCTAssertEqual(e.discs(in: draft)[0].lun, 3)
+        // scsi-id is untouched.
+        XCTAssertEqual(e.discs(in: draft)[0].scsiId, 0)
+    }
+
+    func testDiscsSortByScsiIdThenLun() {
+        let e = editor()
+        let draft = MachineDraft(model: "model-b", extensions: [
+            Ext(name: "acorn-scsi"),
+            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(1), "lun": .int(0)]),
+            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(0), "lun": .int(1)]),
+            Ext(name: "scsi-hard-disc", config: ["scsi-id": .int(0), "lun": .int(0)]),
+        ])
+        let order = e.discs(in: draft).map { ($0.scsiId, $0.lun) }
+        XCTAssertEqual(order.map(\.0), [0, 0, 1])
+        XCTAssertEqual(order.map(\.1), [0, 1, 0])
     }
 
     // MARK: - Image edits

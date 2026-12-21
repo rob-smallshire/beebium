@@ -13,6 +13,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// A disc's address on its adapter: the (SCSI ID, logical unit) pair the schema
+/// declares unique together, so the view can flag a clashing pair instantly.
+private struct ScsiUnit: Hashable {
+    let scsiId: Int
+    let lun: Int
+}
+
 /// The "Hard discs" group of the Storage section: the SCSI hard discs attached
 /// to the machine, as a projection over the draft's extension instances.
 ///
@@ -29,11 +36,13 @@ struct HardDiscsSectionView: View {
     private var discs: [ScsiDiscEditor.Disc] { editor.discs(in: draft) }
     private var adapters: [ScsiDiscEditor.Adapter] { editor.adapters(in: draft) }
 
-    /// SCSI IDs used by more than one disc, so rows can flag a clash instantly
-    /// (ahead of the debounced server validation).
-    private var duplicateIds: Set<Int> {
-        var counts: [Int: Int] = [:]
-        for disc in discs { counts[disc.scsiId, default: 0] += 1 }
+    /// The (SCSI ID, logical unit) pairs used by more than one disc, so rows can
+    /// flag a clash instantly (ahead of the debounced server validation). The
+    /// pair is what the schema declares unique on the adapter, so two discs may
+    /// share a SCSI ID as long as their logical units differ.
+    private var duplicatePairs: Set<ScsiUnit> {
+        var counts: [ScsiUnit: Int] = [:]
+        for disc in discs { counts[ScsiUnit(scsiId: disc.scsiId, lun: disc.lun), default: 0] += 1 }
         return Set(counts.filter { $0.value > 1 }.keys)
     }
 
@@ -89,10 +98,11 @@ struct HardDiscsSectionView: View {
                 ForEach(discs) { disc in
                     HardDiscRowView(
                         disc: disc,
-                        duplicateId: duplicateIds.contains(disc.scsiId),
+                        duplicateUnit: duplicatePairs.contains(ScsiUnit(scsiId: disc.scsiId, lun: disc.lun)),
                         adapters: adapters.count > 1 ? adapters : [],
                         diagnostics: diagnostics.forExtension(index: disc.instanceIndex),
                         setScsiId: { draft = editor.draft(settingScsiId: $0, forDiscAt: disc.instanceIndex, in: draft) },
+                        setLun: { draft = editor.draft(settingLun: $0, forDiscAt: disc.instanceIndex, in: draft) },
                         setImage: { draft = editor.draft(settingImage: $0, forDiscAt: disc.instanceIndex, in: draft) },
                         setAdapterId: { draft = editor.draft(settingAdapterId: $0, forDiscAt: disc.instanceIndex, in: draft) },
                         remove: { draft = editor.draft(removingDiscAt: disc.instanceIndex, from: draft) })
@@ -110,11 +120,12 @@ struct HardDiscsSectionView: View {
 /// rows use); what the file is gets judged downstream by the server.
 private struct HardDiscRowView: View {
     let disc: ScsiDiscEditor.Disc
-    let duplicateId: Bool
+    let duplicateUnit: Bool
     /// The adapters to choose from; empty when there is only one (no picker).
     let adapters: [ScsiDiscEditor.Adapter]
     let diagnostics: [PresetManager.PresetDiagnostic]
     let setScsiId: (Int) -> Void
+    let setLun: (Int) -> Void
     let setImage: (String?) -> Void
     let setAdapterId: (String?) -> Void
     let remove: () -> Void
@@ -135,10 +146,20 @@ private struct HardDiscRowView: View {
                 .labelsHidden()
                 .frame(width: 60)
 
-                if duplicateId {
+                Text("Logical unit")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Picker("", selection: Binding(get: { disc.lun }, set: setLun)) {
+                    ForEach(0..<8, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 60)
+                .help("The drive number ADFS gives this disc: it reaches units 0-3 of SCSI ID 0 as its drives 0-3 (as in *MOUNT 1)")
+
+                if duplicateUnit {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.orange)
-                        .help("Another disc uses SCSI ID \(disc.scsiId)")
+                        .help("Another disc uses SCSI ID \(disc.scsiId), logical unit \(disc.lun)")
                 }
 
                 if !adapters.isEmpty {

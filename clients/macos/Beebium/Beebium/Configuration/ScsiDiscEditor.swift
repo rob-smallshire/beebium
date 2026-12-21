@@ -17,7 +17,7 @@ import Foundation
 /// into `draft.extensions`.
 ///
 /// Like SidewaysSocketEditor, it stores nothing: a disc is an extension instance
-/// in the draft (`{name: <discExtension>, config: {scsi-id, image, adapter-id?}}`)
+/// in the draft (`{name: <discExtension>, config: {scsi-id, lun, image, adapter-id?}}`)
 /// and the adapter is another instance (`{name: <adapterExtension>}`). The
 /// adapter is the user's means, not their goal, so adding the first disc adds an
 /// adapter and removing the last disc removes the orphaned adapter.
@@ -30,6 +30,9 @@ struct ScsiDiscEditor {
         /// for edits; distinct from the displayed SCSI ID).
         let instanceIndex: Int
         var scsiId: Int
+        /// Logical unit at that SCSI ID (0-7): the drive number ADFS gives it, as
+        /// in `*MOUNT 1`. ADFS reaches units 0-3 of SCSI ID 0 as its drives 0-3.
+        var lun: Int
         /// Bare name (a bundled master, copied on use), or a file path.
         var image: String?
         /// Which adapter instance this disc attaches to (only set with >1 adapter).
@@ -52,7 +55,7 @@ struct ScsiDiscEditor {
 
     // MARK: - Projection
 
-    /// The hard discs in the draft, sorted by SCSI ID for display.
+    /// The hard discs in the draft, sorted by (SCSI ID, logical unit) for display.
     func discs(in draft: MachineDraft) -> [Disc] {
         let extensions = draft.extensions ?? []
         return extensions.enumerated().compactMap { index, ext in
@@ -60,10 +63,11 @@ struct ScsiDiscEditor {
             return Disc(
                 instanceIndex: index,
                 scsiId: ext.configInt("scsi-id") ?? 0,
+                lun: ext.configInt("lun") ?? 0,
                 image: ext.configString("image"),
                 adapterId: ext.configString("adapter-id"))
         }
-        .sorted { $0.scsiId < $1.scsiId }
+        .sorted { ($0.scsiId, $0.lun) < ($1.scsiId, $1.lun) }
     }
 
     /// An adapter instance the discs can attach to.
@@ -95,26 +99,30 @@ struct ScsiDiscEditor {
         }
     }
 
-    /// The lowest SCSI ID 0-7 not already used by a disc.
-    func nextFreeScsiId(in draft: MachineDraft) -> Int {
-        let used = Set(discs(in: draft).map(\.scsiId))
-        return (0...7).first { !used.contains($0) } ?? 0
+    /// The unit a new disc takes: SCSI ID 0 and the lowest logical unit 0-7 free
+    /// on it. ADFS addresses its drives 0-3 as logical units of SCSI ID 0 and
+    /// never selects another ID, so a second ADFS drive is lun 1 of ID 0, not a
+    /// second target a disc there could not be reached from (#366).
+    func nextFreeUnit(in draft: MachineDraft) -> (scsiId: Int, lun: Int) {
+        let usedLuns = Set(discs(in: draft).filter { $0.scsiId == 0 }.map(\.lun))
+        let lun = (0...7).first { !usedLuns.contains($0) } ?? 0
+        return (0, lun)
     }
 
     // MARK: - Write-through
 
-    /// Add a hard disc (with the next free SCSI ID and no image yet), adding an
-    /// adapter first if the draft has none. When `adapterId` is given (the user
-    /// chose among several adapters), the disc's adapter-id targets it; left nil
-    /// the disc goes on the last adapter.
+    /// Add a hard disc (at SCSI ID 0 with the next free logical unit and no image
+    /// yet), adding an adapter first if the draft has none. When `adapterId` is
+    /// given (the user chose among several adapters), the disc's adapter-id targets
+    /// it; left nil the disc goes on the last adapter.
     func draft(addingDiscTo draft: MachineDraft, adapterId: String? = nil) -> MachineDraft {
         var result = draft
         var extensions = result.extensions ?? []
         if adapterIndices(in: result).isEmpty {
             extensions.append(MachineDraft.Extension(name: capability.adapterExtension))
         }
-        let scsiId = nextFreeScsiId(in: result)
-        var config: [String: JSONValue] = ["scsi-id": .int(scsiId)]
+        let unit = nextFreeUnit(in: result)
+        var config: [String: JSONValue] = ["scsi-id": .int(unit.scsiId), "lun": .int(unit.lun)]
         if let adapterId = adapterId, !adapterId.isEmpty {
             config["adapter-id"] = .string(adapterId)
         }
@@ -156,6 +164,11 @@ struct ScsiDiscEditor {
     /// Set a disc's SCSI ID.
     func draft(settingScsiId scsiId: Int, forDiscAt instanceIndex: Int, in draft: MachineDraft) -> MachineDraft {
         mutatingDisc(at: instanceIndex, in: draft) { $0.setConfig("scsi-id", .int(scsiId)) }
+    }
+
+    /// Set a disc's logical unit.
+    func draft(settingLun lun: Int, forDiscAt instanceIndex: Int, in draft: MachineDraft) -> MachineDraft {
+        mutatingDisc(at: instanceIndex, in: draft) { $0.setConfig("lun", .int(lun)) }
     }
 
     /// Set a disc's image (bare master name or file path); nil clears it.
