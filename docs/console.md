@@ -183,3 +183,9 @@ copy off with `*FX3,0` for the measurement.
 - One command at a time for each machine.
 - The floppy is a file on this host, so the server must be on this host too.
 - `--until` matches literal text; there is no pattern form.
+- After a time-out, a `run --no-wait` or an `--until` match, the watchpoint
+  stays, and the machine stops where a program next turns the serial copy off
+  (Panos does at its prompt, after every command) and stays stopped until the
+  next console command. A GUI on the same machine then sees it frozen, and a
+  drive's motor that was running never times out, so the disc cannot be
+  ejected. A `read` resumes it.
