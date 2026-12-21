@@ -65,6 +65,9 @@ struct SchemaParameter {
     std::string media;
     std::string access;   // "read" or "write" for a filepath; empty otherwise
     bool unique = false;
+    // The parameters this one is unique together with: the tuple must be
+    // unique, not this value alone.
+    std::vector<std::string> unique_with;
     std::string provider_of;
     std::string item_format;
     std::vector<SchemaField> fields;

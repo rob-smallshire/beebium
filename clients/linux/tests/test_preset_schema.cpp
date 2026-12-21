@@ -104,15 +104,21 @@ TEST_CASE("The catalogue gives each extension's parameters, typed", "[preset][sc
     REQUIRE(coprocessor);
     CHECK(coprocessor->attaches_to == std::vector<std::string>{"tube"});
     CHECK(coprocessor->attaches_to_one_of == std::vector<std::string>{"tube", "internal-tube"});
-    REQUIRE(disc->parameters.size() >= 2);
+    REQUIRE(disc->parameters.size() >= 3);
     CHECK(disc->parameters[0].key == "scsi-id");
     CHECK(disc->parameters[0].type == "integer");
     CHECK(disc->parameters[0].min == 0);
     CHECK(disc->parameters[0].max == 7);
     CHECK(disc->parameters[0].unique);
-    CHECK(disc->parameters[1].type == "filepath");
-    CHECK(disc->parameters[1].access == "read");
-    CHECK(disc->parameters[1].required);
+    // Unique together with the logical unit: the pair is the address.
+    CHECK(disc->parameters[0].unique_with == std::vector<std::string>{"lun"});
+    CHECK(disc->parameters[1].key == "lun");
+    CHECK(disc->parameters[1].label == "Logical unit");
+    CHECK_FALSE(disc->parameters[1].unique);
+    CHECK(disc->parameters[1].unique_with.empty());
+    CHECK(disc->parameters[2].type == "filepath");
+    CHECK(disc->parameters[2].access == "read");
+    CHECK(disc->parameters[2].required);
 
     const auto aun = schema.extension("aun");
     REQUIRE(aun);

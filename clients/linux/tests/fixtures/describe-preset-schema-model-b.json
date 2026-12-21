@@ -1992,6 +1992,35 @@
               "resource": "",
               "access": null,
               "unique": true,
+              "unique_with": [
+                "lun"
+              ],
+              "provider_of": "",
+              "item_format": "",
+              "fields": []
+            },
+            {
+              "key": "lun",
+              "label": "Logical unit",
+              "description": "Logical unit at that SCSI ID (0-7): the drive number ADFS gives it, as in *MOUNT 1",
+              "type": "integer",
+              "required": false,
+              "is_list": false,
+              "position": null,
+              "default": "0",
+              "default_from": "",
+              "effective_default": "0",
+              "min": 0,
+              "max": 7,
+              "choices": [],
+              "choices_from": "",
+              "excludes": [],
+              "bundled": "",
+              "media": "",
+              "resource": "",
+              "access": null,
+              "unique": false,
+              "unique_with": [],
               "provider_of": "",
               "item_format": "",
               "fields": []
@@ -2017,6 +2046,7 @@
               "resource": "",
               "access": "read",
               "unique": false,
+              "unique_with": [],
               "provider_of": "",
               "item_format": "",
               "fields": []
@@ -2042,6 +2072,7 @@
               "resource": "",
               "access": null,
               "unique": false,
+              "unique_with": [],
               "provider_of": "scsi",
               "item_format": "",
               "fields": []

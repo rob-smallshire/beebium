@@ -82,6 +82,7 @@ SchemaParameter parameter(const ordered_json& p) {
     out.media = text(p, "media");
     out.access = text(p, "access");
     out.unique = flag(p, "unique");
+    out.unique_with = strings(p, "unique_with");
     out.provider_of = text(p, "provider_of");
     out.item_format = text(p, "item_format");
     if (const auto fields = p.find("fields"); fields != p.end() && fields->is_array()) {
