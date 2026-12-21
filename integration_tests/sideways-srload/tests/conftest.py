@@ -38,6 +38,7 @@ import pytest
 from oaknut.dfs import DFS, ACORN_DFS_40T_SINGLE_SIDED
 
 from beebium.client import Beebium
+from beebium.client.pytest_plugin import model_server_filepath
 from beebium.client.exceptions import ServerNotFoundError
 from beebium.client.screen import screen_contains, dump_screen
 
@@ -65,36 +66,27 @@ SSD_SIZE = 102400  # 40 tracks * 10 sectors * 256 bytes
 
 # ---- Path discovery -------------------------------------------------------
 
+def _server_filepath(request, model_name: str) -> Path:
+    server_dirpath = os.environ.get("BEEBIUM_SERVER_DIR")
+    if server_dirpath and (Path(server_dirpath) / model_name).exists():
+        return Path(server_dirpath) / model_name
+    filepath = model_server_filepath(request.config, model_name)
+    if filepath is None:
+        pytest.skip(
+            f"{model_name} not found. Give --beebium-server, set BEEBIUM_SERVER or BEEBIUM_SERVER_DIR, "
+            "or build the server."
+        )
+    return filepath
+
+
 @pytest.fixture(scope="session")
-def romram_server_filepath() -> Path:
+def romram_server_filepath(request) -> Path:
     """Path to the beebium-model-b-romram executable.
 
-    Looks first at $BEEBIUM_MODEL_B_ROMRAM_SERVER, then a sibling of
-    $BEEBIUM_SERVER, then $BEEBIUM_SERVER_DIR.
+    $BEEBIUM_SERVER_DIR, which the integration workflow sets, then
+    --beebium-server, BEEBIUM_SERVER and the newest build in the checkout.
     """
-    env = os.environ.get("BEEBIUM_MODEL_B_ROMRAM_SERVER")
-    if env:
-        path = Path(env)
-        if path.exists():
-            return path
-        pytest.skip(f"BEEBIUM_MODEL_B_ROMRAM_SERVER set but not found: {path}")
-
-    server_dirpath = os.environ.get("BEEBIUM_SERVER_DIR")
-    if server_dirpath:
-        path = Path(server_dirpath) / "beebium-model-b-romram"
-        if path.exists():
-            return path
-
-    model_b = os.environ.get("BEEBIUM_SERVER")
-    if model_b:
-        path = Path(model_b).parent / "beebium-model-b-romram"
-        if path.exists():
-            return path
-
-    pytest.skip(
-        "beebium-model-b-romram not found. Set BEEBIUM_MODEL_B_ROMRAM_SERVER "
-        "or BEEBIUM_SERVER_DIR (build/src/server)."
-    )
+    return _server_filepath(request, "beebium-model-b-romram")
 
 
 @pytest.fixture(scope="session")
@@ -233,31 +225,13 @@ def srload_ssd_with_adfs_filepath(
 # ---- B+ 128K emulator -----------------------------------------------------
 
 @pytest.fixture(scope="session")
-def b_plus_128k_server_filepath() -> Path:
-    """Path to the beebium-model-b-plus-128k executable."""
-    env = os.environ.get("BEEBIUM_MODEL_B_PLUS_128K_SERVER")
-    if env:
-        path = Path(env)
-        if path.exists():
-            return path
-        pytest.skip(f"BEEBIUM_MODEL_B_PLUS_128K_SERVER set but not found: {path}")
+def b_plus_128k_server_filepath(request) -> Path:
+    """Path to the beebium-model-b-plus-128k executable.
 
-    server_dirpath = os.environ.get("BEEBIUM_SERVER_DIR")
-    if server_dirpath:
-        path = Path(server_dirpath) / "beebium-model-b-plus-128k"
-        if path.exists():
-            return path
-
-    model_b = os.environ.get("BEEBIUM_SERVER")
-    if model_b:
-        path = Path(model_b).parent / "beebium-model-b-plus-128k"
-        if path.exists():
-            return path
-
-    pytest.skip(
-        "beebium-model-b-plus-128k not found. Set "
-        "BEEBIUM_MODEL_B_PLUS_128K_SERVER or BEEBIUM_SERVER_DIR."
-    )
+    $BEEBIUM_SERVER_DIR, which the integration workflow sets, then
+    --beebium-server, BEEBIUM_SERVER and the newest build in the checkout.
+    """
+    return _server_filepath(request, "beebium-model-b-plus-128k")
 
 
 @pytest.fixture(scope="session")

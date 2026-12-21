@@ -23,12 +23,12 @@ These fixtures manage the full test lifecycle:
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 import pytest
 
 from beebium.client import Beebium
+from beebium.client.pytest_plugin import model_server_filepath
 from beebium.client.screen import screen_contains, dump_screen
 
 from adfs_test_support.basictool import build_basictool, tokenise
@@ -103,38 +103,15 @@ def dfs_rom_filepath(roms_dirpath):
 
 
 @pytest.fixture(scope="session")
-def bplus_server_filepath():
-    """Path to the beebium-model-b-plus server executable."""
-    # Try BEEBIUM_SERVER_BPLUS first
-    env = os.environ.get("BEEBIUM_SERVER_BPLUS")
-    if env:
-        p = Path(env)
-        if p.exists():
-            return p
-        raise FileNotFoundError(f"BEEBIUM_SERVER_BPLUS={env} not found")
+def bplus_server_filepath(request):
+    """Path to the beebium-model-b-plus server executable.
 
-    # Derive from BEEBIUM_SERVER by replacing model-b with model-b-plus
-    env = os.environ.get("BEEBIUM_SERVER")
-    if env:
-        p = Path(env.replace("beebium-model-b", "beebium-model-b-plus"))
-        if p.exists():
-            return p
-
-    # Try common build locations
-    repo_root = Path(__file__).parent.parent.parent.parent
-    exe_suffix = ".exe" if sys.platform == "win32" else ""
-    candidates = [
-        repo_root / "build" / "src" / "server" / f"beebium-model-b-plus{exe_suffix}",
-        repo_root / "cmake-build-debug" / "src" / "server" / f"beebium-model-b-plus{exe_suffix}",
-    ]
-    for c in candidates:
-        if c.exists():
-            return c
-
-    pytest.skip(
-        "beebium-model-b-plus not found. "
-        "Set BEEBIUM_SERVER_BPLUS or build the server."
-    )
+    --beebium-server, then BEEBIUM_SERVER, then the newest build in the checkout.
+    """
+    filepath = model_server_filepath(request.config, "beebium-model-b-plus")
+    if filepath is None:
+        pytest.skip("beebium-model-b-plus not found. Give --beebium-server, set BEEBIUM_SERVER, or build the server.")
+    return filepath
 
 
 # ---- Function-scope fixtures ----
