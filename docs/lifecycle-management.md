@@ -181,11 +181,16 @@ close-button action so it gets the identical teardown — not a raw `window.clos
 
 ### Disconnect before SIGTERM
 
-The server's graceful shutdown **waits for active streams to close**. So when the
-client initiates a server shutdown it must **disconnect its gRPC clients first**,
-or the server blocks waiting for streams that the client still holds. The order
-is encoded in `ClientGroup` (`Disconnectable` protocol): non-video clients are
-dropped in reverse registration order, then the video client. All `disconnect()`
+The server's graceful shutdown gives active streams a moment (500 ms) to close
+and then **cancels** them; every stream handler, the core's and an extension's
+alike, must notice the cancellation while idle and return, so an open stream
+never holds the server up (#354: the SCSI bus-event stream once blocked on an
+idle bus until the client killed the server; `tests/test_grpc_stream_shutdown.cpp`
+now checks every core stream, and the SCSI stream has its own test). A client
+still **disconnects its gRPC clients first** when it initiates a server shutdown,
+so its own streams end cleanly rather than by cancellation. The order is encoded
+in `ClientGroup` (`Disconnectable` protocol): non-video clients are dropped in
+reverse registration order, then the video client. All `disconnect()`
 implementations are idempotent.
 
 ### Server-side shutdown
