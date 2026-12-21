@@ -101,6 +101,46 @@ def _find_checkout_server(rootpath: Path) -> Path | None:
     return ServerProcess._find_in_repo_build(exe_name, [rootpath])
 
 
+# Build directories a checkout's server may be in, for model_server_filepath.
+_BUILD_DIRNAMES = ("build", "build-release", "cmake-build-debug", "cmake-build-release")
+
+
+def model_server_filepath(config: pytest.Config, model_name: str) -> Path | None:
+    """A server that runs the model ``model_name`` (``beebium-model-b-romram``), for
+    a suite whose fixtures launch a model by its executable's name.
+
+    Looks in this order, as :func:`beebium_server_filepath` does:
+
+    1. the ``--beebium-server`` option;
+    2. ``BEEBIUM_SERVER``;
+    3. the checkout's build directories at or above pytest's rootdir, the most
+       recently built first, so a stale build cannot win over a fresh one.
+
+    A file named by 1 or 2 is used through its sibling ``model_name``, when it
+    has one: the multi-call server and each of its model links sit together.
+
+    Returns None when there is none, for the caller to skip. Raises
+    FileNotFoundError when 1 or 2 names a path that does not exist.
+    """
+    exe_name = ServerProcess._exe_name(model_name)
+    option = config.getoption("--beebium-server")
+    named, origin = (option, "--beebium-server") if option else (os.environ.get("BEEBIUM_SERVER"), "BEEBIUM_SERVER")
+    if named:
+        path = Path(named)
+        if not path.exists():
+            raise FileNotFoundError(f"{origin}={named} not found")
+        sibling = path.parent / exe_name
+        return sibling if path.is_file() and sibling.exists() else path
+    root = Path(config.rootpath)
+    built = [
+        candidate
+        for ancestor in (root, *root.parents)
+        for dirname in _BUILD_DIRNAMES
+        if (candidate := ancestor / dirname / "src" / "server" / exe_name).exists()
+    ]
+    return max(built, key=lambda candidate: candidate.stat().st_mtime, default=None)
+
+
 def _wheel_rom_dirpath() -> Path | None:
     """The installed beebium-server wheel's ROM directory, if importable."""
     try:

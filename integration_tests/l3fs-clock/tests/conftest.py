@@ -20,10 +20,11 @@ with ``pytest -m slow``.
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 import pytest
+
+from beebium.client.pytest_plugin import model_server_filepath
 
 
 def pytest_collection_modifyitems(config, items):
@@ -74,24 +75,12 @@ def basic_filepath(roms_dirpath):
 
 
 @pytest.fixture(scope="session")
-def server_filepath():
-    """Path to the beebium-model-b server executable, the model the L3FS preset is for."""
-    env = os.environ.get("BEEBIUM_SERVER")
-    if env:
-        p = Path(env)
-        if p.exists():
-            return p
-        raise FileNotFoundError(f"BEEBIUM_SERVER={env} not found")
-    repo_root = Path(__file__).parent.parent.parent.parent
-    exe_suffix = ".exe" if sys.platform == "win32" else ""
-    candidates = [
-        repo_root / "build-release" / "src" / "server" / f"beebium-model-b{exe_suffix}",
-        repo_root / "build" / "src" / "server" / f"beebium-model-b{exe_suffix}",
-        repo_root / "cmake-build-debug" / "src" / "server" / f"beebium-model-b{exe_suffix}",
-    ]
-    for c in candidates:
-        if c.exists():
-            return c
-    pytest.skip(
-        "beebium-model-b not found. Set BEEBIUM_SERVER or build the server."
-    )
+def server_filepath(request):
+    """Path to the beebium-model-b server executable, the model the L3FS preset is for.
+
+    --beebium-server, then BEEBIUM_SERVER, then the newest build in the checkout.
+    """
+    filepath = model_server_filepath(request.config, "beebium-model-b")
+    if filepath is None:
+        pytest.skip("beebium-model-b not found. Give --beebium-server, set BEEBIUM_SERVER, or build the server.")
+    return filepath

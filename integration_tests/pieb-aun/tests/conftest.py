@@ -30,6 +30,8 @@ from pathlib import Path
 
 import pytest
 
+from beebium.client.pytest_plugin import model_server_filepath
+
 from pieb_test_support.bridge import (
     AunHost,
     BridgeConfig,
@@ -115,23 +117,15 @@ def nfs_filepath(roms_dirpath):
 
 
 @pytest.fixture(scope="session")
-def server_filepath():
-    env = os.environ.get("BEEBIUM_SERVER")
-    if env:
-        p = Path(env)
-        if p.exists():
-            return p
-        raise FileNotFoundError(f"BEEBIUM_SERVER={env} not found")
-    exe_suffix = ".exe" if sys.platform == "win32" else ""
-    candidates = [
-        REPO_ROOT / "build-release" / "src" / "server" / f"beebium-model-b{exe_suffix}",
-        REPO_ROOT / "build" / "src" / "server" / f"beebium-model-b{exe_suffix}",
-        REPO_ROOT / "cmake-build-debug" / "src" / "server" / f"beebium-model-b{exe_suffix}",
-    ]
-    for c in candidates:
-        if c.exists():
-            return c
-    pytest.skip("beebium-model-b not found. Set BEEBIUM_SERVER or build the server.")
+def server_filepath(request):
+    """Path to the beebium-model-b server executable.
+
+    --beebium-server, then BEEBIUM_SERVER, then the newest build in the checkout.
+    """
+    filepath = model_server_filepath(request.config, "beebium-model-b")
+    if filepath is None:
+        pytest.skip("beebium-model-b not found. Give --beebium-server, set BEEBIUM_SERVER, or build the server.")
+    return filepath
 
 
 # ---- Bridge fixtures ----
