@@ -404,6 +404,8 @@ private:
         std::optional<beebium::CompiledExpression> condition;
         bool enabled = true;
         uint64_t hit_count = 0;
+        std::optional<beebium::WatchAction> action;
+        uint64_t fired_count = 0;
     };
     std::vector<WatchpointRecord> watchpoints_;
     std::atomic<uint32_t> next_watchpoint_id_{1};

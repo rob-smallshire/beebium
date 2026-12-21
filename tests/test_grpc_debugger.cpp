@@ -1657,6 +1657,184 @@ TEST_CASE("A conditional watchpoint's stop event counts the cycles before it (#3
     watch_context.TryCancel();
 }
 
+namespace {
+
+// A watchpoint on a write to &0500 that turns bit 0 back on, as the console
+// keeps the MOS's serial copy on: the condition picks the writes that clear
+// it, and the action writes it back and lets the machine run on.
+beebium::AddWatchpointRequest rearming_watchpoint(bool resume) {
+    beebium::AddWatchpointRequest req;
+    req.set_start_address(0x0500);
+    req.set_end_address(0x0501);
+    req.set_type(beebium::WATCHPOINT_WRITE);
+    req.set_condition("(value & 1) == 0");
+    auto* write = req.mutable_action()->add_writes();
+    write->set_address(0x0500);
+    write->set_data(std::string(1, '\x1B'));
+    req.mutable_action()->set_resume(resume);
+    return req;
+}
+
+beebium::WatchpointInfo only_watchpoint(DebuggerTestFixture& fixture) {
+    grpc::ClientContext ctx;
+    beebium::Empty req;
+    beebium::ListWatchpointsResponse resp;
+    REQUIRE(fixture.debugger().ListWatchpoints(&ctx, req, &resp).ok());
+    REQUIRE(resp.watchpoints_size() == 1);
+    return resp.watchpoints(0);
+}
+
+}  // namespace
+
+TEST_CASE("A watchpoint's action writes memory and the machine runs on",
+          "[grpc][debugger][watchpoint][action][6502]") {
+    DebuggerTestFixture fixture;
+    prepare_for_code(fixture.machine());
+    //   $0400: LDA #$1A ; STA $0500 ; LDA $0500 ; STA $0501 ; JMP $0400
+    plant_code(fixture.machine(), 0x0400, {
+        0xA9, 0x1A, 0x8D, 0x00, 0x05, 0xAD, 0x00, 0x05, 0x8D, 0x01, 0x05, 0x4C, 0x00, 0x04,
+    });
+    fixture.machine().set_pc(0x0400);
+    {
+        grpc::ClientContext ctx;
+        beebium::AddWatchpointResponse resp;
+        REQUIRE(fixture.debugger().AddWatchpoint(&ctx, rearming_watchpoint(true), &resp).ok());
+        REQUIRE(resp.success());
+    }
+
+    grpc::ClientContext watch_context;
+    watch_context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+    beebium::WatchExecutionStateRequest watch_request;
+    auto reader = fixture.debugger().WatchExecutionState(&watch_context, watch_request);
+    beebium::ExecutionStateEvent event;
+    REQUIRE(reader->Read(&event));  // initial snapshot
+
+    fixture.machine().resume();
+    const uint64_t cycles_before = fixture.machine().cycle_count();
+    fixture.machine().run(1000);
+
+    CHECK_FALSE(fixture.machine().is_paused());
+    CHECK(fixture.machine().cycle_count() >= cycles_before + 1000);
+    // The action's write lands after the STA's, so the next instruction reads it.
+    CHECK(fixture.machine().peek(0x0500) == 0x1B);
+    CHECK(fixture.machine().peek(0x0501) == 0x1B);
+
+    const auto info = only_watchpoint(fixture);
+    CHECK(info.fired_count() > 10);
+    CHECK(info.fired_count() == info.hit_count());
+    REQUIRE(info.has_action());
+    CHECK(info.action().resume());
+    REQUIRE(info.action().writes_size() == 1);
+    CHECK(info.action().writes(0).address() == 0x0500);
+    CHECK(info.action().writes(0).data() == std::string(1, '\x1B'));
+
+    // No stop was reported: the stream has nothing until its deadline.
+    CHECK_FALSE(reader->Read(&event));
+}
+
+TEST_CASE("A watchpoint's action counts only the hits whose condition holds",
+          "[grpc][debugger][watchpoint][action][6502]") {
+    DebuggerTestFixture fixture;
+    prepare_for_code(fixture.machine());
+    //   $0400: LDA #$1B ; STA $0500 ; LDA #$1A ; STA $0500 ; JMP $0400
+    plant_code(fixture.machine(), 0x0400, {
+        0xA9, 0x1B, 0x8D, 0x00, 0x05, 0xA9, 0x1A, 0x8D, 0x00, 0x05, 0x4C, 0x00, 0x04,
+    });
+    fixture.machine().set_pc(0x0400);
+    {
+        grpc::ClientContext ctx;
+        beebium::AddWatchpointResponse resp;
+        REQUIRE(fixture.debugger().AddWatchpoint(&ctx, rearming_watchpoint(true), &resp).ok());
+        REQUIRE(resp.success());
+    }
+    fixture.machine().resume();
+    fixture.machine().run(1000);
+
+    CHECK_FALSE(fixture.machine().is_paused());
+    const auto info = only_watchpoint(fixture);
+    // Every other write clears bit 0.
+    CHECK(info.fired_count() > 10);
+    CHECK(info.hit_count() >= 2 * info.fired_count() - 1);
+    CHECK(info.hit_count() <= 2 * info.fired_count() + 1);
+}
+
+TEST_CASE("A watchpoint's action that does not resume writes, then stops",
+          "[grpc][debugger][watchpoint][action][6502]") {
+    DebuggerTestFixture fixture;
+    prepare_for_code(fixture.machine());
+    plant_code(fixture.machine(), 0x0400, {0xA9, 0x1A, 0x8D, 0x00, 0x05, 0x4C, 0x00, 0x04});
+    fixture.machine().set_pc(0x0400);
+    {
+        grpc::ClientContext ctx;
+        beebium::AddWatchpointResponse resp;
+        REQUIRE(fixture.debugger().AddWatchpoint(&ctx, rearming_watchpoint(false), &resp).ok());
+        REQUIRE(resp.success());
+    }
+    fixture.machine().resume();
+    fixture.machine().run(1000);
+
+    CHECK(fixture.machine().is_paused());
+    CHECK(fixture.machine().peek(0x0500) == 0x1B);
+    CHECK(only_watchpoint(fixture).fired_count() == 1);
+}
+
+TEST_CASE("A watchpoint action writes an expression of the access",
+          "[grpc][debugger][watchpoint][action][6502]") {
+    DebuggerTestFixture fixture;
+    prepare_for_code(fixture.machine());
+    //   $0400: LDA #$1A ; STA $0500 ; LDA $0500 ; STA $0501
+    //          LDA #$02 ; STA $0500 ; LDA $0500 ; STA $0502 ; JMP $0400
+    plant_code(fixture.machine(), 0x0400, {
+        0xA9, 0x1A, 0x8D, 0x00, 0x05, 0xAD, 0x00, 0x05, 0x8D, 0x01, 0x05,
+        0xA9, 0x02, 0x8D, 0x00, 0x05, 0xAD, 0x00, 0x05, 0x8D, 0x02, 0x05,
+        0x4C, 0x00, 0x04,
+    });
+    fixture.machine().set_pc(0x0400);
+    auto req = rearming_watchpoint(true);
+    req.mutable_action()->mutable_writes(0)->set_expression("value | 1");
+    {
+        grpc::ClientContext ctx;
+        beebium::AddWatchpointResponse resp;
+        REQUIRE(fixture.debugger().AddWatchpoint(&ctx, req, &resp).ok());
+        REQUIRE(resp.success());
+    }
+    fixture.machine().resume();
+    fixture.machine().run(1000);
+
+    CHECK_FALSE(fixture.machine().is_paused());
+    // Each write keeps the program's bits and turns bit 0 back on.
+    CHECK(fixture.machine().peek(0x0501) == 0x1B);
+    CHECK(fixture.machine().peek(0x0502) == 0x03);
+    const auto info = only_watchpoint(fixture);
+    REQUIRE(info.action().writes_size() == 1);
+    CHECK(info.action().writes(0).expression() == "value | 1");
+}
+
+TEST_CASE("A watchpoint action's expression that does not compile is refused",
+          "[grpc][debugger][watchpoint][action]") {
+    DebuggerTestFixture fixture;
+    auto req = rearming_watchpoint(true);
+    req.mutable_action()->mutable_writes(0)->set_expression("value | nonsense");
+    grpc::ClientContext ctx;
+    beebium::AddWatchpointResponse resp;
+    auto status = fixture.debugger().AddWatchpoint(&ctx, req, &resp);
+    CHECK(status.error_code() == grpc::StatusCode::INVALID_ARGUMENT);
+    CHECK_FALSE(resp.success());
+}
+
+TEST_CASE("A watchpoint action's write out of range is refused",
+          "[grpc][debugger][watchpoint][action]") {
+    DebuggerTestFixture fixture;
+    auto req = rearming_watchpoint(true);
+    req.mutable_action()->mutable_writes(0)->set_address(0xFFFF);
+    req.mutable_action()->mutable_writes(0)->set_data("ab");
+    grpc::ClientContext ctx;
+    beebium::AddWatchpointResponse resp;
+    auto status = fixture.debugger().AddWatchpoint(&ctx, req, &resp);
+    CHECK(status.error_code() == grpc::StatusCode::OUT_OF_RANGE);
+    CHECK_FALSE(resp.success());
+}
+
 TEST_CASE("Breakpoint with hits == 3 fires on third hit", "[grpc][debugger][breakpoint][conditional][hits][6502]") {
     DebuggerTestFixture fixture;
 
@@ -2442,19 +2620,6 @@ TEST_CASE("SetCpuState after StepInstruction completes the in-flight instruction
 //////////////////////////////////////////////////////////////////////////////
 // Stops land on instruction boundaries (#106, the #79 rule)
 //////////////////////////////////////////////////////////////////////////////
-
-namespace {
-
-beebium::WatchpointInfo only_watchpoint(DebuggerTestFixture& fixture) {
-    grpc::ClientContext ctx;
-    beebium::Empty req;
-    beebium::ListWatchpointsResponse resp;
-    REQUIRE(fixture.debugger().ListWatchpoints(&ctx, req, &resp).ok());
-    REQUIRE(resp.watchpoints_size() == 1);
-    return resp.watchpoints(0);
-}
-
-}  // namespace
 
 TEST_CASE("A watchpoint stop completes the instruction and fires once for RMW",
           "[grpc][debugger][watchpoint][boundary][6502]") {

@@ -57,16 +57,33 @@ DebuggerControlServiceImpl::DebuggerControlServiceImpl(CpuDebugTarget& machine)
             ++mutable_wp.hit_count;
 
             // Evaluate condition (if present; absent = unconditional = stop)
-            bool should_stop = true;
-            if (wp.condition) {
-                const auto cpu_state = condition_cpu_state(wp.hit_count);
-                ConditionContext variables{&variables_, addr, value, is_write};
-                should_stop = beebium::evaluate(
-                    *wp.condition, cpu_state, peek_for_condition, &machine_,
-                    read_condition_variable, &variables) != 0;
-            }
+            ConditionContext variables{&variables_, addr, value, is_write};
+            const auto evaluate = [&](const beebium::CompiledExpression& expression) {
+                return beebium::evaluate(expression, condition_cpu_state(wp.hit_count),
+                                         peek_for_condition, &machine_,
+                                         read_condition_variable, &variables);
+            };
+            if (wp.condition && evaluate(*wp.condition) == 0) return;
+            ++mutable_wp.fired_count;
 
-            if (!should_stop) return;
+            // The action's writes come just after the access that fired it,
+            // here on the emulation thread, which owns the memory. A byte the
+            // target does not take is passed over, as at any other moment.
+            if (wp.action) {
+                for (const auto& write : wp.action->writes) {
+                    const auto put = [&](uint32_t at, uint8_t byte) {
+                        write_with_optional_pc(machine_, at, byte, write.simulated_pc.has_value(),
+                                               write.simulated_pc.value_or(0));
+                    };
+                    if (write.expression) {
+                        put(write.address, static_cast<uint8_t>(evaluate(*write.expression) & 0xFF));
+                    }
+                    for (size_t i = 0; i < write.data.size(); ++i) {
+                        put(write.address + static_cast<uint32_t>(i), write.data[i]);
+                    }
+                }
+                if (wp.action->resume) return;
+            }
 
             std::ostringstream oss;
             oss << (is_write ? "write" : "read") << " watchpoint at $"
@@ -756,6 +773,7 @@ void DebuggerControlServiceImpl::update_watchpoint_entries() {
         for (auto& wp : watchpoints_) {
             if (wp.id == entry.id) {
                 wp.hit_count = entry.hit_count;
+                wp.fired_count = entry.fired_count;
                 break;
             }
         }
@@ -772,7 +790,9 @@ void DebuggerControlServiceImpl::update_watchpoint_entries() {
                           wp.type,
                           wp.stop_counterpart,
                           wp.condition,
-                          wp.hit_count});
+                          wp.hit_count,
+                          wp.action,
+                          wp.fired_count});
     }
     machine_.set_watchpoint_entries(std::move(entries));
 }
@@ -816,11 +836,45 @@ grpc::Status DebuggerControlServiceImpl::AddWatchpoint(
         condition = std::get<beebium::CompiledExpression>(std::move(result));
     }
 
+    std::optional<beebium::WatchAction> action;
+    if (request->has_action()) {
+        action.emplace();
+        action->resume = request->action().resume();
+        for (const auto& write : request->action().writes()) {
+            beebium::WatchActionWrite entry;
+            entry.address = write.address();
+            if (write.has_simulated_pc()) entry.simulated_pc = write.simulated_pc();
+            size_t length = write.data().size();
+            if (write.content_case() == WatchpointWrite::kExpression) {
+                auto result = beebium::compile(write.expression(), descriptor_, watchpoint_scope_);
+                if (std::holds_alternative<std::string>(result)) {
+                    response->set_success(false);
+                    return grpc::Status(grpc::StatusCode::INVALID_ARGUMENT,
+                                        std::get<std::string>(result));
+                }
+                entry.expression = std::get<beebium::CompiledExpression>(std::move(result));
+                length = 1;
+            } else {
+                entry.data.assign(write.data().begin(), write.data().end());
+            }
+            const uint64_t last = static_cast<uint64_t>(write.address()) + length;
+            if (length == 0 || last > static_cast<uint64_t>(max_address()) + 1) {
+                std::ostringstream message;
+                message << "A watchpoint action's write of " << length
+                        << " bytes at $" << std::hex << std::uppercase << write.address()
+                        << " does not fit the address space, which ends at $" << max_address() << ".";
+                response->set_success(false);
+                return grpc::Status(grpc::StatusCode::OUT_OF_RANGE, message.str());
+            }
+            action->writes.push_back(std::move(entry));
+        }
+    }
+
     bool enabled = request->has_enabled() ? request->enabled() : true;
 
     uint32_t id = next_watchpoint_id_++;
     watchpoints_.push_back({id, start, end, type, request->stop_counterpart(),
-                           std::move(condition), enabled, 0});
+                           std::move(condition), enabled, 0, std::move(action), 0});
     update_watchpoint_entries();
 
     response->set_success(true);
@@ -897,11 +951,26 @@ grpc::Status DebuggerControlServiceImpl::ListWatchpoints(
             }
             pb_wp->set_stop_counterpart(wp.stop_counterpart);
             pb_wp->set_enabled(wp.enabled);
+            if (wp.action) {
+                auto* pb_action = pb_wp->mutable_action();
+                pb_action->set_resume(wp.action->resume);
+                for (const auto& write : wp.action->writes) {
+                    auto* pb_write = pb_action->add_writes();
+                    pb_write->set_address(write.address);
+                    if (write.expression) {
+                        pb_write->set_expression(write.expression->source);
+                    } else {
+                        pb_write->set_data(std::string(write.data.begin(), write.data.end()));
+                    }
+                    if (write.simulated_pc) pb_write->set_simulated_pc(*write.simulated_pc);
+                }
+            }
             bool found = false;
             if (wp.enabled) {
                 for (const auto& entry : live_entries) {
                     if (entry.id == wp.id) {
                         pb_wp->set_hit_count(entry.hit_count);
+                        pb_wp->set_fired_count(entry.fired_count);
                         found = true;
                         break;
                     }
@@ -909,6 +978,7 @@ grpc::Status DebuggerControlServiceImpl::ListWatchpoints(
             }
             if (!found) {
                 pb_wp->set_hit_count(wp.hit_count);
+                pb_wp->set_fired_count(wp.fired_count);
             }
         }
         return grpc::Status::OK;

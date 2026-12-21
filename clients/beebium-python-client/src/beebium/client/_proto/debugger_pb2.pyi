@@ -807,6 +807,7 @@ class AddWatchpointRequest(_message.Message):
     STOP_COUNTERPART_FIELD_NUMBER: _builtins.int
     CONDITION_FIELD_NUMBER: _builtins.int
     ENABLED_FIELD_NUMBER: _builtins.int
+    ACTION_FIELD_NUMBER: _builtins.int
     start_address: _builtins.int
     end_address: _builtins.int
     """exclusive [start, end)"""
@@ -816,6 +817,12 @@ class AddWatchpointRequest(_message.Message):
     """optional condition expression (use `hits` for hit counts)"""
     enabled: _builtins.bool
     """absent means enabled (default true)"""
+    @_builtins.property
+    def action(self) -> Global___WatchpointAction:
+        """What the watchpoint does when it fires (its condition holds), in place
+        of only stopping. Absent: it stops the machine, as it always has.
+        """
+
     def __init__(
         self,
         *,
@@ -825,16 +832,100 @@ class AddWatchpointRequest(_message.Message):
         stop_counterpart: _builtins.bool = ...,
         condition: _builtins.str = ...,
         enabled: _builtins.bool | None = ...,
+        action: Global___WatchpointAction | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_enabled", b"_enabled", "enabled", b"enabled"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_action", b"_action", "_enabled", b"_enabled", "action", b"action", "enabled", b"enabled"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_enabled", b"_enabled", "condition", b"condition", "enabled", b"enabled", "end_address", b"end_address", "start_address", b"start_address", "stop_counterpart", b"stop_counterpart", "type", b"type"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_action", b"_action", "_enabled", b"_enabled", "action", b"action", "condition", b"condition", "enabled", b"enabled", "end_address", b"end_address", "start_address", b"start_address", "stop_counterpart", b"stop_counterpart", "type", b"type"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__action: _TypeAlias = _typing.Literal["action"]  # noqa: Y015
+    _WhichOneofArgType__action: _TypeAlias = _typing.Literal["_action", b"_action"]  # noqa: Y015
     _WhichOneofReturnType__enabled: _TypeAlias = _typing.Literal["enabled"]  # noqa: Y015
     _WhichOneofArgType__enabled: _TypeAlias = _typing.Literal["_enabled", b"_enabled"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__action) -> _WhichOneofReturnType__action | None: ...
+    @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__enabled) -> _WhichOneofReturnType__enabled | None: ...
 
 Global___AddWatchpointRequest: _TypeAlias = AddWatchpointRequest  # noqa: Y015
+
+@_typing.final
+class WatchpointAction(_message.Message):
+    """Memory writes a watchpoint makes when it fires, and whether the machine then
+    runs on. The emulation thread makes the writes itself, just after the access
+    that fired the watchpoint and before the next one, so the program sees them
+    at once and no client need be there: a machine whose watchpoint resumes it
+    never waits for a client. The writes reach memory as WriteMemory's do, a
+    byte the target does not take is passed over, and they do not themselves
+    fire watchpoints. AddWatchpoint refuses a write that runs past the end of
+    the address space, with OUT_OF_RANGE.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    WRITES_FIELD_NUMBER: _builtins.int
+    RESUME_FIELD_NUMBER: _builtins.int
+    resume: _builtins.bool
+    """True: the machine runs on, and no stop is reported. False: it stops
+    after the writes, as a watchpoint without an action does.
+    """
+    @_builtins.property
+    def writes(self) -> _containers.RepeatedCompositeFieldContainer[Global___WatchpointWrite]: ...
+    def __init__(
+        self,
+        *,
+        writes: _abc.Iterable[Global___WatchpointWrite] | None = ...,
+        resume: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["resume", b"resume", "writes", b"writes"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___WatchpointAction: _TypeAlias = WatchpointAction  # noqa: Y015
+
+@_typing.final
+class WatchpointWrite(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ADDRESS_FIELD_NUMBER: _builtins.int
+    DATA_FIELD_NUMBER: _builtins.int
+    EXPRESSION_FIELD_NUMBER: _builtins.int
+    SIMULATED_PC_FIELD_NUMBER: _builtins.int
+    address: _builtins.int
+    data: _builtins.bytes
+    """The bytes written."""
+    expression: _builtins.str
+    """One byte: the low eight bits of this expression, evaluated at the
+    hit as the watchpoint's condition is, so it can name the access
+    (`value | 1` is the byte written with bit 0 set). A watchpoint
+    whose expression does not compile is refused, as a bad condition is.
+    """
+    simulated_pc: _builtins.int
+    """Simulated PC for B+ shadow RAM routing. See ReadMemoryRequest."""
+    def __init__(
+        self,
+        *,
+        address: _builtins.int = ...,
+        data: _builtins.bytes = ...,
+        expression: _builtins.str = ...,
+        simulated_pc: _builtins.int | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_simulated_pc", b"_simulated_pc", "content", b"content", "data", b"data", "expression", b"expression", "simulated_pc", b"simulated_pc"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_simulated_pc", b"_simulated_pc", "address", b"address", "content", b"content", "data", b"data", "expression", b"expression", "simulated_pc", b"simulated_pc"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__simulated_pc: _TypeAlias = _typing.Literal["simulated_pc"]  # noqa: Y015
+    _WhichOneofArgType__simulated_pc: _TypeAlias = _typing.Literal["_simulated_pc", b"_simulated_pc"]  # noqa: Y015
+    _WhichOneofReturnType_content: _TypeAlias = _typing.Literal["data", "expression"]  # noqa: Y015
+    _WhichOneofArgType_content: _TypeAlias = _typing.Literal["content", b"content"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__simulated_pc) -> _WhichOneofReturnType__simulated_pc | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_content) -> _WhichOneofReturnType_content | None: ...
+
+Global___WatchpointWrite: _TypeAlias = WatchpointWrite  # noqa: Y015
 
 @_typing.final
 class AddWatchpointResponse(_message.Message):
@@ -928,6 +1019,8 @@ class WatchpointInfo(_message.Message):
     STOP_COUNTERPART_FIELD_NUMBER: _builtins.int
     HIT_COUNT_FIELD_NUMBER: _builtins.int
     ENABLED_FIELD_NUMBER: _builtins.int
+    ACTION_FIELD_NUMBER: _builtins.int
+    FIRED_COUNT_FIELD_NUMBER: _builtins.int
     id: _builtins.int
     start_address: _builtins.int
     end_address: _builtins.int
@@ -936,6 +1029,13 @@ class WatchpointInfo(_message.Message):
     stop_counterpart: _builtins.bool
     hit_count: _builtins.int
     enabled: _builtins.bool
+    fired_count: _builtins.int
+    """How many times the watchpoint fired: hits whose condition held, each of
+    which stopped the machine or ran the action. hit_count counts every
+    matching access, whatever the condition said.
+    """
+    @_builtins.property
+    def action(self) -> Global___WatchpointAction: ...
     def __init__(
         self,
         *,
@@ -947,12 +1047,16 @@ class WatchpointInfo(_message.Message):
         stop_counterpart: _builtins.bool = ...,
         hit_count: _builtins.int = ...,
         enabled: _builtins.bool = ...,
+        action: Global___WatchpointAction | None = ...,
+        fired_count: _builtins.int = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_action", b"_action", "action", b"action"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["condition", b"condition", "enabled", b"enabled", "end_address", b"end_address", "hit_count", b"hit_count", "id", b"id", "start_address", b"start_address", "stop_counterpart", b"stop_counterpart", "type", b"type"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_action", b"_action", "action", b"action", "condition", b"condition", "enabled", b"enabled", "end_address", b"end_address", "fired_count", b"fired_count", "hit_count", b"hit_count", "id", b"id", "start_address", b"start_address", "stop_counterpart", b"stop_counterpart", "type", b"type"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
+    _WhichOneofReturnType__action: _TypeAlias = _typing.Literal["action"]  # noqa: Y015
+    _WhichOneofArgType__action: _TypeAlias = _typing.Literal["_action", b"_action"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__action) -> _WhichOneofReturnType__action | None: ...
 
 Global___WatchpointInfo: _TypeAlias = WatchpointInfo  # noqa: Y015
 

@@ -287,6 +287,39 @@ message AddWatchpointRequest {
     bool stop_counterpart = 4;
     string condition = 5;              // optional condition expression (use `hits` for hit counts)
     optional bool enabled = 6;         // absent means enabled (default true)
+    // What the watchpoint does when it fires (its condition holds), in place
+    // of only stopping. Absent: it stops the machine, as it always has.
+    optional WatchpointAction action = 7;
+}
+
+// Memory writes a watchpoint makes when it fires, and whether the machine then
+// runs on. The emulation thread makes the writes itself, just after the access
+// that fired the watchpoint and before the next one, so the program sees them
+// at once and no client need be there: a machine whose watchpoint resumes it
+// never waits for a client. The writes reach memory as WriteMemory's do, a
+// byte the target does not take is passed over, and they do not themselves
+// fire watchpoints. AddWatchpoint refuses a write that runs past the end of
+// the address space, with OUT_OF_RANGE.
+message WatchpointAction {
+    repeated WatchpointWrite writes = 1;
+    // True: the machine runs on, and no stop is reported. False: it stops
+    // after the writes, as a watchpoint without an action does.
+    bool resume = 2;
+}
+
+message WatchpointWrite {
+    uint32 address = 1;
+    oneof content {
+        // The bytes written.
+        bytes data = 2;
+        // One byte: the low eight bits of this expression, evaluated at the
+        // hit as the watchpoint's condition is, so it can name the access
+        // (`value | 1` is the byte written with bit 0 set). A watchpoint
+        // whose expression does not compile is refused, as a bad condition is.
+        string expression = 4;
+    }
+    // Simulated PC for B+ shadow RAM routing. See ReadMemoryRequest.
+    optional uint32 simulated_pc = 3;
 }
 
 message AddWatchpointResponse {
@@ -315,6 +348,11 @@ message WatchpointInfo {
     bool stop_counterpart = 6;
     uint64 hit_count = 7;
     bool enabled = 8;
+    optional WatchpointAction action = 9;
+    // How many times the watchpoint fired: hits whose condition held, each of
+    // which stopped the machine or ran the action. hit_count counts every
+    // matching access, whatever the condition said.
+    uint64 fired_count = 10;
 }
 
 message EnableWatchpointRequest {

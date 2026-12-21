@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <optional>
+#include <vector>
 
 #include "debugger/Expression.hpp"
 
@@ -92,6 +93,21 @@ struct BreakpointEntry {
     }
 };
 
+// A write a watchpoint's action makes (debugger.proto WatchpointWrite).
+struct WatchActionWrite {
+    uint32_t address = 0;
+    std::vector<uint8_t> data;                   // the bytes, or
+    std::optional<CompiledExpression> expression;  // one byte, evaluated at the hit
+    std::optional<uint32_t> simulated_pc;
+};
+
+// What a watchpoint does when it fires: memory writes made on the emulation
+// thread just after the access, then either run on (resume) or stop.
+struct WatchAction {
+    std::vector<WatchActionWrite> writes;
+    bool resume = false;
+};
+
 // Debugger watchpoint entry -- checked inline in CpuBinding on every bus access.
 // Sorted by start address. Modified only while the machine is stopped.
 struct WatchpointEntry {
@@ -109,6 +125,12 @@ struct WatchpointEntry {
 
     // Hit counter: increments on every address match, available as `hits` in the condition.
     uint64_t hit_count = 0;
+
+    // Absent: the watchpoint stops the machine when it fires.
+    std::optional<WatchAction> action{};
+
+    // How many times it fired: hits whose condition held.
+    uint64_t fired_count = 0;
 
     bool matches(uint16_t addr, bool is_write) const {
         if (addr < start || addr >= end) return false;
