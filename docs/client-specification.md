@@ -719,6 +719,20 @@ when the schema reports a cassette, which writes the chosen tape as
 `storage.cassette` and validates it through `resolve-preset` like a floppy image
 (section 9.0).
 
+The Storage section's hard discs are `scsi-hard-disc` extensions on an
+`acorn-scsi` adapter the user never manages directly (adding the first disc adds
+the adapter). A disc is addressed by two numbers the schema declares as unique
+together on the adapter: its SCSI ID (`scsi-id`, 0-7) and its logical unit
+(`lun`, 0-7). ADFS addresses its Winchester drives 0-3 as logical units 0-3 of
+SCSI ID 0 and never selects another ID, so a second ADFS drive is a second disc
+at SCSI ID 0, logical unit 1 (#366). A disc row therefore offers both numbers,
+the logical unit labelled as the schema labels it with a hint that ADFS sees
+units 0-3 of ID 0 as drives 0-3; a new disc takes SCSI ID 0 and the lowest free
+logical unit on it; a row whose pair is already used on the same adapter is
+flagged at once, ahead of the server's own diagnostic, which names both values.
+The client never derives the pair's uniqueness itself beyond this instant flag:
+`resolve-preset` is the oracle.
+
 Conformance:
 
 - MANDATORY: edit a resolved document; resolve-preset as validation and
