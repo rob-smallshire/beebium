@@ -220,6 +220,59 @@ QStringList rom_library_arguments(const QString& draft_filepath, const QString& 
     return arguments;
 }
 
+QStringList blank_hard_discs_arguments() {
+    return {QStringLiteral("--format"), QStringLiteral("jsonl"), QStringLiteral("list-blank-hard-discs")};
+}
+
+std::vector<BlankHardDisc> parse_blank_hard_discs(const QByteArray& jsonl) {
+    std::vector<BlankHardDisc> blanks;
+    for (const QByteArray& line : jsonl.split('\n')) {
+        const QJsonObject row = QJsonDocument::fromJson(line).object();
+        const QString label = row.value(QStringLiteral("label")).toString();
+        if (!label.isEmpty()) {
+            blanks.push_back({label, static_cast<qint64>(row.value(QStringLiteral("size_bytes")).toDouble())});
+        }
+    }
+    return blanks;
+}
+
+QStringList create_hard_disc_arguments(const QString& label, const QString& destination_filepath,
+                                       bool overwrite) {
+    QStringList arguments{QStringLiteral("create-hard-disc"), label, destination_filepath};
+    if (overwrite) {
+        arguments << QStringLiteral("--overwrite");
+    }
+    return arguments;
+}
+
+QStringList created_disc_failure(const CliResult& result) {
+    // create-disc's exit codes, which create-hard-disc shares.
+    constexpr int EX_USAGE = 64;
+    constexpr int EX_NOINPUT = 66;
+    constexpr int EX_CANTCREAT = 73;
+    constexpr int EX_IOERR = 74;
+    QStringList lines;
+    switch (result.started ? result.exit_code : -1) {
+    case EX_NOINPUT: lines << QObject::tr("That blank hard disc template is not available."); break;
+    case EX_CANTCREAT: lines << QObject::tr("A file already exists there."); break;
+    case EX_IOERR: lines << QObject::tr("The hard disc could not be written."); break;
+    case EX_USAGE: lines << QObject::tr("That name has the wrong file extension for a hard disc."); break;
+    default: lines << QObject::tr("The hard disc could not be created."); break;
+    }
+    if (!result.started) {
+        lines << QObject::tr("The server could not be run.");
+        return lines;
+    }
+    QString words = result.standard_error.trimmed();
+    if (words.startsWith(QLatin1String("Error: "))) {
+        words = words.mid(7);
+    }
+    if (!words.isEmpty()) {
+        lines << words;
+    }
+    return lines;
+}
+
 std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl) {
     std::vector<RomLibraryItem> items;
     for (const QByteArray& line : jsonl.split('\n')) {

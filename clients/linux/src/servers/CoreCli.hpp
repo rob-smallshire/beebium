@@ -157,6 +157,25 @@ struct RomLibraryItem {
 // The arguments that list the ROM library for a draft written as a preset
 // file, from the ROM directory given or the server's own when empty.
 QStringList rom_library_arguments(const QString& draft_filepath, const QString& rom_dirpath);
+
+// One of the server's blank hard disc templates (9.3.1): its label, which
+// create-hard-disc takes, and the size of the image it makes.
+struct BlankHardDisc {
+    QString label;
+    qint64 size_bytes = 0;
+};
+
+// list-blank-hard-discs, as rows of JSON.
+QStringList blank_hard_discs_arguments();
+// The listing's templates, in its order; any other line is skipped.
+std::vector<BlankHardDisc> parse_blank_hard_discs(const QByteArray& jsonl);
+// create-hard-disc: the .dat at the destination and the .dsc beside it,
+// replacing them only when overwrite is given.
+QStringList create_hard_disc_arguments(const QString& label, const QString& destination_filepath,
+                                       bool overwrite);
+// Why a disc could not be created, by create-hard-disc's exit code: a
+// sentence, then the server's own words when it gave any (3.4).
+QStringList created_disc_failure(const CliResult& result);
 // The listing's ROM rows; any other line is skipped.
 std::vector<RomLibraryItem> parse_rom_library(const QByteArray& jsonl);
 // What a picker for the socket offers: the usable items for it, by title

@@ -457,3 +457,45 @@ TEST_CASE("A ROM's description gives its title and roles as shown", "[servers][r
     CHECK(unknown->display_title().isEmpty());
     CHECK_FALSE(parse_rom_description("Error: no such ROM").has_value());
 }
+
+TEST_CASE("The blank hard disc templates are read from the server's listing, in its order",
+          "[servers][hard-discs]") {
+    const auto blanks = parse_blank_hard_discs(
+        "{\"label\":\"Acorn ADFS 10 MB\",\"size_bytes\":10002432}\n"
+        "not a row\n"
+        "{\"label\":\"Acorn ADFS 20 MB\",\"size_bytes\":20004864}\n");
+    REQUIRE(blanks.size() == 2);
+    CHECK(blanks[0].label == QStringLiteral("Acorn ADFS 10 MB"));
+    CHECK(blanks[0].size_bytes == 10002432);
+    CHECK(blanks[1].label == QStringLiteral("Acorn ADFS 20 MB"));
+    CHECK(blank_hard_discs_arguments() ==
+          QStringList({QStringLiteral("--format"), QStringLiteral("jsonl"), QStringLiteral("list-blank-hard-discs")}));
+}
+
+TEST_CASE("A blank hard disc is created at a destination, replacing one only when asked",
+          "[servers][hard-discs]") {
+    CHECK(create_hard_disc_arguments(QStringLiteral("Acorn ADFS 20 MB"), QStringLiteral("/home/me/work.dat"), false) ==
+          QStringList({QStringLiteral("create-hard-disc"), QStringLiteral("Acorn ADFS 20 MB"),
+                       QStringLiteral("/home/me/work.dat")}));
+    CHECK(create_hard_disc_arguments(QStringLiteral("Acorn ADFS 20 MB"), QStringLiteral("/home/me/work.dat"), true)
+              .endsWith(QStringLiteral("--overwrite")));
+}
+
+TEST_CASE("A hard disc that could not be created is told in a sentence, then the server's words",
+          "[servers][hard-discs]") {
+    const auto failure = [](int exit_code, const char* error) {
+        return created_disc_failure(CliResult{true, exit_code, {}, QString::fromLatin1(error)});
+    };
+    CHECK(failure(73, "Error: destination already exists: /home/me/work.dsc\n") ==
+          QStringList({QStringLiteral("A file already exists there."),
+                       QStringLiteral("destination already exists: /home/me/work.dsc")}));
+    CHECK(failure(66, "Error: no blank hard disc named 'Nope'")[0] ==
+          QStringLiteral("That blank hard disc template is not available."));
+    CHECK(failure(64, "Error: destination must end in .dat: /home/me/work.img")[0] ==
+          QStringLiteral("That name has the wrong file extension for a hard disc."));
+    CHECK(failure(74, "Error: could not write")[0] == QStringLiteral("The hard disc could not be written."));
+    CHECK(failure(1, "") == QStringList({QStringLiteral("The hard disc could not be created.")}));
+    CHECK(created_disc_failure(CliResult{}) ==
+          QStringList({QStringLiteral("The hard disc could not be created."),
+                       QStringLiteral("The server could not be run.")}));
+}
