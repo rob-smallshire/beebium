@@ -24,6 +24,7 @@
 #include <beebium/disc/TrackDecoder.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
@@ -911,6 +912,27 @@ TEST_CASE("8271 LOAD HEAD spins both drives but selects one", "[disc][i8271][dri
     CHECK(rig.drive_1.motor_on());
     CHECK(rig.drive_0.selected());
     CHECK_FALSE(rig.drive_1.selected());
+}
+
+TEST_CASE("8271 unload stops both drives after the select moves", "[disc][i8271][drive]") {
+    // The 1770 once kept the drive switched away from spinning (#367). On
+    // the 8271, LOAD HEAD is the one MOTOR ON line, so unloading stops both.
+    Rig rig;
+    rig.drive_1.insert(make_disc());
+    rig.dfs_init(0x20);              // unload after 2 index pulses
+    REQUIRE(rig.go_ready());
+    rig.issue(0x69, {0});            // Seek, drive 0
+    REQUIRE(rig.run_until_idle());
+    rig.issue(0xA9, {0});            // Seek, drive 1, while drive 0 still spins
+    REQUIRE(rig.run_until_idle());
+    CHECK(rig.drive_0.motor_on());
+    CHECK(rig.drive_1.motor_on());
+    CHECK(rig.drive_1.selected());
+    rig.run(3 * TICKS_PER_REV);
+    CHECK_FALSE(rig.drive_0.motor_on());
+    CHECK_FALSE(rig.drive_1.motor_on());
+    REQUIRE(rig.drive_0.request_eject(EjectOptions{std::chrono::milliseconds{0}}));
+    CHECK(rig.drive_0.tick_eject() != nullptr);
 }
 
 TEST_CASE("8271 side select comes from the drive output", "[disc][i8271][drive]") {

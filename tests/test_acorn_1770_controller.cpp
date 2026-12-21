@@ -15,6 +15,11 @@
 #include "beebium/ResetCause.hpp"
 #include "beebium/disc/Acorn1770DiscController.hpp"
 #include "beebium/disc/DiscDrive.hpp"
+#include "beebium/disc/formats/SsdFormatHandler.hpp"
+
+#include <chrono>
+#include <memory>
+#include <vector>
 
 using namespace beebium;
 
@@ -295,4 +300,79 @@ TEST_CASE("Acorn1770DiscController Master latch resets the 1770 as RES falls",
     // The registers are addressed directly and mirror every four.
     CHECK(controller.peek_register(2) == 0x01);  // sector register
     CHECK(controller.peek_register(6) == 0x01);
+}
+
+// ---------------------------------------------------------------------------
+// The WD1770 has one MO (motor on) output, and every 1770 interface Acorn
+// made (the Model B's 1770 board, the B+, the Master) takes it to the drive
+// cable's MOTOR ON line, which every drive on the cable shares. So both
+// drives' motors start and stop together, whichever drive is selected when
+// MO changes (#367).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::unique_ptr<Disc> blank_ssd() {
+    SsdFormatHandler handler;
+    auto result = handler.load(std::vector<uint8_t>(80 * 10 * 256), "acorn-1770-motor-test.ssd");
+    REQUIRE(result.disc);
+    return std::move(result.disc);
+}
+
+void run_restore(Acorn1770DiscController& controller) {
+    controller.write_register(0, 0x00);  // Restore, spin-up sequence on
+    for (int i = 0; i < 500'000 && (controller.read_register(0) & 0x01); ++i) {
+        controller.tick();
+    }
+    REQUIRE((controller.read_register(0) & 0x01) == 0);
+}
+
+void check_motor_shared_by_both_drives(Acorn1770DiscController::LatchLayout layout,
+                                       uint8_t select_drive_0, uint8_t select_drive_1) {
+    Acorn1770DiscController controller(layout);
+    controller.set_spin_up_delay_enabled(false);
+    DiscDrive drive0;
+    DiscDrive drive1;
+    drive0.insert(blank_ssd());
+    drive1.insert(blank_ssd());
+    controller.attach_drive(0, &drive0);
+    controller.attach_drive(1, &drive1);
+
+    controller.write_latch(select_drive_0);
+    run_restore(controller);
+    CHECK(drive0.motor_on());
+    CHECK(drive1.motor_on());
+
+    // The select moves to drive 1 while the motor still runs.
+    controller.write_latch(select_drive_1);
+    run_restore(controller);
+    CHECK(drive0.motor_on());
+    CHECK(drive1.motor_on());
+
+    // The 1770 drops MO after its idle revolutions: both motors stop.
+    for (int i = 0; i < 2'500'000; ++i) controller.tick();
+    CHECK((controller.peek_register(0) & 0x80) == 0);  // status Motor On
+    CHECK_FALSE(drive0.motor_on());
+    CHECK_FALSE(drive1.motor_on());
+
+    // So the drive switched away from can be ejected.
+    REQUIRE(drive0.request_eject(EjectOptions{std::chrono::milliseconds{0}}));
+    CHECK(drive0.tick_eject() != nullptr);
+    CHECK(drive0.state() == DriveState::Empty);
+}
+
+}  // namespace
+
+TEST_CASE("Acorn1770DiscController motor stops in both drives after the select moves (board)",
+          "[disc][acorn1770][motor]") {
+    // Reset bit 5 high (inactive), bit 0 or bit 1 selecting the drive.
+    check_motor_shared_by_both_drives(Acorn1770DiscController::LatchLayout::AcornBoard,
+                                      0x20 | 0x01, 0x20 | 0x02);
+}
+
+TEST_CASE("Acorn1770DiscController motor stops in both drives after the select moves (Master)",
+          "[disc][acorn1770][motor][master128]") {
+    // RES bit 2 high (inactive), DS0 or DS1 selecting the drive.
+    check_motor_shared_by_both_drives(Acorn1770DiscController::LatchLayout::Master,
+                                      0x04 | 0x01, 0x04 | 0x02);
 }

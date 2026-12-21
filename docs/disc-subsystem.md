@@ -590,7 +590,7 @@ void execute_command(uint8_t cmd) {
 The `spin_up()` method:
 1. Sets the internal `motor_on_` flag
 2. Sets STATUS_MOTOR_ON in the status register
-3. Calls `DiscDrive::spin_up()` which activates the drive's motor and LED indicator
+3. Turns every attached drive's motor on (see "One motor line" below)
 4. Resets the idle timeout counter
 
 #### Motor Spin-Up Delay
@@ -606,9 +606,7 @@ void spin_up() {
         if (spin_up_delay_enabled_) {
             spin_up_delay_ = SPIN_UP_DELAY_TICKS;  // 1.2M ticks at 1MHz
         }
-        if (auto* drive = get_current_drive()) {
-            drive->spin_up();  // LED activates immediately
-        }
+        drive_motor_line();  // every drive's motor follows MO
     }
 }
 
@@ -678,7 +676,11 @@ void tick() {
 The `spin_down()` method:
 1. Clears the internal `motor_on_` flag
 2. Clears STATUS_MOTOR_ON in the status register
-3. Calls `DiscDrive::spin_down()` which deactivates the drive's motor and LED indicator
+3. Turns every attached drive's motor off
+
+#### One motor line
+
+The WD1770 has one MO output. Every Acorn 1770 interface (the Model B's 1770 board, the B+, the Master 128) takes it to the drive cable's MOTOR ON line, which all the drives share, so every drive's motor follows MO whichever drive is selected when it changes. A drive switched away from while the motor runs stops with the others at the idle timeout, and can then be ejected (#367). A drive's activity LED is lit only while the drive is selected and its motor runs, so only the selected drive's LED lights. The 8271 does the same with LOAD HEAD.
 
 #### Object Model
 

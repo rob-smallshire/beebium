@@ -224,7 +224,11 @@ public:
 
     void attach_drive(int drive_num, DiscDrive* drive) {
         if (drive_num >= 0 && drive_num < 2) {
-            drives_[static_cast<size_t>(drive_num)] = drive;
+            DiscDrive*& slot = drives_[static_cast<size_t>(drive_num)];
+            // A drive leaves the cable's MOTOR ON line and one joins it.
+            if (slot && slot != drive) slot->set_motor(false);
+            slot = drive;
+            if (drive) drive->set_motor(motor_on_);
         }
     }
 
@@ -1263,7 +1267,7 @@ private:
             motor_on_ = true;
             status_ |= STATUS_MOTOR_ON;
             if (spin_up_delay_enabled_) spin_up_delay_ = SPIN_UP_DELAY_TICKS;
-            if (auto* drive = get_current_drive()) drive->spin_up();
+            drive_motor_line();
         }
         idle_ticks_ = 0;
     }
@@ -1272,7 +1276,17 @@ private:
         if (motor_on_) {
             motor_on_ = false;
             status_ &= ~STATUS_MOTOR_ON;
-            if (auto* drive = get_current_drive()) drive->spin_down();
+            drive_motor_line();
+        }
+    }
+
+    // MO is one output, and every 1770 interface (the Model B's 1770 board,
+    // the B+, the Master) takes it to the drive cable's MOTOR ON line, which
+    // all the drives share. So every drive's motor follows it, whichever drive
+    // is selected when it changes (#367).
+    void drive_motor_line() {
+        for (DiscDrive* drive : drives_) {
+            if (drive) drive->set_motor(motor_on_);
         }
     }
 
