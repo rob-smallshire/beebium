@@ -614,8 +614,14 @@ how the image is written back.
 
 ```bash
 beebium-model-b --acorn-scsi --scsi-hdd scsi-id=0:image=adfs.dat
-beebium-model-b --acorn-scsi --scsi-hdd scsi-id=0:image=boot.dat --scsi-hdd scsi-id=1:image=data.dat
+beebium-model-b --acorn-scsi --scsi-hdd 0:boot.dat --scsi-hdd 0:data.dat:lun=1
 ```
+
+ADFS's drives 0 to 3 are logical units 0 to 3 of the disc at SCSI ID 0: its
+`*MOUNT 1` addresses logical unit 1 of target 0, and never selects target 1.
+The second line gives ADFS a drive 1. A disc at SCSI ID 1 is not one of
+ADFS's drives, and `*MOUNT 1` with no disc at logical unit 1 of target 0 is
+an ADFS error, the disc at logical unit 0 untouched.
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -628,6 +634,7 @@ beebium-model-b --acorn-scsi --scsi-hdd scsi-id=0:image=boot.dat --scsi-hdd scsi
 |-----|---------|---------|
 | `image=<file>` | required | The disc's `.dat` image; its `.dsc` geometry file sits beside it. |
 | `scsi-id=<0-7>` | `0` | The disc's SCSI target ID. |
+| `lun=<0-7>` | `0` | The disc's logical unit at that SCSI ID, which is the drive number ADFS gives it (`*MOUNT 1` is logical unit 1). It has no position: give it by name. Two discs may share a SCSI ID at different logical units, but not both. |
 | `adapter-id=<id>` | (the only adapter) | Which adapter the disc attaches to, when more than one is fitted. |
 
 `scsi-id` and `image` are positional parameters 0 and 1, and a positional

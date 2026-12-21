@@ -32,9 +32,10 @@ _SERVICE = "ScsiHostAdapterService"
 
 @dataclass(frozen=True)
 class ScsiTarget:
-    """A device on the SCSI bus."""
+    """A logical unit of a device on the SCSI bus."""
 
     id: int  # SCSI ID 0-7
+    lun: int  # logical unit 0-7 at that ID: ADFS's drive number
     present: bool
     device_type: str  # "hard-disc", "test-device", "vp415", ...
     description: str
@@ -63,7 +64,7 @@ class AcornScsi(PeripheralExtensionAdapter):
 
     @property
     def targets(self) -> list[ScsiTarget]:
-        """Enumerate the SCSI targets on the bus."""
+        """Enumerate the SCSI units on the bus, by ID then logical unit."""
         reply = self._invoke_bytes(
             _SERVICE,
             "ListTargets",
@@ -74,6 +75,7 @@ class AcornScsi(PeripheralExtensionAdapter):
         return [
             ScsiTarget(
                 id=t.id,
+                lun=t.lun,
                 present=t.present,
                 device_type=t.device_type,
                 description=t.description,

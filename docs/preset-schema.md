@@ -483,12 +483,13 @@ when it builds the machine) and stops with `CONFIG` (78) if:
   chooses between two adapters gives each one an `id`. With no value, the
   extension attaches to the last instance providing the point;
 - a parameter the manifest declares `unique` has the same value as another
-  instance of the extension on the same attachment.
+  instance of the extension on the same attachment (with `unique_with`, the
+  same values of it and of the keys listed there, taken together).
 
 These properties are general manifest parameter properties, shown by
 `describe-extension`. SCSI discs use them: `scsi-hard-disc`'s `adapter-id` is
-`provider_of` `scsi` and its `scsi-id` is `unique`, so two discs may share a
-SCSI ID only on different adapters.
+`provider_of` `scsi` and its `scsi-id` is `unique` with its `lun`, so two discs
+may share a SCSI ID and logical unit only on different adapters.
 
 A manifest says what a `filepath` parameter names
 ([peripheral-extension-framework.md](peripheral-extension-framework.md)).
@@ -522,6 +523,18 @@ A SCSI hard disc, then, is two entries: the adapter and the disc.
 "extensions": [
   { "name": "acorn-scsi" },
   { "name": "scsi-hard-disc", "config": { "image": "l3fs-v1_26c.dat", "scsi-id": 0 } }
+]
+```
+
+ADFS's drives 0 to 3 are the logical units of the disc at SCSI ID 0 (its
+`*MOUNT 1` reaches logical unit 1 of target 0, never target 1), so a second
+drive is a second disc at the same SCSI ID with `lun` 1:
+
+```json
+"extensions": [
+  { "name": "acorn-scsi" },
+  { "name": "scsi-hard-disc", "config": { "image": "boot.dat", "scsi-id": 0 } },
+  { "name": "scsi-hard-disc", "config": { "image": "data.dat", "scsi-id": 0, "lun": 1 } }
 ]
 ```
 
