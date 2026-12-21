@@ -632,10 +632,22 @@ beebium-model-b-plus start \
     --sideways slot=11:type=rom:image=acorn-adfs_1_30.rom \
     --acorn-scsi \
     --scsi-hdd 0:/path/to/system.dat \
-    --scsi-hdd 1:/path/to/data.dat
+    --scsi-hdd 0:/path/to/data.dat:lun=1
 ```
 
 ADFS sees these as drives 0 and 1. Floppy drives are at drives 4-5.
+
+**Logical units.** ADFS addresses its Winchester drives 0-3 as logical units 0-3
+of one SCSI target: it selects target 0 for every drive and puts the drive
+number in bits 5-7 of CDB byte 1, as the ADFS User Guide's drive table and
+every reference emulator agree. So a second ADFS drive is a second
+`scsi-hard-disc` at the same SCSI ID with `lun=1`, not a disc at SCSI ID 1,
+which ADFS never selects. The bus holds units by (ID, LUN) and sends each
+command to the unit its CDB names. A command for a unit the target does not
+have gets CHECK CONDITION at once with no data phase, and the next REQUEST
+SENSE for that unit answers "unit not ready" (class 0, code 2, as BeebSCSI
+does), so ADFS reports `Disc error 02 at :1/000000` and nothing is written
+anywhere (#366). A failing status byte carries the LUN in its top three bits.
 
 **Model B:**
 

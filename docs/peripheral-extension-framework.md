@@ -408,7 +408,7 @@ Presets can include an `extensions` array:
     "extensions": [
         {"name": "acorn-scsi"},
         {"name": "scsi-hard-disc", "config": {"scsi-id": "0", "image": "scsi0.dat"}},
-        {"name": "scsi-hard-disc", "config": {"scsi-id": "1", "image": "scsi1.dat"}}
+        {"name": "scsi-hard-disc", "config": {"scsi-id": "0", "lun": "1", "image": "scsi1.dat"}}
     ]
 }
 ```
