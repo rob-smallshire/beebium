@@ -266,6 +266,31 @@ write) and, on a machine with shadow RAM, `shadow_access`.
 A condition of `"false"` makes a recording-only watchpoint that counts hits but
 never stops.
 
+### Actions
+
+A watchpoint can carry an action instead of only stopping: memory writes the
+server's emulation thread makes just after the access that fired it, then
+either run on (`resume=True`, the default) or stop as a plain watchpoint does.
+A machine whose watchpoint resumes it never waits for a client, which need not
+even be connected. A write is either bytes or one byte from an expression,
+evaluated at the hit as the condition is, so it can use `value`. This keeps
+the MOS's serial copy on whatever a program does, as the session console
+(`docs/console.md`) does:
+
+```python
+from beebium.client.debugger import WatchpointAction, WatchpointWrite
+
+rearm = WatchpointAction(writes=(WatchpointWrite(0x027C, expression="value | 1"),))
+bbc.debugger.add_watchpoint(0x027C, 0x027D, "write",
+                            condition="(value & 1) == 0", action=rearm)
+```
+
+`hit_count` counts every matching access and `fired_count` those whose
+condition held, so `bbc.debugger.list_watchpoints()` shows how often the
+action ran. The action's own writes do not fire watchpoints. A write that
+would run past the end of the address space is refused when the watchpoint
+is added, as is an expression that does not compile.
+
 ## Running for a while, or to an address
 
 "Run for N cycles" is a whole-address-space breakpoint with a `cycles`

@@ -33,7 +33,9 @@ from beebium.client.debugger import (
     ExecutionStateEvent,
     ExecutionWaitTimeout,
     Watchpoint,
+    WatchpointAction,
     WatchpointHitInfo,
+    WatchpointWrite,
 )
 from beebium.client.exceptions import DebuggerError, InvalidConditionError
 
@@ -357,6 +359,75 @@ class TestWatchpoints:
         bbc.debugger.remove_breakpoint(bp_id)
         # If the write watchpoint didn't fire, we hit the cycle-budget breakpoint
         assert bbc.debugger.is_stopped
+
+
+class TestWatchpointActions:
+    """A watchpoint's action: writes the server makes when it fires, then runs on."""
+
+    # LDA #&1A : STA &0500 : LDA &0500 : STA &0501 : JMP &0400
+    LOOP = bytes([0xA9, 0x1A, 0x8D, 0x00, 0x05, 0xAD, 0x00, 0x05, 0x8D, 0x01, 0x05, 0x4C, 0x00, 0x04])
+    REARM = WatchpointAction(writes=(WatchpointWrite(0x0500, b"\x1b"),), resume=True)
+
+    def test_the_action_writes_and_the_machine_runs_on(self, bbc):
+        plant_and_run_from(bbc, self.LOOP)
+        bbc.debugger.add_watchpoint(0x0500, 0x0501, "write", condition="(value & 1) == 0", action=self.REARM)
+        cycles_before = bbc.debugger.cycle_count
+        bbc.debugger.run()
+        time.sleep(0.5)
+        assert bbc.debugger.is_running
+        assert bbc.debugger.cycle_count > cycles_before + 100_000
+        bbc.debugger.stop()
+        assert bbc.memory.address.peek[0x0500] == 0x1B
+        assert bbc.memory.address.peek[0x0501] == 0x1B  # the program read the action's byte
+        (wp,) = bbc.debugger.list_watchpoints()
+        assert wp.action == self.REARM
+        assert wp.fired_count > 100
+        assert wp.fired_count == wp.hit_count
+
+    def test_an_action_that_does_not_resume_stops_after_its_writes(self, bbc):
+        plant_and_run_from(bbc, self.LOOP)
+        action = WatchpointAction(writes=(WatchpointWrite(0x0500, b"\x1b"),), resume=False)
+        wp = bbc.debugger.add_watchpoint(0x0500, 0x0501, "write", action=action)
+        event = run_and_wait_for_stop(bbc)
+        assert event.watchpoint_hit.watchpoint_id == wp.id
+        assert bbc.memory.address.peek[0x0500] == 0x1B
+        assert bbc.debugger.list_watchpoints()[0].fired_count == 1
+
+    def test_an_expression_writes_the_access_with_a_bit_set(self, bbc):
+        # LDA #&1A : STA &0500 : LDA &0500 : STA &0501 : LDA #&02 : STA &0500 : LDA &0500 : STA &0502 : JMP &0400
+        plant_and_run_from(bbc, bytes([
+            0xA9, 0x1A, 0x8D, 0x00, 0x05, 0xAD, 0x00, 0x05, 0x8D, 0x01, 0x05,
+            0xA9, 0x02, 0x8D, 0x00, 0x05, 0xAD, 0x00, 0x05, 0x8D, 0x02, 0x05, 0x4C, 0x00, 0x04,
+        ]))
+        action = WatchpointAction(writes=(WatchpointWrite(0x0500, expression="value | 1"),))
+        bbc.debugger.add_watchpoint(0x0500, 0x0501, "write", condition="(value & 1) == 0", action=action)
+        bbc.debugger.run()
+        time.sleep(0.2)
+        bbc.debugger.stop()
+        assert (bbc.memory.address.peek[0x0501], bbc.memory.address.peek[0x0502]) == (0x1B, 0x03)
+        assert bbc.debugger.list_watchpoints()[0].action == action
+
+    def test_an_expression_that_does_not_compile_is_refused(self, bbc):
+        action = WatchpointAction(writes=(WatchpointWrite(0x0500, expression="value | nonsense"),))
+        with pytest.raises(InvalidConditionError):
+            bbc.debugger.add_watchpoint(0x0500, 0x0501, "write", action=action)
+
+    def test_a_write_has_data_or_an_expression(self):
+        with pytest.raises(ValueError):
+            WatchpointWrite(0x0500)
+        with pytest.raises(ValueError):
+            WatchpointWrite(0x0500, b"\x01", expression="1")
+
+    def test_a_write_past_the_address_space_is_refused(self, bbc):
+        action = WatchpointAction(writes=(WatchpointWrite(0xFFFF, b"ab"),))
+        with pytest.raises(DebuggerError, match="does not fit the address space"):
+            bbc.debugger.add_watchpoint(0x0500, 0x0501, "write", action=action)
+
+    def test_a_plain_watchpoint_has_no_action(self, bbc):
+        bbc.debugger.add_watchpoint(0x0500, 0x0501, "write")
+        (wp,) = bbc.debugger.list_watchpoints()
+        assert wp.action is None
+        assert wp.fired_count == 0
 
 
 # ============================================================================

@@ -130,14 +130,78 @@ def _bp_id(breakpoint: Breakpoint | int) -> int:
 
 
 @dataclass(frozen=True)
+class WatchpointWrite:
+    """A write a watchpoint's action makes, at an address of the flat address space.
+
+    Either ``data``, the bytes written, or ``expression``: one byte, the low
+    eight bits of an expression evaluated at the hit as the watchpoint's
+    condition is, so it can name the access (``"value | 1"`` is the byte
+    written with bit 0 set). ``simulated_pc`` routes the write as code at that
+    address would see it (B+ shadow RAM).
+    """
+
+    address: int
+    data: bytes = b""
+    expression: str | None = None
+    simulated_pc: int | None = None
+
+    def __post_init__(self) -> None:
+        if (self.expression is None) == (not self.data):
+            raise ValueError("a WatchpointWrite has either data or an expression")
+
+
+@dataclass(frozen=True)
+class WatchpointAction:
+    """What a watchpoint does when it fires, in place of only stopping.
+
+    The server's emulation thread makes the ``writes``, in order, just after
+    the access that fired the watchpoint, so the program sees them at once and
+    no client needs to be connected. With ``resume`` the machine then runs on
+    and no stop is reported; without it, it stops as a plain watchpoint does.
+    """
+
+    writes: tuple[WatchpointWrite, ...] = ()
+    resume: bool = True
+
+    def _to_proto(self) -> debugger_pb2.WatchpointAction:
+        action = debugger_pb2.WatchpointAction(resume=self.resume)
+        for write in self.writes:
+            pb_write = action.writes.add(address=write.address)
+            if write.expression is not None:
+                pb_write.expression = write.expression
+            else:
+                pb_write.data = bytes(write.data)
+            if write.simulated_pc is not None:
+                pb_write.simulated_pc = write.simulated_pc
+        return action
+
+    @staticmethod
+    def _from_proto(action: debugger_pb2.WatchpointAction) -> WatchpointAction:
+        return WatchpointAction(
+            writes=tuple(
+                WatchpointWrite(
+                    address=w.address,
+                    data=bytes(w.data),
+                    expression=w.expression if w.WhichOneof("content") == "expression" else None,
+                    simulated_pc=w.simulated_pc if w.HasField("simulated_pc") else None,
+                )
+                for w in action.writes
+            ),
+            resume=action.resume,
+        )
+
+
+@dataclass(frozen=True)
 class Watchpoint:
     """A watchpoint set in the emulator.
 
     Returned by :meth:`Debugger.add_watchpoint` and
     :meth:`Debugger.list_watchpoints`, and yielded by the ``watchpoint`` context
-    manager. ``enabled`` and ``hit_count`` are a snapshot from when the object
-    was obtained; the :meth:`enable`, :meth:`disable` and :meth:`remove` methods
-    act on the live watchpoint.
+    manager. ``enabled``, ``hit_count`` and ``fired_count`` are a snapshot from
+    when the object was obtained; the :meth:`enable`, :meth:`disable` and
+    :meth:`remove` methods act on the live watchpoint. ``hit_count`` counts
+    every matching access; ``fired_count`` those whose condition held, each of
+    which stopped the machine or ran the ``action``.
     """
 
     id: int
@@ -148,6 +212,8 @@ class Watchpoint:
     stop_counterpart: bool = False
     hit_count: int = 0
     enabled: bool = True
+    action: WatchpointAction | None = None
+    fired_count: int = 0
     _debugger: Debugger | None = field(default=None, repr=False, compare=False)
 
     def remove(self) -> bool:
@@ -797,6 +863,7 @@ class Debugger:
         condition: str = "",
         stop_counterpart: bool = False,
         enabled: bool = True,
+        action: WatchpointAction | None = None,
     ) -> Watchpoint:
         """Add a watchpoint on an address range.
 
@@ -818,6 +885,9 @@ class Debugger:
             stop_counterpart: Also signal the counterpart processor to stop.
             enabled: Whether the watchpoint is active immediately; pass ``False``
                 to add it disabled.
+            action: Memory writes the server makes when the watchpoint fires,
+                and whether the machine then runs on (see
+                :class:`WatchpointAction`). ``None``: it stops the machine.
 
         Returns:
             The new :class:`Watchpoint` (bound to this debugger, so you can call
@@ -841,11 +911,15 @@ class Debugger:
         )
         if not enabled:
             request.enabled = False
+        if action is not None:
+            request.action.CopyFrom(action._to_proto())
         try:
             response = self._stub.AddWatchpoint(request)
         except grpc.RpcError as e:
             if e.code() == grpc.StatusCode.INVALID_ARGUMENT:
                 raise InvalidConditionError(e.details()) from e
+            if e.code() == grpc.StatusCode.OUT_OF_RANGE:
+                raise DebuggerError(e.details()) from e
             raise
         if not response.success:
             raise DebuggerError(
@@ -860,6 +934,7 @@ class Debugger:
             stop_counterpart=stop_counterpart,
             hit_count=0,
             enabled=enabled,
+            action=action,
             _debugger=self,
         )
 
@@ -873,6 +948,7 @@ class Debugger:
         condition: str = "",
         stop_counterpart: bool = False,
         enabled: bool = True,
+        action: WatchpointAction | None = None,
     ) -> Iterator[Watchpoint]:
         """Add a watchpoint for the duration of a ``with`` block.
 
@@ -893,6 +969,7 @@ class Debugger:
             condition=condition,
             stop_counterpart=stop_counterpart,
             enabled=enabled,
+            action=action,
         )
         try:
             yield wp
@@ -923,6 +1000,8 @@ class Debugger:
                 stop_counterpart=wp.stop_counterpart,
                 hit_count=wp.hit_count,
                 enabled=wp.enabled,
+                action=WatchpointAction._from_proto(wp.action) if wp.HasField("action") else None,
+                fired_count=wp.fired_count,
                 _debugger=self,
             )
             for wp in response.watchpoints
