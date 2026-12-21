@@ -17,7 +17,9 @@
 #include "preset/HardDiscsDraft.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class QComboBox;
@@ -103,6 +105,8 @@ private:
     const DiscRow& disc_row(int disc) const { return discs_.at(static_cast<std::size_t>(disc)); }
     void show_hard_discs();
     void disc_edited();
+    // Make a blank hard disc from a template, and put it in the row (9.3.1).
+    void new_blank_hard_disc(const HardDisc& disc, const QString& label);
     bool controller_fitted() const;
     void set_image(int drive, const QString& path);
     void set_tape(const QString& path);
@@ -129,6 +133,9 @@ private:
     QLabel* no_discs_;
     QVBoxLayout* discs_layout_;
     std::vector<DiscRow> discs_;
+    // A blank hard disc that could not be made: the disc's index in
+    // /extensions and what to say, until the discs are next edited.
+    std::optional<std::pair<std::size_t, QStringList>> creation_failure_;
     std::vector<PresetDiagnostic> diagnostics_;
 };
 

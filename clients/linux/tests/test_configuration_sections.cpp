@@ -1729,3 +1729,114 @@ TEST_CASE("An occupied slot's Library is listed with that slot emptied, to repla
     CHECK(f.listed.size() == asked + 2);  // and the edited draft listed afresh
     CHECK(entry_at(f, 14) == ordered_json::parse(R"({"slot": 14, "type": "rom", "image_uri": "view_3_0"})"));
 }
+
+namespace {
+
+std::vector<BlankHardDisc> adfs_blanks() {
+    return {{QStringLiteral("Acorn ADFS 10 MB"), 10002432},
+            {QStringLiteral("Acorn ADFS 20 MB"), 20004864},
+            {QStringLiteral("Acorn ADFS 30 MB"), 30007296}};
+}
+
+const char* ONE_DISC = R"([{"name": "acorn-scsi"}, {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 0}}])";
+
+}  // namespace
+
+TEST_CASE("Hard discs: with no blank templates, a row's Browse... chooses a file at once",
+          "[configuration][storage][blank-hard-disc]") {
+    ConfigurationFixture f(model_b_with_extensions(ONE_DISC));
+    auto* storage = f.section<StorageSection>();
+    REQUIRE(storage->disc_count() == 1);
+    CHECK(storage->disc_browse(0)->text() == QStringLiteral("Browse..."));
+    CHECK_FALSE(storage->disc_browse(0)->menu());
+}
+
+TEST_CASE("Hard discs: a row's Browse menu holds Browse... and the server's blank hard discs, asked once",
+          "[configuration][storage][blank-hard-disc]") {
+    ConfigurationFixture f(model_b_with_extensions(ONE_DISC),
+                           [](ConfigurationFixture& g) { g.blank_hard_discs = adfs_blanks(); });
+    auto* storage = f.section<StorageSection>();
+    REQUIRE(wait_until([&] { return storage->disc_count() == 1 && storage->disc_browse(0)->menu(); }));
+    CHECK(storage->disc_browse(0)->text() == QStringLiteral("Browse"));
+    QMenu* menu = storage->disc_browse(0)->menu();
+    CHECK(action_texts(menu) == QStringList({QStringLiteral("Browse..."), QStringLiteral("New Blank Hard Disc")}));
+    QMenu* blanks = submenu(menu, QStringLiteral("New Blank Hard Disc"));
+    REQUIRE(blanks);
+    CHECK(action_texts(blanks) == QStringList({QStringLiteral("Acorn ADFS 10 MB"), QStringLiteral("Acorn ADFS 20 MB"),
+                                               QStringLiteral("Acorn ADFS 30 MB")}));
+    // Browse... chooses a file, as the button did.
+    f.answer = QStringLiteral("/home/me/discs/scsi0.dat");
+    action(menu, QStringLiteral("Browse..."))->trigger();
+    CHECK(f.dialog->draft().get("/extensions/1/config/image") == ordered_json("/home/me/discs/scsi0.dat"));
+    REQUIRE(wait_until([&] { return storage->disc_field(0)->text() == QStringLiteral("/home/me/discs/scsi0.dat"); }));
+    storage->add_disc()->click();
+    REQUIRE(wait_until([&] { return storage->disc_count() == 2 && storage->disc_browse(1)->menu(); }));
+    CHECK(f.blank_listings == 1);
+}
+
+TEST_CASE("Hard discs: New Blank Hard Disc asks where, creates the disc, and the row takes its path",
+          "[configuration][storage][blank-hard-disc]") {
+    ConfigurationFixture f(model_b_with_extensions(ONE_DISC),
+                           [](ConfigurationFixture& g) { g.blank_hard_discs = adfs_blanks(); });
+    auto* storage = f.section<StorageSection>();
+    REQUIRE(wait_until([&] { return storage->disc_count() == 1 && storage->disc_browse(0)->menu(); }));
+    f.answer = QStringLiteral("/home/me/discs/work");
+    action(submenu(storage->disc_browse(0)->menu(), QStringLiteral("New Blank Hard Disc")),
+           QStringLiteral("Acorn ADFS 20 MB"))
+        ->trigger();
+    REQUIRE(f.browsed);
+    CHECK(f.browsed->chooser == FormBrowse::Chooser::save_file);
+    CHECK(f.browsed->current == "Acorn ADFS 20 MB.dat");  // the label proposed as the name
+    CHECK(f.browsed->extensions == std::vector<std::string>{"dat"});
+    REQUIRE(f.creations.size() == 1);
+    CHECK(f.creations[0].label == QStringLiteral("Acorn ADFS 20 MB"));
+    CHECK(f.creations[0].destination == QStringLiteral("/home/me/discs/work.dat"));  // .dat kept
+    CHECK_FALSE(f.creations[0].overwrite);
+    REQUIRE(wait_until([&] { return storage->disc_field(0)->text() == QStringLiteral("/home/me/discs/work.dat"); }));
+    CHECK(f.dialog->draft().get("/extensions/1/config/image") == ordered_json("/home/me/discs/work.dat"));
+}
+
+TEST_CASE("Hard discs: a blank hard disc replaces one only when the chooser confirmed it",
+          "[configuration][storage][blank-hard-disc]") {
+    QTemporaryDir directory;
+    const QString existing_filepath = directory.filePath(QStringLiteral("old.dat"));
+    QFile file(existing_filepath);
+    REQUIRE(file.open(QIODevice::WriteOnly));
+    file.close();
+    ConfigurationFixture f(model_b_with_extensions(ONE_DISC),
+                           [](ConfigurationFixture& g) { g.blank_hard_discs = adfs_blanks(); });
+    auto* storage = f.section<StorageSection>();
+    REQUIRE(wait_until([&] { return storage->disc_count() == 1 && storage->disc_browse(0)->menu(); }));
+    f.answer = existing_filepath;
+    action(submenu(storage->disc_browse(0)->menu(), QStringLiteral("New Blank Hard Disc")),
+           QStringLiteral("Acorn ADFS 10 MB"))
+        ->trigger();
+    REQUIRE(f.creations.size() == 1);
+    CHECK(f.creations[0].overwrite);
+}
+
+TEST_CASE("Hard discs: a blank hard disc that could not be made is told on its row, the image unchanged",
+          "[configuration][storage][blank-hard-disc]") {
+    ConfigurationFixture f(model_b_with_extensions(ONE_DISC), [](ConfigurationFixture& g) {
+        g.blank_hard_discs = adfs_blanks();
+        g.creator = [](const ConfigurationFixture::HardDiscCreation&) {
+            return CliResult{true, 73, {}, QStringLiteral("Error: destination already exists: /home/me/discs/work.dsc\n")};
+        };
+    });
+    auto* storage = f.section<StorageSection>();
+    REQUIRE(wait_until([&] { return storage->disc_count() == 1 && storage->disc_browse(0)->menu(); }));
+    f.answer = QStringLiteral("/home/me/discs/work.dat");
+    action(submenu(storage->disc_browse(0)->menu(), QStringLiteral("New Blank Hard Disc")),
+           QStringLiteral("Acorn ADFS 10 MB"))
+        ->trigger();
+    REQUIRE(wait_until([&] {
+        return shows(storage->hard_discs(),
+                     QStringLiteral("A file already exists there.\ndestination already exists: /home/me/discs/work.dsc"));
+    }));
+    CHECK_FALSE(f.dialog->draft().get("/extensions/1/config/image").has_value());
+    // The next edit of the discs clears it.
+    storage->add_disc()->click();
+    REQUIRE(wait_until([&] { return storage->disc_count() == 2; }));
+    CHECK_FALSE(shows(storage->hard_discs(),
+                      QStringLiteral("A file already exists there.\ndestination already exists: /home/me/discs/work.dsc")));
+}

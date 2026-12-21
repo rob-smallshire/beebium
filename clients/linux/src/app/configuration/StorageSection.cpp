@@ -27,6 +27,7 @@
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QUrl>
@@ -129,6 +130,16 @@ StorageSection::StorageSection(NewMachineDialog& dialog) : dialog_(dialog) {
     layout->addStretch(1);
     scroll->set_content(content);
 
+    // The server's blank hard discs, asked once, offered on each row: the
+    // rows are redrawn after the asking, which may answer at once.
+    connect(
+        &dialog_, &NewMachineDialog::blank_hard_discs_listed, this,
+        [this] {
+            if (hard_disc_draft_) {
+                show_hard_discs();
+            }
+        },
+        Qt::QueuedConnection);
     connect(add_disc_, &QPushButton::clicked, this, [this] {
         // With several adapters the button's menu asks which.
         if (hard_disc_draft_ && !add_disc_->menu()) {
@@ -333,6 +344,7 @@ bool StorageSection::changed() const {
 }
 
 void StorageSection::disc_edited() {
+    creation_failure_.reset();
     // Redrawn once the control that asked has finished.
     QTimer::singleShot(0, this, [this] { show_hard_discs(); });
     Q_EMIT edited();
@@ -377,6 +389,7 @@ void StorageSection::show_hard_discs() {
                                         .arg(*capability.per_adapter));
     }
 
+    const std::vector<BlankHardDisc>& blanks = dialog_.blank_hard_discs();
     const auto discs = draft.discs();
     no_discs_->setVisible(discs.empty());
     for (std::size_t i = 0; i < discs.size(); ++i) {
@@ -451,7 +464,8 @@ void StorageSection::show_hard_discs() {
         row.field = new QLineEdit(QString::fromStdString(row.disc.image), row.row);
         row.field->setObjectName(QStringLiteral("hardDisc%1").arg(i));
         row.field->setAccessibleName(tr("Hard disc image"));
-        row.browse = new QPushButton(tr("Browse..."), row.row);
+        // With blank hard discs to offer, a Browse menu holds them (9.3.1).
+        row.browse = new QPushButton(blanks.empty() ? tr("Browse...") : tr("Browse"), row.row);
         row.clear = new QPushButton(tr("Clear"), row.row);
         line->addWidget(row.field, 1);
         line->addWidget(row.browse);
@@ -510,7 +524,7 @@ void StorageSection::show_hard_discs() {
                 disc_edited();
             }
         });
-        connect(row.browse, &QPushButton::clicked, this, [this, disc] {
+        const auto browse_for_image = [this, disc] {
             FormBrowse browse;
             browse.key = "hard-disc-image";
             browse.chooser = FormBrowse::Chooser::open_file;
@@ -520,16 +534,72 @@ void StorageSection::show_hard_discs() {
                 hard_disc_draft_->set_image(disc, path->toStdString());
                 disc_edited();
             }
-        });
+        };
+        if (blanks.empty()) {
+            connect(row.browse, &QPushButton::clicked, this, browse_for_image);
+        } else {
+            auto* menu = new QMenu(row.browse);
+            menu->addAction(tr("Browse..."), this, browse_for_image);
+            QMenu* blank = menu->addMenu(tr("New Blank Hard Disc"));
+            for (const BlankHardDisc& template_disc : blanks) {
+                blank->addAction(template_disc.label, this,
+                                 [this, disc, label = template_disc.label] { new_blank_hard_disc(disc, label); });
+            }
+            row.browse->setMenu(menu);
+        }
         discs_.push_back(row);
     }
     set_diagnostics(diagnostics_);
 }
 
+void StorageSection::new_blank_hard_disc(const HardDisc& disc, const QString& label) {
+    FormBrowse browse;
+    browse.key = "new-blank-hard-disc";
+    browse.chooser = FormBrowse::Chooser::save_file;
+    browse.label = tr("New Blank Hard Disc").toStdString();
+    // The template's label as the name; the server takes only .dat.
+    browse.current = (label + QStringLiteral(".dat")).toStdString();
+    browse.extensions = {"dat"};
+    const auto chosen = dialog_.choose(browse);
+    if (!chosen) {
+        return;
+    }
+    QString destination = *chosen;
+    if (!destination.endsWith(QLatin1String(".dat"), Qt::CaseInsensitive)) {
+        destination += QStringLiteral(".dat");
+    }
+    // A file the chooser itself confirmed replacing is replaced, with its
+    // .dsc; any other already there is the server's to refuse.
+    const bool overwrite = destination == *chosen && QFileInfo::exists(destination);
+    QPointer<StorageSection> guard(this);
+    dialog_.create_hard_disc(label, destination, overwrite, [guard, disc](const CliResult& result) {
+        if (!guard || !guard->hard_disc_draft_) {
+            return;
+        }
+        if (!result.ok()) {
+            guard->creation_failure_ = std::make_pair(disc.index, created_disc_failure(result));
+            guard->set_diagnostics(guard->diagnostics_);
+            return;
+        }
+        // Created, then chosen: the row takes the new image's path.
+        const QString created = QString::fromUtf8(result.standard_output).trimmed();
+        guard->hard_disc_draft_->set_image(disc, created.toStdString());
+        guard->disc_edited();
+    });
+}
+
 void StorageSection::set_diagnostics(const std::vector<PresetDiagnostic>& diagnostics) {
     diagnostics_ = diagnostics;
     for (DiscRow& row : discs_) {
-        row.diagnostic->show_for(diagnostics, "/extensions/" + std::to_string(row.disc.index));
+        const std::string pointer = "/extensions/" + std::to_string(row.disc.index);
+        std::vector<PresetDiagnostic> shown = diagnostics;
+        if (creation_failure_ && creation_failure_->first == row.disc.index) {
+            PresetDiagnostic failure;
+            failure.path = pointer;
+            failure.message = creation_failure_->second.join(QLatin1Char('\n')).toStdString();
+            shown.push_back(failure);
+        }
+        row.diagnostic->show_for(shown, pointer);
     }
     tape_diagnostic_->show_for(diagnostics, "/storage/cassette");
     controller_diagnostic_->show_for(diagnostics, "/storage/fdc_socket");

@@ -74,6 +74,7 @@ struct NewMachineHost {
     using RomDescribed = std::function<void(std::optional<RomDescription> rom)>;
     using SerialPorts = std::function<void(QStringList paths)>;
     using RomLibrary = std::function<void(std::vector<RomLibraryItem> items)>;
+    using BlankHardDiscs = std::function<void(std::vector<BlankHardDisc> blanks)>;
 
     // list-presets: every preset this host can launch.
     std::function<void(Presets done)> list_presets;
@@ -91,6 +92,13 @@ struct NewMachineHost {
     // the server's verdict on each ROM for the machine being built (5.10).
     // Nothing when it could not be asked.
     std::function<void(const QString& model, const QByteArray& draft, RomLibrary done)> list_rom_library;
+    // list-blank-hard-discs: the server's templates (9.3.1); none when it
+    // could not be asked.
+    std::function<void(BlankHardDiscs done)> list_blank_hard_discs;
+    // create-hard-disc of a template at a destination on this host.
+    std::function<void(const QString& label, const QString& destination_filepath, bool overwrite,
+                       CoreCli::Done done)>
+        create_hard_disc;
     // list-serial-ports: the host's, for a parameter that offers them.
     std::function<void(SerialPorts done)> list_serial_ports;
     // Start a machine from a preset file, as a preset card does: the listing
@@ -192,6 +200,14 @@ public:
     // The host's serial ports, asked once; serial_ports_listed() follows.
     const QStringList& serial_ports();
 
+    // The server's blank hard disc templates, asked once;
+    // blank_hard_discs_listed() follows. The server is this host's, so
+    // the files it makes are the user's (9.3.1's gate).
+    const std::vector<BlankHardDisc>& blank_hard_discs();
+    // Make a blank hard disc; done has create-hard-disc's result.
+    void create_hard_disc(const QString& label, const QString& destination_filepath, bool overwrite,
+                          CoreCli::Done done);
+
     void accept() override;
     void reject() override;
 
@@ -204,6 +220,7 @@ Q_SIGNALS:
     // MOS) and the draft took it: show it afresh.
     void draft_rederived();
     void serial_ports_listed();
+    void blank_hard_discs_listed();
     void rom_library_listed();
 
 private:
@@ -224,6 +241,8 @@ private:
     Picker attachment_picker_;
     QStringList serial_ports_;
     bool serial_ports_asked_ = false;
+    std::vector<BlankHardDisc> blank_hard_discs_;
+    bool blank_hard_discs_asked_ = false;
     ClientSettings* settings_;
     std::unique_ptr<PresetResolver> resolver_;
     std::vector<PresetListing> presets_;

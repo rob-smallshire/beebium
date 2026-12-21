@@ -19,6 +19,7 @@
 #include "WaitUntil.hpp"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QListWidget>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -54,6 +55,19 @@ struct ConfigurationFixture {
     nlohmann::ordered_json diagnostics = nlohmann::ordered_json::array();
     int resolutions = 0;
     std::optional<QString> answer;  // the next Browse's path
+    std::optional<FormBrowse> browsed;  // what the last Browse asked for
+    // list-blank-hard-discs' answer, and how often it was asked.
+    std::vector<BlankHardDisc> blank_hard_discs;
+    int blank_listings = 0;
+    // create-hard-disc's requests, and its answer to each: by default it
+    // makes the disc, the destination gaining .dat if it has no extension.
+    struct HardDiscCreation {
+        QString label;
+        QString destination;
+        bool overwrite = false;
+    };
+    std::vector<HardDiscCreation> creations;
+    std::function<CliResult(const HardDiscCreation&)> creator;
     std::map<QString, RomDescription> roms;  // describe-rom's answers, by name or path
     QStringList described;                   // what describe-rom was asked
     std::optional<std::string> pick;         // the attachment chooser's answer
@@ -134,8 +148,26 @@ struct ConfigurationFixture {
             const nlohmann::ordered_json answer{{"preset", resolved}, {"diagnostics", diagnostics}};
             done(CliResult{true, 0, QByteArray::fromStdString(answer.dump()), {}});
         };
+        host.list_blank_hard_discs = [this](NewMachineHost::BlankHardDiscs done) {
+            ++blank_listings;
+            done(blank_hard_discs);
+        };
+        host.create_hard_disc = [this](const QString& label, const QString& destination, bool overwrite,
+                                       CoreCli::Done done) {
+            creations.push_back({label, destination, overwrite});
+            if (creator) {
+                done(creator(creations.back()));
+                return;
+            }
+            const QString created =
+                QFileInfo(destination).suffix().isEmpty() ? destination + QStringLiteral(".dat") : destination;
+            done(CliResult{true, 0, (created + QStringLiteral("\n")).toUtf8(), {}});
+        };
         dialog = std::make_unique<NewMachineDialog>(host, &settings);
-        dialog->set_chooser([this](const FormBrowse&) { return answer; });
+        dialog->set_chooser([this](const FormBrowse& browse) {
+            browsed = browse;
+            return answer;
+        });
         dialog->set_picker([this](const AttachmentChoice& choice) {
             asked = choice;
             return pick;

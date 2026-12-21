@@ -593,6 +593,35 @@ const QStringList& NewMachineDialog::serial_ports() {
     return serial_ports_;
 }
 
+const std::vector<BlankHardDisc>& NewMachineDialog::blank_hard_discs() {
+    if (!blank_hard_discs_asked_ && host_.list_blank_hard_discs) {
+        blank_hard_discs_asked_ = true;
+        QPointer<NewMachineDialog> guard(this);
+        host_.list_blank_hard_discs([guard](std::vector<BlankHardDisc> blanks) {
+            if (guard) {
+                guard->blank_hard_discs_ = std::move(blanks);
+                Q_EMIT guard->blank_hard_discs_listed();
+            }
+        });
+    }
+    return blank_hard_discs_;
+}
+
+void NewMachineDialog::create_hard_disc(const QString& label, const QString& destination_filepath,
+                                        bool overwrite, CoreCli::Done done) {
+    if (!host_.create_hard_disc) {
+        done(CliResult{});
+        return;
+    }
+    QPointer<NewMachineDialog> guard(this);
+    host_.create_hard_disc(label, destination_filepath, overwrite,
+                           [guard, done = std::move(done)](const CliResult& result) {
+                               if (guard) {
+                                   done(result);
+                               }
+                           });
+}
+
 const RomDescription* NewMachineDialog::rom_description(const std::string& image_uri) {
     if (image_uri.empty()) {
         return nullptr;

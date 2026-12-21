@@ -449,6 +449,28 @@ NewMachineHost Application::new_machine_host() {
                                       : std::vector<RomLibraryItem>{});
                  });
     };
+    host.list_blank_hard_discs = [this, located](NewMachineHost::BlankHardDiscs done) {
+        const auto found = located();
+        if (!found) {
+            done({});
+            return;
+        }
+        cli_.run(found->executable_filepath(QStringLiteral("model-b")), blank_hard_discs_arguments(),
+                 [done = std::move(done)](const CliResult& result) {
+                     done(result.ok() ? parse_blank_hard_discs(result.standard_output)
+                                      : std::vector<BlankHardDisc>{});
+                 });
+    };
+    host.create_hard_disc = [this, located](const QString& label, const QString& destination_filepath,
+                                            bool overwrite, CoreCli::Done done) {
+        const auto found = located();
+        if (!found) {
+            done(CliResult{});
+            return;
+        }
+        cli_.run(found->executable_filepath(QStringLiteral("model-b")),
+                 create_hard_disc_arguments(label, destination_filepath, overwrite), std::move(done));
+    };
     host.list_serial_ports = [this, located](NewMachineHost::SerialPorts done) {
         const auto found = located();
         if (!found) {
