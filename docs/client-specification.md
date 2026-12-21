@@ -2378,7 +2378,9 @@ Conformance:
 - LATITUDE: the save flow; the menu's form.
 - MACOS-ONLY: the save panel.
 
-Gating: as 9.3, on the server sharing the filesystem.
+Gating: as 9.3, on the server sharing the filesystem; for a configurator, whose
+server is this host's own executable, that always holds, and the gate reduces to
+the server shipping templates.
 
 Scenarios: a server with no hard-disc templates -> no New Blank Hard Disc entry.
 Create `Acorn ADFS 20 MB` as `data` -> `data.dat` and `data.dsc` exist, the row
