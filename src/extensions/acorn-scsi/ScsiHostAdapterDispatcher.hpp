@@ -21,6 +21,7 @@
 
 #include "scsi_host_adapter.pb.h"
 
+#include <chrono>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -97,9 +98,14 @@ public:
             adapter_.bus().set_event_register_access(include_register_access);
         });
 
+        // Wait for events a moment at a time, so that a cancelled call (the
+        // client gone, or the server shutting down) is seen within that moment
+        // even when the bus is idle (#354).
         ScsiInternalEvent internal_event;
-        while (buffer.pop(internal_event)) {
-            if (ctx.is_cancelled()) break;
+        while (!ctx.is_cancelled()) {
+            const auto popped = buffer.pop_for(internal_event, kCancellationPoll);
+            if (popped == ScsiBusEventBuffer::PopResult::Closed) break;
+            if (popped == ScsiBusEventBuffer::PopResult::Timeout) continue;
             ScsiBusEvent proto_event;
             to_proto(internal_event, proto_event);
             if (!writer.write(proto_event.SerializeAsString())) break;
@@ -113,6 +119,8 @@ public:
     }
 
 private:
+    static constexpr std::chrono::milliseconds kCancellationPoll{100};
+
     static void to_proto(const ScsiInternalEvent& internal_event,
                          ScsiBusEvent& proto_event) {
         std::visit([&proto_event](auto&& ev) {

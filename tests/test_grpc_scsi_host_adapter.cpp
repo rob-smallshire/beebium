@@ -32,8 +32,11 @@
 #include "extension_rpc.grpc.pb.h"
 #include <grpcpp/grpcpp.h>
 
+#include <atomic>
+#include <chrono>
 #include <span>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -67,6 +70,8 @@ public:
     }
 
     beebium::AcornScsiHostAdapter& adapter() { return *adapter_; }
+    beebium::ExtensionRpc::Stub& stub() { return *stub_; }
+    void stop_server() { server_->stop(); }
 
     // Serialize `req`, tunnel via ExtensionRpc.Invoke, parse the reply.
     template <typename Req, typename Resp>
@@ -170,4 +175,38 @@ TEST_CASE("ScsiHostAdapterService GetBusStatus returns BUS_FREE initially",
     REQUIRE(response.selected_target() == 0xFF);
     REQUIRE(response.status_register() == 0x20);  // REQ always set (Acorn adapter quirk)
     REQUIRE(response.irq_pending() == false);
+}
+
+TEST_CASE("ScsiHostAdapterService an idle WatchBusEvents stream does not hold up shutdown",
+          "[grpc][scsi][lifecycle]") {
+    // #354: the handler waited for a bus event that never came, so the
+    // server's Shutdown waited on it. It must see the cancellation and return
+    // within the moment the server allows.
+    ScsiGrpcFixture fixture;
+    fixture.install_test_device(0);
+
+    grpc::ClientContext ctx;
+    beebium::InvokeRequest request;
+    request.set_service("ScsiHostAdapterService");
+    request.set_method("WatchBusEvents");
+    request.set_payload(beebium::WatchScsiBusEventsRequest{}.SerializeAsString());
+    auto reader = fixture.stub().ServerStream(&ctx, request);
+    std::atomic<bool> ended{false};
+    std::thread client([&] {
+        beebium::InvokeResponse response;
+        while (reader->Read(&response)) {
+        }
+        reader->Finish();
+        ended = true;
+    });
+    // Let the stream open and its handler start waiting, with no SCSI traffic.
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+
+    const auto start = std::chrono::steady_clock::now();
+    fixture.stop_server();
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    client.join();
+
+    CHECK(ended);
+    CHECK(elapsed < std::chrono::seconds(2));
 }

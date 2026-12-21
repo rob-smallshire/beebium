@@ -14,6 +14,7 @@
 #define BEEBIUM_SCSI_BUS_EVENT_BUFFER_HPP
 
 #include <cstdint>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -112,6 +113,21 @@ public:
         event = std::move(events_.front());
         events_.pop_front();
         return true;
+    }
+
+    // Pop an event, waiting at most `timeout` for one (called from the gRPC
+    // thread), so that a stream can look for its cancellation between waits.
+    enum class PopResult { Event, Timeout, Closed };
+    template <typename Rep, typename Period>
+    PopResult pop_for(ScsiInternalEvent& event, std::chrono::duration<Rep, Period> timeout) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (!cv_.wait_for(lock, timeout, [this] { return !events_.empty() || closed_; })) {
+            return PopResult::Timeout;
+        }
+        if (events_.empty()) return PopResult::Closed;
+        event = std::move(events_.front());
+        events_.pop_front();
+        return PopResult::Event;
     }
 
     // Close the buffer. Wakes any blocked consumer.
