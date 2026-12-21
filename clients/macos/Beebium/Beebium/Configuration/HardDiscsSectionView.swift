@@ -32,6 +32,13 @@ struct HardDiscsSectionView: View {
     let capability: HardDiscCapability
     var diagnostics: [PresetManager.PresetDiagnostic] = []
 
+    /// The server's blank hard-disc templates, behind each row's New Blank Hard
+    /// Disc submenu. Fetched once when the section appears (the configurator's
+    /// server is this host's own executable, so the images it creates land on a
+    /// shared filesystem); empty means the server ships none and no submenu is
+    /// shown.
+    @State private var blankHardDiscs: [BlankHardDisc] = []
+
     private var editor: ScsiDiscEditor { ScsiDiscEditor(capability: capability) }
     private var discs: [ScsiDiscEditor.Disc] { editor.discs(in: draft) }
     private var adapters: [ScsiDiscEditor.Adapter] { editor.adapters(in: draft) }
@@ -100,6 +107,7 @@ struct HardDiscsSectionView: View {
                         disc: disc,
                         duplicateUnit: duplicatePairs.contains(ScsiUnit(scsiId: disc.scsiId, lun: disc.lun)),
                         adapters: adapters.count > 1 ? adapters : [],
+                        blankHardDiscs: blankHardDiscs,
                         diagnostics: diagnostics.forExtension(index: disc.instanceIndex),
                         setScsiId: { draft = editor.draft(settingScsiId: $0, forDiscAt: disc.instanceIndex, in: draft) },
                         setLun: { draft = editor.draft(settingLun: $0, forDiscAt: disc.instanceIndex, in: draft) },
@@ -110,6 +118,11 @@ struct HardDiscsSectionView: View {
                         Divider()
                     }
                 }
+            }
+        }
+        .task {
+            if blankHardDiscs.isEmpty {
+                blankHardDiscs = await PresetManager.shared.blankHardDiscTemplates()
             }
         }
     }
@@ -123,6 +136,9 @@ private struct HardDiscRowView: View {
     let duplicateUnit: Bool
     /// The adapters to choose from; empty when there is only one (no picker).
     let adapters: [ScsiDiscEditor.Adapter]
+    /// The server's blank hard-disc templates; empty means no New Blank Hard
+    /// Disc submenu.
+    let blankHardDiscs: [BlankHardDisc]
     let diagnostics: [PresetManager.PresetDiagnostic]
     let setScsiId: (Int) -> Void
     let setLun: (Int) -> Void
@@ -241,17 +257,61 @@ private struct HardDiscRowView: View {
         }
     }
 
-    /// The image chooser: a file picker. A preset may still ship a disc by bare
+    /// The image control: a Browse menu with "Browse…" (a file picker) and,
+    /// when the server ships templates, a "New Blank Hard Disc" submenu that
+    /// creates one and takes its path. A preset may still ship a disc by bare
     /// name (resolved inside its archive), but there is no catalogue of bundled
-    /// masters to pick from any more.
+    /// masters to pick from here.
     private var imageMenu: some View {
         Menu {
-            Button("Choose File…") { browseForImage() }
+            Button("Browse…") { browseForImage() }
+            if BlankHardDiscMenu.showsNewBlankSubmenu(templates: blankHardDiscs) {
+                Menu("New Blank Hard Disc") {
+                    ForEach(blankHardDiscs) { template in
+                        Button(template.label) { newBlankHardDisc(template) }
+                    }
+                }
+            }
         } label: {
             Text(disc.image == nil ? "Choose…" : "Change…")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+
+    /// Create a blank hard disc from a shipped template: a save panel restricted
+    /// to `.dat` proposing the template's label, then the server writes the image
+    /// and its `.dsc` beside it and the row takes the path. Create and choose are
+    /// distinct steps; the row shows the result as a browsed path (section
+    /// 9.3.1). Picking the path on this host is why this rests on a local server.
+    private func newBlankHardDisc(_ template: BlankHardDisc) {
+        Task { @MainActor in
+            let panel = NSSavePanel()
+            panel.title = "New Blank Hard Disc"
+            panel.nameFieldStringValue = template.label
+            if let type = UTType(filenameExtension: HardDiscImageNaming.datExtension) {
+                panel.allowedContentTypes = [type]
+            }
+            panel.directoryURL = DialogLocations.shared.startDirectory(for: .newBlankHardDisc)
+
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            DialogLocations.shared.remember(url, for: .newBlankHardDisc)
+            // Belt and braces: the server demands .dat, so ensure it even if the
+            // returned name lost or changed the extension.
+            let destination = HardDiscImageNaming.url(forChosen: url)
+
+            dropRefusal = nil
+            dropError.clear()
+            // The save panel has confirmed any replacement, so overwrite.
+            let result = await PresetManager.shared.createHardDisc(
+                label: template.label, destinationPath: destination.path, overwrite: true)
+            switch result {
+            case .success(let createdPath):
+                setImage(createdPath)
+            case .failure(let error):
+                dropError.showFailure(error.kind.markerLabel, detail: error.message)
+            }
+        }
     }
 
     /// Browse for a hard-disc image file. Stored as an absolute path (the preset

@@ -67,6 +67,16 @@ internal protocol Beebium_DiscServiceClientProtocol: GRPCClient {
     callOptions: CallOptions?
   ) -> UnaryCall<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>
 
+  func listBlankHardDiscs(
+    _ request: Beebium_ListBlankHardDiscsRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_ListBlankHardDiscsRequest, Beebium_ListBlankHardDiscsResponse>
+
+  func createHardDisc(
+    _ request: Beebium_CreateHardDiscRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_CreateHardDiscRequest, Beebium_CreateHardDiscResponse>
+
   func saveDiscCopy(
     _ request: Beebium_SaveDiscCopyRequest,
     callOptions: CallOptions?
@@ -257,6 +267,47 @@ extension Beebium_DiscServiceClientProtocol {
     )
   }
 
+  /// List the blank hard disc templates shipped with the server (#369).
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to ListBlankHardDiscs.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func listBlankHardDiscs(
+    _ request: Beebium_ListBlankHardDiscsRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_ListBlankHardDiscsRequest, Beebium_ListBlankHardDiscsResponse> {
+    return self.makeUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.listBlankHardDiscs.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeListBlankHardDiscsInterceptors() ?? []
+    )
+  }
+
+  /// Make a new hard disc on the server's host from a blank template: the
+  /// template's image inflated to a .dat, with its .dsc copied beside it. A
+  /// destination without an extension gets .dat, and one with another is
+  /// refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+  /// unless overwrite is set. The errors are CreateDisc's. Attaching the
+  /// disc is a separate matter, a --scsi-hdd at launch.
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to CreateHardDisc.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func createHardDisc(
+    _ request: Beebium_CreateHardDiscRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_CreateHardDiscRequest, Beebium_CreateHardDiscResponse> {
+    return self.makeUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.createHardDisc.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeCreateHardDiscInterceptors() ?? []
+    )
+  }
+
   /// Save a Copy (#321): write the borrowed library disc in a drive, as it
   /// now stands, to a path on the server's host. The working copy is
   /// flushed first and stays in the drive. The extension rule is
@@ -412,6 +463,16 @@ internal protocol Beebium_DiscServiceAsyncClientProtocol: GRPCClient {
     callOptions: CallOptions?
   ) -> GRPCAsyncUnaryCall<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>
 
+  func makeListBlankHardDiscsCall(
+    _ request: Beebium_ListBlankHardDiscsRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_ListBlankHardDiscsRequest, Beebium_ListBlankHardDiscsResponse>
+
+  func makeCreateHardDiscCall(
+    _ request: Beebium_CreateHardDiscRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_CreateHardDiscRequest, Beebium_CreateHardDiscResponse>
+
   func makeSaveDiscCopyCall(
     _ request: Beebium_SaveDiscCopyRequest,
     callOptions: CallOptions?
@@ -538,6 +599,30 @@ extension Beebium_DiscServiceAsyncClientProtocol {
       request: request,
       callOptions: callOptions ?? self.defaultCallOptions,
       interceptors: self.interceptors?.makeCreateDiscInterceptors() ?? []
+    )
+  }
+
+  internal func makeListBlankHardDiscsCall(
+    _ request: Beebium_ListBlankHardDiscsRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_ListBlankHardDiscsRequest, Beebium_ListBlankHardDiscsResponse> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.listBlankHardDiscs.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeListBlankHardDiscsInterceptors() ?? []
+    )
+  }
+
+  internal func makeCreateHardDiscCall(
+    _ request: Beebium_CreateHardDiscRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_CreateHardDiscRequest, Beebium_CreateHardDiscResponse> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.createHardDisc.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeCreateHardDiscInterceptors() ?? []
     )
   }
 
@@ -676,6 +761,30 @@ extension Beebium_DiscServiceAsyncClientProtocol {
     )
   }
 
+  internal func listBlankHardDiscs(
+    _ request: Beebium_ListBlankHardDiscsRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_ListBlankHardDiscsResponse {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.listBlankHardDiscs.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeListBlankHardDiscsInterceptors() ?? []
+    )
+  }
+
+  internal func createHardDisc(
+    _ request: Beebium_CreateHardDiscRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_CreateHardDiscResponse {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_DiscServiceClientMetadata.Methods.createHardDisc.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeCreateHardDiscInterceptors() ?? []
+    )
+  }
+
   internal func saveDiscCopy(
     _ request: Beebium_SaveDiscCopyRequest,
     callOptions: CallOptions? = nil
@@ -747,6 +856,12 @@ internal protocol Beebium_DiscServiceClientInterceptorFactoryProtocol: Sendable 
   /// - Returns: Interceptors to use when invoking 'createDisc'.
   func makeCreateDiscInterceptors() -> [ClientInterceptor<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>]
 
+  /// - Returns: Interceptors to use when invoking 'listBlankHardDiscs'.
+  func makeListBlankHardDiscsInterceptors() -> [ClientInterceptor<Beebium_ListBlankHardDiscsRequest, Beebium_ListBlankHardDiscsResponse>]
+
+  /// - Returns: Interceptors to use when invoking 'createHardDisc'.
+  func makeCreateHardDiscInterceptors() -> [ClientInterceptor<Beebium_CreateHardDiscRequest, Beebium_CreateHardDiscResponse>]
+
   /// - Returns: Interceptors to use when invoking 'saveDiscCopy'.
   func makeSaveDiscCopyInterceptors() -> [ClientInterceptor<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse>]
 
@@ -768,6 +883,8 @@ internal enum Beebium_DiscServiceClientMetadata {
       Beebium_DiscServiceClientMetadata.Methods.getSpinUpDelay,
       Beebium_DiscServiceClientMetadata.Methods.listBlankDiscs,
       Beebium_DiscServiceClientMetadata.Methods.createDisc,
+      Beebium_DiscServiceClientMetadata.Methods.listBlankHardDiscs,
+      Beebium_DiscServiceClientMetadata.Methods.createHardDisc,
       Beebium_DiscServiceClientMetadata.Methods.saveDiscCopy,
       Beebium_DiscServiceClientMetadata.Methods.restoreOriginalDisc,
     ]
@@ -825,6 +942,18 @@ internal enum Beebium_DiscServiceClientMetadata {
     internal static let createDisc = GRPCMethodDescriptor(
       name: "CreateDisc",
       path: "/beebium.DiscService/CreateDisc",
+      type: GRPCCallType.unary
+    )
+
+    internal static let listBlankHardDiscs = GRPCMethodDescriptor(
+      name: "ListBlankHardDiscs",
+      path: "/beebium.DiscService/ListBlankHardDiscs",
+      type: GRPCCallType.unary
+    )
+
+    internal static let createHardDisc = GRPCMethodDescriptor(
+      name: "CreateHardDisc",
+      path: "/beebium.DiscService/CreateHardDisc",
       type: GRPCCallType.unary
     )
 
@@ -886,6 +1015,17 @@ internal protocol Beebium_DiscServiceProvider: CallHandlerProvider {
   /// server knows its format: a destination without one gets it, and one
   /// with another is refused. Inserting the new disc is a separate InsertDisc.
   func createDisc(request: Beebium_CreateDiscRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_CreateDiscResponse>
+
+  /// List the blank hard disc templates shipped with the server (#369).
+  func listBlankHardDiscs(request: Beebium_ListBlankHardDiscsRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_ListBlankHardDiscsResponse>
+
+  /// Make a new hard disc on the server's host from a blank template: the
+  /// template's image inflated to a .dat, with its .dsc copied beside it. A
+  /// destination without an extension gets .dat, and one with another is
+  /// refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+  /// unless overwrite is set. The errors are CreateDisc's. Attaching the
+  /// disc is a separate matter, a --scsi-hdd at launch.
+  func createHardDisc(request: Beebium_CreateHardDiscRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_CreateHardDiscResponse>
 
   /// Save a Copy (#321): write the borrowed library disc in a drive, as it
   /// now stands, to a path on the server's host. The working copy is
@@ -994,6 +1134,24 @@ extension Beebium_DiscServiceProvider {
         userFunction: self.createDisc(request:context:)
       )
 
+    case "ListBlankHardDiscs":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_ListBlankHardDiscsRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_ListBlankHardDiscsResponse>(),
+        interceptors: self.interceptors?.makeListBlankHardDiscsInterceptors() ?? [],
+        userFunction: self.listBlankHardDiscs(request:context:)
+      )
+
+    case "CreateHardDisc":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_CreateHardDiscRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_CreateHardDiscResponse>(),
+        interceptors: self.interceptors?.makeCreateHardDiscInterceptors() ?? [],
+        userFunction: self.createHardDisc(request:context:)
+      )
+
     case "SaveDiscCopy":
       return UnaryServerHandler(
         context: context,
@@ -1092,6 +1250,23 @@ internal protocol Beebium_DiscServiceAsyncProvider: CallHandlerProvider, Sendabl
     request: Beebium_CreateDiscRequest,
     context: GRPCAsyncServerCallContext
   ) async throws -> Beebium_CreateDiscResponse
+
+  /// List the blank hard disc templates shipped with the server (#369).
+  func listBlankHardDiscs(
+    request: Beebium_ListBlankHardDiscsRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_ListBlankHardDiscsResponse
+
+  /// Make a new hard disc on the server's host from a blank template: the
+  /// template's image inflated to a .dat, with its .dsc copied beside it. A
+  /// destination without an extension gets .dat, and one with another is
+  /// refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+  /// unless overwrite is set. The errors are CreateDisc's. Attaching the
+  /// disc is a separate matter, a --scsi-hdd at launch.
+  func createHardDisc(
+    request: Beebium_CreateHardDiscRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_CreateHardDiscResponse
 
   /// Save a Copy (#321): write the borrowed library disc in a drive, as it
   /// now stands, to a path on the server's host. The working copy is
@@ -1213,6 +1388,24 @@ extension Beebium_DiscServiceAsyncProvider {
         wrapping: { try await self.createDisc(request: $0, context: $1) }
       )
 
+    case "ListBlankHardDiscs":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_ListBlankHardDiscsRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_ListBlankHardDiscsResponse>(),
+        interceptors: self.interceptors?.makeListBlankHardDiscsInterceptors() ?? [],
+        wrapping: { try await self.listBlankHardDiscs(request: $0, context: $1) }
+      )
+
+    case "CreateHardDisc":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_CreateHardDiscRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_CreateHardDiscResponse>(),
+        interceptors: self.interceptors?.makeCreateHardDiscInterceptors() ?? [],
+        wrapping: { try await self.createHardDisc(request: $0, context: $1) }
+      )
+
     case "SaveDiscCopy":
       return GRPCAsyncServerHandler(
         context: context,
@@ -1275,6 +1468,14 @@ internal protocol Beebium_DiscServiceServerInterceptorFactoryProtocol: Sendable 
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeCreateDiscInterceptors() -> [ServerInterceptor<Beebium_CreateDiscRequest, Beebium_CreateDiscResponse>]
 
+  /// - Returns: Interceptors to use when handling 'listBlankHardDiscs'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeListBlankHardDiscsInterceptors() -> [ServerInterceptor<Beebium_ListBlankHardDiscsRequest, Beebium_ListBlankHardDiscsResponse>]
+
+  /// - Returns: Interceptors to use when handling 'createHardDisc'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeCreateHardDiscInterceptors() -> [ServerInterceptor<Beebium_CreateHardDiscRequest, Beebium_CreateHardDiscResponse>]
+
   /// - Returns: Interceptors to use when handling 'saveDiscCopy'.
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeSaveDiscCopyInterceptors() -> [ServerInterceptor<Beebium_SaveDiscCopyRequest, Beebium_SaveDiscCopyResponse>]
@@ -1298,6 +1499,8 @@ internal enum Beebium_DiscServiceServerMetadata {
       Beebium_DiscServiceServerMetadata.Methods.getSpinUpDelay,
       Beebium_DiscServiceServerMetadata.Methods.listBlankDiscs,
       Beebium_DiscServiceServerMetadata.Methods.createDisc,
+      Beebium_DiscServiceServerMetadata.Methods.listBlankHardDiscs,
+      Beebium_DiscServiceServerMetadata.Methods.createHardDisc,
       Beebium_DiscServiceServerMetadata.Methods.saveDiscCopy,
       Beebium_DiscServiceServerMetadata.Methods.restoreOriginalDisc,
     ]
@@ -1355,6 +1558,18 @@ internal enum Beebium_DiscServiceServerMetadata {
     internal static let createDisc = GRPCMethodDescriptor(
       name: "CreateDisc",
       path: "/beebium.DiscService/CreateDisc",
+      type: GRPCCallType.unary
+    )
+
+    internal static let listBlankHardDiscs = GRPCMethodDescriptor(
+      name: "ListBlankHardDiscs",
+      path: "/beebium.DiscService/ListBlankHardDiscs",
+      type: GRPCCallType.unary
+    )
+
+    internal static let createHardDisc = GRPCMethodDescriptor(
+      name: "CreateHardDisc",
+      path: "/beebium.DiscService/CreateHardDisc",
       type: GRPCCallType.unary
     )
 

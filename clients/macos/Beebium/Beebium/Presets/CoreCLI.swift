@@ -319,6 +319,34 @@ struct CoreCLI {
         return out
     }
 
+    // MARK: - Blank hard discs
+
+    /// `list-blank-hard-discs --format jsonl`: the blank hard-disc templates the
+    /// server ships, for the configurator's New Blank Hard Disc submenu. nil when
+    /// the executable could not be run or printed an error (the caller then
+    /// offers no submenu rather than an invented one); an empty array is a real
+    /// "the server ships none".
+    func listBlankHardDiscs(executablePath: String) async -> [BlankHardDisc]? {
+        let (output, error) = await run(
+            executablePath: executablePath,
+            arguments: ["--format", "jsonl", "list-blank-hard-discs"])
+        if error != nil { return nil }
+        return BlankHardDiscParsing.templates(fromJSONL: output)
+    }
+
+    /// `create-hard-disc <label> <destination> [--overwrite]`: inflate the named
+    /// template to `destinationPath` (the server writes the `.dat` and its `.dsc`
+    /// beside it). The save panel confirms replacement, so the caller passes
+    /// overwrite true. Returns the created `.dat` path, or the server's failure
+    /// classified from its sentence.
+    func createHardDisc(label: String, destinationPath: String, overwrite: Bool,
+                        executablePath: String) async -> Result<String, HardDiscCreateError> {
+        var arguments = ["create-hard-disc", label, destinationPath]
+        if overwrite { arguments.append("--overwrite") }
+        let (output, error) = await run(executablePath: executablePath, arguments: arguments)
+        return BlankHardDiscParsing.createResult(stdout: output, error: error)
+    }
+
     // MARK: - Server version
 
     /// The server's own version, read from its `--help` banner

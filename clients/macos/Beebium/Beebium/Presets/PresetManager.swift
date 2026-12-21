@@ -74,6 +74,11 @@ class PresetManager: ObservableObject {
     /// runs).
     private var cachedDiscFormats: [DiscFormat]?
 
+    /// The server's blank hard-disc templates, fetched once and kept for the
+    /// session: the shipped templates do not change while the app runs. nil
+    /// until first asked.
+    private var cachedBlankHardDiscs: [BlankHardDisc]?
+
     private init() {}
 
     /// Discover presets from the server's listing and build the system and user
@@ -316,6 +321,44 @@ class PresetManager: ObservableObject {
             .filter { $0.kind == kind }
             .flatMap { $0.extensions }
             .compactMap { UTType(filenameExtension: $0) }
+    }
+
+    /// The blank hard-disc templates the server ships, for the configurator's
+    /// New Blank Hard Disc submenu. Fetched once from the local server executable
+    /// and cached for the session; the configurator's server is always this
+    /// host's own executable, so its filesystem is shared and the create path is
+    /// usable (the running-machine gate on a remote server does not arise here).
+    /// Empty when no executable can be asked or it ships none, which the menu
+    /// renders as no submenu.
+    func blankHardDiscTemplates() async -> [BlankHardDisc] {
+        if let cached = cachedBlankHardDiscs {
+            return cached
+        }
+        guard let executablePath = anyCoreExecutablePath else {
+            return []
+        }
+        // Cache only a real answer; a CLI failure offers no submenu this time
+        // and is retried next time.
+        guard let templates = await coreCLI.listBlankHardDiscs(executablePath: executablePath) else {
+            return []
+        }
+        cachedBlankHardDiscs = templates
+        return templates
+    }
+
+    /// Create a blank hard disc from a shipped template at `destinationPath` on
+    /// this host (the server writes the `.dat` and its `.dsc` beside it). The
+    /// save panel has confirmed any replacement, so the caller passes overwrite
+    /// true. Returns the created `.dat` path, or the server's classified failure.
+    func createHardDisc(label: String, destinationPath: String, overwrite: Bool)
+        async -> Result<String, HardDiscCreateError> {
+        guard let executablePath = anyCoreExecutablePath else {
+            return .failure(HardDiscCreateError(
+                message: "No server is available to create the disc.", kind: .writeFailed))
+        }
+        return await coreCLI.createHardDisc(
+            label: label, destinationPath: destinationPath,
+            overwrite: overwrite, executablePath: executablePath)
     }
 
     /// Every disc format the server reports, cached for the session.
