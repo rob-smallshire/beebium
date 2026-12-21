@@ -149,12 +149,12 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     QFont bold = title_->font();
     bold.setBold(true);
     title_->setFont(bold);
-    motor_ = new QLabel(this);
-    motor_->setPixmap(motor_dot());
-    motor_->setToolTip(tr("Motor running"));
-    motor_->hide();
+    activity_ = new QLabel(this);
+    activity_->setPixmap(motor_dot());
+    activity_->setToolTip(tr("Disc activity"));
+    activity_->hide();
     header->addWidget(title_);
-    header->addWidget(motor_);
+    header->addWidget(activity_);
     header->addStretch(1);
     layout->addLayout(header);
 
@@ -316,11 +316,15 @@ const QLabel* DriveRow::state_label() const {
     return state_;
 }
 
+void DriveRow::set_active(bool active) {
+    active_ = active;
+    activity_->setVisible(active);
+}
+
 void DriveRow::present() {
     const DriveInfo* info = drive();
     const bool local = shares_ && shares_();
     const DriveInfo::State state = info ? info->state : DriveInfo::State::empty;
-    motor_->setVisible(info && info->motor_on);
 
     const bool messaging = message_.kind != DriveMessage::Kind::none;
     message_line_->setVisible(messaging);
@@ -992,9 +996,15 @@ void StorageSidebar::rebuild_peripherals() {
 }
 
 void StorageSidebar::show_activity() {
+    const auto lit = [this](const QString& name) {
+        return indicators_ && !name.isEmpty() && indicators_->value(name) > 0;
+    };
+    for (DriveRow* row : rows_) {
+        row->set_active(lit(QStringLiteral("floppy-%1-activity-led").arg(row->number())));
+    }
     for (PeripheralStorageRow* row : peripheral_rows_) {
         const QString name = QString::fromStdString(row->device().activity_indicator);
-        row->set_active(indicators_ && !name.isEmpty() && indicators_->value(name) > 0);
+        row->set_active(lit(name));
     }
 }
 
@@ -1038,6 +1048,7 @@ void StorageSidebar::rebuild() {
         rows_layout_->addWidget(row);
         rows_.push_back(row);
     }
+    show_activity();
 }
 
 void StorageSidebar::load_formats() {

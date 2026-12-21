@@ -1110,6 +1110,26 @@ TEST_CASE("A peripheral drive's activity shows while its indicator is lit",
     REQUIRE(wait_until([&] { return !row->active(); }));
 }
 
+TEST_CASE("A floppy row's activity is its own drive's LED, not the shared motor line",
+          "[storage][sidebar][activity]") {
+    WithPeripherals w;
+    REQUIRE(wait_until([&] { return w.sidebar->rows().size() == 2; }));
+    // A 1770's MOTOR ON line is shared: both drives spin for either.
+    w.server.disc.announce(beebium::DISC_EVENT_MOTOR_ON, 0);
+    w.server.disc.announce(beebium::DISC_EVENT_MOTOR_ON, 1);
+    REQUIRE(wait_until([&] { return w.discs.drive(0)->motor_on && w.discs.drive(1)->motor_on; }));
+    CHECK_FALSE(w.sidebar->row(0)->active());
+    CHECK_FALSE(w.sidebar->row(1)->active());
+    w.server.indicators.push(std::vector<std::pair<std::string, std::uint32_t>>{
+        {"floppy-0-activity-led", 255}, {"floppy-1-activity-led", 0}});
+    REQUIRE(wait_until([&] { return w.sidebar->row(0)->active(); }));
+    CHECK_FALSE(w.sidebar->row(1)->active());
+    w.server.indicators.push(std::vector<std::pair<std::string, std::uint32_t>>{
+        {"floppy-0-activity-led", 0}, {"floppy-1-activity-led", 255}});
+    REQUIRE(wait_until([&] { return w.sidebar->row(1)->active(); }));
+    CHECK_FALSE(w.sidebar->row(0)->active());
+}
+
 TEST_CASE("A peripheral drive's menu copies its path and opens its folder where it is here",
           "[storage][sidebar][peripheral][reveal]") {
     WithPeripherals w;

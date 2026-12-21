@@ -113,6 +113,11 @@ public:
     QLabel* library_badge() const { return badge_; }
     bool shows_library_badge() const;
     bool highlighted() const { return highlighted_; }
+    // Its own drive's activity LED, from the indicator stream: the drive
+    // selected as well as spinning. Not the motor, whose line a 1770 shares
+    // between the drives, so both spin for either (#370).
+    void set_active(bool active);
+    bool active() const { return active_; }
     // Why a drag would be refused now, or empty if it would be accepted:
     // by the drive's state and the server's locality only, never by what
     // the file is (9.4).
@@ -168,7 +173,8 @@ private:
     Shares shares_;
     Extensions extensions_;
     QLabel* title_;
-    QLabel* motor_;
+    QLabel* activity_;
+    bool active_ = false;
     ElidedLabel* state_;
     QLabel* badge_;
     ElidedLabel* detail_line_;
