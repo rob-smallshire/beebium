@@ -167,6 +167,14 @@ emulated time. Measured from the first byte of the reply to the last:
 9600 baud, where the MOS starts, is 960 bytes/s, so only output that the screen
 could show faster than that gains from 19200.
 
+The copy slows everything that goes through OSWRCH, not only text: every byte
+of a VDU sequence waits for the line as well, so a program drawing a picture
+with VDU 23 and printed characters runs at about 1,900 bytes/s at 19200 baud
+(0.5 ms a byte) where the machine alone would manage it in 0.2 ms. A program
+timed on a machine the console launched is timed with the copy on, however
+its command was typed; time it on a machine without the copy, or turn the
+copy off with `*FX3,0` for the measurement.
+
 ## Limits
 
 - Only what goes through OSWRCH is copied. A program that writes to screen
