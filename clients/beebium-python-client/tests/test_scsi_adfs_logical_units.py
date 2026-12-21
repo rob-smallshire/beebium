@@ -53,9 +53,7 @@ def _type_the_lines(units: list[tuple[int, int, Path]], server: Path | None) -> 
     for scsi_id, lun, filepath in units:
         args += ["--scsi-hdd", f"{scsi_id}:{filepath}:lun={lun}"]
     try:
-        bbc = Beebium.launch(
-            variant="master-128", server=server, preset="master-128-mos-3-50", extra_args=args
-        )
+        bbc = Beebium.launch(variant="master-128", server=server, preset="master-128-mos-3-50", extra_args=args)
     except ServerNotFoundError as e:
         pytest.skip(str(e))
     screens = []
