@@ -3244,7 +3244,7 @@ buttons released.
 | pointer.proto | PointerService: ListPointers, StreamPointer, WatchPointerStatus | 15 |
 | audio.proto | AudioService: GetAudioFormat, SubscribeAudio | 8.1-8.3 |
 | cassette.proto | CassetteService: InsertTape, EjectTape, Play, Record, Stop, Rewind, FastForward, Seek, GetDeckStatus, SubscribeDeckStatus, GetTapeSignalMap, SeekToAppendPoint, ListBlankTapes, CreateTape | 5.3, 9.0, 9.0.1 |
-| disc.proto | DiscService: InsertDisc, EjectDisc, CancelEject, GetDriveStatus, SubscribeDiscEvents, ListBlankDiscs, CreateDisc | 9.1-9.8 |
+| disc.proto | DiscService: InsertDisc, EjectDisc, CancelEject, GetDriveStatus, SubscribeDiscEvents, ListBlankDiscs, CreateDisc, ListBlankHardDiscs, CreateHardDisc | 9.1-9.8, 9.3.1 |
 | library.proto | LibraryService: ListLibrary | 9.8 |
 | indicator.proto | IndicatorService: ListIndicators, Subscribe | 10 |
 | sideways.proto | SidewaysService: GetSlotStatus, SubscribeEvents, SetSlotProtection, GetOsRom | 11 |
