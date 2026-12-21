@@ -62,7 +62,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "grpcio", specifier = ">=1.60.0" },
-    { name = "oaknut-dfs", marker = "extra == 'console'", specifier = ">=16.1.1" },
+    { name = "oaknut-dfs", marker = "extra == 'console'", specifier = ">=16.1.2" },
     { name = "pillow", marker = "extra == 'imaging'", specifier = ">=10.0.0" },
     { name = "protobuf", specifier = ">=4.25.0" },
     { name = "stevedore", specifier = ">=5.0.0" },
@@ -75,8 +75,8 @@ dev = [
     { name = "grpcio-tools", specifier = ">=1.60.0" },
     { name = "jinja2", specifier = ">=3.1.0" },
     { name = "mypy-protobuf", specifier = ">=3.6.0" },
-    { name = "oaknut-adfs", specifier = ">=16.1.1" },
-    { name = "oaknut-dfs", specifier = ">=16.1.1" },
+    { name = "oaknut-adfs", specifier = ">=16.1.2" },
+    { name = "oaknut-dfs", specifier = ">=16.1.2" },
     { name = "panasm", specifier = ">=0.1.0" },
     { name = "pillow", specifier = ">=10.0.0" },
     { name = "pytest", specifier = ">=7.0.0" },
@@ -85,8 +85,8 @@ dev = [
     { name = "zeroconf", specifier = ">=0.131.0" },
 ]
 test = [
-    { name = "oaknut-adfs", specifier = ">=16.1.1" },
-    { name = "oaknut-dfs", specifier = ">=16.1.1" },
+    { name = "oaknut-adfs", specifier = ">=16.1.2" },
+    { name = "oaknut-dfs", specifier = ">=16.1.2" },
     { name = "panasm", specifier = ">=0.1.0" },
     { name = "pytest", specifier = ">=7.0.0" },
     { name = "pytest-timeout", specifier = ">=2.0.0" },
@@ -373,7 +373,7 @@ wheels = [
 
 [[package]]
 name = "oaknut-adfs"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oaknut-basic" },
@@ -382,14 +382,14 @@ dependencies = [
     { name = "oaknut-filesystem" },
     { name = "typename" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/cf/8638fd4ca78a049bec8c380a9c3929b776209ce4298daf0dac5d77cdf91c/oaknut_adfs-16.1.1.tar.gz", hash = "sha256:20c48a9aecf69a5a1db4f62c24455756f130ca4f67ed25fe118d1b05324ceb26", size = 148846, upload-time = "2026-12-19T19:45:05.659Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b3/6c/2b2f22a6aa9e9a9258ab8b8acfd009cfe15ea3f77e4d993d12ef30601e03/oaknut_adfs-16.1.2.tar.gz", hash = "sha256:cc007cd46001bb782428fb9b914a1ed80f0740a724c15392750fdcc569180cbd", size = 148831, upload-time = "2026-12-21T12:06:33.943Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/ae/cb8932ff2a945f127bd38a269957f51bdbc1df864aaf4ff495f91c220621/oaknut_adfs-16.1.1-py3-none-any.whl", hash = "sha256:82175fe0942b22ecc6f26bff2637e3bfecfd86d78300d264e1d3be98a2fa7f4a", size = 90052, upload-time = "2026-12-19T19:44:47.425Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/5c/6342799ae07fe92e357fc4b4a9fa1769c4ad82b84f27529fdac0aee2da0a/oaknut_adfs-16.1.2-py3-none-any.whl", hash = "sha256:7600441c8ccd1699945ec767cc904394c62977c30066837ba61b3dac46ec6130", size = 90054, upload-time = "2026-12-21T12:06:15.631Z" },
 ]
 
 [[package]]
 name = "oaknut-basic"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asyoulikeit" },
@@ -398,14 +398,14 @@ dependencies = [
     { name = "oaknut-codecs" },
     { name = "oaknut-exception" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/be/282c906538cbd3a9f45323b8fc07f9afd1756b33e1fa81eceddb2b911258/oaknut_basic-16.1.1.tar.gz", hash = "sha256:b2afb168584cd3aa4d8864af06515486f26f32872d4abb7d73e5efe9369fc370", size = 76820, upload-time = "2026-12-19T19:45:07.064Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c4/14/208563742d550827a9c51475de64aa7636f123ac3cf5f81ecafdc4ea9c72/oaknut_basic-16.1.2.tar.gz", hash = "sha256:010f3a92e7c88164faebd3bf20906c3d50ee21ddb413803fb65ecb2e061fb27e", size = 76797, upload-time = "2026-12-21T12:06:35.625Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ee/46/be6ed82bd7b64536bfdafeae4d478079969e69e18f37f560224a02cc50f2/oaknut_basic-16.1.1-py3-none-any.whl", hash = "sha256:3986dfa44e173716913e0025b942e6d2be810a10503e7d5c8a11cbb0536a6282", size = 51566, upload-time = "2026-12-19T19:44:49.497Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/b1/5aa8e51125bf29349175ca899cecd937fe145c9dd1c509f35224342bc490/oaknut_basic-16.1.2-py3-none-any.whl", hash = "sha256:4765ae1be198ddec7e48d527aa78e75bccc0a687b29fe07c40daf03e2b0da642", size = 51570, upload-time = "2026-12-21T12:06:17.674Z" },
 ]
 
 [[package]]
 name = "oaknut-cli"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asyoulikeit" },
@@ -414,23 +414,23 @@ dependencies = [
     { name = "oaknut-extension" },
     { name = "oaknut-file" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/74/c4/4a00d63c521fa1e20cf6e2d99d2f3b205acedf3bbd7f6b96cf1dfd03226c/oaknut_cli-16.1.1.tar.gz", hash = "sha256:bc3e463de20964fd27ced9ed0ed5118e5dcaf748eddeb5c27a472ee3ef27e494", size = 11807, upload-time = "2026-12-19T19:45:07.649Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/a2/367e1733acb3ba986e5df5ae756428b92b134cace7af80fb204d8ba1c785/oaknut_cli-16.1.2.tar.gz", hash = "sha256:96a5a370c759e40db7da8605113f6abe6e3c667ad970fcf6f77e75cb8bdedaca", size = 11808, upload-time = "2026-12-21T12:06:36.236Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/cf/834e3c7ce69f91117020c17f9e1436eedac65b978f6caeeef4290eff59cd/oaknut_cli-16.1.1-py3-none-any.whl", hash = "sha256:94b10ee0ab29ca80fd5d7d19119ba8a3e53ab0f94b57b8f3a7e7ce2bcfc216e0", size = 9706, upload-time = "2026-12-19T19:44:50.339Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/f8/0f4668b57db0c0c8be592929c16b52d880ac98064b32e62aad412d2156fe/oaknut_cli-16.1.2-py3-none-any.whl", hash = "sha256:b729a957e7c82426603534f7955f40e0812efe954587345e1ff7748fc0f7993f", size = 9709, upload-time = "2026-12-21T12:06:18.494Z" },
 ]
 
 [[package]]
 name = "oaknut-codecs"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6d/bf/8c8644fb5722db8a9d531c8cd1bb356537573312493e17d11ad27dfab6dd/oaknut_codecs-16.1.1.tar.gz", hash = "sha256:9cb0bfddbd5bc39e9a7a945fb0c45130c98f3a12bab43b175bb2fb7f20727ddd", size = 6158, upload-time = "2026-12-19T19:45:08.104Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/56/52a3d36fc5f6561541ab2a7eba2655ec625b188e3ad7ad0b2e0337ea853e/oaknut_codecs-16.1.2.tar.gz", hash = "sha256:d4c6142442384f137ae86a460dd10d5fa8d9195ff3d5f314a3cbc3428ba5a5a6", size = 6171, upload-time = "2026-12-21T12:06:36.751Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/7f/32b08b1bd887a51bb2f6f3954ad451a0751cbbb5867db8d10b1c99f31020/oaknut_codecs-16.1.1-py3-none-any.whl", hash = "sha256:ccb66e9bada89407285b4dcdfeaced1fbc9b731deb7c4a53fd370ccc76e89f6e", size = 5461, upload-time = "2026-12-19T19:44:50.989Z" },
+    { url = "https://files.pythonhosted.org/packages/83/df/ffded10a43628029de416e49d7ac59be85de7a7b4b525a96acd3bd6da1dd/oaknut_codecs-16.1.2-py3-none-any.whl", hash = "sha256:8be62e7f84b465f117bdacddde35acf78f09c30a994c6210503b868aabf0859f", size = 5461, upload-time = "2026-12-21T12:06:19.191Z" },
 ]
 
 [[package]]
 name = "oaknut-dfs"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oaknut-basic" },
@@ -439,65 +439,65 @@ dependencies = [
     { name = "oaknut-filesystem" },
     { name = "typename" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/74/a0/e4f385237a2baf24d748fce27bd6ec431d717ee4440f946ffcbe35942bdf/oaknut_dfs-16.1.1.tar.gz", hash = "sha256:3ba1a7490b8fdf2441fca472bc2263eb9cb1d7614a6ef24ff98a9f257234f6ec", size = 119657, upload-time = "2026-12-19T19:45:08.737Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f1/f8/5f1d1817ab04d4e4d12688e29c694eb84a75d801cbb70733e0cd538ec71d/oaknut_dfs-16.1.2.tar.gz", hash = "sha256:585b154ebf70fa112c96a9ad234d72403bec579eeacf4caadbdc60218066b3fc", size = 122138, upload-time = "2026-12-21T12:06:37.279Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d6/57/ff8adffc48202fba778d91f61067ef7dd8332b40807247266f6dbed8936c/oaknut_dfs-16.1.1-py3-none-any.whl", hash = "sha256:09d3de20487ea35f9fcc316c4e58bf24c143b104c7f23e2367987de76c73ce9f", size = 60913, upload-time = "2026-12-19T19:44:51.684Z" },
+    { url = "https://files.pythonhosted.org/packages/77/bb/56acf40d867bab1aa847f0c970e3bce737251ebfbff954a4c4d7477cceb6/oaknut_dfs-16.1.2-py3-none-any.whl", hash = "sha256:a1d1faa65530b729324144969318105b9c70584c9b5b61526befb3e500cb7618", size = 61746, upload-time = "2026-12-21T12:06:19.887Z" },
 ]
 
 [[package]]
 name = "oaknut-discimage"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oaknut-file" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fe/12/deb23ef2e62694493ef4045444ffb4c27f1a11d623d558bf4f9200a12e76/oaknut_discimage-16.1.1.tar.gz", hash = "sha256:cc8f6154cc0f19fbc24a07e70f2fab6540ba515ffb43aaa12b8b2719a9d60d0f", size = 22699, upload-time = "2026-12-19T19:45:10.134Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a5/d9/bd03d62ed43258a8ac5bd1e4e1bd772eb66162d40713c901723e6e82cb32/oaknut_discimage-16.1.2.tar.gz", hash = "sha256:9529769d0192de978d974259df3998d6816db9760332b547351a46c55649a282", size = 22715, upload-time = "2026-12-21T12:06:38.671Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/53/ef/75bcd15f0c502831260574682529273f6799b8bd83c0bcdfae76fecfb475/oaknut_discimage-16.1.1-py3-none-any.whl", hash = "sha256:59e0eeccef99efd4feefedfefddb5ee49cef4f1931a6edd17b1f510ec72c0a34", size = 16308, upload-time = "2026-12-19T19:44:53.376Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/81/7c9826538f2871d80802cec1cb94a146b4f2b7b2cdf08471d372026cb946/oaknut_discimage-16.1.2-py3-none-any.whl", hash = "sha256:4743973756ccebfb8e5957cb0e355278afd8d45c3fe83a138bd533556a89dde7", size = 16311, upload-time = "2026-12-21T12:06:21.556Z" },
 ]
 
 [[package]]
 name = "oaknut-exception"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "exit-codes" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/0a/de43494ba57c3e2d5b57e5fea75d9df99e06c172d12f875063f953029566/oaknut_exception-16.1.1.tar.gz", hash = "sha256:9e505b6d2ef3b9c5ba6fadf86c00115e445e226f05126972fc24e24b67c5e42f", size = 10053, upload-time = "2026-12-19T19:45:14.81Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3c/97/0e06b190fb83fd613035c0488fbb7001c08280cb6acabc05965c92946a64/oaknut_exception-16.1.2.tar.gz", hash = "sha256:04e6a8c9c8c91c4cfc01a059eb086a1c65c9ee5b3c56f71eaf08f1a88eeaccc2", size = 10049, upload-time = "2026-12-21T12:06:43.135Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/43/21/fb9ae048fab14d58517c1ffe72596979cc30239f81f07eaf097d34ac42bb/oaknut_exception-16.1.1-py3-none-any.whl", hash = "sha256:1f4f09fc7888fc527745d4c5cb8ec53edaebded1009ca4bbfd945b68eddc0582", size = 7229, upload-time = "2026-12-19T19:44:59.141Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/6e/278a4af098eff4e23a96f74a09f794d0f86675441a0b715fda79d9b9194a/oaknut_exception-16.1.2-py3-none-any.whl", hash = "sha256:38e59b38d9e6753c59a9b326f55d971e191d23fbdac811bdbe6be2301308ca78", size = 7230, upload-time = "2026-12-21T12:06:27.439Z" },
 ]
 
 [[package]]
 name = "oaknut-extension"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oaknut-exception" },
     { name = "stevedore" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/14/11/4bd77570fff18003ef655f3d0a42e0c3dc934ca5fdf9c36c70aa4e65f12f/oaknut_extension-16.1.1.tar.gz", hash = "sha256:fcbaff5e84b3bd79d4e36cc705ddd0ea396221f05ed11ede7f5c94bf2177609e", size = 7978, upload-time = "2026-12-19T19:45:15.312Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ca/e2/064c0fd1ad4af9664b2b64bffefac60bbda2ab7bd14a88d8bec04a173197/oaknut_extension-16.1.2.tar.gz", hash = "sha256:9c5558dd1ddf0738640b8dbcb6f960a6e0a3be1a361b05063f5130c9ac53e886", size = 7985, upload-time = "2026-12-21T12:06:43.629Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4b/03/5c12d4bb7f0af1f340150e71f267e150eb7516f48131ab877c45273fc8e6/oaknut_extension-16.1.1-py3-none-any.whl", hash = "sha256:3e0b692da15d5589b722240d61f57de7febeaa35b1d02a40d86be4230762bdd8", size = 7313, upload-time = "2026-12-19T19:45:00.206Z" },
+    { url = "https://files.pythonhosted.org/packages/af/53/3b463226fa6c955bef03fd94236d72b1a9aa375ce26a83e7e29c273fa976/oaknut_extension-16.1.2-py3-none-any.whl", hash = "sha256:c643252ffe3515bc23a59ca2b939350cc3158812c14f3e2fcb393ee38c590ff1", size = 7314, upload-time = "2026-12-21T12:06:28.208Z" },
 ]
 
 [[package]]
 name = "oaknut-file"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oaknut-codecs" },
     { name = "oaknut-exception" },
     { name = "xattr", marker = "sys_platform == 'darwin'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c3/b5/b41ff864438cd2da4d689977b84cc4ae5229d0f4ec3b2e9000ad41447a8f/oaknut_file-16.1.1.tar.gz", hash = "sha256:72f07215388bf9a4af5d86213a14426e8f8575d912e52fc913e62117836d73dc", size = 65923, upload-time = "2026-12-19T19:45:15.782Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/db/21/fdc57ac17794136cee52258443970fecee570194430167635906845f30d5/oaknut_file-16.1.2.tar.gz", hash = "sha256:114f710eea90271899fa0a72171ba88d60d73e3d9346b082c2e4893bf7c3c8e8", size = 65929, upload-time = "2026-12-21T12:06:44.358Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d3/e9/02c0097a0b17f16ecfef2e979f953368ad9174a762c3e321f9e95add0a79/oaknut_file-16.1.1-py3-none-any.whl", hash = "sha256:197cfac7013f6b930ee0e5fbf66569e775f1119032ece7d1418dfccd7fa8f4b7", size = 48922, upload-time = "2026-12-19T19:45:01.139Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/93/167855fe201610f827b6d32caf22b1e0ad2285109647ddff5a266b657ef6/oaknut_file-16.1.2-py3-none-any.whl", hash = "sha256:733b7714005ba10edebad6a60248702aee85ebb6e5ce0c2845e8b80d490e54c2", size = 48924, upload-time = "2026-12-21T12:06:29.269Z" },
 ]
 
 [[package]]
 name = "oaknut-filesystem"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oaknut-discimage" },
@@ -505,14 +505,14 @@ dependencies = [
     { name = "oaknut-extension" },
     { name = "oaknut-file" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/35/ac/4fa126a7adfee6afdf2281a69b362ffbd84c2445dbbfd2f94417aaf4546a/oaknut_filesystem-16.1.1.tar.gz", hash = "sha256:36a1cc301ff1b8916dd60f84858ff3a537b1e1b17e247829fa573e7522fd5994", size = 70780, upload-time = "2026-12-19T19:45:16.428Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/90/68ba54e710d2f48e15c246932cbe07d28ddf6bbf0e3dd1516400f6bb2448/oaknut_filesystem-16.1.2.tar.gz", hash = "sha256:081017a19c5415714d0a6fa345a970ac7676e50814c505858ddf47c7d2a0c78e", size = 70735, upload-time = "2026-12-21T12:06:44.977Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/27/be/905c88d503b070ec18edbb9f7fdf344487c585925aaff9511301959977e5/oaknut_filesystem-16.1.1-py3-none-any.whl", hash = "sha256:0284178bbbf47f3a7ced05fb9a7b9bf59368ab12abaa85871cf7d3c312910ca8", size = 61333, upload-time = "2026-12-19T19:45:02.025Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/c9/d8b41549d4ae3f3de6877bf682c3261433d2446febf096323213f426a37d/oaknut_filesystem-16.1.2-py3-none-any.whl", hash = "sha256:0c8220865e66d1f37d365343ee41f59fedec1e9a34131a98de03816439c8bdc0", size = 61334, upload-time = "2026-12-21T12:06:30.262Z" },
 ]
 
 [[package]]
 name = "oaknut-zip"
-version = "16.1.1"
+version = "16.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asyoulikeit" },
@@ -521,9 +521,9 @@ dependencies = [
     { name = "oaknut-file" },
     { name = "oaknut-filesystem" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d2/2e/dadef4c125d0121d63606032eab99221b9891c97ad386a6e8635d07e3b81/oaknut_zip-16.1.1.tar.gz", hash = "sha256:c22a14a1886442e17aa51f0b59b58589737c32d7874be1282d2f65b9aed1d48c", size = 57325, upload-time = "2026-12-19T19:45:18.103Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1f/29/844f1f2a90250e19b2b3d27f059d124edf8521138439c1c9e2b279e71bf4/oaknut_zip-16.1.2.tar.gz", hash = "sha256:65f1f85396c6a0979c311df8ca47ac65765192380f18bff0f77edfbd6e0bfb27", size = 57300, upload-time = "2026-12-21T12:06:46.731Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/86/4477bcb27e5a3e79edc701243779600316f6db4281a68c6de940c6ab96e1/oaknut_zip-16.1.1-py3-none-any.whl", hash = "sha256:2520fe62cd40a0bd1bcf650493fb060ede88ff3ca4ea0a8bfb7e98098ab04f37", size = 30852, upload-time = "2026-12-19T19:45:04.453Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/13/ab2bf22ee48d9c652938f7b940dc42941458165d734f1251a1f340be5cba/oaknut_zip-16.1.2-py3-none-any.whl", hash = "sha256:5d58b7fbec0e513a05f1ca9742b586d68162b1d9e0fe487b28806cd30a55d8b8", size = 30856, upload-time = "2026-12-21T12:06:32.702Z" },
 ]
 
 [[package]]

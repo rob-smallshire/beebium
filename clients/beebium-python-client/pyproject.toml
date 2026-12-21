@@ -41,7 +41,7 @@ discovery = [
 ]
 # beebium-console's put and get, which write and read DFS floppies.
 console = [
-    "oaknut-dfs>=16.1.1",
+    "oaknut-dfs>=16.1.2",
 ]
 
 # PEP 735 dependency-groups: local development tooling, kept out of published
@@ -55,8 +55,8 @@ test = [
     "pytest-timeout>=2.0.0",
     # Independent readers of Acorn DFS and ADFS images, the oracle the storage
     # round-trip tests check the emulator's image files against (#247).
-    "oaknut-dfs>=16.1.1",
-    "oaknut-adfs>=16.1.1",
+    "oaknut-dfs>=16.1.2",
+    "oaknut-adfs>=16.1.2",
     # Assembles what the NS32016 disassembler writes, to check it gives the same bytes.
     "panasm>=0.1.0",
 ]
