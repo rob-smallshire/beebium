@@ -116,17 +116,13 @@ inline std::optional<BlankDiscTemplate> find_blank_disc(
     return std::nullopt;
 }
 
-// Copy the template labelled `label` in `dirpath` to `destination_filepath`,
-// byte for byte, refusing an existing destination unless `overwrite`. The copy
-// is an ordinary writable file whatever the template's permissions, so the
-// new disc is not write-protected. The server knows a disc's format by its
-// extension, so the copy always has the template's: a destination without
-// one gets it, and one with another extension is refused, since that copy
-// would not load.
 // Copy a blank template (a disc or a tape) to `destination_filepath`, byte for
-// byte. The copy has the template's extension: a destination without one gets
-// it, and one with another is refused. An existing destination is refused
-// unless `overwrite`. `noun` names the template in errors ("disc", "tape").
+// byte. The copy is an ordinary writable file whatever the template's
+// permissions, so the new disc is not write-protected. The server knows a
+// disc's format by its extension, so the copy has the template's: a
+// destination without one gets it, and one with another is refused, since that
+// copy would not load. An existing destination is refused unless `overwrite`.
+// `noun` names the template in errors ("disc", "tape").
 inline CreateBlankDiscResult copy_blank_template(const std::filesystem::path& template_filepath,
                                                  std::uintmax_t size_bytes,
                                                  const std::filesystem::path& destination_filepath,

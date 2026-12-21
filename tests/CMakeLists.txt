@@ -2625,6 +2625,20 @@ if(BEEBIUM_BUILD_SERVICE)
     )
     catch_discover_tests(test_blank_discs)
 
+    # Blank hard disc templates (#369): listing, inflating into place, and the
+    # list-blank-hard-discs and create-hard-disc subcommands
+    add_executable(test_blank_hard_discs test_blank_hard_discs.cpp)
+    target_link_libraries(test_blank_hard_discs PRIVATE
+        beebium_server_headers
+        beebium_service
+        nlohmann_json::nlohmann_json
+        Catch2::Catch2WithMain
+    )
+    target_compile_definitions(test_blank_hard_discs PRIVATE
+        BEEBIUM_BLANK_HARD_DISCS_DIR="${CMAKE_SOURCE_DIR}/discs/blank-hard-discs"
+    )
+    catch_discover_tests(test_blank_hard_discs)
+
     # The DFS ROM manifest: which disc controller each known DFS needs
     add_executable(test_dfs_rom_manifest test_dfs_rom_manifest.cpp)
     target_link_libraries(test_dfs_rom_manifest PRIVATE

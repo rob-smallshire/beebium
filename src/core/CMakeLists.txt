@@ -20,6 +20,7 @@ add_library(beebium_core STATIC
     src/disc/formats/HfeFormatHandler.cpp
     src/econet/AunBackend.cpp
     src/cassette/Inflate.cpp
+    src/disc/BlankHardDiscs.cpp
     src/cassette/UefTape.cpp
     src/cassette/UefWriter.cpp
     src/cassette/WavSource.cpp
