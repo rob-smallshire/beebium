@@ -28,33 +28,17 @@ struct BlankHardDisc: Decodable, Equatable, Identifiable {
     }
 }
 
-/// How creating a blank hard disc failed, classified from the server's own
-/// message so the row can show a short marker and the full sentence. The same
-/// four classes the floppy/tape path uses (`CreateDiscErrorKind`), but the
-/// configurator reaches the server over the CLI, which prints a sentence rather
-/// than an enum, so the class is read back from the sentence.
-enum HardDiscCreateErrorKind: Equatable {
-    case wrongExtension
-    case destinationExists
-    case unknownLabel
-    case writeFailed
-
-    /// The short inline marker, completed by the server's sentence beneath it.
-    var markerLabel: String {
-        switch self {
-        case .wrongExtension: return "Wrong file type"
-        case .destinationExists: return "Already exists"
-        case .unknownLabel: return "No such template"
-        case .writeFailed: return "Couldn't create disc"
-        }
-    }
-}
-
-/// A failure creating a blank hard disc: the server's sentence and its class.
+/// A failure creating a blank hard disc: its class (from the CLI's exit code)
+/// and the server's own words, which the row shows after our own sentence. The
+/// class is `Beebium_CreateDiscErrorKind`, the same enum the floppy and tape
+/// creation paths use, so the marker and sentence lead read identically (and a
+/// connection-holding client, which gets the enum straight from the RPC, agrees
+/// with this CLI path).
 struct HardDiscCreateError: Error, Equatable {
-    /// The server's message, a full sentence, with any leading "Error: " removed.
-    let message: String
-    let kind: HardDiscCreateErrorKind
+    let kind: Beebium_CreateDiscErrorKind
+    /// The server's message (its stderr, with any leading "Error: " removed),
+    /// shown after our sentence as SaveClient.sentence joins them.
+    let serverMessage: String
 }
 
 /// Pure decoding of the `list-blank-hard-discs` and `create-hard-disc` CLI
@@ -71,40 +55,49 @@ enum BlankHardDiscParsing {
         }
     }
 
-    /// Classify a `create-hard-disc` outcome. `run` returns the created `.dat`
-    /// path on stdout with a nil error, or the server's stderr sentence as the
-    /// error on any non-zero exit. The sentence's wording is the wire contract
-    /// (section 9.3.1), so the class is read from stable fragments of it.
+    /// Classify a `create-hard-disc` outcome. On success (exit 0) the created
+    /// `.dat` path is on stdout; on failure the exit code is the CLI's contract
+    /// (not its message, which is user-facing text and may be reworded), so the
+    /// class is read from the code and the server's sentence is carried for
+    /// display beneath our own. The same codes the Linux client keys on, so the
+    /// two clients agree.
     /// - Returns: the created `.dat` path, or a classified error.
-    static func createResult(stdout: String, error: String?)
+    static func createResult(stdout: String, stderr: String, exitCode: Int32?)
         -> Result<String, HardDiscCreateError> {
-        if let error = error {
-            let message = strippingErrorPrefix(error)
-            return .failure(HardDiscCreateError(message: message, kind: classify(message)))
+        if exitCode == 0 {
+            let path = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !path.isEmpty {
+                return .success(path)
+            }
+            // Exit 0 but no path is an anomaly we cannot name; treat as a write
+            // failure so the row still reports honestly.
+            return .failure(HardDiscCreateError(kind: .writeFailed, serverMessage: ""))
         }
-        let path = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !path.isEmpty else {
-            return .failure(HardDiscCreateError(
-                message: "The server created no disc.", kind: .writeFailed))
-        }
-        return .success(path)
+        return .failure(HardDiscCreateError(
+            kind: classify(exitCode: exitCode),
+            serverMessage: strippingErrorPrefix(stderr)))
     }
 
-    /// Drop a leading "Error: " the CLI prints, so the row shows the sentence.
+    /// Drop a leading "Error: " the CLI prints, so our sentence is completed by
+    /// the server's words alone.
     static func strippingErrorPrefix(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = "Error: "
         return trimmed.hasPrefix(prefix) ? String(trimmed.dropFirst(prefix.count)) : trimmed
     }
 
-    /// Read the error class from the server's sentence. The fragments match the
-    /// server's messages: "must end in .dat", "already exists", "no blank hard
-    /// disc named". Anything else is a write failure.
-    static func classify(_ message: String) -> HardDiscCreateErrorKind {
-        if message.contains("must end in .dat") { return .wrongExtension }
-        if message.contains("already exists") { return .destinationExists }
-        if message.contains("no blank hard disc named") { return .unknownLabel }
-        return .writeFailed
+    /// Map a `create-hard-disc` exit code to its error class. The codes are the
+    /// CLI's contract: 64 wrong extension, 66 unknown label, 73 destination
+    /// exists, 74 write failed. A spawn failure (nil) or any other code is
+    /// unspecified, so the row falls back to its generic marker and sentence.
+    static func classify(exitCode: Int32?) -> Beebium_CreateDiscErrorKind {
+        switch exitCode {
+        case 64: return .wrongExtension
+        case 66: return .unknownLabel
+        case 73: return .destinationExists
+        case 74: return .writeFailed
+        default: return .unspecified
+        }
     }
 }
 

@@ -354,7 +354,7 @@ class PresetManager: ObservableObject {
         async -> Result<String, HardDiscCreateError> {
         guard let executablePath = anyCoreExecutablePath else {
             return .failure(HardDiscCreateError(
-                message: "No server is available to create the disc.", kind: .writeFailed))
+                kind: .unspecified, serverMessage: "no server is available"))
         }
         return await coreCLI.createHardDisc(
             label: label, destinationPath: destinationPath,

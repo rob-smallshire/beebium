@@ -54,51 +54,82 @@ final class BlankHardDiscTests: XCTestCase {
             templates: [BlankHardDisc(label: "Acorn ADFS 10 MB", sizeBytes: 10002432)]))
     }
 
-    // MARK: - Create outcome classification
+    // MARK: - Create outcome classification (by exit code)
 
     func testCreateSuccessTakesTheTrimmedPath() {
         let result = BlankHardDiscParsing.createResult(
-            stdout: "/Users/me/discs/data.dat\n", error: nil)
+            stdout: "/Users/me/discs/data.dat\n", stderr: "", exitCode: 0)
         guard case .success(let path) = result else { return XCTFail("expected success") }
         XCTAssertEqual(path, "/Users/me/discs/data.dat")
     }
 
     func testCreateSuccessWithNoPathIsAWriteFailure() {
-        let result = BlankHardDiscParsing.createResult(stdout: "   \n", error: nil)
+        let result = BlankHardDiscParsing.createResult(stdout: "   \n", stderr: "", exitCode: 0)
         guard case .failure(let error) = result else { return XCTFail("expected failure") }
         XCTAssertEqual(error.kind, .writeFailed)
     }
 
-    func testWrongExtensionClassifiedAndSentenceKept() {
+    func testWrongExtensionFromExit64AndServerWordsKept() {
         let result = BlankHardDiscParsing.createResult(
-            stdout: "", error: "Error: destination must end in .dat: /Users/me/discs/data.img")
+            stdout: "",
+            stderr: "Error: destination must end in .dat: /Users/me/discs/data.img",
+            exitCode: 64)
         guard case .failure(let error) = result else { return XCTFail("expected failure") }
         XCTAssertEqual(error.kind, .wrongExtension)
-        // The leading "Error: " is stripped; the server's sentence is kept whole.
-        XCTAssertEqual(error.message, "destination must end in .dat: /Users/me/discs/data.img")
+        // The leading "Error: " is stripped; the server's words are kept whole.
+        XCTAssertEqual(error.serverMessage, "destination must end in .dat: /Users/me/discs/data.img")
     }
 
-    func testDestinationExistsClassified() {
+    func testUnknownLabelFromExit66() {
         let result = BlankHardDiscParsing.createResult(
-            stdout: "", error: "Error: destination already exists: /Users/me/discs/data.dat")
-        guard case .failure(let error) = result else { return XCTFail("expected failure") }
-        XCTAssertEqual(error.kind, .destinationExists)
-        XCTAssertEqual(error.message, "destination already exists: /Users/me/discs/data.dat")
-    }
-
-    func testUnknownLabelClassified() {
-        let result = BlankHardDiscParsing.createResult(
-            stdout: "", error: "Error: no blank hard disc named 'Nope'")
+            stdout: "", stderr: "Error: no blank hard disc named 'Nope'", exitCode: 66)
         guard case .failure(let error) = result else { return XCTFail("expected failure") }
         XCTAssertEqual(error.kind, .unknownLabel)
     }
 
-    func testUnclassifiedSentenceIsAWriteFailure() {
+    func testDestinationExistsFromExit73() {
         let result = BlankHardDiscParsing.createResult(
-            stdout: "", error: "Error: could not write the disc image")
+            stdout: "", stderr: "Error: destination already exists: /Users/me/discs/data.dat",
+            exitCode: 73)
+        guard case .failure(let error) = result else { return XCTFail("expected failure") }
+        XCTAssertEqual(error.kind, .destinationExists)
+        XCTAssertEqual(error.serverMessage, "destination already exists: /Users/me/discs/data.dat")
+    }
+
+    func testWriteFailedFromExit74() {
+        let result = BlankHardDiscParsing.createResult(
+            stdout: "", stderr: "Error: could not write the disc image", exitCode: 74)
         guard case .failure(let error) = result else { return XCTFail("expected failure") }
         XCTAssertEqual(error.kind, .writeFailed)
-        XCTAssertEqual(error.message, "could not write the disc image")
+        XCTAssertEqual(error.serverMessage, "could not write the disc image")
+    }
+
+    func testSpawnFailureOrOddCodeIsUnspecified() {
+        // nil exit = the executable could not be spawned.
+        XCTAssertEqual(BlankHardDiscParsing.classify(exitCode: nil), .unspecified)
+        // Any code outside the CLI's contract is unspecified, not forced into a class.
+        XCTAssertEqual(BlankHardDiscParsing.classify(exitCode: 1), .unspecified)
+    }
+
+    func testClassificationIsByCodeNotMessage() {
+        // A reworded sentence under a contract exit code still classifies correctly,
+        // which is the point of keying on the code rather than the words.
+        let result = BlankHardDiscParsing.createResult(
+            stdout: "", stderr: "Error: there is already something at that location", exitCode: 73)
+        guard case .failure(let error) = result else { return XCTFail("expected failure") }
+        XCTAssertEqual(error.kind, .destinationExists)
+    }
+
+    func testShownSentenceLeadsWithOursThenServerWords() {
+        // The row shows our sentence first, then the server's words, via
+        // SaveClient.sentence -- the same composition the floppy/tape paths use.
+        let error = HardDiscCreateError(
+            kind: .destinationExists,
+            serverMessage: "destination already exists: /Users/me/discs/data.dat")
+        let shown = SaveClient.sentence(error.kind.sentenceLead, detail: error.serverMessage)
+        XCTAssertEqual(
+            shown,
+            "A file already exists there: destination already exists: /Users/me/discs/data.dat.")
     }
 
     func testStrippingErrorPrefixLeavesAPlainSentenceAlone() {

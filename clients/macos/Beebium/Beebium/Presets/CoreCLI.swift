@@ -40,6 +40,27 @@ struct CoreCLI {
     /// 64 KiB, so a child that writes more blocks in write until someone reads,
     /// and waiting for its exit first would deadlock (#214).
     nonisolated func run(executablePath: String, arguments: [String]) async -> (stdout: String, error: String?) {
+        let (stdout, stderr, status) = await runCapturing(
+            executablePath: executablePath, arguments: arguments)
+        guard let status = status else {
+            // A spawn failure: stderr already holds the thrown description.
+            return ("", stderr)
+        }
+        guard status == 0 else {
+            let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (stdout, trimmed.isEmpty ? "exit status \(status)" : trimmed)
+        }
+        return (stdout, nil)
+    }
+
+    /// Run `executablePath` to completion, returning its stdout, its raw stderr,
+    /// and its exit status (nil on a spawn failure, with the thrown description
+    /// in stderr). For callers that classify a failure by the CLI's exit code --
+    /// a stable contract -- rather than its message, which is user-facing text.
+    /// The pipe-draining order is the same as `run`'s and matters for the same
+    /// reason (#214).
+    nonisolated func runCapturing(executablePath: String, arguments: [String])
+        async -> (stdout: String, stderr: String, status: Int32?) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
@@ -61,20 +82,12 @@ struct CoreCLI {
             try? stdoutPipe.fileHandleForWriting.close()
             try? stderrPipe.fileHandleForWriting.close()
             _ = await (stdoutData, stderrData)
-            return ("", error.localizedDescription)
+            return ("", error.localizedDescription, nil)
         }
 
         let stdout = String(data: await stdoutData, encoding: .utf8) ?? ""
-
-        guard status == 0 else {
-            let stderrText = String(data: await stderrData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let errorMsg = stderrText.isEmpty
-                ? "exit status \(status)"
-                : stderrText
-            return (stdout, errorMsg)
-        }
-
-        return (stdout, nil)
+        let stderr = String(data: await stderrData, encoding: .utf8) ?? ""
+        return (stdout, stderr, status)
     }
 
     /// Read `handle` to end of file on a global queue, so the read never
@@ -343,8 +356,9 @@ struct CoreCLI {
                         executablePath: String) async -> Result<String, HardDiscCreateError> {
         var arguments = ["create-hard-disc", label, destinationPath]
         if overwrite { arguments.append("--overwrite") }
-        let (output, error) = await run(executablePath: executablePath, arguments: arguments)
-        return BlankHardDiscParsing.createResult(stdout: output, error: error)
+        let (stdout, stderr, status) = await runCapturing(
+            executablePath: executablePath, arguments: arguments)
+        return BlankHardDiscParsing.createResult(stdout: stdout, stderr: stderr, exitCode: status)
     }
 
     // MARK: - Server version

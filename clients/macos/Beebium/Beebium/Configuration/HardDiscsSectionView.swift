@@ -309,7 +309,11 @@ private struct HardDiscRowView: View {
             case .success(let createdPath):
                 setImage(createdPath)
             case .failure(let error):
-                dropError.showFailure(error.kind.markerLabel, detail: error.message)
+                // Our own sentence leads; the server's words complete it, as the
+                // floppy and tape creation paths do.
+                dropError.showFailure(
+                    error.kind.markerLabel ?? "Couldn't create disc",
+                    detail: SaveClient.sentence(error.kind.sentenceLead, detail: error.serverMessage))
             }
         }
     }
