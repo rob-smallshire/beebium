@@ -127,6 +127,13 @@ public:
         impl_->blank_discs_dirpath = std::move(dirpath);
     }
 
+    /// Where the blank hard disc templates are, for DiscService's
+    /// ListBlankHardDiscs and CreateHardDisc. Call before start(); none means
+    /// no templates.
+    void set_blank_hard_discs_dirpath(std::optional<std::filesystem::path> dirpath) {
+        impl_->blank_hard_discs_dirpath = std::move(dirpath);
+    }
+
     /// Where the blank tape templates are, for CassetteService's ListBlankTapes
     /// and CreateTape. Call before start(); none means no templates.
     void set_blank_tapes_dirpath(std::optional<std::filesystem::path> dirpath) {
@@ -261,6 +268,7 @@ private:
         std::function<bool()> release_from_launcher;
         std::optional<double> initial_speed_multiplier;
         std::optional<std::filesystem::path> blank_discs_dirpath;
+        std::optional<std::filesystem::path> blank_hard_discs_dirpath;
         std::optional<std::filesystem::path> blank_tapes_dirpath;
         const library::Library* floppy_library = nullptr;
         const library::Library* tape_library = nullptr;
@@ -413,6 +421,7 @@ void Server<MachineType>::start(Provenance provenance, MachineIdentity identity,
     impl_->disc_service = std::make_unique<DiscServiceImpl<MachineType>>(
         impl_->machine);
     impl_->disc_service->set_blank_discs_dirpath(impl_->blank_discs_dirpath);
+    impl_->disc_service->set_blank_hard_discs_dirpath(impl_->blank_hard_discs_dirpath);
     impl_->disc_service->set_floppy_library(impl_->floppy_library);
     impl_->library_service = std::make_unique<LibraryServiceImpl<MachineType>>(
         impl_->machine, impl_->floppy_library, impl_->library_launch_facts, impl_->tape_library,

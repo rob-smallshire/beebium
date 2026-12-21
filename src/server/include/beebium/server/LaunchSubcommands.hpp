@@ -251,6 +251,7 @@ public:
                                                           std::move(recorded_document));
             server.set_machine_store(&machine_store);
             server.set_blank_discs_dirpath(find_blank_discs_dirpath());
+            server.set_blank_hard_discs_dirpath(find_blank_hard_discs_dirpath());
             server.set_blank_tapes_dirpath(find_blank_tapes_dirpath());
             server.set_floppy_library(&am.floppy_library, launch_library_facts(am, config));
             server.set_tape_library(&am.tape_library);

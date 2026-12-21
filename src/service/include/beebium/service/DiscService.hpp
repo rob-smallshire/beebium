@@ -15,6 +15,7 @@
 
 #include "disc.grpc.pb.h"
 #include "beebium/disc/BlankDiscs.hpp"
+#include "beebium/disc/BlankHardDiscs.hpp"
 #include "beebium/disc/DiscConcepts.hpp"
 #include "beebium/disc/DiscDrive.hpp"
 #include "beebium/disc/DiscLoader.hpp"
@@ -469,6 +470,13 @@ public:
         blank_discs_dirpath_ = std::move(dirpath);
     }
 
+    // Where the blank hard disc templates are, found by the server as for the
+    // CLI's list-blank-hard-discs. Set before the service is reached; none
+    // means no templates.
+    void set_blank_hard_discs_dirpath(std::optional<std::filesystem::path> dirpath) {
+        blank_hard_discs_dirpath_ = std::move(dirpath);
+    }
+
     // The floppy disc library, whose ids InsertDisc takes as its url (#321).
     // None means no library: a bare name is then no disc. It must outlive
     // the service.
@@ -499,6 +507,37 @@ public:
         (void)context;
         auto result = beebium::create_blank_disc(
             blank_discs_dirpath_, request->label(),
+            std::filesystem::path(request->destination_path()), request->overwrite());
+        if (!result) {
+            response->set_success(false);
+            response->set_error(result.error);
+            response->set_kind(to_wire_error_kind(result.kind));
+            return grpc::Status::OK;
+        }
+        response->set_success(true);
+        response->set_created_path(result.created_filepath.string());
+        return grpc::Status::OK;
+    }
+
+    grpc::Status ListBlankHardDiscs(grpc::ServerContext* context,
+                                    const ListBlankHardDiscsRequest* request,
+                                    ListBlankHardDiscsResponse* response) override {
+        (void)context;
+        (void)request;
+        for (const auto& disc : beebium::list_blank_hard_discs(blank_hard_discs_dirpath_)) {
+            auto* item = response->add_discs();
+            item->set_label(disc.label);
+            item->set_size_bytes(disc.size_bytes);
+        }
+        return grpc::Status::OK;
+    }
+
+    grpc::Status CreateHardDisc(grpc::ServerContext* context,
+                                const CreateHardDiscRequest* request,
+                                CreateHardDiscResponse* response) override {
+        (void)context;
+        auto result = beebium::create_blank_hard_disc(
+            blank_hard_discs_dirpath_, request->label(),
             std::filesystem::path(request->destination_path()), request->overwrite());
         if (!result) {
             response->set_success(false);
@@ -850,6 +889,7 @@ private:
     std::mutex mutex_;
     Broker broker_;
     std::optional<std::filesystem::path> blank_discs_dirpath_;
+    std::optional<std::filesystem::path> blank_hard_discs_dirpath_;
     const library::Library* floppy_library_ = nullptr;
 };
 

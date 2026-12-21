@@ -123,6 +123,15 @@ class BlankDisc:
 
 
 @dataclass(frozen=True)
+class BlankHardDisc:
+    """A blank hard disc template the server ships, from which
+    :meth:`Disc.create_hard_disc` makes a hard disc."""
+
+    label: str  # e.g. "Acorn ADFS 10 MB"
+    size_bytes: int  # the size of the .dat it makes
+
+
+@dataclass(frozen=True)
 class DiscMetadata:
     """Information about a disc image."""
 
@@ -673,6 +682,45 @@ class Disc:
                 f"Failed to create disc: {response.error}",
                 kind=_CREATE_DISC_ERROR_KIND_FROM_PROTO.get(response.kind,
                                                             DiscErrorKind.UNSPECIFIED))
+        return Path(response.created_path)
+
+    def list_blank_hard_discs(self) -> list[BlankHardDisc]:
+        """The blank hard disc templates the server ships, in label order."""
+        response = self._stub.ListBlankHardDiscs(disc_pb2.ListBlankHardDiscsRequest())
+        return [BlankHardDisc(label=disc.label, size_bytes=disc.size_bytes) for disc in response.discs]
+
+    def create_hard_disc(self, label: str, destination: str | Path, *, overwrite: bool = False) -> Path:
+        """Create a blank hard disc on the server's host: the template with this
+        label inflated to a .dat at `destination`, with its geometry in a .dsc
+        beside it. Attach it with ``--scsi-hdd`` when launching.
+
+        A `destination` without an extension gets .dat, and one with another
+        extension is refused.
+
+        Args:
+            label: A template label from :meth:`list_blank_hard_discs`.
+            destination: Where the new .dat goes, on the server's host.
+            overwrite: Replace an existing .dat or .dsc there.
+
+        Returns:
+            The absolute path of the new .dat.
+
+        Raises:
+            DiscError: As :meth:`create_disc`: UNKNOWN_LABEL,
+                DESTINATION_EXISTS (the .dat or the .dsc), WRONG_EXTENSION
+                or WRITE_FAILED.
+        """
+        request = disc_pb2.CreateHardDiscRequest(
+            label=label,
+            destination_path=str(destination),
+            overwrite=overwrite,
+        )
+        response = self._stub.CreateHardDisc(request)
+        if not response.success:
+            raise DiscError(
+                f"Failed to create hard disc: {response.error}",
+                kind=_CREATE_DISC_ERROR_KIND_FROM_PROTO.get(response.kind, DiscErrorKind.UNSPECIFIED),
+            )
         return Path(response.created_path)
 
     @property

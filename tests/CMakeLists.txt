@@ -1964,6 +1964,7 @@ if(BEEBIUM_BUILD_SERVICE)
         BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"
         BEEBIUM_DISCS_DIR="${BEEBIUM_DISCS_DIR}"
         BEEBIUM_BLANK_DISCS_DIR="${CMAKE_SOURCE_DIR}/discs/blank"
+        BEEBIUM_BLANK_HARD_DISCS_DIR="${CMAKE_SOURCE_DIR}/discs/blank-hard-discs"
     )
     catch_discover_tests(test_grpc_disc)
 

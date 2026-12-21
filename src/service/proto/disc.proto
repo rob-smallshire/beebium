@@ -43,6 +43,17 @@ service DiscService {
     // with another is refused. Inserting the new disc is a separate InsertDisc.
     rpc CreateDisc(CreateDiscRequest) returns (CreateDiscResponse);
 
+    // List the blank hard disc templates shipped with the server (#369).
+    rpc ListBlankHardDiscs(ListBlankHardDiscsRequest) returns (ListBlankHardDiscsResponse);
+
+    // Make a new hard disc on the server's host from a blank template: the
+    // template's image inflated to a .dat, with its .dsc copied beside it. A
+    // destination without an extension gets .dat, and one with another is
+    // refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+    // unless overwrite is set. The errors are CreateDisc's. Attaching the
+    // disc is a separate matter, a --scsi-hdd at launch.
+    rpc CreateHardDisc(CreateHardDiscRequest) returns (CreateHardDiscResponse);
+
     // Save a Copy (#321): write the borrowed library disc in a drive, as it
     // now stands, to a path on the server's host. The working copy is
     // flushed first and stays in the drive. The extension rule is
@@ -258,6 +269,35 @@ message CreateDiscResponse {
     bool success = 1;
     string error = 2;                  // Lower-case message if !success
     string created_path = 3;           // Absolute path of the new disc (if success)
+    CreateDiscErrorKind kind = 4;      // Failure classification if !success
+}
+
+// --- Blank hard discs (#369) ---
+
+message ListBlankHardDiscsRequest {
+    // Empty - returns every template
+}
+
+message ListBlankHardDiscsResponse {
+    repeated BlankHardDisc discs = 1;  // In label order
+}
+
+// A blank hard disc template
+message BlankHardDisc {
+    string label = 1;                  // e.g. "Acorn ADFS 10 MB"
+    uint64 size_bytes = 2;             // Size of the .dat it makes
+}
+
+message CreateHardDiscRequest {
+    string label = 1;                  // Template label, from ListBlankHardDiscs
+    string destination_path = 2;       // Path of the new .dat on the server's host; without an extension, .dat is added
+    bool overwrite = 3;                // Replace an existing .dat or .dsc there
+}
+
+message CreateHardDiscResponse {
+    bool success = 1;
+    string error = 2;                  // Lower-case message if !success
+    string created_path = 3;           // Absolute path of the new .dat (if success); its .dsc is beside it
     CreateDiscErrorKind kind = 4;      // Failure classification if !success
 }
 

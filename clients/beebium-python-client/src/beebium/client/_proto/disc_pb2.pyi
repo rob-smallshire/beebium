@@ -819,6 +819,133 @@ class CreateDiscResponse(_message.Message):
 Global___CreateDiscResponse: _TypeAlias = CreateDiscResponse  # noqa: Y015
 
 @_typing.final
+class ListBlankHardDiscsRequest(_message.Message):
+    """--- Blank hard discs (#369) ---
+
+    Empty - returns every template
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ListBlankHardDiscsRequest: _TypeAlias = ListBlankHardDiscsRequest  # noqa: Y015
+
+@_typing.final
+class ListBlankHardDiscsResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    DISCS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def discs(self) -> _containers.RepeatedCompositeFieldContainer[Global___BlankHardDisc]:
+        """In label order"""
+
+    def __init__(
+        self,
+        *,
+        discs: _abc.Iterable[Global___BlankHardDisc] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["discs", b"discs"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ListBlankHardDiscsResponse: _TypeAlias = ListBlankHardDiscsResponse  # noqa: Y015
+
+@_typing.final
+class BlankHardDisc(_message.Message):
+    """A blank hard disc template"""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    LABEL_FIELD_NUMBER: _builtins.int
+    SIZE_BYTES_FIELD_NUMBER: _builtins.int
+    label: _builtins.str
+    """e.g. "Acorn ADFS 10 MB" """
+    size_bytes: _builtins.int
+    """Size of the .dat it makes"""
+    def __init__(
+        self,
+        *,
+        label: _builtins.str = ...,
+        size_bytes: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["label", b"label", "size_bytes", b"size_bytes"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___BlankHardDisc: _TypeAlias = BlankHardDisc  # noqa: Y015
+
+@_typing.final
+class CreateHardDiscRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    LABEL_FIELD_NUMBER: _builtins.int
+    DESTINATION_PATH_FIELD_NUMBER: _builtins.int
+    OVERWRITE_FIELD_NUMBER: _builtins.int
+    label: _builtins.str
+    """Template label, from ListBlankHardDiscs"""
+    destination_path: _builtins.str
+    """Path of the new .dat on the server's host; without an extension, .dat is added"""
+    overwrite: _builtins.bool
+    """Replace an existing .dat or .dsc there"""
+    def __init__(
+        self,
+        *,
+        label: _builtins.str = ...,
+        destination_path: _builtins.str = ...,
+        overwrite: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["destination_path", b"destination_path", "label", b"label", "overwrite", b"overwrite"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CreateHardDiscRequest: _TypeAlias = CreateHardDiscRequest  # noqa: Y015
+
+@_typing.final
+class CreateHardDiscResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SUCCESS_FIELD_NUMBER: _builtins.int
+    ERROR_FIELD_NUMBER: _builtins.int
+    CREATED_PATH_FIELD_NUMBER: _builtins.int
+    KIND_FIELD_NUMBER: _builtins.int
+    success: _builtins.bool
+    error: _builtins.str
+    """Lower-case message if !success"""
+    created_path: _builtins.str
+    """Absolute path of the new .dat (if success); its .dsc is beside it"""
+    kind: Global___CreateDiscErrorKind.ValueType
+    """Failure classification if !success"""
+    def __init__(
+        self,
+        *,
+        success: _builtins.bool = ...,
+        error: _builtins.str = ...,
+        created_path: _builtins.str = ...,
+        kind: Global___CreateDiscErrorKind.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["created_path", b"created_path", "error", b"error", "kind", b"kind", "success", b"success"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CreateHardDiscResponse: _TypeAlias = CreateHardDiscResponse  # noqa: Y015
+
+@_typing.final
 class SaveDiscCopyRequest(_message.Message):
     """--- Save a Copy / Restore Original (#321) ---"""
 

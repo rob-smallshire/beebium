@@ -95,6 +95,16 @@ class DiscServiceStub(object):
                 request_serializer=disc__pb2.CreateDiscRequest.SerializeToString,
                 response_deserializer=disc__pb2.CreateDiscResponse.FromString,
                 _registered_method=True)
+        self.ListBlankHardDiscs = channel.unary_unary(
+                '/beebium.DiscService/ListBlankHardDiscs',
+                request_serializer=disc__pb2.ListBlankHardDiscsRequest.SerializeToString,
+                response_deserializer=disc__pb2.ListBlankHardDiscsResponse.FromString,
+                _registered_method=True)
+        self.CreateHardDisc = channel.unary_unary(
+                '/beebium.DiscService/CreateHardDisc',
+                request_serializer=disc__pb2.CreateHardDiscRequest.SerializeToString,
+                response_deserializer=disc__pb2.CreateHardDiscResponse.FromString,
+                _registered_method=True)
         self.SaveDiscCopy = channel.unary_unary(
                 '/beebium.DiscService/SaveDiscCopy',
                 request_serializer=disc__pb2.SaveDiscCopyRequest.SerializeToString,
@@ -186,6 +196,25 @@ class DiscServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListBlankHardDiscs(self, request, context):
+        """List the blank hard disc templates shipped with the server (#369).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CreateHardDisc(self, request, context):
+        """Make a new hard disc on the server's host from a blank template: the
+        template's image inflated to a .dat, with its .dsc copied beside it. A
+        destination without an extension gets .dat, and one with another is
+        refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+        unless overwrite is set. The errors are CreateDisc's. Attaching the
+        disc is a separate matter, a --scsi-hdd at launch.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def SaveDiscCopy(self, request, context):
         """Save a Copy (#321): write the borrowed library disc in a drive, as it
         now stands, to a path on the server's host. The working copy is
@@ -254,6 +283,16 @@ def add_DiscServiceServicer_to_server(servicer, server):
                     servicer.CreateDisc,
                     request_deserializer=disc__pb2.CreateDiscRequest.FromString,
                     response_serializer=disc__pb2.CreateDiscResponse.SerializeToString,
+            ),
+            'ListBlankHardDiscs': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListBlankHardDiscs,
+                    request_deserializer=disc__pb2.ListBlankHardDiscsRequest.FromString,
+                    response_serializer=disc__pb2.ListBlankHardDiscsResponse.SerializeToString,
+            ),
+            'CreateHardDisc': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateHardDisc,
+                    request_deserializer=disc__pb2.CreateHardDiscRequest.FromString,
+                    response_serializer=disc__pb2.CreateHardDiscResponse.SerializeToString,
             ),
             'SaveDiscCopy': grpc.unary_unary_rpc_method_handler(
                     servicer.SaveDiscCopy,
@@ -513,6 +552,60 @@ class DiscService(object):
             '/beebium.DiscService/CreateDisc',
             disc__pb2.CreateDiscRequest.SerializeToString,
             disc__pb2.CreateDiscResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListBlankHardDiscs(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/beebium.DiscService/ListBlankHardDiscs',
+            disc__pb2.ListBlankHardDiscsRequest.SerializeToString,
+            disc__pb2.ListBlankHardDiscsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreateHardDisc(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/beebium.DiscService/CreateHardDisc',
+            disc__pb2.CreateHardDiscRequest.SerializeToString,
+            disc__pb2.CreateHardDiscResponse.FromString,
             options,
             channel_credentials,
             insecure,

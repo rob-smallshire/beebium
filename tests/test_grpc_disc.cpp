@@ -156,13 +156,16 @@ std::filesystem::path get_test_disc_path() {
 #endif
 }
 
-// A Model B+ server given a blank disc templates directory, or none.
+// A Model B+ server given blank disc and hard disc template directories, or none.
 class BlankDiscsFixture {
 public:
-    explicit BlankDiscsFixture(std::optional<std::filesystem::path> blank_discs_dirpath) {
+    explicit BlankDiscsFixture(
+        std::optional<std::filesystem::path> blank_discs_dirpath,
+        std::optional<std::filesystem::path> blank_hard_discs_dirpath = std::nullopt) {
         server_ = std::make_unique<beebium::service::Server<beebium::ModelBPlus>>(
             machine_, "127.0.0.1", 0);
         server_->set_blank_discs_dirpath(std::move(blank_discs_dirpath));
+        server_->set_blank_hard_discs_dirpath(std::move(blank_hard_discs_dirpath));
         server_->start({}, {});
         channel_ = grpc::CreateChannel("127.0.0.1:" + std::to_string(server_->port()),
                                        grpc::InsecureChannelCredentials());
@@ -195,6 +198,30 @@ beebium::CreateDiscResponse create_disc(beebium::DiscService::Stub& stub, const 
     auto status = stub.CreateDisc(&context, request, &response);
     REQUIRE(status.ok());
     return response;
+}
+
+std::filesystem::path committed_blank_hard_discs_dirpath() {
+    return std::filesystem::path(BEEBIUM_BLANK_HARD_DISCS_DIR);
+}
+
+beebium::CreateHardDiscResponse create_hard_disc(beebium::DiscService::Stub& stub,
+                                                 const std::string& label,
+                                                 const std::filesystem::path& destination,
+                                                 bool overwrite) {
+    grpc::ClientContext context;
+    beebium::CreateHardDiscRequest request;
+    request.set_label(label);
+    request.set_destination_path(destination.string());
+    request.set_overwrite(overwrite);
+    beebium::CreateHardDiscResponse response;
+    auto status = stub.CreateHardDisc(&context, request, &response);
+    REQUIRE(status.ok());
+    return response;
+}
+
+std::vector<char> file_bytes(const std::filesystem::path& filepath) {
+    std::ifstream in(filepath, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 } // anonymous namespace
@@ -1137,4 +1164,85 @@ TEST_CASE("DiscService CreateDisc refuses a destination with another format's ex
     CHECK(response.error() == "destination must end in .dsd: " + destination.string());
     CHECK(response.created_path().empty());
     CHECK_FALSE(std::filesystem::exists(destination));
+}
+
+// =============================================================================
+// Blank hard discs (#369)
+// =============================================================================
+
+TEST_CASE("DiscService ListBlankHardDiscs lists the templates in label order",
+          "[grpc][disc][blank-hard-discs]") {
+    BlankDiscsFixture fixture(std::nullopt, committed_blank_hard_discs_dirpath());
+
+    grpc::ClientContext context;
+    beebium::ListBlankHardDiscsResponse response;
+    REQUIRE(fixture.stub()
+                .ListBlankHardDiscs(&context, beebium::ListBlankHardDiscsRequest(), &response)
+                .ok());
+    REQUIRE(response.discs_size() == 3);
+    CHECK(response.discs(0).label() == "Acorn ADFS 10 MB");
+    CHECK(response.discs(0).size_bytes() == 10002432);
+    CHECK(response.discs(1).label() == "Acorn ADFS 20 MB");
+    CHECK(response.discs(2).label() == "Acorn ADFS 30 MB");
+}
+
+TEST_CASE("DiscService ListBlankHardDiscs is empty without templates",
+          "[grpc][disc][blank-hard-discs]") {
+    BlankDiscsFixture fixture(std::nullopt);
+
+    grpc::ClientContext context;
+    beebium::ListBlankHardDiscsResponse response;
+    REQUIRE(fixture.stub()
+                .ListBlankHardDiscs(&context, beebium::ListBlankHardDiscsRequest(), &response)
+                .ok());
+    CHECK(response.discs_size() == 0);
+}
+
+TEST_CASE("DiscService CreateHardDisc makes the .dat and the .dsc beside it",
+          "[grpc][disc][blank-hard-discs]") {
+    BlankDiscsFixture fixture(std::nullopt, committed_blank_hard_discs_dirpath());
+    beebium::test::ScopedTempDir out{"beebium-create-hard-disc-"};
+
+    auto response = create_hard_disc(fixture.stub(), "Acorn ADFS 10 MB", out / "Work", false);
+
+    REQUIRE(response.success());
+    CHECK(response.kind() == beebium::CREATE_DISC_ERROR_KIND_UNSPECIFIED);
+    CHECK(std::filesystem::path(response.created_path()) == out / "Work.dat");
+    CHECK(std::filesystem::file_size(out / "Work.dat") == 10002432);
+    CHECK(file_bytes(out / "Work.dsc") ==
+          file_bytes(committed_blank_hard_discs_dirpath() / "Acorn ADFS 10 MB.dsc"));
+}
+
+TEST_CASE("DiscService CreateHardDisc refuses another extension and an existing disc",
+          "[grpc][disc][blank-hard-discs]") {
+    BlankDiscsFixture fixture(std::nullopt, committed_blank_hard_discs_dirpath());
+    beebium::test::ScopedTempDir out{"beebium-create-hard-disc-"};
+
+    auto wrong = create_hard_disc(fixture.stub(), "Acorn ADFS 10 MB", out / "Work.adl", true);
+    CHECK_FALSE(wrong.success());
+    CHECK(wrong.kind() == beebium::CREATE_DISC_ERROR_KIND_WRONG_EXTENSION);
+    CHECK(wrong.error() == "destination must end in .dat: " + (out / "Work.adl").string());
+    CHECK(std::filesystem::is_empty(out.path()));
+
+    std::ofstream(out / "Work.dsc") << "keep";
+    auto refused = create_hard_disc(fixture.stub(), "Acorn ADFS 10 MB", out / "Work.dat", false);
+    CHECK_FALSE(refused.success());
+    CHECK(refused.kind() == beebium::CREATE_DISC_ERROR_KIND_DESTINATION_EXISTS);
+    CHECK(refused.error() == "destination already exists: " + (out / "Work.dsc").string());
+    CHECK_FALSE(std::filesystem::exists(out / "Work.dat"));
+
+    auto replaced = create_hard_disc(fixture.stub(), "Acorn ADFS 10 MB", out / "Work.dat", true);
+    CHECK(replaced.success());
+    CHECK(std::filesystem::file_size(out / "Work.dsc") == 22);
+}
+
+TEST_CASE("DiscService CreateHardDisc errors on an unknown label",
+          "[grpc][disc][blank-hard-discs]") {
+    BlankDiscsFixture fixture(std::nullopt, committed_blank_hard_discs_dirpath());
+    beebium::test::ScopedTempDir out{"beebium-create-hard-disc-"};
+
+    auto response = create_hard_disc(fixture.stub(), "Acorn ADFS 99 MB", out / "Work", false);
+    CHECK_FALSE(response.success());
+    CHECK(response.kind() == beebium::CREATE_DISC_ERROR_KIND_UNKNOWN_LABEL);
+    CHECK(response.error() == "no blank hard disc named 'Acorn ADFS 99 MB'");
 }

@@ -79,6 +79,16 @@ class DiscServiceStub:
     server knows its format: a destination without one gets it, and one
     with another is refused. Inserting the new disc is a separate InsertDisc.
     """
+    ListBlankHardDiscs: _grpc.UnaryUnaryMultiCallable[_disc_pb2.ListBlankHardDiscsRequest, _disc_pb2.ListBlankHardDiscsResponse]
+    """List the blank hard disc templates shipped with the server (#369)."""
+    CreateHardDisc: _grpc.UnaryUnaryMultiCallable[_disc_pb2.CreateHardDiscRequest, _disc_pb2.CreateHardDiscResponse]
+    """Make a new hard disc on the server's host from a blank template: the
+    template's image inflated to a .dat, with its .dsc copied beside it. A
+    destination without an extension gets .dat, and one with another is
+    refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+    unless overwrite is set. The errors are CreateDisc's. Attaching the
+    disc is a separate matter, a --scsi-hdd at launch.
+    """
     SaveDiscCopy: _grpc.UnaryUnaryMultiCallable[_disc_pb2.SaveDiscCopyRequest, _disc_pb2.SaveDiscCopyResponse]
     """Save a Copy (#321): write the borrowed library disc in a drive, as it
     now stands, to a path on the server's host. The working copy is
@@ -131,6 +141,16 @@ class DiscServiceAsyncStub(DiscServiceStub):
     byte. The copy always has the template's extension, which is how the
     server knows its format: a destination without one gets it, and one
     with another is refused. Inserting the new disc is a separate InsertDisc.
+    """
+    ListBlankHardDiscs: _aio.UnaryUnaryMultiCallable[_disc_pb2.ListBlankHardDiscsRequest, _disc_pb2.ListBlankHardDiscsResponse]  # type: ignore[assignment]
+    """List the blank hard disc templates shipped with the server (#369)."""
+    CreateHardDisc: _aio.UnaryUnaryMultiCallable[_disc_pb2.CreateHardDiscRequest, _disc_pb2.CreateHardDiscResponse]  # type: ignore[assignment]
+    """Make a new hard disc on the server's host from a blank template: the
+    template's image inflated to a .dat, with its .dsc copied beside it. A
+    destination without an extension gets .dat, and one with another is
+    refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+    unless overwrite is set. The errors are CreateDisc's. Attaching the
+    disc is a separate matter, a --scsi-hdd at launch.
     """
     SaveDiscCopy: _aio.UnaryUnaryMultiCallable[_disc_pb2.SaveDiscCopyRequest, _disc_pb2.SaveDiscCopyResponse]  # type: ignore[assignment]
     """Save a Copy (#321): write the borrowed library disc in a drive, as it
@@ -235,6 +255,28 @@ class DiscServiceServicer(metaclass=_abc_1.ABCMeta):
         byte. The copy always has the template's extension, which is how the
         server knows its format: a destination without one gets it, and one
         with another is refused. Inserting the new disc is a separate InsertDisc.
+        """
+
+    @_abc_1.abstractmethod
+    def ListBlankHardDiscs(
+        self,
+        request: _disc_pb2.ListBlankHardDiscsRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_disc_pb2.ListBlankHardDiscsResponse, _abc.Awaitable[_disc_pb2.ListBlankHardDiscsResponse]]:
+        """List the blank hard disc templates shipped with the server (#369)."""
+
+    @_abc_1.abstractmethod
+    def CreateHardDisc(
+        self,
+        request: _disc_pb2.CreateHardDiscRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_disc_pb2.CreateHardDiscResponse, _abc.Awaitable[_disc_pb2.CreateHardDiscResponse]]:
+        """Make a new hard disc on the server's host from a blank template: the
+        template's image inflated to a .dat, with its .dsc copied beside it. A
+        destination without an extension gets .dat, and one with another is
+        refused (WRONG_EXTENSION). An existing .dat or .dsc there is refused
+        unless overwrite is set. The errors are CreateDisc's. Attaching the
+        disc is a separate matter, a --scsi-hdd at launch.
         """
 
     @_abc_1.abstractmethod
