@@ -111,6 +111,9 @@ struct ParameterSchema {
     bool unique = false;        // the value must differ among the instances
                                 // attached to the same provider (e.g. a SCSI
                                 // target ID on one bus)
+    std::vector<std::string> unique_with;  // with `unique`: the keys whose values,
+                                           // with this one's, must differ together
+                                           // (a SCSI ID and logical unit)
     std::string label;          // short human-readable name, for a form
     std::optional<long long> min;  // "integer" only: the least value allowed
     std::optional<long long> max;  // "integer" only: the greatest value allowed

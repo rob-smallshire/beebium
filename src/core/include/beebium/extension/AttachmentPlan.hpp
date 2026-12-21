@@ -61,6 +61,8 @@ struct AttachmentProblem {
 //    point's max_occupancy instances (AttachmentPointCatalogue).
 //  - A parameter declared unique must differ among the instances attached to
 //    the same provider. Its value is compared after defaults are filled in.
+//    With unique_with, it is the values of it and the keys named there, taken
+//    together, that must differ.
 //
 // Instances whose name has no manifest are skipped: reporting an unknown
 // extension is the caller's job. `known` is every manifest the resolver has,
@@ -182,13 +184,27 @@ inline std::vector<AttachmentProblem> check_attachments(
             bool clash = false;
             for (const auto& p : m->parameters) {
                 if (!p.unique) continue;
-                const auto value = config_of(i, p);
+                std::vector<const ParameterSchema*> together{&p};
+                for (const auto& key : p.unique_with) {
+                    for (const auto& q : m->parameters) {
+                        if (q.key == key) together.push_back(&q);
+                    }
+                }
+                auto values_of = [&](std::size_t instance) {
+                    std::vector<std::string> values;
+                    for (const auto* q : together) values.push_back(config_of(instance, *q));
+                    return values;
+                };
+                const auto values = values_of(i);
                 for (auto sibling : siblings) {
                     if (requests[sibling].name == requests[i].name &&
-                        config_of(sibling, p) == value) {
+                        values_of(sibling) == values) {
+                        std::string named = p.key + " " + values[0];
+                        for (std::size_t k = 1; k < together.size(); ++k) {
+                            named += " with " + together[k]->key + " " + values[k];
+                        }
                         problems.push_back({i, p.key,
-                                            p.key + " " + value + " is already used on this " +
-                                                point_name});
+                                            named + " is already used on this " + point_name});
                         clash = true;
                         break;
                     }

@@ -138,8 +138,11 @@ Each extension has a `manifest.json` file alongside its shared library. The mani
     "attaches_to": ["scsi"],
     "parameters": [
         {"key": "scsi-id", "label": "SCSI ID", "type": "integer", "position": 0,
-         "default": "0", "min": 0, "max": 7, "unique": true,
+         "default": "0", "min": 0, "max": 7, "unique": true, "unique_with": ["lun"],
          "description": "SCSI target ID (0-7)"},
+        {"key": "lun", "label": "Logical unit", "type": "integer",
+         "default": "0", "min": 0, "max": 7,
+         "description": "Logical unit at that SCSI ID (0-7): the drive number ADFS gives it, as in *MOUNT 1"},
         {"key": "image", "label": "Disc image", "type": "filepath", "position": 1,
          "media": "hard-disc", "description": "Path to DAT disc image file"},
         {"key": "adapter-id", "label": "SCSI adapter", "type": "string",
@@ -268,6 +271,9 @@ Parameter schema fields:
 - `provider_of` -- the value is the `id` of the instance providing the named
   attachment point to attach to (empty: the last one)
 - `unique` -- the value must differ among the instances on the same attachment
+- `unique_with` -- with `unique`, the keys whose values, taken together with
+  this one's, must differ instead: `scsi-hard-disc`'s `scsi-id` is unique with
+  its `lun`, so two discs may share a SCSI ID at different logical units
 - `fields`, `item_format` -- for an `is_list` parameter whose items have parts,
   the parts and the item's string form (below)
 

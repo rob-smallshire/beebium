@@ -248,6 +248,9 @@ ExtensionManifest parse_manifest(const std::filesystem::path& manifest_filepath)
             param.default_value = p.value("default", "");
             param.provider_of = p.value("provider_of", "");
             param.unique = p.value("unique", false);
+            if (p.contains("unique_with")) {
+                param.unique_with = p["unique_with"].get<std::vector<std::string>>();
+            }
             param.bundled = p.value("bundled", "");
             param.media = p.value("media", "");
             param.resource = p.value("resource", "");

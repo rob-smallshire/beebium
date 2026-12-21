@@ -309,6 +309,7 @@ inline nlohmann::ordered_json parameter_schema_json(const beebium::ParameterSche
         {"access", is_path_type(p.type) ? nlohmann::ordered_json(p.access)
                                         : nlohmann::ordered_json(nullptr)},
         {"unique", p.unique},
+        {"unique_with", p.unique_with},
         {"provider_of", p.provider_of},
         {"item_format", p.item_format},
         {"fields", fields},
@@ -545,7 +546,13 @@ public:
                         if (p.resource == "rom") {
                             std::cout << " (a ROM on the ROM search path, or a path)";
                         }
-                        if (p.unique) std::cout << " (unique on its attachment)";
+                        if (p.unique && p.unique_with.empty()) {
+                            std::cout << " (unique on its attachment)";
+                        } else if (p.unique) {
+                            std::cout << " (unique on its attachment with";
+                            for (const auto& key : p.unique_with) std::cout << " " << key;
+                            std::cout << ")";
+                        }
                         if (!p.provider_of.empty()) {
                             std::cout << " (names the " << p.provider_of << " provider)";
                         }

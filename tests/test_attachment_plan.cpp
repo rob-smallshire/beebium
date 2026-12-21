@@ -41,11 +41,22 @@ const std::vector<ExtensionManifest>& manifests() {
         adapter_id.provider_of = "scsi";
         disc.parameters = {scsi_id, adapter_id};
 
+        // A disc whose scsi-id is unique together with its lun: ADFS's
+        // drives are logical units of one target (#366).
+        ExtensionManifest unit;
+        unit.name = "scsi-unit";
+        unit.attaches_to = {"scsi"};
+        ParameterSchema unit_scsi_id{"scsi-id", "integer", "SCSI target ID", 0, false, false, "0"};
+        unit_scsi_id.unique = true;
+        unit_scsi_id.unique_with = {"lun"};
+        ParameterSchema lun{"lun", "integer", "Logical unit", -1, false, false, "0"};
+        unit.parameters = {unit_scsi_id, lun};
+
         ExtensionManifest serial;
         serial.name = "serial-thing";
         serial.attaches_to = {"serial-port"};
 
-        return std::vector<ExtensionManifest>{adapter, disc, serial};
+        return std::vector<ExtensionManifest>{adapter, disc, unit, serial};
     }();
     return kManifests;
 }
@@ -93,6 +104,37 @@ TEST_CASE("check_attachments: two discs with one scsi-id on one adapter clash",
     CHECK(problems[0].instance == 2);  // the second one is reported
     CHECK(problems[0].key == "scsi-id");
     CHECK_THAT(problems[0].message, ContainsSubstring("3"));
+}
+
+TEST_CASE("check_attachments: one scsi-id with two luns on one adapter is fine",
+          "[extension][attachment-plan]") {
+    auto problems = check_attachments({{"scsi-adapter", {}},
+                                       {"scsi-unit", {{"scsi-id", "0"}}},
+                                       {"scsi-unit", {{"scsi-id", "0"}, {"lun", "1"}}}},
+                                      known(), kMachinePoints);
+    CHECK(problems.empty());
+}
+
+TEST_CASE("check_attachments: the same scsi-id and lun twice on one adapter clash",
+          "[extension][attachment-plan]") {
+    // The lun is compared after its default is filled in: "0" and absent are one.
+    auto problems = check_attachments({{"scsi-adapter", {}},
+                                       {"scsi-unit", {{"scsi-id", "2"}, {"lun", "0"}}},
+                                       {"scsi-unit", {{"scsi-id", "2"}}}},
+                                      known(), kMachinePoints);
+    REQUIRE(problems.size() == 1);
+    CHECK(problems[0].instance == 2);
+    CHECK(problems[0].key == "scsi-id");
+    CHECK_THAT(problems[0].message, ContainsSubstring("scsi-id 2 with lun 0 is already used"));
+}
+
+TEST_CASE("check_attachments: different scsi-ids with one lun are fine",
+          "[extension][attachment-plan]") {
+    auto problems = check_attachments({{"scsi-adapter", {}},
+                                       {"scsi-unit", {{"scsi-id", "0"}}},
+                                       {"scsi-unit", {{"scsi-id", "1"}}}},
+                                      known(), kMachinePoints);
+    CHECK(problems.empty());
 }
 
 TEST_CASE("check_attachments: one scsi-id on two adapters is fine",
