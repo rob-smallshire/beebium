@@ -2317,6 +2317,14 @@ if(BEEBIUM_BUILD_SERVICE)
     )
     catch_discover_tests(test_grpc_machine_name)
 
+    # An idle stream does not hold up the server's shutdown (#354)
+    add_executable(test_grpc_stream_shutdown test_grpc_stream_shutdown.cpp)
+    target_link_libraries(test_grpc_stream_shutdown PRIVATE
+        beebium_service
+        Catch2::Catch2WithMain
+    )
+    catch_discover_tests(test_grpc_stream_shutdown)
+
     # TubeService status: the coprocessor plugin attached at launch (#205)
     add_executable(test_grpc_tube_status test_grpc_tube_status.cpp)
     target_link_libraries(test_grpc_tube_status PRIVATE
