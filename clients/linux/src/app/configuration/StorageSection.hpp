@@ -71,6 +71,7 @@ public:
     QPushButton* add_disc() const { return add_disc_; }
     int disc_count() const { return static_cast<int>(discs_.size()); }
     QComboBox* disc_id(int disc) const { return disc_row(disc).id; }
+    QComboBox* disc_unit(int disc) const { return disc_row(disc).unit; }
     QLabel* disc_duplicate(int disc) const { return disc_row(disc).duplicate; }
     QComboBox* disc_adapter(int disc) const { return disc_row(disc).adapter; }
     QLineEdit* disc_field(int disc) const { return disc_row(disc).field; }
@@ -90,6 +91,7 @@ private:
         HardDisc disc;
         QWidget* row = nullptr;
         QComboBox* id = nullptr;
+        QComboBox* unit = nullptr;
         QLabel* duplicate = nullptr;
         QComboBox* adapter = nullptr;
         QLineEdit* field = nullptr;

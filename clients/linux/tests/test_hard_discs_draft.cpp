@@ -11,9 +11,10 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 // The draft's hard discs as one list (client specification 5.2): the
-// capability read from the schema, a disc added with the lowest free ID
-// and an adapter fitted with it, the adapter taken out with the last disc
-// when it is the only one, room and duplicate IDs counted per adapter.
+// capability read from the schema, a disc added at SCSI ID 0 with the
+// lowest free logical unit and an adapter fitted with it, the adapter taken out with the last disc
+// when it is the only one, room and duplicate addresses (the SCSI ID and
+// logical unit together) counted per adapter.
 
 #include "preset/HardDiscsDraft.hpp"
 
@@ -61,6 +62,11 @@ TEST_CASE("The schema describes SCSI discs on an adapter on the 1 MHz bus", "[pr
     CHECK(capability->adapter == "acorn-scsi");
     CHECK(capability->id_key == "scsi-id");
     CHECK(capability->id_max == 7);
+    // The integer unique together with the SCSI ID.
+    CHECK(capability->unit_key == "lun");
+    CHECK(capability->unit_label == "Logical unit");
+    CHECK(capability->unit_min == 0);
+    CHECK(capability->unit_max == 7);
     CHECK(capability->image_key == "image");
     CHECK(capability->adapter_key == "adapter-id");
     CHECK(capability->per_adapter == 7);
@@ -72,12 +78,12 @@ TEST_CASE("The first disc fits an adapter, and the last takes it out", "[preset]
     discs.add();
     discs.add();
     CHECK(*draft.get("/extensions") == ordered_json::parse(R"([{"name": "acorn-rtc"}, {"name": "acorn-scsi"},
-        {"name": "scsi-hard-disc", "config": {"scsi-id": 0}},
-        {"name": "scsi-hard-disc", "config": {"scsi-id": 1}}])"));
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 0}},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 1}}])"));
     discs.set_image(discs.discs()[0], "/home/me/discs/scsi0.dat");
     CHECK(discs.discs()[0].image == "/home/me/discs/scsi0.dat");
     discs.set_image(discs.discs()[0], "");
-    CHECK((*draft.get("/extensions"))[2] == ordered_json::parse(R"({"name": "scsi-hard-disc", "config": {"scsi-id": 0}})"));
+    CHECK((*draft.get("/extensions"))[2] == ordered_json::parse(R"({"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 0}})"));
     discs.remove(discs.discs()[0]);
     CHECK(draft.get("/extensions")->size() == 3);
     discs.remove(discs.discs()[0]);
@@ -94,9 +100,10 @@ TEST_CASE("With several adapters a disc names its own, and nothing cascades", "[
     const auto added = discs.discs().back();
     CHECK(added.adapter == "a");
     CHECK(added.id == 0);  // free on a
-    CHECK_FALSE(discs.duplicate_id(added));
-    discs.set_adapter(added, "");  // the last: b, where 0 is taken
-    CHECK(discs.duplicate_id(discs.discs().back()));
+    CHECK(added.unit == 0);
+    CHECK_FALSE(discs.duplicate_address(added));
+    discs.set_adapter(added, "");  // the last: b, where ID 0, unit 0 is taken
+    CHECK(discs.duplicate_address(discs.discs().back()));
     discs.remove(discs.discs()[0]);
     discs.remove(discs.discs()[0]);
     CHECK(discs.adapters().size() == 2);
@@ -110,5 +117,40 @@ TEST_CASE("Room is counted per adapter", "[preset][hard-discs]") {
         discs.add();
     }
     CHECK_FALSE(discs.can_add());
-    CHECK(discs.discs().back().id == 6);
+    CHECK(discs.discs().back().id == 0);
+    CHECK(discs.discs().back().unit == 6);
+}
+
+TEST_CASE("A new disc takes SCSI ID 0 and the lowest free logical unit on it", "[preset][hard-discs]") {
+    MachineDraft draft = with_extensions(R"([{"name": "acorn-scsi"},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0}},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 2}},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 1, "lun": 1}}])");
+    HardDiscsDraft discs = discs_of(draft);
+    CHECK(discs.discs()[0].unit == 0);  // absent: the first unit
+    discs.add();
+    const auto added = discs.discs().back();
+    CHECK(added.id == 0);
+    CHECK(added.unit == 1);  // free on ID 0, though taken on ID 1
+    discs.set_image(added, "/home/me/discs/drive1.dat");
+    CHECK((*draft.get("/extensions"))[4] == ordered_json::parse(
+        R"({"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 1, "image": "/home/me/discs/drive1.dat"}})"));
+}
+
+TEST_CASE("A duplicate is the same SCSI ID and logical unit on one adapter", "[preset][hard-discs]") {
+    MachineDraft draft = with_extensions(R"([{"name": "acorn-scsi"},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 0}},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 1}},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 1, "lun": 0}}])");
+    HardDiscsDraft discs = discs_of(draft);
+    for (const auto& disc : discs.discs()) {
+        CHECK_FALSE(discs.duplicate_address(disc));  // the same ID or the same unit, not both
+    }
+    discs.set_unit(discs.discs()[1], 0);
+    CHECK((*draft.get("/extensions"))[2]["config"] == ordered_json::parse(R"({"scsi-id": 0, "lun": 0})"));
+    CHECK(discs.duplicate_address(discs.discs()[0]));
+    CHECK(discs.duplicate_address(discs.discs()[1]));
+    CHECK_FALSE(discs.duplicate_address(discs.discs()[2]));
+    discs.set_id(discs.discs()[1], 2);
+    CHECK_FALSE(discs.duplicate_address(discs.discs()[1]));
 }

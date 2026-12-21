@@ -1085,7 +1085,7 @@ TEST_CASE("Hard discs: the first disc fits an adapter, the last takes it out", "
     CHECK(shows(storage->hard_discs(), QStringLiteral("No hard discs.")));
     storage->add_disc()->click();
     CHECK(*f.dialog->draft().get("/extensions") == ordered_json::parse(R"([{"name": "acorn-scsi"},
-        {"name": "scsi-hard-disc", "config": {"scsi-id": 0}}])"));
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 0}}])"));
     REQUIRE(wait_until([&] { return storage->disc_count() == 1; }));
     f.answer = QStringLiteral("/home/me/discs/scsi0.dat");
     storage->disc_browse(0)->click();
@@ -1099,7 +1099,7 @@ TEST_CASE("Hard discs: the first disc fits an adapter, the last takes it out", "
     REQUIRE(wait_until([&] { return storage->disc_count() == 0; }));
 }
 
-TEST_CASE("Hard discs: a duplicate ID is marked, and a bare name is a working copy",
+TEST_CASE("Hard discs: a duplicate address is marked, and a bare name is a working copy",
           "[configuration][storage]") {
     ConfigurationFixture f(model_b_with_extensions(R"([{"name": "acorn-scsi"},
         {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "image": "l3fs-v1_26b.dat"}},
@@ -1112,7 +1112,30 @@ TEST_CASE("Hard discs: a duplicate ID is marked, and a bare name is a working co
     Q_EMIT storage->disc_id(1)->activated(storage->disc_id(1)->findData(0));
     CHECK(f.dialog->draft().get("/extensions/2/config/scsi-id") == ordered_json(0));
     REQUIRE(wait_until([&] { return storage->disc_count() == 2 && storage->disc_duplicate(1)->isVisibleTo(storage); }));
-    CHECK(storage->disc_duplicate(1)->toolTip() == QStringLiteral("Another disc uses SCSI ID 0"));
+    CHECK(storage->disc_duplicate(1)->toolTip() == QStringLiteral("Another disc uses SCSI ID 0, logical unit 0"));
+    // Another unit at the same ID is another disc.
+    Q_EMIT storage->disc_unit(1)->activated(storage->disc_unit(1)->findData(1));
+    CHECK(f.dialog->draft().get("/extensions/2/config/lun") == ordered_json(1));
+    REQUIRE(wait_until([&] { return storage->disc_count() == 2 && storage->disc_unit(1)->currentData() == 1; }));
+    CHECK_FALSE(storage->disc_duplicate(1)->isVisibleTo(storage));
+}
+
+TEST_CASE("Hard discs: a row offers the SCSI ID and the logical unit, labelled as the schema labels them",
+          "[configuration][storage]") {
+    ConfigurationFixture f(model_b_with_extensions(R"([{"name": "acorn-scsi"},
+        {"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 3}}])"));
+    auto* storage = f.section<StorageSection>();
+    REQUIRE(storage->disc_count() == 1);
+    QComboBox* unit = storage->disc_unit(0);
+    REQUIRE(unit);
+    CHECK(unit->count() == 8);
+    CHECK(unit->currentData() == 3);
+    CHECK(shows(storage->hard_discs(), QStringLiteral("SCSI ID")));
+    CHECK(shows(storage->hard_discs(), QStringLiteral("Logical unit")));
+    CHECK(unit->toolTip() == QStringLiteral("ADFS sees logical units 0-3 of SCSI ID 0 as drives 0-3"));
+    storage->add_disc()->click();
+    CHECK((*f.dialog->draft().get("/extensions"))[2] ==
+          ordered_json::parse(R"({"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 0}})"));
 }
 
 TEST_CASE("Hard discs: with several adapters, Add asks which and each disc names one",
@@ -1128,7 +1151,7 @@ TEST_CASE("Hard discs: with several adapters, Add asks which and each disc names
     CHECK(items == QStringList({QStringLiteral("On a"), QStringLiteral("On b")}));
     storage->add_disc()->menu()->actions()[0]->trigger();
     CHECK((*f.dialog->draft().get("/extensions"))[2] ==
-          ordered_json::parse(R"({"name": "scsi-hard-disc", "config": {"scsi-id": 0, "adapter-id": "a"}})"));
+          ordered_json::parse(R"({"name": "scsi-hard-disc", "config": {"scsi-id": 0, "lun": 0, "adapter-id": "a"}})"));
     REQUIRE(wait_until([&] { return storage->disc_count() == 1; }));
     REQUIRE(storage->disc_adapter(0));
     CHECK(storage->disc_adapter(0)->currentText() == QStringLiteral("a"));

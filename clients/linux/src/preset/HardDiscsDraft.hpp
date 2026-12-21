@@ -25,6 +25,8 @@ namespace beebium::linux_client {
 // them: a disc extension on a point an adapter provides, the adapter on a
 // point of the machine's own (SCSI: scsi-hard-disc on scsi, provided by
 // acorn-scsi on the 1 MHz bus), and the disc's parameters by their roles.
+// A disc's address is the unique integer and the integer it is unique
+// together with: the SCSI ID and the logical unit.
 struct HardDiscCapability {
     std::string disc;
     std::string point;
@@ -32,6 +34,10 @@ struct HardDiscCapability {
     std::string id_key;       // the unique integer: the SCSI ID
     int id_min = 0;
     int id_max = 7;
+    std::string unit_key;     // unique with it: the logical unit; empty for none
+    std::string unit_label;
+    int unit_min = 0;
+    int unit_max = 0;
     std::string image_key;    // the hard-disc medium
     std::string adapter_key;  // provider_of the point
     std::optional<int> per_adapter;
@@ -42,14 +48,15 @@ struct HardDiscCapability {
 struct HardDisc {
     std::size_t index = 0;  // in /extensions
     int id = 0;
+    int unit = 0;
     std::string image;
     std::string adapter;  // the adapter it names; empty for the last
 };
 
 // The draft's hard discs as one list (client specification 5.2), as the
-// macOS client's Storage section edits them: a disc added with the lowest
-// free ID, and an adapter fitted with the first disc and taken out with
-// the last when it is the only one.
+// macOS client's Storage section edits them: a disc added at the first
+// SCSI ID with the lowest free logical unit on it, and an adapter fitted
+// with the first disc and taken out with the last when it is the only one.
 class HardDiscsDraft {
 public:
     HardDiscsDraft(MachineDraft& draft, PresetSchema schema, HardDiscCapability capability);
@@ -60,13 +67,14 @@ public:
     std::vector<std::string> adapters() const;
     // Whether an adapter (empty: the last, or a new one) has room.
     bool can_add(const std::string& adapter = {}) const;
-    // Another disc on the same adapter has the same ID.
-    bool duplicate_id(const HardDisc& disc) const;
+    // Another disc on the same adapter has the same ID and unit.
+    bool duplicate_address(const HardDisc& disc) const;
 
     // On the adapter named, when it is one of several.
     void add(const std::string& adapter = {});
     void remove(const HardDisc& disc);
     void set_id(const HardDisc& disc, int id);
+    void set_unit(const HardDisc& disc, int unit);
     void set_image(const HardDisc& disc, const std::string& filepath);
     void set_adapter(const HardDisc& disc, const std::string& adapter);
 

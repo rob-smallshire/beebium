@@ -396,6 +396,21 @@ void StorageSection::show_hard_discs() {
         row.id->setCurrentIndex(row.id->findData(row.disc.id));
         id_label->setBuddy(row.id);
         top->addWidget(row.id);
+        if (!capability.unit_key.empty()) {
+            auto* unit_label = new QLabel(QString::fromStdString(capability.unit_label), row.row);
+            row.unit = new QComboBox(row.row);
+            row.unit->setObjectName(QStringLiteral("hardDiscUnit%1").arg(i));
+            for (int unit = capability.unit_min; unit <= capability.unit_max; ++unit) {
+                row.unit->addItem(QString::number(unit), unit);
+            }
+            row.unit->setCurrentIndex(row.unit->findData(row.disc.unit));
+            const QString hint = tr("ADFS sees logical units 0-3 of SCSI ID 0 as drives 0-3");
+            unit_label->setToolTip(hint);
+            row.unit->setToolTip(hint);
+            unit_label->setBuddy(row.unit);
+            top->addWidget(unit_label);
+            top->addWidget(row.unit);
+        }
         row.duplicate = new QLabel(row.row);
         const QIcon warning = QIcon::fromTheme(QStringLiteral("dialog-warning"));
         if (warning.isNull()) {
@@ -403,8 +418,11 @@ void StorageSection::show_hard_discs() {
         } else {
             row.duplicate->setPixmap(warning.pixmap(16, 16));
         }
-        row.duplicate->setToolTip(tr("Another disc uses SCSI ID %1").arg(row.disc.id));
-        row.duplicate->setVisible(draft.duplicate_id(row.disc));
+        row.duplicate->setToolTip(row.unit ? tr("Another disc uses SCSI ID %1, logical unit %2")
+                                                 .arg(row.disc.id)
+                                                 .arg(row.disc.unit)
+                                           : tr("Another disc uses SCSI ID %1").arg(row.disc.id));
+        row.duplicate->setVisible(draft.duplicate_address(row.disc));
         top->addWidget(row.duplicate);
         if (adapters.size() > 1) {
             top->addWidget(new QLabel(tr("on"), row.row));
@@ -457,6 +475,15 @@ void StorageSection::show_hard_discs() {
                 disc_edited();
             }
         });
+        if (row.unit) {
+            connect(row.unit, &QComboBox::activated, this, [this, disc, combo = row.unit](int index) {
+                const int unit = combo->itemData(index).toInt();
+                if (unit != disc.unit) {
+                    hard_disc_draft_->set_unit(disc, unit);
+                    disc_edited();
+                }
+            });
+        }
         if (row.adapter) {
             connect(row.adapter, &QComboBox::activated, this, [this, disc, combo = row.adapter](int index) {
                 const std::string adapter = combo->itemData(index).toString().toStdString();
