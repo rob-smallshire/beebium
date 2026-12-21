@@ -207,6 +207,14 @@ blank_disc_count="$(printf '%s\n' "${blank_disc_out}" | tail -n +2 | grep -c .)"
     || fail "list-blank-discs lists no templates -- create-disc needs share/beebium/blank-discs"
 echo "found ${blank_disc_count} blank disc template(s)"
 
+echo "== blank hard disc templates discovered (share/beebium/blank-hard-discs) =="
+blank_hard_disc_out="$(run_model model-b --format tsv list-blank-hard-discs)" \
+    || fail "list-blank-hard-discs failed"
+blank_hard_disc_count="$(printf '%s\n' "${blank_hard_disc_out}" | tail -n +2 | grep -c .)" || true
+[ "${blank_hard_disc_count}" -gt 0 ] \
+    || fail "list-blank-hard-discs lists no templates -- create-hard-disc needs share/beebium/blank-hard-discs"
+echo "found ${blank_hard_disc_count} blank hard disc template(s)"
+
 echo "== blank tape templates discovered (share/beebium/blank-tapes) =="
 blank_tape_out="$(run_model model-b --format tsv list-blank-tapes)" \
     || fail "list-blank-tapes failed"

@@ -299,6 +299,31 @@ in this order, as the system presets are:
 2. `<executable_dir>/blank-discs/` (build layout)
 3. `<executable_dir>/../share/beebium/blank-discs/` (installed layout)
 
+## Blank Hard Disc Templates
+
+A new, empty hard disc comes from a shipped template too: one empty ADFS hard
+disc per size (`Acorn ADFS 10 MB`, `Acorn ADFS 20 MB`, `Acorn ADFS 30 MB`),
+each a pair of files sharing the label as base name: `<label>.dat.gz`, the
+image compressed with gzip (an empty disc is nearly all zeros, so each is 10
+to 30 KB), and `<label>.dsc`, its 22-byte geometry. `list-blank-hard-discs`
+lists them in label order and `create-hard-disc` inflates one to a `.dat` and
+copies its `.dsc` beside it (DiscService's `ListBlankHardDiscs` and
+`CreateHardDisc` for clients); see [cli.md](cli.md#list-blank-hard-discs).
+The server learns no disc format: it inflates and copies.
+
+The templates are committed under `discs/blank-hard-discs/`, made by
+`scripts/make-blank-hard-discs.sh` with the `oaknut-disc` the floppy
+templates pin and `gzip -n -9`. `make-blank-hard-discs.sh --check` inflates
+the committed and the rebuilt images and requires each to be the same disc
+(`packaging/discs/compare-discs.sh`), the `.dsc` files byte-identical: another
+gzip may compress the same disc to other bytes. CI's preflight runs it and
+`make-blank-discs.sh --check`. They are found in this order, as the blank
+discs are:
+
+1. `$BEEBIUM_SERVERS_DIRPATH/blank-hard-discs/`
+2. `<executable_dir>/blank-hard-discs/` (build layout)
+3. `<executable_dir>/../share/beebium/blank-hard-discs/` (installed layout)
+
 ## Blank Tape Templates
 
 A user who wants a new, empty tape to record on gets a copy of a shipped

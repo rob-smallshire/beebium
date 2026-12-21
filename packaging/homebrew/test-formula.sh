@@ -253,6 +253,13 @@ printf '%s\n' "${blank_disc_out}" | grep -q "^Acorn DFS 80T SS 200K$(printf '\t'
 }
 echo "blank disc templates discovered"
 
+blank_hard_disc_out="$("${keg_bin_dirpath}/beebium-model-b" --format tsv list-blank-hard-discs)"
+printf '%s\n' "${blank_hard_disc_out}" | grep -q "^Acorn ADFS 10 MB$(printf '\t')" || {
+  echo "MISSING blank hard disc template: Acorn ADFS 10 MB" >&2
+  exit 1
+}
+echo "blank hard disc templates discovered"
+
 shot_filepath="${work_dirpath}/shot.png"
 "${keg_bin_dirpath}/beebium-model-b" capture-screenshot --output "${shot_filepath}" --duration 0.5
 [ -s "${shot_filepath}" ] || {

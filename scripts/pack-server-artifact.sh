@@ -11,7 +11,7 @@
 # The tarball holds, at their paths relative to the build directory:
 #   src/server/beebium-server         the multi-call server
 #   src/server/beebium-<model>        each model's name, a link to it
-#   src/server/{presets,blank-discs,blank-tapes,extensions}/
+#   src/server/{presets,blank-discs,blank-hard-discs,blank-tapes,extensions}/
 #   src/server/{discs,tapes}/library/  the floppy and tape libraries, each
 #                                      payload beside its sidecar
 #   lib/libbeebium_extension_api.{so,dylib}, lib/libbeebium_extension_ui_proto.{so,dylib}
@@ -54,7 +54,7 @@ fi
 release_relpath="src/server/Release"
 if [ -f "${release_relpath}/beebium-server.exe" ]; then
     for name in beebium-model-b.exe beebium_extension_api.dll beebium_extension_ui_proto.dll \
-                presets blank-discs blank-tapes extensions discs/library tapes/library; do
+                presets blank-discs blank-hard-discs blank-tapes extensions discs/library tapes/library; do
         [ -e "${release_relpath}/${name}" ] || fail "${build_dirpath}/${release_relpath}/${name} is missing"
     done
     tar -czf "${archive_filepath}" "${release_relpath}" ${test_relpaths[@]+"${test_relpaths[@]}"}
@@ -82,7 +82,7 @@ done
 [ "${#model_relpaths[@]}" -gt 0 ] || fail "no beebium-<model> links beside ${server_relpath}"
 
 tree_relpaths=()
-for name in presets blank-discs blank-tapes extensions discs/library tapes/library; do
+for name in presets blank-discs blank-hard-discs blank-tapes extensions discs/library tapes/library; do
     [ -d "src/server/${name}" ] || fail "${build_dirpath}/src/server/${name}/ is missing"
     tree_relpaths+=("src/server/${name}")
 done

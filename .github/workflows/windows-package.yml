@@ -165,9 +165,11 @@ jobs:
           if ($presets.Count -eq 0) { Write-Host "::error::no presets in the ZIP (share\beebium\presets is empty) -- presets drive --preset machine configs"; exit 1 }
           $blank = @(& $exe --format tsv list-blank-discs | Select-Object -Skip 1 | Where-Object { $_ })
           if ($blank.Count -eq 0) { Write-Host "::error::list-blank-discs lists no templates from the ZIP (share\beebium\blank-discs) -- create-disc needs them"; exit 1 }
+          $hard = @(& $exe --format tsv list-blank-hard-discs | Select-Object -Skip 1 | Where-Object { $_ })
+          if ($hard.Count -eq 0) { Write-Host "::error::list-blank-hard-discs lists no templates from the ZIP (share\beebium\blank-hard-discs) -- create-hard-disc needs them"; exit 1 }
           $tapes = @(& $exe --format tsv list-blank-tapes | Select-Object -Skip 1 | Where-Object { $_ })
           if ($tapes.Count -eq 0) { Write-Host "::error::list-blank-tapes lists no templates from the ZIP (share\beebium\blank-tapes) -- create-tape needs them"; exit 1 }
-          Write-Host "Windows smoke OK: extracted ZIP runs, discovers all extensions, and ships $($presets.Count) preset(s), $($blank.Count) blank disc template(s) and $($tapes.Count) blank tape template(s)"
+          Write-Host "Windows smoke OK: extracted ZIP runs, discovers all extensions, and ships $($presets.Count) preset(s), $($blank.Count) blank disc template(s), $($hard.Count) blank hard disc template(s) and $($tapes.Count) blank tape template(s)"
 
       # Scoop puts on PATH only what the manifest's "bin" array names. It shims
       # bin\beebium-server.exe once plainly and once per model as

@@ -442,16 +442,18 @@ add_custom_target(beebium-bundled-roms
     VERBATIM
 )
 
-# Blank disc and tape templates (discs/blank/, made by
-# scripts/make-blank-discs.sh; tapes/blank/, made by
+# Blank disc, hard disc and tape templates (discs/blank/, made by
+# scripts/make-blank-discs.sh; discs/blank-hard-discs/, made by
+# scripts/make-blank-hard-discs.sh; tapes/blank/, made by
 # scripts/make_blank_tapes.py), staged beside the executables for exe-relative
 # discovery from the build tree, as the presets are, and installed to
-# share/beebium/blank-discs and share/beebium/blank-tapes below.
+# share/beebium/blank-discs, share/beebium/blank-hard-discs and
+# share/beebium/blank-tapes below.
 #
 # Staged once, by one target every server depends on, not by a POST_BUILD step
 # per server: the servers share one directory, and under a parallel build one
 # server's rm -rf of blank-tapes would land between another's make_directory
-# and copy. The tape directory is emptied first, so a template renamed or
+# and copy. The tape and hard disc directories are emptied first, so a template renamed or
 # removed in the source does not linger in an existing build tree. The target
 # always runs; it copies a handful of small files, and so it restages after a
 # configuration switch in a multi-config generator too.
@@ -459,6 +461,9 @@ set(BLANK_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/blank")
 file(GLOB BLANK_DISC_FILEPATHS CONFIGURE_DEPENDS "${BLANK_DISCS_SRC_DIR}/*")
 set(BLANK_TAPES_SRC_DIR "${CMAKE_SOURCE_DIR}/tapes/blank")
 file(GLOB BLANK_TAPE_FILEPATHS CONFIGURE_DEPENDS "${BLANK_TAPES_SRC_DIR}/*.uef")
+set(BLANK_HARD_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/blank-hard-discs")
+file(GLOB BLANK_HARD_DISC_FILEPATHS CONFIGURE_DEPENDS
+    "${BLANK_HARD_DISCS_SRC_DIR}/*.dat.gz" "${BLANK_HARD_DISCS_SRC_DIR}/*.dsc")
 
 # The servers' one runtime directory, named without $<TARGET_FILE_DIR> (a
 # target named in a generator expression would make this target depend on the
@@ -483,7 +488,14 @@ add_custom_target(beebium-blank-templates
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${BLANK_TAPE_FILEPATHS}
         "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/blank-tapes/"
-    COMMENT "Staging the blank disc and tape templates"
+    COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/blank-hard-discs"
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+        "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/blank-hard-discs"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${BLANK_HARD_DISC_FILEPATHS}
+        "${BEEBIUM_SERVERS_OUTPUT_DIRPATH}/blank-hard-discs/"
+    COMMENT "Staging the blank disc, hard disc and tape templates"
     VERBATIM
 )
 get_target_property(server_output_dirpath beebium-server RUNTIME_OUTPUT_DIRECTORY)
@@ -923,6 +935,10 @@ install(DIRECTORY ${FLOPPY_LIBRARY_STAGE_DIRPATH}/
 install(DIRECTORY ${TAPE_LIBRARY_STAGE_DIRPATH}/
     DESTINATION share/beebium/tapes/library
     FILE_PERMISSIONS OWNER_READ GROUP_READ WORLD_READ
+)
+install(DIRECTORY ${BLANK_HARD_DISCS_SRC_DIR}/
+    DESTINATION share/beebium/blank-hard-discs
+    FILES_MATCHING PATTERN "*.dat.gz" PATTERN "*.dsc"
 )
 install(DIRECTORY ${BLANK_TAPES_SRC_DIR}/
     DESTINATION share/beebium/blank-tapes

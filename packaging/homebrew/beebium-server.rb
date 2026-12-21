@@ -100,6 +100,8 @@ class BeebiumServer < Formula
     # blank-discs.
     blank_discs = shell_output("#{bin}/beebium-model-b --format tsv list-blank-discs")
     assert_match(/^Acorn DFS 80T SS 200K\t/, blank_discs)
+    blank_hard_discs = shell_output("#{bin}/beebium-model-b --format tsv list-blank-hard-discs")
+    assert_match(/^Acorn ADFS 10 MB\t/, blank_hard_discs)
 
     # ROM discovery: a headless screenshot loads the MOS from libexec/share/
     # beebium/roms, runs briefly and exits on its own, so no server has to be

@@ -859,6 +859,38 @@ beebium-model-b create-disc "Acorn ADFS M 320K" ~/Discs/Work.adm --overwrite
 
 The new disc always has the template's extension, which is what the server's format detection goes by when the disc is inserted: a destination without an extension gets the template's (`~/Discs/Work` becomes `~/Discs/Work.ssd`, and that is the path printed), and one with another extension is refused (`destination must end in .ssd: <path>`), since that copy would not load. The comparison ignores case. An existing destination is refused unless `--overwrite` is given; a directory is always refused. Exit codes: `EX_NOINPUT` (66) for an unknown label, `EX_CANTCREAT` (73) for an existing destination, `EX_IOERR` (74) when the copy cannot be written, `EX_USAGE` (64) for a wrong extension and for missing or extra arguments. DiscService's `CreateDisc(label, destination_path, overwrite)` does the same, with the same error messages, on the server's host.
 
+### list-blank-hard-discs
+
+List the blank hard disc templates the server ships, in label order: one empty ADFS hard disc per size, which `create-hard-disc` makes a new disc from. Each has a `label`, which `create-hard-disc` takes, and the `size_bytes` of the `.dat` it makes. The templates are found as the blank discs are (see [deployment.md](deployment.md#blank-hard-disc-templates)). DiscService's `ListBlankHardDiscs` gives a client the same list.
+
+```bash
+beebium-model-b list-blank-hard-discs
+```
+
+**`--format tsv`** (default for non-TTY):
+```
+label	size_bytes
+Acorn ADFS 10 MB	10002432
+Acorn ADFS 20 MB	20004864
+Acorn ADFS 30 MB	30007296
+```
+
+**`--format jsonl`**:
+```
+{"label":"Acorn ADFS 10 MB","size_bytes":10002432}
+```
+
+### create-hard-disc
+
+Create a blank hard disc: the template with the given label inflated to a `.dat` at the destination, with its geometry in a `.dsc` beside it, and print the new `.dat`'s absolute path. Both are ordinary writable files. Attach the disc as any other (`--scsi-hdd 0:<filepath>`).
+
+```bash
+beebium-model-b create-hard-disc "Acorn ADFS 10 MB" ~/Discs/Work.dat
+beebium-model-b create-hard-disc "Acorn ADFS 30 MB" ~/Discs/Work --overwrite
+```
+
+A destination without an extension gets `.dat` (`~/Discs/Work` becomes `~/Discs/Work.dat`, beside `~/Discs/Work.dsc`, and the `.dat` is the path printed), and one with another extension is refused (`destination must end in .dat: <path>`); the comparison ignores case. An existing `.dat` or `.dsc` there is refused unless `--overwrite` is given; a directory is always refused. Exit codes are those of `create-disc`: `EX_NOINPUT` (66) for an unknown label, `EX_CANTCREAT` (73) for an existing destination, `EX_IOERR` (74) when the disc cannot be written, `EX_USAGE` (64) for a wrong extension and for missing or extra arguments. DiscService's `CreateHardDisc(label, destination_path, overwrite)` does the same, with the same error messages, on the server's host.
+
 ### list-blank-tapes
 
 List the blank tape templates the server ships, in file name order: one empty UEF tape per length, which `create-tape` copies into place. Each has a `label` (its file name without the extension, which `create-tape` takes), its `filename`, its `kind` (`tape`), its `size_bytes` and its `duration_seconds`. The templates are found as the blank discs are (see [deployment.md](deployment.md#blank-tape-templates)); adding a length is adding a file there. CassetteService's `ListBlankTapes` gives a client the same list.

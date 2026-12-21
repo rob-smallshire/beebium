@@ -11,23 +11,32 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 // Blank hard disc templates (#369): listing a directory of them, inflating
-// one into place beside a copy of its .dsc, and the extension and overwrite
-// rules.
+// one into place beside a copy of its .dsc, the extension and overwrite
+// rules, finding the shipped directory, and the list-blank-hard-discs and
+// create-hard-disc subcommands.
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "beebium/Machines.hpp"
 #include "beebium/disc/BlankHardDiscs.hpp"
+#include "beebium/server/BlankHardDiscSubcommands.hpp"
+#include "beebium/server/SystemDirectories.hpp"
+#include "test_env.hpp"
 #include "test_temp_paths.hpp"
 
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <iterator>
+#include <sstream>
 #include <string>
 #include <vector>
 
 namespace fs = std::filesystem;
 using beebium::CreateBlankDiscErrorKind;
+using beebium::test::ScopedEnv;
 using beebium::test::ScopedTempDir;
+using namespace beebium::server;
 
 namespace {
 
@@ -42,6 +51,43 @@ std::vector<char> read_bytes(const fs::path& filepath) {
 void write_text(const fs::path& filepath, const std::string& text) {
     std::ofstream(filepath, std::ios::binary) << text;
 }
+
+std::vector<char*> argv_of(std::vector<std::string>& args) {
+    std::vector<char*> argv;
+    for (auto& arg : args) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+    return argv;
+}
+
+// Run a subcommand with the given arguments after its name, capturing stdout.
+template <typename Command>
+int run(std::vector<std::string> args, OutputFormat format, std::string& output) {
+    args.insert(args.begin(), {"beebium", std::string(Command{}.name())});
+    auto argv = argv_of(args);
+    GlobalConfig global;
+    global.subcommand_name = std::string(Command{}.name());
+    global.subcommand_argv_start = 2;
+    global.output_format = format;
+    std::ostringstream capture;
+    auto* previous = std::cout.rdbuf(capture.rdbuf());
+    int code = Command{}.invoke(static_cast<int>(args.size()), argv.data(), global);
+    std::cout.rdbuf(previous);
+    output = capture.str();
+    return code;
+}
+
+using ListCommand = ListBlankHardDiscsSubcommand<beebium::ModelB>;
+using CreateCommand = CreateHardDiscSubcommand<beebium::ModelB>;
+
+// The committed templates as the servers' blank-hard-discs directory.
+struct ServersDir {
+    ScopedTempDir servers{"beebium-servers-"};
+    ScopedEnv env;
+    ServersDir()
+        : env("BEEBIUM_SERVERS_DIRPATH", (fs::create_directory_symlink(
+                                              kCommittedDirpath, servers / "blank-hard-discs"),
+                                          servers.path().string())) {}
+};
 
 }  // namespace
 
@@ -146,4 +192,61 @@ TEST_CASE("A template whose image does not inflate is a read failure", "[blank-h
     CHECK(result.kind == CreateBlankDiscErrorKind::WriteFailed);
     CHECK(result.error.find("cannot read blank hard disc") != std::string::npos);
     CHECK_FALSE(fs::exists(dir / "work.dat"));
+}
+
+TEST_CASE("The blank hard discs directory is found under BEEBIUM_SERVERS_DIRPATH",
+          "[blank-hard-discs]") {
+    ScopedTempDir servers{"beebium-servers-"};
+    fs::create_directory(servers / "blank-hard-discs");
+    ScopedEnv env("BEEBIUM_SERVERS_DIRPATH", servers.path().string());
+
+    auto dirpath = find_blank_hard_discs_dirpath();
+    REQUIRE(dirpath);
+    CHECK(*dirpath == servers / "blank-hard-discs");
+}
+
+TEST_CASE("list-blank-hard-discs lists the templates as TSV", "[blank-hard-discs][cli]") {
+    ServersDir servers;
+    std::string output;
+    REQUIRE(run<ListCommand>({}, OutputFormat::Tsv, output) == ExitCode::OK);
+    CHECK(output ==
+          "label\tsize_bytes\n"
+          "Acorn ADFS 10 MB\t10002432\n"
+          "Acorn ADFS 20 MB\t20004864\n"
+          "Acorn ADFS 30 MB\t30007296\n");
+}
+
+TEST_CASE("create-hard-disc makes a disc and prints the new .dat's path",
+          "[blank-hard-discs][cli]") {
+    ServersDir servers;
+    ScopedTempDir out{"beebium-hard-disc-out-"};
+
+    std::string output;
+    REQUIRE(run<CreateCommand>({k10Mb, (out / "work").string()}, OutputFormat::Tsv, output) ==
+            ExitCode::OK);
+    CHECK(output == fs::absolute(out / "work.dat").string() + "\n");
+    CHECK(fs::file_size(out / "work.dat") == 10002432);
+    CHECK(fs::exists(out / "work.dsc"));
+
+    CHECK(run<CreateCommand>({k10Mb, (out / "work.dat").string()}, OutputFormat::Tsv, output) ==
+          ExitCode::CANTCREAT);
+    CHECK(run<CreateCommand>({k10Mb, (out / "work.dat").string(), "--overwrite"},
+                             OutputFormat::Tsv, output) == ExitCode::OK);
+}
+
+TEST_CASE("create-hard-disc rejects an unknown label, a wrong extension and missing arguments",
+          "[blank-hard-discs][cli]") {
+    ServersDir servers;
+    ScopedTempDir out{"beebium-hard-disc-out-"};
+
+    std::string output;
+    CHECK(run<CreateCommand>({"No Such Disc", (out / "a.dat").string()}, OutputFormat::Tsv,
+                             output) == ExitCode::NOINPUT);
+    CHECK(run<CreateCommand>({k10Mb, (out / "a.adl").string()}, OutputFormat::Tsv, output) ==
+          ExitCode::USAGE);
+    CHECK(fs::is_empty(out.path()));
+    CHECK(run<CreateCommand>({k10Mb}, OutputFormat::Tsv, output) == ExitCode::USAGE);
+    CHECK(run<CreateCommand>({k10Mb, "a", "b"}, OutputFormat::Tsv, output) == ExitCode::USAGE);
+    CHECK(run<CreateCommand>({k10Mb, "a", "--bogus"}, OutputFormat::Tsv, output) ==
+          ExitCode::USAGE);
 }
