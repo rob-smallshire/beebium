@@ -1690,6 +1690,18 @@ functions ("Fire", "Thrust"). How the labels are laid out - a reference list, no
 on a grid, tooltips - is the client's choice, and whether a client offers a keyboard
 view at all is latitude (GitHub issue #234).
 
+Where a client lists the labelled keys, each row is also a way to press that key
+with the mouse (#288): a click taps the BBC key the row names through the same
+path the mapped host key takes, a down then an up for a matrix key and Break-down
+then Break-up for Break, without the Break hold, since a click is deliberate by
+construction. Host Shift and Ctrl held at the click wrap the tap as the BBC's own
+Shift and Ctrl, so Shift-click on Break is Shift-Break and Ctrl-click Ctrl-Break;
+a Shift Lock or Caps Lock row toggles its lock. The row gives brief pressed
+feedback, nothing else appears (no buttons: this is the mouse route to Break, and
+there is no other), keyboard focus stays on the display, and the rows are disabled
+while the machine is not live. This answers the request for a way to reset the
+machine from the interface when the mapped key is unavailable on the host.
+
 What the macOS mapping files key on today, and the recommendation. The macOS files
 key the direct map on the host physical scancode, stored in a per-platform section
 (for example a macOS section carrying a key code) with explicit BBC SHIFT and CTRL
