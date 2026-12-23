@@ -388,6 +388,15 @@ beebium_linux_add_test(test_host_desktop QT
     SOURCES test_host_desktop.cpp
     LIBRARIES beebium_linux_app)
 
+# Against the server's own key table, the whole catalogue a machine offers:
+# a standalone file of the core, with no dependency beyond the standard library.
+beebium_linux_add_test(test_shortcut_consistency QT
+    SOURCES test_shortcut_consistency.cpp
+            ${BEEBIUM_REPO_DIRPATH}/src/core/src/KeyboardMapping.cpp
+    LIBRARIES beebium_linux_app)
+target_include_directories(test_shortcut_consistency PRIVATE
+    ${BEEBIUM_REPO_DIRPATH}/src/core/include)
+
 beebium_linux_add_test(test_window_shortcuts QT
     SOURCES test_window_shortcuts.cpp
     LIBRARIES beebium_linux_app Qt6::GuiPrivate)
