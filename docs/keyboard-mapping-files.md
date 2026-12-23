@@ -181,11 +181,17 @@ attached, so entries for either apply, and the keyboard view shows both.
 { "code": "F12", "with": ["Alt"], "when": { "platform": ["macOS", "windows"] },
                  "bbc": { "key": "Break", "action": "Break" } },
 { "code": "F12", "when": { "platform": "linux" },
-                 "bbc": { "key": "Break", "action": "Break" } }
+                 "bbc": { "key": "Break", "action": "Break" } },
+{ "code": "Pause", "bbc": { "key": "Break", "action": "Break" } }
 ```
 
 This is Break in every built-in: Alt+F12 on macOS and Windows, where the
-Alt guards against a stray F12, and plain F12 on Linux on every keyboard.
+Alt guards against a stray F12, plain F12 on Linux on every keyboard, and
+the PC keyboard's Pause/Break key everywhere it exists (#378). The Pause
+entry has no condition: a client whose host never produces the code skips
+it (macOS has no such code), and where the key exists it is a Break no
+desktop reserves, so Ctrl+Pause is Ctrl-Break whatever the desktop does
+with F12.
 On Linux the Alt had to go (#339): Ctrl+Break was Ctrl+Alt+F12, the
 virtual-terminal switch on X11 and most Wayland compositors, which drops the
 user out of the desktop, and on the Pi 400's keyboard F12 is already the Fn
@@ -299,7 +305,7 @@ user's stored choice carries across clients:
 
 | `id` (last group) | Name | What it is |
 |-------------------|------|------------|
-| `...0001` | Logical | The positional map of a modern keyboard onto the BBC keyboard, character mapping on, Caps Lock synchronisation on. This is the mapping every client treats as the default and active one, so its id must not change. The physical entries cover the keys whose position matters (cursor keys, function keys, Escape, Shift, Ctrl, Delete, Copy on F11, Break on Alt+F12 on macOS and Windows and on plain F12 on Linux); everything else comes through character mapping so that any host layout types correctly. |
+| `...0001` | Logical | The positional map of a modern keyboard onto the BBC keyboard, character mapping on, Caps Lock synchronisation on. This is the mapping every client treats as the default and active one, so its id must not change. The physical entries cover the keys whose position matters (cursor keys, function keys, Escape, Shift, Ctrl, Delete, Copy on F11, Break on Alt+F12 on macOS and Windows, on plain F12 on Linux, and on the Pause key where there is one); everything else comes through character mapping so that any host layout types correctly. |
 | `...0002` | Thrust | Game mapping |
 | `...0003` | Snapper | Game mapping |
 | `...0004` | Arcadians | Game mapping |
@@ -312,9 +318,10 @@ mappings are copies with fresh ids.
 
 Break is on Option+F12 on macOS and Alt+F12 on Windows, and on plain F12 on
 Linux on every keyboard, the Raspberry Pi 400's (Fn+F2) included, by the two
-`when.platform` entries of 3.5 (#339). F11 is the BBC Copy key in the
-Logical mapping and is the desktop full-screen key under the KDE conventions
-the Linux client follows, so it is not Break anywhere.
+`when.platform` entries of 3.5 (#339), and on the Pause key too where a
+keyboard has one (#378). F11 is the BBC Copy key in the Logical mapping on
+every client, so it is not Break anywhere; the Linux client's Full Screen,
+once on F11, is Meta+F or Ctrl+Alt+F (#373).
 
 Shift Lock is on F13 on macOS and on Alt+F11 on Linux and Windows (3.5),
 whose keyboards mostly have no F13; Alt+F11 is beside Break and is not a
