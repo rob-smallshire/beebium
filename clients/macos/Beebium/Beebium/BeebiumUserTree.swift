@@ -15,9 +15,10 @@ import Foundation
 /// The macOS client's corner of the per-user suite tree (#374).
 ///
 /// Under the suite root R -- `~/Library/Application Support/Beebium`, or the
-/// path in `BEEBIUM_USER_DIRPATH` when that is set -- the server owns `R/server/`
-/// and each client owns `R/clients/<name>/`, so the server and the clients never
-/// write over each other's files. This client is `R/clients/gui/`.
+/// path in `BEEBIUM_USER_DIRPATH` when that is set -- the server keeps its own
+/// entries at the root of R and each client owns `R/clients/<name>/`, so the
+/// server and the clients never write over each other's files. This client is
+/// `R/clients/gui/`.
 ///
 /// This one type owns the directory names and the two directory functions the
 /// app writes through (the suite root, used by the migration, and this client's
@@ -30,8 +31,8 @@ import Foundation
 /// UserDefaults are untouched by this: they are the platform's preferences store
 /// and already disjoint between the server and the clients.
 ///
-/// The app does not read the server's own root entries (`presets/`, `discs/`,
-/// `machines/`, `server/`) through these paths: it reaches them through the
+/// The app does not read the server's own entries at the root of R (`presets/`,
+/// `discs/`, `machines/`) through these paths: it reaches them through the
 /// server's RPCs and CLI, which report their own paths, as the local-server
 /// gating requires.
 enum BeebiumUserTree {
