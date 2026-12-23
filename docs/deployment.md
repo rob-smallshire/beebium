@@ -274,7 +274,7 @@ System presets (shipped with the software) are searched in this order:
 Every stored preset is a `<id>.beebium-preset` zip archive holding its
 `preset.json`, its `thumbnail.png` and any file it carries (a disc, say). User presets (created with
 `create-preset` / `import-preset`) live in
-`presets/` in the server's subtree of the per-user directory (below). `list-presets --format jsonl` gives each preset's `filepath`.
+`presets/` in the per-user directory (below). `list-presets --format jsonl` gives each preset's `filepath`.
 A preset id is looked up among the system presets first, then the user
 presets.
 
@@ -364,7 +364,7 @@ image itself unpacks the preset (`export-preset model-b-l3fs-aun --unpack
 --output <dir>`).
 
 **Every running machine has a directory of its own**, under `machines/` in
-the server's subtree of the per-user directory, which it holds locked while it runs and which is
+the per-user directory, which it holds locked while it runs and which is
 removed when it shuts down cleanly (a directory left by a machine that did
 not is removed by the next launch, with one line saying so). Media a template
 names by search or by position within itself is the machine's own copy;
@@ -403,23 +403,23 @@ The server never chooses where one goes. Its layout and file formats are in
 [machine-directory.md](machine-directory.md).
 
 **The per-user directory** is one tree per platform for the whole of
-Beebium, with one subtree per component, so that the server and the clients,
-which may run on different hosts or share one, never write into each other's
-files (#374):
+Beebium, which the server owns and in which the clients have a subtree of
+their own, so that the server and the clients, which may run on different
+hosts or share one, never write into each other's files (#374):
 
 - macOS: `~/Library/Application Support/Beebium/`
 - Windows: `%APPDATA%\Beebium\`
 - Linux: `$XDG_CONFIG_HOME/beebium/` (or `~/.config/beebium/`)
 
-Under that root:
+The server's entries lie at the root: the user presets in `presets/`,
+user-supplied disc, tape and ROM images in `discs/`, `tapes/` and `roms/`,
+the directories of machines not yet saved in `machines/`, the per-user
+working copies of library media in `library/`, the shared AUN map file
+`aun-map.json`, the AUN automatic-station hint `aun-auto-next` (with its
+lock file `aun-auto-next.lock`), and the pointer-variable cache
+`pointer-variables.json`. The server reserves one further name, `clients/`,
+which it never creates or reads:
 
-- `server/` is the server's: the user presets in `presets/`, user-supplied
-  disc, tape and ROM images in `discs/`, `tapes/` and `roms/`, the
-  directories of machines not yet saved in `machines/`, the per-user working
-  copies of library media in `library/`, the shared AUN map file
-  `aun-map.json`, the AUN automatic-station hint `aun-auto-next` (with its
-  lock file `aun-auto-next.lock`), and the pointer-variable cache
-  `pointer-variables.json`.
 - `clients/gui/` is the platform's GUI client's: on Linux its settings file
   `settings.conf` and its user keyboard mappings in `keyboard-mappings/`, on
   macOS its `KeyboardMappings/` (its settings are in the platform's
@@ -430,31 +430,31 @@ Under that root:
 - `clients/typescript/` is reserved for the TypeScript client, which keeps no
   per-user state today, and is not created until it does.
 
-A component writes only inside its own subtree. A client reaches the
-server's files through the server's RPCs and CLI, never by path, as the
-local-server gating requires. A client's settings go in the platform's
-preferences store where there is one, otherwise in a file inside the
-client's own subtree.
+A client writes only inside its own subtree. It reaches the server's files
+through the server's RPCs and CLI, never by path, as the local-server gating
+requires. A client's settings go in the platform's preferences store where
+there is one, otherwise in a file inside the client's own subtree.
 
-`BEEBIUM_USER_DIRPATH` replaces the root for every component, and the AUN
-files can be moved separately (see Environment Variables).
-`report-aun-map-filepath` prints the map file path in effect. For the map
-file and the hint file, see `docs/networking.md`.
+`BEEBIUM_USER_DIRPATH` replaces the root for the server and the clients
+alike, and the AUN files can be moved separately (see Environment
+Variables). `report-aun-map-filepath` prints the map file path in effect.
+For the map file and the hint file, see `docs/networking.md`.
 
-**Coalescing an older layout.** Before this layout the server's entries lay
-directly under the root, the Linux client wrote `~/.config/Beebium/` and
-`~/.cache/Beebium/`, and the Python client wrote `~/.beebium/`. At start-up
-each component moves its own known entries from where it used to keep them
-into its subtree: the server its named entries from the root into `server/`
-on every invocation, the Linux client its settings file (as `settings.conf`),
-mappings and cache, the macOS app its `KeyboardMappings/`, the Python client
-its `console/`. A move never overwrites: a file already at the new place
-wins and the old one is left where it was, with one log line. Anything a
-component does not recognise is left alone, an emptied old directory is
-removed, the root never is, and another process having moved an entry first
-is not an error. Nothing is moved when `BEEBIUM_USER_DIRPATH` is set, since
-folding a user's real tree into an override path, usually a test's temporary
-directory, would lose it.
+**Coalescing an older layout.** Before `clients/` the Linux client wrote
+`~/.config/Beebium/` and `~/.cache/Beebium/`, the macOS app wrote
+`KeyboardMappings/` at the root, and the Python client wrote `~/.beebium/`.
+At start-up each client moves its own known entries from where it used to
+keep them into its subtree: the Linux client its settings file (as
+`settings.conf`), mappings and cache, the macOS app its `KeyboardMappings/`,
+the Python client its `console/`. A move never overwrites: a file already at
+the new place wins and the old one is left where it was, with one log line.
+Anything a client does not recognise is left alone, an emptied old directory
+is removed, and another process having moved an entry first is not an error.
+Nothing is moved when `BEEBIUM_USER_DIRPATH` is set, since folding a user's
+real tree into an override path, usually a test's temporary directory, would
+lose it. The server's own entries never move: a server still running from
+before an upgrade writes its disc images back by path, and a rename under it
+would lose those writes silently.
 
 **Versioning**: bundled discs are version-named (e.g. `l3fs-v1_26c.dat`). A
 revised image ships under a NEW name, so nobody can accidentally ship a
@@ -513,7 +513,7 @@ launcher enables it.
 |----------|-------------|
 | `BEEBIUM_ROM_DIR` | Path to ROM directory (overrides auto-detection) |
 | `BEEBIUM_SERVERS_DIRPATH` | Directory whose `presets/` holds the system presets, whose `blank-discs/` holds the blank disc templates and whose `blank-tapes/` holds the blank tape templates (overrides auto-detection) |
-| `BEEBIUM_USER_DIRPATH` | The root of the per-user directory (overrides the platform default) for every component; the server's `server/presets/`, `server/discs/`, `server/tapes/`, `server/aun-map.json` and `server/aun-auto-next` follow it, as do the clients' subtrees. For tests and CI, to keep a run away from the real user's files; no older layout is coalesced while it is set |
+| `BEEBIUM_USER_DIRPATH` | The per-user directory (overrides the platform default) for the server and the clients alike; its `presets/`, `discs/`, `tapes/`, `aun-map.json` and `aun-auto-next` follow it, as does `clients/`. For tests and CI, to keep a run away from the real user's files; the clients coalesce no older layout while it is set |
 | `BEEBIUM_AUN_MAP_FILEPATH` | AUN map file path (overrides the per-user `aun-map.json`; `--aun map-file=` overrides this, and `map-file=none` disables the map file) |
 | `BEEBIUM_AUN_AUTO_STATE_FILEPATH` | AUN automatic-station hint file (overrides the per-user `aun-auto-next`; `none` disables the hint) |
 

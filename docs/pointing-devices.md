@@ -447,7 +447,7 @@ anything else, validated against the counts it emits before the loop trusts
 one. An entry's `program` name is for the reader: the server cannot know
 which program is running, so it tries every entry. An off-by-one descriptor
 is rejected and the search takes over. Next comes the
-per-user cache, `pointer-variables.json` in the server's subtree of the per-user directory, keyed by
+per-user cache, `pointer-variables.json` in the per-user directory, keyed by
 a hash of the fitted ROMs' SHA-1s with the MOS included, written when the
 server stops normally and holding only what the search found for software
 without a sidecar. With a sidecar or a cache entry the pointer is followed

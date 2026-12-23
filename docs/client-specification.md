@@ -315,9 +315,9 @@ Conformance:
 - MANDATORY: a client's settings live in the platform's preferences store where
   the platform has one (UserDefaults on macOS), otherwise in a file inside the
   client's own subtree of the per-user directory, `clients/gui/` under the root
-  `deployment.md` gives. A client writes only inside that subtree, never into
-  the server's `server/` subtree or another client's, and reaches the server's
-  files through its RPCs and CLI (3.2). Ruled 2026-12-23 (#374) after the Linux
+  `deployment.md` gives. A client writes only inside that subtree, never among
+  the server's entries at the root or in another client's subtree, and reaches
+  the server's files through its RPCs and CLI (3.2). Ruled 2026-12-23 (#374) after the Linux
   client's settings and the server's presets were found under two spellings of
   one directory.
 - LATITUDE: the storage mechanism; the scope at which a setting persists (global

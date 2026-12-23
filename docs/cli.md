@@ -1143,7 +1143,7 @@ preset gives (a field it does not give is omitted, never `null`), then
 the other words a search finds the preset by, in that order:
 ```json
 {"id":"model-b","name":"BBC Model B","source":"system","model":"model-b","description":"A standard Model B","release_date":"1981","filepath":"/usr/share/beebium/presets/model-b.beebium-preset","thumbnail":true,"facets":{"model":"Model B","coprocessor":"None","disc_controller":"None","network":"None","storage":["Cassette"],"peripherals":[]},"keywords":["BBC","Micro","Acorn"]}
-{"id":"my-elite-setup","name":"My Elite Setup","source":"user","model":"model-b","filepath":"/home/me/.config/beebium/server/presets/my-elite-setup.beebium-preset","thumbnail":false,"facets":{"model":"Model B","coprocessor":"None","disc_controller":"1770","network":"None","storage":["Floppy","Cassette"],"peripherals":[]},"keywords":["BBC","Micro","Acorn","WD1770","Western Digital"]}
+{"id":"my-elite-setup","name":"My Elite Setup","source":"user","model":"model-b","filepath":"/home/me/.config/beebium/presets/my-elite-setup.beebium-preset","thumbnail":false,"facets":{"model":"Model B","coprocessor":"None","disc_controller":"1770","network":"None","storage":["Floppy","Cassette"],"peripherals":[]},"keywords":["BBC","Micro","Acorn","WD1770","Western Digital"]}
 ```
 
 #### describe-facets
@@ -1327,7 +1327,7 @@ process, when the machine is running.
 
 ### AUN Map Subcommands
 
-These subcommands edit the per-user `aun-map.json` (the standing AUN peer map; see [networking.md](networking.md#the-aun-map-file-aun-mapjson)). They are model-independent and need no ROMs or running server. They write the file atomically through the same library the running server uses, preserving entry order and unknown keys, so a running instance picks a write up on its next poll of the file (every ~2.5 s, on its own timer whatever the discovery mode -- #165). Every one honours the `BEEBIUM_AUN_MAP_FILEPATH` environment variable and a `--map-file <path>` (or `--map-file=<path>`) option, which wins over the environment; without either, the shared per-user path is used, in the server's subtree of the per-user directory: `~/Library/Application Support/Beebium/server/aun-map.json` on macOS, `%APPDATA%\Beebium\server\aun-map.json` on Windows, `$XDG_CONFIG_HOME/beebium/server/aun-map.json` (else `~/.config/beebium/server/aun-map.json`) elsewhere. Unlike `--aun map-file=`, the word `none` is not special here. GUIs that talk to a running (possibly remote) server use the `AunService` map RPCs instead; these subcommands are for scripts and hand setup.
+These subcommands edit the per-user `aun-map.json` (the standing AUN peer map; see [networking.md](networking.md#the-aun-map-file-aun-mapjson)). They are model-independent and need no ROMs or running server. They write the file atomically through the same library the running server uses, preserving entry order and unknown keys, so a running instance picks a write up on its next poll of the file (every ~2.5 s, on its own timer whatever the discovery mode -- #165). Every one honours the `BEEBIUM_AUN_MAP_FILEPATH` environment variable and a `--map-file <path>` (or `--map-file=<path>`) option, which wins over the environment; without either, the shared per-user path is used: `~/Library/Application Support/Beebium/aun-map.json` on macOS, `%APPDATA%\Beebium\aun-map.json` on Windows, `$XDG_CONFIG_HOME/beebium/aun-map.json` (else `~/.config/beebium/aun-map.json`) elsewhere. Unlike `--aun map-file=`, the word `none` is not special here. GUIs that talk to a running (possibly remote) server use the `AunService` map RPCs instead; these subcommands are for scripts and hand setup.
 
 Exit codes: `64` for a bad argument (a malformed `net.stn`, net, port or subnet, or the wrong number of arguments), `65` when the existing file is malformed (the error names the position), `74` when the file cannot be written, `78` from `create-aun-map` when the file already exists.
 
@@ -1521,7 +1521,7 @@ beebium-model-b start --help        # Start subcommand help
 |----------|-------------|
 | `BEEBIUM_NO_PACING` | Disable real-time pacing (run at maximum speed) |
 | `BEEBIUM_AUN_MAP_FILEPATH` | The AUN map file, used when `--aun map-file=` / `--map-file` is not given (empty = unset) |
-| `BEEBIUM_AUN_AUTO_STATE_FILEPATH` | The per-host `--station auto` hint file (default `aun-auto-next` beside the default map file, in the server's subtree of the per-user directory); `none` disables the hint |
+| `BEEBIUM_AUN_AUTO_STATE_FILEPATH` | The per-host `--station auto` hint file (default `aun-auto-next` in the per-user directory that holds the default map file); `none` disables the hint |
 | `BEEBIUM_AUN_AUTO_MIN_OBSERVE_MS`, `BEEBIUM_AUN_AUTO_QUIET_MS`, `BEEBIUM_AUN_AUTO_BUDGET_MS` | `--station auto` browse timings (defaults 1500 / 600 / 4000) |
 | `BEEBIUM_AUN_TRACE` | Set (to anything) to log AUN packets and discovery collisions to stderr |
 | `BEEBIUM_PICONET_TRACE` | Set (to anything) to log the Piconet serial protocol to stderr |

@@ -715,7 +715,7 @@ Response (abridged):
   },
   "clockSpeedHz": 2000000,
   "protocolFingerprint": "...",
-  "machineDirpath": "/Users/me/Library/Application Support/Beebium/server/machines/6f1c...",
+  "machineDirpath": "/Users/me/Library/Application Support/Beebium/machines/6f1c...",
   "machineSaved": false
 }
 ```
