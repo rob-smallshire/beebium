@@ -273,7 +273,10 @@ struct ContentView: View {
                 systemClient: systemClient,
                 videoSettings: videoSettings,
                 speedModel: speedModel,
-                pressBreak: { keyboardClient.pressBreak() }
+                pressBreak: { keyboardClient.pressBreak() },
+                tapReferenceKey: { bbcKeyName, modifiers in
+                    keyboardClient.tapReferenceKey(bbcKeyName: bbcKeyName, hostModifiers: modifiers)
+                }
             )
         }
         .background(Color(nsColor: .windowBackgroundColor))

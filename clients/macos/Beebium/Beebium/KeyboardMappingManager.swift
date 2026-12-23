@@ -104,6 +104,9 @@ final class KeyboardMappingManager: ObservableObject {
         let keyCode: UInt16
         let modifiers: NSEvent.ModifierFlags
         let action: String
+        /// The BBC key this row names (e.g. "Break", "Copy", "Shift Lock", "f0"),
+        /// tapped when the row is clicked (#288).
+        let bbcKeyName: String
 
         /// Format host key with macOS modifier symbols
         var hostKeyLabel: String {
@@ -145,7 +148,8 @@ final class KeyboardMappingManager: ObservableObject {
             entries.append(MappingReferenceEntry(
                 keyCode: macOSSpec.keyCode,
                 modifiers: macOSSpec.requiredModifiers,
-                action: action
+                action: action,
+                bbcKeyName: bbcSpec.key
             ))
         }
 

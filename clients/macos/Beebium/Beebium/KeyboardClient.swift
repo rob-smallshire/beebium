@@ -24,6 +24,20 @@ private enum BBCModifierKey {
     static let capsLock: UInt8 = 0x40   // Row 4, Column 0
 }
 
+/// One step of tapping a labelled key from the keyboard reference by clicking
+/// its row (#288). The steps are computed as pure data from the key and the host
+/// modifiers held at the click, so the sequence is tested without a server.
+enum ReferenceKeyTapStep: Equatable {
+    /// Press a BBC modifier (Shift/Ctrl) down before the tap.
+    case bbcModifierDown(UInt8)
+    /// Release a BBC modifier after the tap.
+    case bbcModifierUp(UInt8)
+    /// Tap a BBC matrix key: down, a MOS-scan delay, then up.
+    case matrixTap(UInt8)
+    /// Tap Break: down then up, with no Break hold (a click is deliberate).
+    case breakTap
+}
+
 /// Tracks a pressed key. The fact captures everything the modifier-state
 /// decision function needs; ikNumber and isBreak handle the actual key
 /// press / release on the BBC matrix. `ikNumber` is meaningless when
@@ -668,6 +682,72 @@ final class KeyboardClient: ObservableObject, Disconnectable {
             guard let self = self else { return }
             await self.sendBreakDown()
             await self.sendBreakUp()
+        }
+    }
+
+    /// The ordered BBC-keyboard steps for a click on a keyboard-reference row
+    /// (#288). The host modifiers held at the click wrap the tap as the BBC's own
+    /// Shift and Ctrl -- so a Shift-click on Break is Shift-Break -- pressed in a
+    /// fixed order before the tap and released in reverse after it. Only Shift
+    /// and Control translate: the BBC matrix has no other modifier, so Option and
+    /// Command are ignored. Break taps through `.breakTap`; any other key, named
+    /// by its already-resolved matrix ik, through `.matrixTap`.
+    nonisolated static func referenceKeyTapSteps(isBreak: Bool, matrixIk: UInt8?,
+                                                 shiftHeld: Bool, ctrlHeld: Bool) -> [ReferenceKeyTapStep] {
+        var steps: [ReferenceKeyTapStep] = []
+        if shiftHeld { steps.append(.bbcModifierDown(BBCModifierKey.shift)) }
+        if ctrlHeld { steps.append(.bbcModifierDown(BBCModifierKey.ctrl)) }
+
+        if isBreak {
+            steps.append(.breakTap)
+        } else if let ik = matrixIk {
+            steps.append(.matrixTap(ik))
+        } else {
+            // Nothing to tap; drop any modifiers we were about to press.
+            return []
+        }
+
+        if ctrlHeld { steps.append(.bbcModifierUp(BBCModifierKey.ctrl)) }
+        if shiftHeld { steps.append(.bbcModifierUp(BBCModifierKey.shift)) }
+        return steps
+    }
+
+    /// Tap a labelled BBC key from a click on its keyboard-reference row (#288),
+    /// honouring the host modifiers held at the click. Break goes down then up
+    /// with no Break hold; a matrix key goes down then up with the MOS-scan delay
+    /// between. The whole sequence is one serialised job, so its events reach the
+    /// BBC in order and after anything already queued.
+    func tapReferenceKey(bbcKeyName: String, hostModifiers: NSEvent.ModifierFlags) {
+        let isBreak = bbcKeyName == "Break"
+        let matrixIk = isBreak ? nil : mappingManager?.bbcKeyCache.lookup(name: bbcKeyName)?.ikNumber
+        guard isBreak || matrixIk != nil else {
+            print("[KeyboardClient] tapReferenceKey: key not found: \(bbcKeyName)")
+            return
+        }
+        let steps = Self.referenceKeyTapSteps(
+            isBreak: isBreak, matrixIk: matrixIk,
+            shiftHeld: hostModifiers.contains(.shift),
+            ctrlHeld: hostModifiers.contains(.control))
+
+        enqueueSend { [weak self] in
+            guard let self = self else { return }
+            for step in steps {
+                switch step {
+                case .bbcModifierDown(let ik):
+                    await self.sendKeyDown(ikNumber: ik)
+                case .bbcModifierUp(let ik):
+                    await self.sendKeyUp(ikNumber: ik)
+                case .matrixTap(let ik):
+                    await self.sendKeyDown(ikNumber: ik)
+                    // Hold briefly so the MOS keyboard scan sees the key, as the
+                    // Caps Lock and named-key taps do.
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    await self.sendKeyUp(ikNumber: ik)
+                case .breakTap:
+                    await self.sendBreakDown()
+                    await self.sendBreakUp()
+                }
+            }
         }
     }
 

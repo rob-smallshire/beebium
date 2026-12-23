@@ -96,6 +96,9 @@ struct SidebarModeContent: View {
     /// configured station number, which takes effect only at the next Break
     /// (#172). Defaults to a no-op for previews.
     var pressBreak: () -> Void = {}
+    /// Taps a labelled BBC key from a click on its keyboard-reference row, with
+    /// the host modifiers held at the click (#288). Defaults to a no-op for previews.
+    var tapReferenceKey: (String, NSEvent.ModifierFlags) -> Void = { _, _ in }
 
     var body: some View {
         let stale = SidebarStalePresentation(mode: mode, availability: serverAvailability)
@@ -135,7 +138,8 @@ struct SidebarModeContent: View {
         case .sound:
             AudioMixerView(audioClient: audioClient, mixerState: audioMixerState)
         case .keyboard:
-            KeyboardModeView(mappingManager: keyboardMappingManager)
+            KeyboardModeView(mappingManager: keyboardMappingManager,
+                             onTapKey: tapReferenceKey)
         case .processor:
             ProcessorModeView(speedModel: speedModel)
         case .network:
@@ -246,6 +250,9 @@ struct VideoModeView: View {
 /// Keyboard mode view showing mapping selection
 struct KeyboardModeView: View {
     @ObservedObject var mappingManager: KeyboardMappingManager
+    /// Taps the BBC key a reference row names, with the host modifiers held at
+    /// the click (#288). A no-op by default so previews need not supply one.
+    var onTapKey: (String, NSEvent.ModifierFlags) -> Void = { _, _ in }
 
     private var builtInMappings: [KeyboardMapping] {
         mappingManager.mappings.filter { $0.isBuiltIn }
@@ -321,25 +328,12 @@ struct KeyboardModeView: View {
 
             Divider()
 
-            // Mapping reference table (only if entries with actions exist)
+            // Mapping reference table (only if entries with actions exist). Each
+            // row taps the BBC key it names when clicked (#288).
             if !mappingManager.mappingReferenceEntries.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(mappingManager.mappingReferenceEntries) { entry in
-                        HStack(spacing: 0) {
-                            // Host key column
-                            Text(entry.hostKeyLabel)
-                                .font(.system(.body).weight(.medium))
-                                .foregroundColor(.primary)
-                                .frame(width: 80, alignment: .leading)
-
-                            // Function column
-                            Text(entry.action)
-                                .font(.body)
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-
-                            Spacer()
-                        }
+                        KeyboardReferenceRow(entry: entry, onTapKey: onTapKey)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -369,6 +363,51 @@ struct KeyboardModeView: View {
 
     private func selectMapping(_ mapping: KeyboardMapping) {
         mappingManager.activeMapping = mapping
+    }
+}
+
+/// One row of the keyboard reference: the host key on the left, the BBC key's
+/// function on the right. Clicking the row taps that BBC key (#288), with the
+/// host modifiers held at the click, and gives brief pressed feedback. The click
+/// does not take keyboard focus from the display, and a tap gesture (not a
+/// button) is used so the row is not a new control and never becomes first
+/// responder. Disabled with the rest of the pane while the machine is not live.
+private struct KeyboardReferenceRow: View {
+    let entry: KeyboardMappingManager.MappingReferenceEntry
+    let onTapKey: (String, NSEvent.ModifierFlags) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isPressed = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(entry.hostKeyLabel)
+                .font(.system(.body).weight(.medium))
+                .foregroundColor(.primary)
+                .frame(width: 80, alignment: .leading)
+
+            Text(entry.action)
+                .font(.body)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+
+            Spacer()
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(
+            RoundedRectangle(cornerRadius: 5)
+                .fill(Color.accentColor.opacity(isPressed ? 0.25 : 0))
+        )
+        // A tap gesture rather than a Button: it does not take first responder,
+        // so key events keep reaching the display (#286). The modifiers held at
+        // the click are sampled from the current host state.
+        .contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: 0) { pressing in
+            withAnimation(.easeOut(duration: 0.12)) { isPressed = pressing }
+        } perform: {
+            guard isEnabled else { return }
+            onTapKey(entry.bbcKeyName, NSEvent.modifierFlags)
+        }
     }
 }
 
