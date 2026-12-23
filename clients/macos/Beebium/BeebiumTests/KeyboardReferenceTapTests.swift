@@ -74,4 +74,36 @@ final class KeyboardReferenceTapTests: XCTestCase {
                 isBreak: false, matrixIk: nil, shiftHeld: true, ctrlHeld: true),
             [])
     }
+
+    func testCtrlAlreadyHeldByKeyboardPathLeavesTheClickFromTouchingCtrl() {
+        // The display keeps focus, so a physically-held Ctrl is already down on
+        // the BBC. A Ctrl-click Break must tap Break with Ctrl still down and
+        // never release the Ctrl the user is still holding (R10): no Ctrl up
+        // from the click, no redundant Ctrl down.
+        XCTAssertEqual(
+            KeyboardClient.referenceKeyTapSteps(
+                isBreak: true, matrixIk: nil, shiftHeld: false, ctrlHeld: true,
+                bbcShiftAlreadyDown: false, bbcCtrlAlreadyDown: true),
+            [.breakTap])
+    }
+
+    func testShiftAlreadyHeldLeavesTheClickFromTouchingShift() {
+        // Same for a matrix key with a physically-held Shift: tap only.
+        XCTAssertEqual(
+            KeyboardClient.referenceKeyTapSteps(
+                isBreak: false, matrixIk: 0x25, shiftHeld: true, ctrlHeld: false,
+                bbcShiftAlreadyDown: true, bbcCtrlAlreadyDown: false),
+            [.matrixTap(0x25)])
+    }
+
+    func testTheClickAssertsOnlyTheModifierTheKeyboardPathDoesNotHold() {
+        // Ctrl is physically held (already down); the click also wants Shift,
+        // which the keyboard path does not hold. Only Shift is asserted and
+        // released; Ctrl is left exactly as the keyboard path has it.
+        XCTAssertEqual(
+            KeyboardClient.referenceKeyTapSteps(
+                isBreak: true, matrixIk: nil, shiftHeld: true, ctrlHeld: true,
+                bbcShiftAlreadyDown: false, bbcCtrlAlreadyDown: true),
+            [.bbcModifierDown(shiftIk), .breakTap, .bbcModifierUp(shiftIk)])
+    }
 }

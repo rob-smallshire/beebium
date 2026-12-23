@@ -692,11 +692,26 @@ final class KeyboardClient: ObservableObject, Disconnectable {
     /// and Control translate: the BBC matrix has no other modifier, so Option and
     /// Command are ignored. Break taps through `.breakTap`; any other key, named
     /// by its already-resolved matrix ik, through `.matrixTap`.
+    ///
+    /// A modifier is asserted around the tap only if the keyboard path does not
+    /// already hold it (`bbcShiftAlreadyDown` / `bbcCtrlAlreadyDown`). When the
+    /// display keeps focus -- which it does, the row is a tap gesture, not a
+    /// first responder -- a physically-held Shift or Ctrl is already down on the
+    /// BBC through the one shared held-key set (R10). The click must neither
+    /// press it again nor, the real hazard, release it out from under the user
+    /// after the tap, which would leave the BBC's Ctrl up while the key is still
+    /// physically held. So the click asserts only what it adds and releases only
+    /// what it asserted; a modifier the keyboard path owns is left alone.
     nonisolated static func referenceKeyTapSteps(isBreak: Bool, matrixIk: UInt8?,
-                                                 shiftHeld: Bool, ctrlHeld: Bool) -> [ReferenceKeyTapStep] {
+                                                 shiftHeld: Bool, ctrlHeld: Bool,
+                                                 bbcShiftAlreadyDown: Bool = false,
+                                                 bbcCtrlAlreadyDown: Bool = false) -> [ReferenceKeyTapStep] {
+        let assertShift = shiftHeld && !bbcShiftAlreadyDown
+        let assertCtrl = ctrlHeld && !bbcCtrlAlreadyDown
+
         var steps: [ReferenceKeyTapStep] = []
-        if shiftHeld { steps.append(.bbcModifierDown(BBCModifierKey.shift)) }
-        if ctrlHeld { steps.append(.bbcModifierDown(BBCModifierKey.ctrl)) }
+        if assertShift { steps.append(.bbcModifierDown(BBCModifierKey.shift)) }
+        if assertCtrl { steps.append(.bbcModifierDown(BBCModifierKey.ctrl)) }
 
         if isBreak {
             steps.append(.breakTap)
@@ -707,8 +722,8 @@ final class KeyboardClient: ObservableObject, Disconnectable {
             return []
         }
 
-        if ctrlHeld { steps.append(.bbcModifierUp(BBCModifierKey.ctrl)) }
-        if shiftHeld { steps.append(.bbcModifierUp(BBCModifierKey.shift)) }
+        if assertCtrl { steps.append(.bbcModifierUp(BBCModifierKey.ctrl)) }
+        if assertShift { steps.append(.bbcModifierUp(BBCModifierKey.shift)) }
         return steps
     }
 
@@ -727,7 +742,9 @@ final class KeyboardClient: ObservableObject, Disconnectable {
         let steps = Self.referenceKeyTapSteps(
             isBreak: isBreak, matrixIk: matrixIk,
             shiftHeld: hostModifiers.contains(.shift),
-            ctrlHeld: hostModifiers.contains(.control))
+            ctrlHeld: hostModifiers.contains(.control),
+            bbcShiftAlreadyDown: bbcShiftIsDown,
+            bbcCtrlAlreadyDown: bbcCtrlIsDown)
 
         enqueueSend { [weak self] in
             guard let self = self else { return }
