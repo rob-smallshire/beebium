@@ -57,8 +57,8 @@ bool within(const QString& dirpath, const QString& outer) {
 DialogLocations::Rules DialogLocations::host_rules() {
     Rules rules;
     rules.documents_dirpath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    // The suite's per-user root, the server's tree and the clients' in it,
-    // found as the server finds it.
+    // The suite's per-user root, the server's files and the clients' trees
+    // in it, found as the server finds it.
     rules.excluded_dirpaths << suite_config_dirpath();
     return rules;
 }

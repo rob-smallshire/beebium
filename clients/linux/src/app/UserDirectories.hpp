@@ -18,10 +18,11 @@
 namespace beebium::linux_client {
 
 // The suite's per-user root, found as the server finds it
-// (user_state_base_dirpath), holds the server's tree and one per client; this
-// client writes only its own, clients/gui, and its cache is the same path
-// under the XDG cache root (#374). The server's tree is reached by its RPCs
-// and its CLI, never directly. None is named after the Qt application name,
+// (user_state_base_dirpath), holds the server's files at its top level and a
+// tree per client under clients/; this client writes only its own,
+// clients/gui, and its cache is the same path under the XDG cache root
+// (#374). The server's files are reached by its RPCs and its CLI, never
+// directly. None is named after the Qt application name,
 // which is capitalised for the window and the desktop entry.
 inline const QString SUITE_DIRNAME = QStringLiteral("beebium");
 inline const QString CLIENTS_DIRNAME = QStringLiteral("clients");
