@@ -171,6 +171,26 @@ TEST_CASE("an empty BEEBIUM_USER_DIRPATH is no override",
     CHECK_FALSE(beebium::platform::user_state_base_dirpath().empty());
 }
 
+TEST_CASE("an empty platform variable is no per-user directory",
+          "[PresetPaths][user_presets][user_dirpath]") {
+    beebium::test::ScopedTempDir home("beebium_home_");
+    beebium::test::ScopedEnv user_env("BEEBIUM_USER_DIRPATH", "");
+#ifdef _WIN32
+    // Windows removes a variable set to nothing, so there is no empty one.
+    beebium::test::ScopedEnv appdata_env("APPDATA", home.path().string());
+    CHECK(beebium::platform::user_state_base_dirpath() == home / "Beebium");
+#else
+    beebium::test::ScopedEnv home_env("HOME", home.path().string());
+    beebium::test::ScopedEnv xdg_env("XDG_CONFIG_HOME", "");  // restores it
+    ::setenv("XDG_CONFIG_HOME", "", 1);
+    const auto dirpath = beebium::platform::user_state_base_dirpath();
+    CHECK(dirpath.is_absolute());
+    CHECK(dirpath.string().starts_with(home.path().string()));
+    ::setenv("HOME", "", 1);
+    CHECK(beebium::platform::user_state_base_dirpath().is_absolute());
+#endif
+}
+
 // ============================================================================
 // ensure_user_presets_dirpath_exists() tests
 // ============================================================================

@@ -71,34 +71,43 @@ inline std::optional<std::string> get_env(const char* name) {
 #endif
 }
 
+// An environment variable that is set and not empty.
+inline std::optional<std::string> get_nonempty_env(const char* name) {
+    auto value = get_env(name);
+    if (value && value->empty()) return std::nullopt;
+    return value;
+}
+
 // The per-user Beebium state directory: the base under which presets, discs and
 // the AUN map file live. One helper so PresetPaths, DiscPaths and the AUN
 // transport agree on the location without copying the platform logic.
 //   macOS:   ~/Library/Application Support/Beebium
 //   Windows: %APPDATA%\Beebium
 //   Linux:   $XDG_CONFIG_HOME/beebium, else ~/.config/beebium
+// The directory also holds clients/, which belongs to the clients: the server
+// never touches it.
+// A variable set but empty counts as unset, as the XDG specification has it.
 // Falls back to ./beebium only when the home/APPDATA cannot be determined.
 // BEEBIUM_USER_DIRPATH, when set, replaces the whole location, so a test or a
 // CI job can keep everything per-user away from the real user's.
 inline std::filesystem::path user_state_base_dirpath() {
-    if (auto override_dirpath = get_env("BEEBIUM_USER_DIRPATH");
-        override_dirpath && !override_dirpath->empty()) {
+    if (auto override_dirpath = get_nonempty_env("BEEBIUM_USER_DIRPATH")) {
         return std::filesystem::path(*override_dirpath);
     }
 #ifdef __APPLE__
-    if (auto home = get_env("HOME")) {
+    if (auto home = get_nonempty_env("HOME")) {
         return std::filesystem::path(*home) / "Library" / "Application Support" /
                "Beebium";
     }
 #elif defined(_WIN32)
-    if (auto appdata = get_env("APPDATA")) {
+    if (auto appdata = get_nonempty_env("APPDATA")) {
         return std::filesystem::path(*appdata) / "Beebium";
     }
 #else
-    if (auto xdg_config = get_env("XDG_CONFIG_HOME")) {
+    if (auto xdg_config = get_nonempty_env("XDG_CONFIG_HOME")) {
         return std::filesystem::path(*xdg_config) / "beebium";
     }
-    if (auto home = get_env("HOME")) {
+    if (auto home = get_nonempty_env("HOME")) {
         return std::filesystem::path(*home) / ".config" / "beebium";
     }
     if (struct passwd* pw = getpwuid(getuid())) {
