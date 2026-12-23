@@ -130,7 +130,7 @@ start again with an empty floppy, `stop` the machine and delete `NAME.ssd`.
 
 ## Where things are kept
 
-`~/.beebium/console/`, or `BEEBIUM_CONSOLE_DIRPATH`, holds for each name:
+The Python client's subtree of the per-user directory, `clients/python/console/` under the root given in [deployment.md](deployment.md) (`~/.config/beebium/clients/python/console/` on Linux, `~/Library/Application Support/Beebium/clients/python/console/` on macOS), or `BEEBIUM_CONSOLE_DIRPATH`, holds for each name:
 
 - `NAME.json`: where the machine is;
 - `NAME.transcript`: every line typed and every byte received;

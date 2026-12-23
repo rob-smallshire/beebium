@@ -155,7 +155,7 @@ A discovered announcement for an `(net, stn)` the map file pins to a *different*
 
 The machines that do not announce themselves — a RISC OS box, a PiEconetBridge, a BeebEm instance, real Acorn hardware — go in a per-user JSON file that every Beebium instance on the host reads. It is the standing part of the AUN world; `map=`, `AddPeer` and discovery cover the rest.
 
-**Location and overrides.** `<per-user Beebium directory>/aun-map.json` (macOS `~/Library/Application Support/Beebium/`, Windows `%APPDATA%\Beebium\`, Linux `$XDG_CONFIG_HOME/beebium/` or `~/.config/beebium/`) — the per-user directory that also holds the `presets/` directory. The path is chosen in this order: `--aun map-file=<path>` for one launch, then `BEEBIUM_AUN_MAP_FILEPATH=<path>` from the environment, then the per-user default; `--aun map-file=none` disables the file (hermetic runs and tests use this). `report-aun-map-filepath` prints the path in effect. A missing file is not an error — it is an empty map.
+**Location and overrides.** `<per-user Beebium directory>/server/aun-map.json` (the root is macOS `~/Library/Application Support/Beebium/`, Windows `%APPDATA%\Beebium\`, Linux `$XDG_CONFIG_HOME/beebium/` or `~/.config/beebium/`; `server/` is the server's subtree of it, which also holds `presets/`; see [deployment.md](deployment.md)). The path is chosen in this order: `--aun map-file=<path>` for one launch, then `BEEBIUM_AUN_MAP_FILEPATH=<path>` from the environment, then the per-user default; `--aun map-file=none` disables the file (hermetic runs and tests use this). `report-aun-map-filepath` prints the path in effect. A missing file is not an error — it is an empty map.
 
 **Format.** A JSON object with two optional arrays:
 

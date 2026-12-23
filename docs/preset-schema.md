@@ -131,7 +131,7 @@ given with `--preset` resolve as if written in the preset.
    1. the container;
    2. the per-user directory for that kind of resource: `discs/` for floppy
       and hard-disc images, `tapes/` for tape images, `roms/` for ROMs, under
-      the per-user Beebium
+      the server's subtree `server/` of the per-user Beebium
       directory ([deployment.md](deployment.md#environment-variables));
    3. for a ROM, the system directory for it: the ROM directory
       ([deployment.md](deployment.md#rom-discovery-algorithm)), or, for a
