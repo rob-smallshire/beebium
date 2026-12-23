@@ -13,6 +13,7 @@
 #include "app/DialogLocations.hpp"
 
 #include "app/ClientSettings.hpp"
+#include "app/UserDirectories.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -56,16 +57,9 @@ bool within(const QString& dirpath, const QString& outer) {
 DialogLocations::Rules DialogLocations::host_rules() {
     Rules rules;
     rules.documents_dirpath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    // The server's per-user tree, found as it finds it.
-    const QString user = qEnvironmentVariable("BEEBIUM_USER_DIRPATH");
-    if (!user.isEmpty()) {
-        rules.excluded_dirpaths << user;
-    } else {
-        const QString config = qEnvironmentVariable("XDG_CONFIG_HOME");
-        rules.excluded_dirpaths << QDir(config.isEmpty() ? QDir::home().filePath(QStringLiteral(".config"))
-                                                         : config)
-                                       .filePath(QStringLiteral("beebium"));
-    }
+    // The suite's per-user root, the server's tree and the clients' in it,
+    // found as the server finds it.
+    rules.excluded_dirpaths << suite_config_dirpath();
     return rules;
 }
 

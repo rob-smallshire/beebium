@@ -19,6 +19,7 @@
 #include "app/SingleInstance.hpp"
 #include "app/SpikeMetrics.hpp"
 #include "app/SystemHostPointer.hpp"
+#include "app/UserDirectories.hpp"
 
 #include <QApplication>
 #include <QIcon>
@@ -131,6 +132,9 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
+    // Before any setting is read: the files an earlier client kept under the
+    // capitalised name join the server's per-user tree (#374).
+    coalesce_user_directories();
     Application client(api);
     QObject::connect(&instance, &SingleInstance::arguments_received, &client,
                      &Application::handle_arguments);

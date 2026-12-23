@@ -338,6 +338,7 @@ add_library(beebium_linux_app STATIC
     src/app/MachineDistinction.cpp
     src/app/SavedMachines.cpp
     src/app/SavedMachinesPage.cpp
+    src/app/UserDirectories.cpp
     src/app/LibraryListing.cpp
     src/app/Tones.cpp
     src/app/SessionAudio.cpp

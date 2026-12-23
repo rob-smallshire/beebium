@@ -28,7 +28,8 @@ namespace beebium::linux_client {
 
 // The client's own settings, which persist across runs (client
 // specification 3.5): never machine or server state, which the server owns.
-// Stored with QSettings, so in ~/.config/Beebium/Beebium.conf.
+// Stored with QSettings in settings.conf in this client's own tree, so
+// ~/.config/beebium/clients/gui/settings.conf (UserDirectories).
 class ClientSettings {
 public:
     static constexpr std::size_t RECENT_CONNECTIONS_CAP = 10;

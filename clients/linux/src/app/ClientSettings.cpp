@@ -12,6 +12,8 @@
 
 #include "app/ClientSettings.hpp"
 
+#include "app/UserDirectories.hpp"
+
 #include <QDir>
 #include <QStringList>
 
@@ -41,7 +43,7 @@ QString cleaned(const QString& dirpath) {
 }  // namespace
 
 ClientSettings::ClientSettings()
-    : settings_(std::make_unique<QSettings>(QStringLiteral("Beebium"), QStringLiteral("Beebium"))) {}
+    : ClientSettings(settings_filepath()) {}
 
 ClientSettings::ClientSettings(const QString& filepath)
     : settings_(std::make_unique<QSettings>(filepath, QSettings::IniFormat)) {}

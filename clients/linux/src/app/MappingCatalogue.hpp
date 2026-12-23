@@ -66,7 +66,8 @@ private:
     QString previous_;
 };
 
-// Where the user's mapping files are: $XDG_CONFIG_HOME/Beebium/keyboard-mappings.
+// Where the user's mapping files are: keyboard-mappings in this client's own
+// tree, so ~/.config/beebium/clients/gui/keyboard-mappings (UserDirectories).
 QString user_mappings_dirpath();
 
 // The built-ins, then the user's files in that directory by name; a file

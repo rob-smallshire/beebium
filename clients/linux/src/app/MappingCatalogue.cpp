@@ -15,6 +15,7 @@
 #include "app/HostKeyboards.hpp"
 
 #include "app/KeyboardInput.hpp"
+#include "app/UserDirectories.hpp"
 #include "keyboard/KeyResolver.hpp"
 
 #include <QDir>
@@ -22,7 +23,6 @@
 #include <QHash>
 #include <QObject>
 #include <QRegularExpression>
-#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -37,8 +37,7 @@ const std::vector<QString>& built_in_mapping_names() {
 }
 
 QString user_mappings_dirpath() {
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-        .filePath(QStringLiteral("Beebium/keyboard-mappings"));
+    return QDir(client_config_dirpath()).filePath(KEYBOARD_MAPPINGS_DIRNAME);
 }
 
 QString logical_mapping_id() {

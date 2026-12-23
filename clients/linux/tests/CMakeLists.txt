@@ -428,6 +428,10 @@ beebium_linux_add_test(test_client_settings QT
     SOURCES test_client_settings.cpp
     LIBRARIES beebium_linux_app)
 
+beebium_linux_add_test(test_user_directories QT
+    SOURCES test_user_directories.cpp
+    LIBRARIES beebium_linux_app)
+
 beebium_linux_add_test(test_file_reveal QT
     SOURCES test_file_reveal.cpp
     LIBRARIES beebium_linux_app)

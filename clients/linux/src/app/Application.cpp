@@ -24,6 +24,7 @@
 #include "app/SettingsDialog.hpp"
 #include "servers/PresetLibrary.hpp"
 #include "app/SystemPowerMonitor.hpp"
+#include "app/UserDirectories.hpp"
 
 #include <QApplication>
 #include <QDateTime>
@@ -34,7 +35,6 @@
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QStandardPaths>
 #include <QTemporaryFile>
 #include <QUuid>
 #include <QUrl>
@@ -73,10 +73,10 @@ Application::Application(QRhiWidget::Api graphics_api, QObject* parent)
       graphics_api_(graphics_api),
       tones_(new ClientTones(this)),
       power_(SystemPowerMonitor::create_for_this_host()),
-      launcher_(QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+      launcher_(QDir(client_cache_dirpath())
                     .filePath(QStringLiteral("servers"))) {
     // One log per launch: keep the recent ones for diagnosis, not all.
-    prune_server_logs(QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+    prune_server_logs(QDir(client_cache_dirpath())
                           .filePath(QStringLiteral("servers")),
                       QDateTime::currentDateTime());
     // For diagnosis, every launch: the servers this client will use, and how
@@ -228,7 +228,7 @@ void Application::track_saved_machine(MainWindow* window) {
 void Application::show_home(std::optional<HomePage> page) {
     if (!home_) {
         home_ = std::make_unique<HomeWindow>(
-            QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+            QDir(client_cache_dirpath())
                 .filePath(QStringLiteral("thumbnails")),
             *saved_machines_, discovery_,
             [this](const DiscoveredMachine& machine) { return is_open(machine); });
