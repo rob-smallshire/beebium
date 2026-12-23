@@ -86,6 +86,13 @@
         "key": "Break",
         "disabled": false
       }
+    },
+    {
+      "code": "Pause",
+      "bbc": {
+        "key": "Break",
+        "disabled": false
+      }
     }
   ]
 }

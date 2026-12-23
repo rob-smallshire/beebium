@@ -104,7 +104,7 @@ TEST_CASE("A host key is named as a person would", "[keyboard][mode]") {
     CHECK(host_key_label(entry).isEmpty());  // another platform's key
 }
 
-TEST_CASE("Logical labels its five keys with no host namesake, Shift Lock on Alt+F11 on Linux", "[keyboard][mode]") {
+TEST_CASE("Logical labels its six keys with no host namesake, Shift Lock on Alt+F11 on Linux", "[keyboard][mode]") {
     set_host_keyboard_classes({"standard"});
     const auto mapping = built_in_mapping(QStringLiteral("Logical"));
     REQUIRE(mapping);
@@ -113,11 +113,12 @@ TEST_CASE("Logical labels its five keys with no host namesake, Shift Lock on Alt
         rows << row.host_key + QStringLiteral(" = ") + row.action;
     }
     CHECK(rows == QStringList{QStringLiteral("F10 = f0"), QStringLiteral("F11 = Copy"),
-                              QStringLiteral("F12 = Break"), QStringLiteral("Alt+F11 = Shift Lock"),
+                              QStringLiteral("F12 = Break"), QStringLiteral("Pause = Break"),
+                              QStringLiteral("Alt+F11 = Shift Lock"),
                               QStringLiteral("Backspace = Delete")});
 }
 
-TEST_CASE("On the Pi keyboard Logical labels Break on F12 once", "[keyboard][mode]") {
+TEST_CASE("On the Pi keyboard Logical labels Break on F12 once, and on Pause", "[keyboard][mode]") {
     set_host_keyboard_classes({"pi-internal"});
     const auto mapping = built_in_mapping(QStringLiteral("Logical"));
     set_host_keyboard_classes({"standard"});
@@ -126,9 +127,11 @@ TEST_CASE("On the Pi keyboard Logical labels Break on F12 once", "[keyboard][mod
     for (const auto& row : mapping_reference(*mapping)) {
         rows << row.host_key + QStringLiteral(" = ") + row.action;
     }
-    // Break is plain F12 on every Linux keyboard: one row, as on a standard one.
+    // Break is plain F12 on every Linux keyboard: one row, as on a standard
+    // one, and Pause another (#378).
     CHECK(rows == QStringList{QStringLiteral("F10 = f0"), QStringLiteral("F11 = Copy"),
-                              QStringLiteral("F12 = Break"), QStringLiteral("Alt+F11 = Shift Lock"),
+                              QStringLiteral("F12 = Break"), QStringLiteral("Pause = Break"),
+                              QStringLiteral("Alt+F11 = Shift Lock"),
                               QStringLiteral("Backspace = Delete")});
 }
 
@@ -398,7 +401,7 @@ TEST_CASE("The mode shows the active mapping's labels and switches on a choice",
     KeyboardSidebar sidebar(directory.path());
     const auto default_mapping = built_in_mapping(QStringLiteral("Logical"));
     sidebar.set_active(QString::fromStdString(default_mapping->id));
-    CHECK(reference_rows(sidebar).size() == 5);
+    CHECK(reference_rows(sidebar).size() == 6);
 
     std::optional<MappingChoice> chosen;
     QObject::connect(&sidebar, &KeyboardSidebar::mapping_chosen,

@@ -38,6 +38,7 @@ constexpr quint32 XKB_LEFT_SHIFT = 42 + 8;
 constexpr quint32 XKB_LEFT_ALT = 56 + 8;
 constexpr quint32 XKB_F11 = 87 + 8;
 constexpr quint32 XKB_F12 = 88 + 8;
+constexpr quint32 XKB_PAUSE = 119 + 8;
 constexpr quint32 XKB_CAPS_LOCK = 58 + 8;
 constexpr quint32 XKB_H = 35 + 8;
 constexpr quint32 XKB_LEFT_CONTROL = 29 + 8;
@@ -269,9 +270,11 @@ TEST_CASE("With Alt held, Shift and Ctrl are the host's and never reach the mach
     CHECK_FALSE(wire.events.empty());
 }
 
-TEST_CASE("Shift+F12 is Shift+Break and Ctrl+F12 Ctrl+Break", "[keyboard][qt][break]") {
+TEST_CASE("Shift+F12 is Shift+Break and Ctrl+F12 Ctrl+Break, and Pause as F12",
+          "[keyboard][qt][break]") {
     // The machine must have SHIFT down when Break comes, or a disc does not
-    // boot; CTRL with Break is the machine's hard reset.
+    // boot; CTRL with Break is the machine's hard reset. The PC's Pause/Break
+    // key is Break as well as F12 (#378), with the same modifiers.
     const auto held_at_break = [](const std::vector<WireEvent>& events, std::uint32_t ik) {
         bool held = false;
         for (const WireEvent& event : events) {
@@ -285,19 +288,33 @@ TEST_CASE("Shift+F12 is Shift+Break and Ctrl+F12 Ctrl+Break", "[keyboard][qt][br
         }
         return false;
     };
-    for (const auto& [key, scan_code, modifier, ik] :
-         {std::tuple{Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier, 0U},
-          std::tuple{Qt::Key_Control, XKB_LEFT_CONTROL, Qt::ControlModifier, 1U}}) {
-        Wire wire;
-        KeyboardInput input;
-        input.attach(sample_key_table(), wire.sender());
-        input.key_press(press(key, scan_code));
-        CHECK(input.key_press(press(Qt::Key_F12, XKB_F12, {}, modifier)));
-        INFO(wire.events.size() << " events");
-        CHECK(held_at_break(wire.events, ik));
-        wire.events.clear();
-        input.key_release(release(Qt::Key_F12, XKB_F12, {}, modifier));
-        CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_up, 0}});
+    for (const auto& [break_key, break_code] :
+         {std::pair{Qt::Key_F12, XKB_F12}, std::pair{Qt::Key_Pause, XKB_PAUSE}}) {
+        CAPTURE(break_code);
+        {
+            Wire wire;
+            KeyboardInput input;  // Logical
+            input.attach(sample_key_table(), wire.sender());
+            CHECK(input.key_press(press(break_key, break_code)));
+            CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_down, 0}});
+            wire.events.clear();
+            input.key_release(release(break_key, break_code));
+            CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_up, 0}});
+        }
+        for (const auto& [key, scan_code, modifier, ik] :
+             {std::tuple{Qt::Key_Shift, XKB_LEFT_SHIFT, Qt::ShiftModifier, 0U},
+              std::tuple{Qt::Key_Control, XKB_LEFT_CONTROL, Qt::ControlModifier, 1U}}) {
+            Wire wire;
+            KeyboardInput input;
+            input.attach(sample_key_table(), wire.sender());
+            input.key_press(press(key, scan_code));
+            CHECK(input.key_press(press(break_key, break_code, {}, modifier)));
+            INFO(wire.events.size() << " events");
+            CHECK(held_at_break(wire.events, ik));
+            wire.events.clear();
+            input.key_release(release(break_key, break_code, {}, modifier));
+            CHECK(wire.events == std::vector<WireEvent>{{WireAction::break_up, 0}});
+        }
     }
 }
 

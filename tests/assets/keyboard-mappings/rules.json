@@ -1544,6 +1544,56 @@
       "expect": {
         "ignored": true
       }
+    },
+    {
+      "id": "R63",
+      "name": "1, 5: on Linux the Pause key is Break too",
+      "mapping": "Logical.json",
+      "event": {
+        "platform": "linux",
+        "code": "Pause"
+      },
+      "expect": {
+        "break": true
+      }
+    },
+    {
+      "id": "R64",
+      "name": "1, 5: on macOS the Pause key is Break too",
+      "mapping": "Logical.json",
+      "event": {
+        "platform": "macOS",
+        "code": "Pause"
+      },
+      "expect": {
+        "break": true
+      }
+    },
+    {
+      "id": "R65",
+      "name": "1, 5: on Windows the Pause key is Break too",
+      "mapping": "Logical.json",
+      "event": {
+        "platform": "windows",
+        "code": "Pause"
+      },
+      "expect": {
+        "break": true
+      }
+    },
+    {
+      "id": "R66",
+      "name": "1, 5: Ctrl+Pause is Break, Ctrl held for the matrix's Ctrl-Break",
+      "mapping": "Logical.json",
+      "event": {
+        "code": "Pause",
+        "modifiers": [
+          "Control"
+        ]
+      },
+      "expect": {
+        "break": true
+      }
     }
   ]
 }

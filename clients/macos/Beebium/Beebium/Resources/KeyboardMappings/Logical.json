@@ -133,6 +133,14 @@
       }
     },
     {
+      "code": "Pause",
+      "bbc": {
+        "key": "Break",
+        "disabled": false,
+        "action": "Break"
+      }
+    },
+    {
       "code": "F13",
       "when": {
         "platform": "macOS"
