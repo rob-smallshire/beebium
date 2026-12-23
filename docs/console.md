@@ -136,6 +136,16 @@ The Python client's subtree of the per-user directory, `clients/python/console/`
 - `NAME.transcript`: every line typed and every byte received;
 - `NAME.ssd`: the console's own floppy.
 
+Before this layout the console kept these under `~/.beebium/console/`. The
+console moves that directory into its place at start-up on the rules in
+[deployment.md](deployment.md), with one addition: `put` leaves a floppy there
+in a running machine's drive, which the server writes to by path, so while the
+machine of any record still answers at its recorded address the old directory
+stays in use and the move waits for the first console command after it has
+stopped. `~/.beebium/roms`, which the pytest plugin once looked in, is not
+moved and is no longer looked in; ROMs kept there belong in the per-user
+directory's `roms/`.
+
 They are not in the machine's own directory because an unsaved machine's is
 removed when it stops.
 
