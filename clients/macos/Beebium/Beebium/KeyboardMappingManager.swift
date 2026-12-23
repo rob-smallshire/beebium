@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -159,9 +159,14 @@ final class KeyboardMappingManager: ObservableObject {
     private let userMappingsDirectory: URL
 
     init() {
-        // Set up user mappings directory
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        userMappingsDirectory = appSupport.appendingPathComponent("Beebium/KeyboardMappings", isDirectory: true)
+        // Carry a pre-#374 R/KeyboardMappings over to this client's own
+        // directory once, before any mapping file is read, then read from the
+        // new place. BeebiumUserTree owns the names and paths (#374).
+        let environment = ProcessInfo.processInfo.environment
+        BeebiumUserTree.migrateLegacyKeyboardMappings(
+            suiteRoot: BeebiumUserTree.suiteRoot(environment: environment),
+            isCustomRoot: BeebiumUserTree.isUsingCustomRoot(environment: environment))
+        userMappingsDirectory = BeebiumUserTree.keyboardMappingsDirectory(environment: environment)
 
         // Create built-in mappings
         let builtIns = Self.createBuiltInMappings()

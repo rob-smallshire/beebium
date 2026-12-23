@@ -23,6 +23,7 @@
 		04D4B3AED5CDEFE652F13AF6 /* MachineSavingCloseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77B26F9E1A4E18DB0374443 /* MachineSavingCloseTests.swift */; };
 		054AD7E408934C75069853A5 /* ScsiDiscEditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B03CB6D61C32284DED1F50E /* ScsiDiscEditorTests.swift */; };
 		BEEB330000000000000000B4 /* BlankHardDiscTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000B3 /* BlankHardDiscTests.swift */; };
+		BEEB330000000000000000D4 /* BeebiumUserTreeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000D3 /* BeebiumUserTreeTests.swift */; };
 		BEEB330000000000000000C4 /* FloppyActivityIndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000C3 /* FloppyActivityIndicatorTests.swift */; };
 		05BAF4FD571874D18C6F215D /* MachinePackageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D659BB72716A3C416153CE4 /* MachinePackageTests.swift */; };
 		05D71668C0E59AA851697A16 /* DriveStatusLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 750FA727EAFD38FAE34EA7C7 /* DriveStatusLine.swift */; };
@@ -346,6 +347,7 @@
 		F2DCD647BC540BC0D31A71DC /* CartridgeIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A3BB3E4E7946451115E597 /* CartridgeIntegrationTests.swift */; };
 		F369818B03931A54C795F6D6 /* RecentConnections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B19F4DD5A21B41C2CF9630 /* RecentConnections.swift */; };
 		F3F550B221EC02EBB29D6CD9 /* DialogLocations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54DAC8B43B8AEC5BAA1D486D /* DialogLocations.swift */; };
+		BEEB330000000000000000D2 /* BeebiumUserTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000D1 /* BeebiumUserTree.swift */; };
 		F44ED1692215ABF5CE928E87 /* indicator.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 831E41582E1F4F7358C624E8 /* indicator.pb.swift */; };
 		F4E79C3B365AB2D13A5B5984 /* VideoClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EE196EF5A83B8C77CEA3FA /* VideoClient.swift */; };
 		F5336AD96DB468018D7B5AE9 /* ExtensionManifestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E743CB023485025EA33E39A /* ExtensionManifestTests.swift */; };
@@ -487,6 +489,7 @@
 		53D393AA6F8EA8027CA2417C /* KeyboardMappingToggleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMappingToggleTests.swift; sourceTree = "<group>"; };
 		5485C89172467F6E009C0EA5 /* AttachmentChooser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentChooser.swift; sourceTree = "<group>"; };
 		54DAC8B43B8AEC5BAA1D486D /* DialogLocations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogLocations.swift; sourceTree = "<group>"; };
+		BEEB330000000000000000D1 /* BeebiumUserTree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeebiumUserTree.swift; sourceTree = "<group>"; };
 		54F38B119FC4AA35BEF5E396 /* StructuredListItemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructuredListItemTests.swift; sourceTree = "<group>"; };
 		55B1EDE37C44C9225386BC79 /* ExtensionsSchemaSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionsSchemaSection.swift; sourceTree = "<group>"; };
 		560CD4997F297C12AD3CA81C /* FileCommandsImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileCommandsImportTests.swift; sourceTree = "<group>"; };
@@ -532,6 +535,7 @@
 		7A5D6C92790B72F4DCF4E928 /* MosSchemaSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MosSchemaSection.swift; sourceTree = "<group>"; };
 		7B03CB6D61C32284DED1F50E /* ScsiDiscEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScsiDiscEditorTests.swift; sourceTree = "<group>"; };
 		BEEB330000000000000000B3 /* BlankHardDiscTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlankHardDiscTests.swift; sourceTree = "<group>"; };
+		BEEB330000000000000000D3 /* BeebiumUserTreeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeebiumUserTreeTests.swift; sourceTree = "<group>"; };
 		BEEB330000000000000000C3 /* FloppyActivityIndicatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloppyActivityIndicatorTests.swift; sourceTree = "<group>"; };
 		7BB655B9391362AB6D1F5101 /* KeyboardMappingFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMappingFileTests.swift; sourceTree = "<group>"; };
 		7C0D454E8A8AE8B2ACA6340F /* EconetTransportsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EconetTransportsClient.swift; sourceTree = "<group>"; };
@@ -998,6 +1002,7 @@
 				8FDC80983751CFBC0D9B98A3 /* DebuggerClient.swift */,
 				12818B1698A8D15AE8A63653 /* DeepLink.swift */,
 				54DAC8B43B8AEC5BAA1D486D /* DialogLocations.swift */,
+				BEEB330000000000000000D1 /* BeebiumUserTree.swift */,
 				CF6562062957B62B8C099A42 /* DiscClient.swift */,
 				1B6DCFA44B730E3663D357C1 /* DiscImageDrop.swift */,
 				639EC2DB9EC3CBA7F0E7A8CB /* Disconnectable.swift */,
@@ -1224,6 +1229,7 @@
 				A23791D4D4E455D1E91ADF78 /* SavedMachinesModelTests.swift */,
 				58D505651495B05B9E0A01F5 /* ScreenSelectionGeometryTests.swift */,
 				BEEB330000000000000000B3 /* BlankHardDiscTests.swift */,
+				BEEB330000000000000000D3 /* BeebiumUserTreeTests.swift */,
 				BEEB330000000000000000C3 /* FloppyActivityIndicatorTests.swift */,
 				7B03CB6D61C32284DED1F50E /* ScsiDiscEditorTests.swift */,
 				9CD03C0FA5A6E6032A953101 /* SelectionCoordinatorTests.swift */,
@@ -1478,6 +1484,7 @@
 				AC8547463BFF17B483A076FA /* ScreenSelectionGeometryTests.swift in Sources */,
 				054AD7E408934C75069853A5 /* ScsiDiscEditorTests.swift in Sources */,
 				BEEB330000000000000000B4 /* BlankHardDiscTests.swift in Sources */,
+				BEEB330000000000000000D4 /* BeebiumUserTreeTests.swift in Sources */,
 				BEEB330000000000000000C4 /* FloppyActivityIndicatorTests.swift in Sources */,
 				54C94C4200C162B935D5C4AB /* SelectionCoordinatorTests.swift in Sources */,
 				10FB81233FBCF7FBD0EE36D5 /* ServerAvailabilityTests.swift in Sources */,
@@ -1542,6 +1549,7 @@
 				345AA9A186D7CA962B5D31A1 /* DebuggerClient.swift in Sources */,
 				C22E6469F7B458EED56A7DBC /* DeepLink.swift in Sources */,
 				F3F550B221EC02EBB29D6CD9 /* DialogLocations.swift in Sources */,
+				BEEB330000000000000000D2 /* BeebiumUserTree.swift in Sources */,
 				4D9536D54F0C9291F5ECD326 /* DiscClient.swift in Sources */,
 				0DB84CA71C7998BEE8527F1B /* DiscImageDrop.swift in Sources */,
 				0EDBB215C12201D673213861 /* DiscImageInfo.swift in Sources */,
