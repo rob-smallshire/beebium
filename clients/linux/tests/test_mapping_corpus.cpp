@@ -42,33 +42,6 @@ HostModifiers modifiers_from(const Json& names) {
     return held;
 }
 
-std::vector<BbcKeyEntry> rows_of(const Json& rows) {
-    std::vector<BbcKeyEntry> entries;
-    for (const auto& row : rows) {
-        entries.push_back({row["character"].get<std::string>(),
-                           static_cast<std::uint8_t>(row["ik"].get<int>()),
-                           row["needsShift"].get<bool>(), row["name"].get<std::string>()});
-    }
-    return entries;
-}
-
-// The machines' catalogues a case may be resolved under: the top-level
-// slice, a Model B's, under the empty name, and each of `catalogues` by its
-// name, that slice with its `adds` rows as well (3.6).
-std::map<std::string, BbcKeyTable> catalogues_of(const Json& corpus) {
-    const std::vector<BbcKeyEntry> base = rows_of(corpus["catalogue"]["entries"]);
-    std::map<std::string, BbcKeyTable> tables{{"", BbcKeyTable(base)}};
-    const Json catalogues = corpus.value("catalogues", Json::object());
-    for (const auto& [name, slice] : catalogues.items()) {
-        std::vector<BbcKeyEntry> entries = base;
-        for (const BbcKeyEntry& row : rows_of(slice.value("adds", Json::array()))) {
-            entries.push_back(row);
-        }
-        tables.emplace(name, BbcKeyTable(entries));
-    }
-    return tables;
-}
-
 }  // namespace
 
 TEST_CASE("A corpus case names the machine's catalogue it is resolved under, a Model B's by default",

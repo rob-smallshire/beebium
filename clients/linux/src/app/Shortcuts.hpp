@@ -31,29 +31,9 @@ namespace beebium::linux_client {
 // keyboards have the key and whose compositor leaves Meta with a letter
 // free, the other first elsewhere. A wrong guess only changes which of two
 // working forms the menu shows. The copies of the screen's text are the
-// exception: they carry Alt, the selection modifier, and have one form each.
-
-// Whether the session is the Raspberry Pi Desktop, or another desktop on
-// labwc or wlroots, which leave Meta with a letter free: DESKTOP_SESSION or
-// XDG_SESSION_DESKTOP starting "rpd-" (rpd-labwc, rpd-x), or
-// XDG_CURRENT_DESKTOP naming labwc or wlroots. A process started outside the
-// session, over ssh say, sees none of these, so the installed Raspberry Pi
-// Desktop session (`rpd_session_installed`) decides then.
-bool raspberry_pi_desktop_session(const QString& desktop_session,
-                                  const QString& xdg_session_desktop,
-                                  const QString& xdg_current_desktop,
-                                  bool rpd_session_installed);
-// The same, from this process's environment and the installed sessions.
-bool raspberry_pi_desktop_session();
-
-// Whether the copies of the screen's text show their Meta form first (#343):
-// on the desktops whose window manager moves a window on an Alt drag,
-// Cinnamon, Xfce and MATE, named in XDG_CURRENT_DESKTOP (a colon-separated
-// list: X-Cinnamon, XFCE, MATE), where the Meta drag is the one that reaches
-// the window; elsewhere Alt. Both forms are bound everywhere.
-bool selection_meta_first(const QString& xdg_current_desktop);
-// The same, from this process's environment.
-bool selection_meta_first();
+// exception: their other form is on Alt, the selection's base, not Ctrl+Alt.
+// The machine window's forms are a table, WindowShortcuts.hpp; the session
+// is told apart in HostDesktop.hpp.
 
 // An action's forms, the one the menu shows first.
 QList<QKeySequence> session_shortcuts(const QKeySequence& meta_form,

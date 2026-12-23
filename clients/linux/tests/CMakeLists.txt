@@ -384,6 +384,10 @@ beebium_linux_add_test(test_shortcuts QT
     SOURCES test_shortcuts.cpp
     LIBRARIES beebium_linux_app)
 
+beebium_linux_add_test(test_host_desktop QT
+    SOURCES test_host_desktop.cpp
+    LIBRARIES beebium_linux_app)
+
 beebium_linux_add_test(test_window_shortcuts QT
     SOURCES test_window_shortcuts.cpp
     LIBRARIES beebium_linux_app Qt6::GuiPrivate)

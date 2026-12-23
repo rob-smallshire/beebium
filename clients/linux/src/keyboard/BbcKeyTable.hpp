@@ -56,6 +56,9 @@ public:
     // ASCII case ("return" is "Return"; "a" and "A" are one key).
     std::optional<std::uint8_t> ik_by_name(std::string_view name) const;
 
+    // The name of the key at an internal key number, if the table has it.
+    std::optional<std::string> name_by_ik(std::uint8_t ik_number) const;
+
     bool empty() const { return by_character_.empty() && by_name_.empty(); }
 
 private:

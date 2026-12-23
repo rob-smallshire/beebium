@@ -35,6 +35,7 @@
 #include "app/StorageSidebar.hpp"
 #include "app/VideoSidebar.hpp"
 #include "app/WindowGeometry.hpp"
+#include "app/WindowShortcuts.hpp"
 #include "app/MachineMove.hpp"
 #include "app/MachineSession.hpp"
 #include "app/MappingCatalogue.hpp"
@@ -73,6 +74,7 @@
 #include <QStatusBar>
 
 #include <cstdio>
+#include <string>
 
 namespace beebium::linux_client {
 
@@ -523,18 +525,17 @@ void MainWindow::build_menus() {
     // Ctrl and Shift but no Alt or Meta, so every shortcut here carries one
     // of those and none is the machine's typing: each answers to a Meta form,
     // Meta playing the part of the macOS client's Command, and a Ctrl+Alt
-    // form, ordered for the session (Shortcuts.hpp). No key is the window's
-    // alone: F11, Logical's Copy, goes to the machine as any other (#373).
+    // form, ordered for the session; the forms are a table, WindowShortcuts
+    // (#376). No key is the window's alone: F11, Logical's Copy, goes to the
+    // machine as any other (#373).
     // File, Edit, View, Window and Help, as the macOS client's (13.2); the
     // application's own commands are the home window's (13.4).
     QMenu* file = menuBar()->addMenu(tr("&File"));
     QAction* save_action = file->addAction(tr("&Save"));
-    set_session_shortcuts(save_action, QKeySequence(QStringLiteral("Meta+S")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+S")));
+    apply_window_shortcut(save_action, "save");
     connect(save_action, &QAction::triggered, this, [this] { save(); });
     QAction* save_as_action = file->addAction(tr("Save &As..."));
-    set_session_shortcuts(save_as_action, QKeySequence(QStringLiteral("Meta+Shift+S")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+Shift+S")));
+    apply_window_shortcut(save_as_action, "save-as");
     connect(save_as_action, &QAction::triggered, this, [this] { save_as(); });
     QAction* rename_action = file->addAction(tr("&Rename Machine..."));
     connect(rename_action, &QAction::triggered, this, &MainWindow::rename);
@@ -572,12 +573,10 @@ void MainWindow::build_menus() {
     connect(session_, &MachineSession::system_info_refreshed, this, enable_saving);
     file->addSeparator();
     QAction* close_action = file->addAction(tr("C&lose Window"));
-    set_session_shortcuts(close_action, QKeySequence(QStringLiteral("Meta+W")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+W")));
+    apply_window_shortcut(close_action, "close-window");
     connect(close_action, &QAction::triggered, this, &QWidget::close);
     QAction* quit_action = file->addAction(tr("&Quit"));
-    set_session_shortcuts(quit_action, QKeySequence(QStringLiteral("Meta+Q")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+Q")));
+    apply_window_shortcut(quit_action, "quit");
     quit_action->setMenuRole(QAction::QuitRole);
     connect(quit_action, &QAction::triggered, this, &MainWindow::quit_requested);
 
@@ -586,8 +585,7 @@ void MainWindow::build_menus() {
     QMenu* edit = menuBar()->addMenu(tr("&Edit"));
     QAction* paste_action = edit->addAction(QIcon::fromTheme(QStringLiteral("edit-paste")),
                                             tr("&Paste"));
-    set_session_shortcuts(paste_action, QKeySequence(QStringLiteral("Meta+Alt+V")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+V")));
+    apply_window_shortcut(paste_action, "paste");
     paste_action->setToolTip(tr("Type the clipboard's text into the machine"));
     paste_action->setEnabled(false);
     connect(paste_action, &QAction::triggered, this, &MainWindow::paste);
@@ -631,20 +629,18 @@ void MainWindow::build_menus() {
     };
     QAction* copy_action = add_copy(tr("&Copy"), Interpretation::rows, QStringLiteral("copy"));
     copy_action->setIcon(QIcon::fromTheme(QStringLiteral("edit-copy")));
-    static const bool meta_first = selection_meta_first();
-    copy_action->setShortcuts(session_shortcuts(QKeySequence(QStringLiteral("Meta+C")),
-                                                 QKeySequence(QStringLiteral("Alt+C")), meta_first));
+    apply_window_shortcut(copy_action, "copy");
     QAction* columns_action =
         add_copy(tr("Copy as Co&lumns"), Interpretation::columns, QStringLiteral("copyAsColumns"));
-    columns_action->setShortcut(QKeySequence(QStringLiteral("Alt+Meta+C")));
+    apply_window_shortcut(columns_action, "copy-columns");
     QAction* graphics_action = add_copy(tr("Copy Text from &Graphics"), Interpretation::anywhere,
                                         QStringLiteral("copyTextFromGraphics"));
-    graphics_action->setShortcuts(
-        session_shortcuts(QKeySequence(QStringLiteral("Meta+Shift+C")),
-                          QKeySequence(QStringLiteral("Alt+Shift+C")), meta_first));
+    apply_window_shortcut(graphics_action, "copy-graphics");
     // Read as Copy's shortcut with Shift, the copy it varies.
-    show_shortcut_as(graphics_action,
-                     meta_first ? QStringLiteral("Shift+Meta+C") : QStringLiteral("Shift+Alt+C"));
+    const bool copies_meta_first =
+        copy_action->shortcut() == QKeySequence(QStringLiteral("Meta+C"));
+    show_shortcut_as(graphics_action, copies_meta_first ? QStringLiteral("Shift+Meta+C")
+                                                        : QStringLiteral("Shift+Alt+C"));
     // Select Screen Text (#343), for a desktop that takes both the Alt and
     // the Meta drag: a state of this window, never remembered. While on, a
     // plain drag selects, the qualifiers read as the copies' do, and no key
@@ -653,8 +649,7 @@ void MainWindow::build_menus() {
     QAction* select_text_action = edit->addAction(tr("Select Screen &Text"));
     select_text_action->setObjectName(QStringLiteral("selectScreenText"));
     select_text_action->setCheckable(true);
-    set_session_shortcuts(select_text_action, QKeySequence(QStringLiteral("Meta+E")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+E")));
+    apply_window_shortcut(select_text_action, "select-text");
     select_text_action->setShortcutContext(Qt::WindowShortcut);
     addAction(select_text_action);
     select_text_action->setEnabled(false);
@@ -701,8 +696,7 @@ void MainWindow::build_menus() {
     // back (7.4).
     edit->addSeparator();
     switch_mapping_action_ = edit->addAction(QString());
-    set_session_shortcuts(switch_mapping_action_, QKeySequence(QStringLiteral("Meta+K")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+K")));
+    apply_window_shortcut(switch_mapping_action_, "switch-mapping");
     connect(switch_mapping_action_, &QAction::triggered, this, &MainWindow::switch_mapping);
     // On the window too, for a game played immersive, its menu bar hidden.
     switch_mapping_action_->setShortcutContext(Qt::WindowShortcut);
@@ -713,8 +707,7 @@ void MainWindow::build_menus() {
     status_bar_action_ = view->addAction(tr("Show &Status Bar"));
     status_bar_action_->setCheckable(true);
     // As the macOS client's Command-/.
-    set_session_shortcuts(status_bar_action_, QKeySequence(QStringLiteral("Meta+/")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+/")));
+    apply_window_shortcut(status_bar_action_, "status-bar");
     const bool show_status_bar =
         settings_ ? settings_->store().value(QStringLiteral("view/statusBar"), true).toBool() : true;
     status_bar_action_->setChecked(show_status_bar);
@@ -736,8 +729,7 @@ void MainWindow::build_menus() {
     // beside its numbered modes.
     sidebar_action_ = view->addAction(tr("Show S&idebar"));
     sidebar_action_->setCheckable(true);
-    set_session_shortcuts(sidebar_action_, QKeySequence(QStringLiteral("Meta+Alt+S")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+0")));
+    apply_window_shortcut(sidebar_action_, "sidebar");
     sidebar_action_->setChecked(
         settings_ ? settings_->store().value(QStringLiteral("view/sidebar"), true).toBool() : true);
     connect(sidebar_action_, &QAction::toggled, this, [this](bool shown) {
@@ -754,8 +746,7 @@ void MainWindow::build_menus() {
     for (SidebarMode mode : offered_sidebar_modes()) {
         QAction* mode_action = view->addAction(sidebar_mode_icon(mode), sidebar_mode_label(mode));
         const int number = static_cast<int>(mode);
-        set_session_shortcuts(mode_action, QKeySequence(QStringLiteral("Meta+%1").arg(number)),
-                              QKeySequence(QStringLiteral("Ctrl+Alt+%1").arg(number)));
+        apply_window_shortcut(mode_action, "mode-" + std::to_string(number));
         // Shows that mode; pressed again with it showing, hides the sidebar.
         connect(mode_action, &QAction::triggered, this, [this, mode] {
             const bool immersive = presentation_ == Presentation::immersive;
@@ -780,8 +771,7 @@ void MainWindow::build_menus() {
     // Immersive as the macOS client has it, Meta+Shift+F for its
     // Command-Shift-F; Full Screen without the Shift, as Save As is to Save.
     immersive_action_ = view->addAction(tr("Enter &Immersive Mode"));
-    set_session_shortcuts(immersive_action_, QKeySequence(QStringLiteral("Meta+Shift+F")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+Shift+F")));
+    apply_window_shortcut(immersive_action_, "immersive");
     update_immersive_enabled();
     connect(session_, &MachineSession::connected_to_server, this,
             &MainWindow::update_immersive_enabled);
@@ -810,8 +800,7 @@ void MainWindow::build_menus() {
     }
     full_screen_action_ = view->addAction(tr("&Full Screen"));
     full_screen_action_->setCheckable(true);
-    set_session_shortcuts(full_screen_action_, QKeySequence(QStringLiteral("Meta+F")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+F")));
+    apply_window_shortcut(full_screen_action_, "full-screen");
     connect(full_screen_action_, &QAction::triggered, this,
             [this] { set_presentation(after_full_screen_key(presentation_)); });
     // Window-wide, and on the window as well as in the menus: the menu bar
@@ -828,15 +817,13 @@ void MainWindow::build_menus() {
     // forward to start, open or connect to another machine.
     QMenu* window = menuBar()->addMenu(tr("&Window"));
     QAction* minimize_action = window->addAction(tr("&Minimize"));
-    set_session_shortcuts(minimize_action, QKeySequence(QStringLiteral("Meta+M")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+M")));
+    apply_window_shortcut(minimize_action, "minimize");
     connect(minimize_action, &QAction::triggered, this, &QWidget::showMinimized);
     window->addSeparator();
     QAction* home_action = window->addAction(tr("Show &Beebium"));
     home_action->setToolTip(tr("Bring the Beebium window forward, to start, open or connect to "
                                "another machine"));
-    set_session_shortcuts(home_action, QKeySequence(QStringLiteral("Meta+Shift+H")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+H")));
+    apply_window_shortcut(home_action, "show-home");
     connect(home_action, &QAction::triggered, this, &MainWindow::home_requested);
     // On the window too: the menu bar is hidden while immersive (6.4).
     home_action->setShortcutContext(Qt::WindowShortcut);

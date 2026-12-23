@@ -12,6 +12,7 @@
 
 // Application shortcuts and the session they are ordered for.
 
+#include "app/HostDesktop.hpp"
 #include "app/Shortcuts.hpp"
 
 #include <QAction>

@@ -77,4 +77,13 @@ std::optional<std::uint8_t> BbcKeyTable::ik_by_name(std::string_view name) const
     return std::nullopt;
 }
 
+std::optional<std::string> BbcKeyTable::name_by_ik(std::uint8_t ik_number) const {
+    for (const auto& [name, ik] : by_name_) {
+        if (ik == ik_number) {
+            return name;
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace beebium::linux_client
