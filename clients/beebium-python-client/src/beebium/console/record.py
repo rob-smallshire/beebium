@@ -20,14 +20,16 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from beebium.client import user_directories
+
 _DIRPATH_VARIABLE = "BEEBIUM_CONSOLE_DIRPATH"
 
 
 def console_dirpath() -> Path:
-    """Where the console keeps its records: ``~/.beebium/console``, or
-    BEEBIUM_CONSOLE_DIRPATH."""
+    """Where the console keeps its records: ``clients/python/console`` in the
+    per-user Beebium directory, or BEEBIUM_CONSOLE_DIRPATH."""
     override = os.environ.get(_DIRPATH_VARIABLE)
-    return Path(override) if override else Path.home() / ".beebium" / "console"
+    return Path(override) if override else user_directories.console_dirpath()
 
 
 @dataclass(frozen=True)

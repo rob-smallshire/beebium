@@ -72,6 +72,7 @@ from beebium.client import Beebium
 from beebium.client.exceptions import BeebiumError, ServerNotFoundError
 from beebium.client.installation import DEFAULT_VARIANT, ServerInstallation
 from beebium.client.server import ServerProcess
+from beebium.client.user_directories import user_dirpath
 
 #: The type of the ``launch_bbc`` factory.
 LaunchBbc = Callable[..., Beebium]
@@ -280,8 +281,8 @@ def beebium_roms_dirpath(request: pytest.FixtureRequest) -> Path:
 
     # 5. Common install locations
     candidates = [
-        # User's home directory
-        Path.home() / ".beebium" / "roms",
+        # The user's ROMs, where the server looks for them
+        user_dirpath() / "roms",
         # /usr/share location
         Path("/usr/share/beebium/roms"),
     ]
