@@ -177,6 +177,60 @@ suppressed down's later up is harmless -- the held-set guard (R8) drops it. This
 is R5 (a host interaction owns this input) narrowed to the one edge a chord
 actually produces.
 
+**R12 -- The application's own chords carry the host's shortcut modifier; none
+is a bare key, none is on SHIFT or CTRL alone.** The BBC Micro has SHIFT and
+CTRL and nothing else, so every key, and every SHIFT, CTRL or SHIFT+CTRL chord,
+may be the machine's: `Ctrl+F1` to `Ctrl+F10` select the soft-key ranges,
+`Ctrl+Break` resets without booting, `F11` is Copy in the Logical mapping. An
+application shortcut on any of them shadows a key the user has every right to
+expect (#373 was Full Screen on F11). Put application chords on the modifiers
+the Beeb lacks: Command on macOS; on Linux, Meta or Alt, each action answering
+to a Meta form and a Ctrl+Alt form because desktops take Meta chords
+unpredictably; on Windows, Win and Alt, remembering that Ctrl+Alt is AltGr on
+most European layouts and cannot play the Linux role. Keep the chords in one
+declarative table with the invariant asserted, so the rule cannot erode one
+menu item at a time.
+
+**R13 -- Know, as sourced data, which chords the host desktop reserves, and
+check the table against them and against the mapping files.** A desktop
+environment takes chords before any application sees them, and a Wayland
+compositor cannot be told otherwise except by inhibition (R14); which chords
+differs by desktop and version (Plasma takes `Ctrl+F1` to `F4` for its virtual
+desktops and `Ctrl+F12`, Ctrl-Break, for Show Desktop; GNOME takes Meta with a
+digit; Xfce takes `Ctrl+F1` to `F12` for workspaces and `Alt+F11` for its own
+full screen, which is Logical's Shift Lock). Keep a table per desktop family of
+the chords its shipped defaults bind, each entry carrying its source (package,
+version, file or setting), read from the packages rather than recalled, and
+leave out what cannot be sourced. Three checks run as tests: no application
+form is on a key a shipped mapping binds with the host's shortcut modifier
+(the mapping then owns the whole key); every application action keeps at least
+one form no family reserves; and, as a report rather than a failure, the chords
+each family takes from the machine, so that what a Beeb user loses on each
+desktop is a table in the test output and not a surprise in a bug report. The
+only failure in the third is a family that takes every Break chord. At
+start-up, say once which of the active mapping's chords the current desktop
+takes and what it does with them, so a report arrives with its explanation.
+Never discover the user's live bindings at runtime: formats differ, Wayland
+offers no API, and both forms of every action are bound regardless, so a
+wrong table entry costs only which form a menu shows. The Linux client's
+`WindowShortcuts`, `HostDesktop` and `test_shortcut_consistency` are this
+rule as built (#376).
+
+**R14 -- Where the platform offers it, inhibit the desktop's shortcuts while
+the display has keyboard focus, and only while neither Alt nor Meta is down.**
+Wayland's `keyboard-shortcuts-inhibit` protocol, which KWin, Mutter and most
+wlroots compositors implement and labwc does not, routes every key to one
+surface while it has focus: the way a virtual machine viewer gets `Ctrl+F1`
+past the desktop. Request it for the emulator display when it gains keyboard
+focus with a live machine and release it when focus leaves, the window
+deactivates, the machine disconnects or the window closes; the home window,
+dialogs and the sidebar never inhibit. Because the BBC Micro has neither Alt
+nor Meta, the window never needs a chord with either: release the inhibitor
+the moment Alt or Meta goes down and request it again once both are up, so
+`Alt+Tab` and the desktop's Meta chords work as they always did and only the
+bare, SHIFT, CTRL and SHIFT+CTRL chords, the machine's, stay inhibited. No
+control for it; it follows focus. (#377.)
+
 
 ## 3. The server contract
 
@@ -279,6 +333,14 @@ functions).
 - [ ] Treat Caps Lock as a toggle with its own sync, not a key.
 - [ ] Deliver correct key state at reset and let the ROM decide booting
       (section 3); do not special-case SHIFT/CTRL-Break in the front-end.
+- [ ] Put every application chord on a modifier the Beeb lacks, in one table
+      with the invariant asserted: no bare key, nothing on SHIFT or CTRL alone
+      (R12).
+- [ ] Keep a sourced table of the chords each host desktop reserves; test the
+      shortcut table against it and against the mapping files; report what each
+      desktop takes from the machine, at test time and once at start-up (R13).
+- [ ] Inhibit the desktop's shortcuts while the display has focus where the
+      platform allows, suspended while Alt or Meta is down (R14).
 
 
 ## 6. Testing

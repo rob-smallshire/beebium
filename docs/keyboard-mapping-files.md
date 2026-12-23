@@ -325,8 +325,10 @@ once on F11, is Meta+F or Ctrl+Alt+F (#373).
 
 Shift Lock is on F13 on macOS and on Alt+F11 on Linux and Windows (3.5),
 whose keyboards mostly have no F13; Alt+F11 is beside Break and is not a
-desktop binding under labwc, KDE or GNOME. One entry per platform, so each
-keyboard view shows Shift Lock once.
+desktop binding under labwc, KDE or GNOME, though Xfce's window manager takes
+it for its own full screen by default, which the Linux client reports at
+start-up (#376). One entry per platform, so each keyboard view shows Shift
+Lock once.
 
 Logical carries an `action` label (3.3) on the BBC keys that have no host
 namesake - f0, Break, Copy, Shift Lock and Delete - so a client's keyboard view
