@@ -26,6 +26,7 @@ class QCheckBox;
 class QFrame;
 class QListWidget;
 class QTreeWidget;
+class QTreeWidgetItem;
 class QVBoxLayout;
 
 namespace beebium::linux_client {
@@ -54,12 +55,18 @@ public:
     // keys it does not have.
     void set_key_table(BbcKeyTable table);
     QCheckBox* key_switch(const QString& key) const;
+    // Whether a click on a labelled key taps it: only while the machine is
+    // live (#288).
+    void set_keys_live(bool live);
+    bool keys_live() const { return keys_live_; }
     // Read the user's files again.
     void rescan();
 
     const std::vector<MappingChoice>& choices() const { return choices_; }
     QListWidget* chooser() const { return list_; }
     QTreeWidget* reference() const { return reference_; }
+    // The labelled keys shown, one per row of reference().
+    const std::vector<ReferenceRow>& reference_rows() const { return rows_; }
     QCheckBox* caps_lock_sync() const { return caps_; }
 
 Q_SIGNALS:
@@ -67,6 +74,10 @@ Q_SIGNALS:
     void mapping_chosen(beebium::linux_client::MappingChoice choice);
     void caps_lock_sync_toggled(bool on);
     void key_switch_toggled(const QString& key, bool off);
+    // A labelled key was clicked while live, with the host modifiers held at
+    // the click: the window taps its BBC key (#288).
+    void reference_key_clicked(beebium::linux_client::ReferenceRow row,
+                               Qt::KeyboardModifiers modifiers);
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -80,6 +91,10 @@ private:
     // The height of a view's first `rows` rows, or of all of them.
     static int rows_height(const QAbstractItemView* view, int rows);
     static int rows_height(const QAbstractItemView* view);
+    // A press on the labelled keys' viewport: the row under it, if any, is
+    // tapped and shown pressed for a moment.
+    void reference_pressed(QPoint at, Qt::KeyboardModifiers modifiers);
+    void show_pressed(QTreeWidgetItem* item, bool pressed);
 
     QString user_dirpath_;
     std::vector<MappingChoice> choices_;
@@ -88,7 +103,11 @@ private:
     QWidget* views_;
     QListWidget* list_;
     QFrame* divider_;
-    QTreeWidget* reference_;
+    QTreeWidget* reference_ = nullptr;
+    std::vector<ReferenceRow> rows_;
+    bool keys_live_ = false;
+    // The row shown pressed, if any: forgotten when the rows are rebuilt.
+    QTreeWidgetItem* pressed_ = nullptr;
     QCheckBox* caps_;
     QWidget* switches_;
     QVBoxLayout* switches_layout_;

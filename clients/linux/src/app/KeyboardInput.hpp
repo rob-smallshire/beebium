@@ -94,6 +94,18 @@ public:
     bool press_named_key(std::string_view source, std::string_view name);
     void release_named_key(std::string_view source, std::string_view name);
 
+    // A BBC key tapped by a click on its row of the labelled keys (#288),
+    // through the one held-key set (R10) as the mapped host key would be:
+    // with the SHIFT and CTRL its entry holds, and the host Shift and Ctrl
+    // held at the click as the machine's. A modifier the keyboard path
+    // already holds down on the machine stays down across the tap and is
+    // not released by it; only what the click asserted comes up. Break goes
+    // down and up as Break, the hold not applying. False when detached or
+    // the catalogue has no such key.
+    bool press_clicked_key(std::string_view name, bool bbc_shift, bool bbc_ctrl,
+                           HostModifiers held);
+    void release_clicked_key(std::string_view name);
+
     // Whether a key would go to the machine rather than to the application,
     // for deciding shortcut overrides. Not while detached, and not with Alt
     // or Meta held unless the mapping binds this key with one of them, Alt being the host's menu key here

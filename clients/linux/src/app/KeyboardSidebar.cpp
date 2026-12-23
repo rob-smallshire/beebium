@@ -18,7 +18,9 @@
 #include <QHeaderView>
 #include <QPalette>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -32,6 +34,8 @@ constexpr int CHOICE_ROLE = Qt::UserRole;
 constexpr int DIVIDER_HEIGHT = 9;
 // The rows of mappings kept when space is short, the keys' list then giving way.
 constexpr int LEAST_MAPPING_ROWS = 2;
+// How long a clicked labelled key shows pressed.
+constexpr int PRESSED_MS = 150;
 
 }  // namespace
 
@@ -84,6 +88,9 @@ KeyboardSidebar::KeyboardSidebar(QString user_dirpath, QWidget* parent)
     reference_->setSelectionMode(QAbstractItemView::NoSelection);
     reference_->header()->setStretchLastSection(true);
     reference_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // A click on a row taps its key (#288); the tree refuses the focus, so
+    // the keys stay the display's.
+    reference_->viewport()->installEventFilter(this);
 
     // The keys the mapping lets the user switch off, one box each.
     switches_ = new QWidget(this);
@@ -148,6 +155,43 @@ void KeyboardSidebar::set_key_switches(const std::vector<std::pair<std::string, 
         key_boxes_.emplace_back(key, box);
     }
     switches_->setVisible(!keys.empty());
+}
+
+void KeyboardSidebar::set_keys_live(bool live) {
+    keys_live_ = live;
+}
+
+void KeyboardSidebar::reference_pressed(QPoint at, Qt::KeyboardModifiers modifiers) {
+    QTreeWidgetItem* item = reference_->itemAt(at);
+    const int index = item ? reference_->indexOfTopLevelItem(item) : -1;
+    if (!keys_live_ || index < 0 || static_cast<std::size_t>(index) >= rows_.size()) {
+        return;
+    }
+    show_pressed(item, true);
+    QTimer::singleShot(PRESSED_MS, reference_, [this, item] {
+        if (pressed_ == item) {
+            show_pressed(item, false);
+        }
+    });
+    Q_EMIT reference_key_clicked(rows_[static_cast<std::size_t>(index)], modifiers);
+}
+
+void KeyboardSidebar::show_pressed(QTreeWidgetItem* item, bool pressed) {
+    if (pressed && pressed_ && pressed_ != item) {
+        show_pressed(pressed_, false);
+    }
+    const QPalette& palette = reference_->palette();
+    for (int column = 0; column < reference_->columnCount(); ++column) {
+        if (pressed) {
+            item->setBackground(column, palette.brush(QPalette::Active, QPalette::Highlight));
+            item->setForeground(column,
+                                palette.brush(QPalette::Active, QPalette::HighlightedText));
+        } else {
+            item->setData(column, Qt::BackgroundRole, QVariant());
+            item->setData(column, Qt::ForegroundRole, QVariant());
+        }
+    }
+    pressed_ = pressed ? item : nullptr;
 }
 
 QCheckBox* KeyboardSidebar::key_switch(const QString& key) const {
@@ -229,6 +273,15 @@ bool KeyboardSidebar::eventFilter(QObject* watched, QEvent* event) {
     if (watched == views_ && event->type() == QEvent::Resize) {
         apportion();
     }
+    // A double click's second press arrives as the double click: a tap too.
+    if (reference_ && watched == reference_->viewport() &&
+        (event->type() == QEvent::MouseButtonPress ||
+         event->type() == QEvent::MouseButtonDblClick)) {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::LeftButton) {
+            reference_pressed(mouse->position().toPoint(), mouse->modifiers());
+        }
+    }
     return QWidget::eventFilter(watched, event);
 }
 
@@ -258,20 +311,21 @@ void KeyboardSidebar::apportion() {
 }
 
 void KeyboardSidebar::show_reference() {
+    pressed_ = nullptr;
     reference_->clear();
-    std::vector<ReferenceRow> rows;
+    rows_.clear();
     for (const MappingChoice& choice : choices_) {
         if (choice.id == active_id_ && choice.mapping) {
-            rows = mapping_reference(*choice.mapping, key_table_);
+            rows_ = mapping_reference(*choice.mapping, key_table_);
         }
     }
-    for (const ReferenceRow& row : rows) {
+    for (const ReferenceRow& row : rows_) {
         new QTreeWidgetItem(reference_, {row.host_key, row.action});
     }
     reference_->resizeColumnToContents(0);
     // Only a mapping that labels its keys has a table to show.
-    divider_->setVisible(!rows.empty());
-    reference_->setVisible(!rows.empty());
+    divider_->setVisible(!rows_.empty());
+    reference_->setVisible(!rows_.empty());
 }
 
 }  // namespace beebium::linux_client

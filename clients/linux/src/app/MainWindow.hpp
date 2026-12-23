@@ -183,6 +183,9 @@ private:
     IndicatorStrip* indicator_strip_ = nullptr;
     // An LED's related key, tapped (10).
     void tap_named_key(const QString& name);
+    // A labelled key clicked in the Keyboard mode, tapped with the host
+    // Shift and Ctrl held at the click (#288).
+    void tap_clicked_key(const ReferenceRow& row, Qt::KeyboardModifiers modifiers);
     // Edit > Paste (7.5).
     void paste();
     // The machine's name as the title, with room for the unsaved marker.

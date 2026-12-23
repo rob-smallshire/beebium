@@ -202,7 +202,8 @@ std::vector<ReferenceRow> mapping_reference(const MappingFile& mapping, const Bb
         if (host.isEmpty()) {
             continue;
         }
-        rows.push_back({host, QString::fromStdString(*entry.action)});
+        rows.push_back({host, QString::fromStdString(*entry.action), entry.bbc_key, entry.bbc_shift,
+                        entry.bbc_ctrl});
     }
     return rows;
 }

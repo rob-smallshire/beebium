@@ -1580,6 +1580,9 @@ public:
     std::atomic<bool> typed_at_once{false};
     std::mutex keys_mutex;
     std::vector<std::uint32_t> keys_down;  // KeyDown key numbers, in order (keys_mutex)
+    // Every key and Break event, in order: "down 0x01", "up 0x01", "break
+    // down", "break up" (keys_mutex).
+    std::vector<std::string> key_log;
 
     void push_typing(std::optional<beebium::TypingStatus> status) {
         {
@@ -1624,6 +1627,7 @@ public:
         {
             std::lock_guard lock(keys_mutex);
             keys_down.push_back(request->ik_number());
+            key_log.push_back(key_entry("down", request->ik_number()));
         }
         if (request->ik_number() == 0x40) {
             ++caps_taps;
@@ -1632,9 +1636,31 @@ public:
         return grpc::Status::OK;
     }
 
-    grpc::Status KeyUp(grpc::ServerContext*, const beebium::KeyRequest*,
+    grpc::Status KeyUp(grpc::ServerContext*, const beebium::KeyRequest* request,
                        beebium::KeyResponse*) override {
+        std::lock_guard lock(keys_mutex);
+        key_log.push_back(key_entry("up", request->ik_number()));
         return grpc::Status::OK;
+    }
+
+    grpc::Status BreakDown(grpc::ServerContext*, const beebium::BreakDownRequest*,
+                           beebium::BreakDownResponse*) override {
+        std::lock_guard lock(keys_mutex);
+        key_log.emplace_back("break down");
+        return grpc::Status::OK;
+    }
+
+    grpc::Status BreakUp(grpc::ServerContext*, const beebium::BreakUpRequest*,
+                         beebium::BreakUpResponse*) override {
+        std::lock_guard lock(keys_mutex);
+        key_log.emplace_back("break up");
+        return grpc::Status::OK;
+    }
+
+    static std::string key_entry(const char* action, std::uint32_t ik) {
+        char text[16];
+        std::snprintf(text, sizeof text, "%s 0x%02x", action, static_cast<unsigned>(ik));
+        return text;
     }
 
     grpc::Status TypeQuickly(grpc::ServerContext*, const beebium::TypeQuicklyRequest* request,

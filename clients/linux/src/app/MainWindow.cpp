@@ -179,6 +179,18 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
             [this](const QString& key, bool off) {
                 display_->keyboard().set_key_switched_off(key.toStdString(), off);
             });
+    // A click on a labelled key taps it (#288), only while live: nothing to
+    // type into otherwise.
+    connect(keyboard_mode, &KeyboardSidebar::reference_key_clicked, this,
+            &MainWindow::tap_clicked_key);
+    connect(session_, &MachineSession::connected_to_server, keyboard_mode,
+            [keyboard_mode] { keyboard_mode->set_keys_live(true); });
+    connect(recovery_, &ConnectionRecovery::verdict_changed, keyboard_mode,
+            [keyboard_mode](ConnectionVerdict verdict) {
+                if (!is_live(verdict)) {
+                    keyboard_mode->set_keys_live(false);
+                }
+            });
     sidebar_->add_mode(SidebarMode::keyboard, keyboard_mode);
     sidebar_->add_mode(SidebarMode::processor,
                        new ProcessorSidebar(session_->speed(), sidebar_));
@@ -1144,6 +1156,30 @@ void MainWindow::tap_named_key(const QString& name) {
     // a focus loss meanwhile has released it already (R10).
     QTimer::singleShot(TAP_HOLD_MS, this, [this, key] {
         display_->keyboard().release_named_key("led", key);
+    });
+}
+
+void MainWindow::tap_clicked_key(const ReferenceRow& row, Qt::KeyboardModifiers modifiers) {
+    KeyboardInput& keyboard = display_->keyboard();
+    // As an LED's key: Caps Lock follows the host's while synchronised.
+    if (row.bbc_key == "Caps Lock" && keyboard.caps_lock_sync_enabled()) {
+        QApplication::beep();
+        return;
+    }
+    HostModifiers held = 0;
+    if (modifiers & Qt::ShiftModifier) {
+        held |= MODIFIER_SHIFT;
+    }
+    if (modifiers & Qt::ControlModifier) {
+        held |= MODIFIER_CONTROL;
+    }
+    if (!keyboard.press_clicked_key(row.bbc_key, row.bbc_shift, row.bbc_ctrl, held)) {
+        return;
+    }
+    // Held long enough for the MOS's keyboard scan, as an LED's key is; a
+    // focus loss meanwhile has released it already (R10).
+    QTimer::singleShot(TAP_HOLD_MS, this, [this, key = row.bbc_key] {
+        display_->keyboard().release_clicked_key(key);
     });
 }
 

@@ -393,6 +393,70 @@ bool KeyboardInput::key_release(const QKeyEvent& event) {
     return !events.empty();
 }
 
+namespace {
+
+// The keys of the held-key set a click's tap holds (#288): the key, and the
+// host Shift and Ctrl held at the click, each its own for each key tapped,
+// so taps that overlap release only their own.
+HeldKeys::KeyId clicked_id(std::string_view part, std::string_view name) {
+    return "reference" + std::string(part) + ":" + std::string(name);
+}
+
+void append(std::vector<WireEvent>& to, const std::vector<WireEvent>& events) {
+    to.insert(to.end(), events.begin(), events.end());
+}
+
+}  // namespace
+
+bool KeyboardInput::press_clicked_key(std::string_view name, bool bbc_shift, bool bbc_ctrl,
+                                      HostModifiers held) {
+    if (!send_) {
+        return false;
+    }
+    ResolvedKey key;
+    if (name == "Break") {
+        key.role = KeyRole::break_key;
+    } else {
+        const auto ik = table_.ik_by_name(name);
+        if (!ik) {
+            return false;
+        }
+        key.ik_number = *ik;
+        key.role = name == "Shift"  ? KeyRole::shift
+                   : name == "Ctrl" ? KeyRole::ctrl
+                                    : KeyRole::matrix;
+    }
+    key.bbc_shift = bbc_shift;
+    key.bbc_ctrl = bbc_ctrl;
+    // The click's Shift and Ctrl are held as the user's own modifiers, so
+    // the set's reconciliation sends one only if none of its keys already
+    // has it down, and takes it up only when none does.
+    std::vector<WireEvent> events;
+    ResolvedKey modifier;
+    if (held & MODIFIER_SHIFT) {
+        modifier.role = KeyRole::shift;
+        append(events, held_.press(clicked_id("-shift", name), modifier));
+    }
+    if (held & MODIFIER_CONTROL) {
+        modifier.role = KeyRole::ctrl;
+        append(events, held_.press(clicked_id("-ctrl", name), modifier));
+    }
+    append(events, held_.press(clicked_id("", name), key));
+    if (!events.empty()) {
+        send_(events);
+    }
+    return true;
+}
+
+void KeyboardInput::release_clicked_key(std::string_view name) {
+    std::vector<WireEvent> events = held_.release(clicked_id("", name));
+    append(events, held_.release(clicked_id("-shift", name)));
+    append(events, held_.release(clicked_id("-ctrl", name)));
+    if (send_ && !events.empty()) {
+        send_(events);
+    }
+}
+
 void KeyboardInput::press_break() {
     if (!send_) {
         return;

@@ -19,6 +19,7 @@
 #include <QString>
 
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace beebium::linux_client {
@@ -81,10 +82,14 @@ QString host_key_label(const MappingEntry& entry);
 // The rows of a mapping's reference table (#234): every entry carrying an
 // action label, built-ins included, as host key and action, in file order;
 // none for a key the connected machine does not have (keyboard mapping
-// files 3.6).
+// files 3.6). Each row carries the BBC key its entry gives, with the SHIFT
+// and CTRL the entry holds, for a click on the row to tap (#288).
 struct ReferenceRow {
     QString host_key;
     QString action;
+    std::string bbc_key;
+    bool bbc_shift = false;
+    bool bbc_ctrl = false;
 };
 std::vector<ReferenceRow> mapping_reference(const MappingFile& mapping,
                                            const BbcKeyTable& table = BbcKeyTable());
