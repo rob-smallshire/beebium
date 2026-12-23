@@ -184,6 +184,9 @@ private:
     void release_machine_keys();
     // Break's host key has been held for the hold: the machine's now.
     void fire_break();
+    // Say on stderr which of the mapping's chords the desktop takes (#376).
+    void report_desktop_chords() const;
+
     MappingFile mapping_;
     BbcKeyTable table_;
     Sender send_;

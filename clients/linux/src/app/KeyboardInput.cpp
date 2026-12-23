@@ -12,6 +12,7 @@
 
 #include "app/KeyboardInput.hpp"
 
+#include "app/HostDesktop.hpp"
 #include "app/HostKeyboards.hpp"
 
 #include "keyboard/EvdevCodes.hpp"
@@ -23,6 +24,8 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <set>
+#include <string>
 #include <utility>
 
 namespace beebium::linux_client {
@@ -123,6 +126,7 @@ void KeyboardInput::set_mapping(MappingFile mapping) {
     switches_.clear();
     // Switching synchronisation on is a sync point (7.3).
     sync_caps_lock();
+    report_desktop_chords();
 }
 
 std::vector<std::pair<std::string, bool>> KeyboardInput::switchable_keys() const {
@@ -190,6 +194,24 @@ void KeyboardInput::attach(BbcKeyTable table, Sender send) {
     send_ = std::move(send);
     // Connecting is a sync point (7.3).
     sync_caps_lock();
+    report_desktop_chords();
+}
+
+void KeyboardInput::report_desktop_chords() const {
+    // The chords of the mapping the desktop takes before this client sees
+    // them, on stderr, once a process for each mapping (#376): resolved
+    // against the machine's catalogue, so only once one is attached.
+    if (table_.empty()) {
+        return;
+    }
+    static std::set<std::string> reported;
+    if (!reported.insert(mapping_.id).second) {
+        return;
+    }
+    for (const std::string& line :
+         desktop_chord_report(mapping_, table_, desktop_family(), display_server())) {
+        std::fprintf(stderr, "%s\n", line.c_str());
+    }
 }
 
 void KeyboardInput::detach() {
