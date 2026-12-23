@@ -253,12 +253,16 @@ HostModifiers alt_or_meta_of(const QKeyEvent& event) {
     return held;
 }
 
-// A modifier key pressed with Alt held: the host's, never the machine's.
-// Alt is the screen text selection's modifier and every Alt chord is the
-// window's, so a SHIFT or CTRL pressed under it would only be left down on
-// the machine.
-bool modifier_under_alt(HostModifiers modifier, HostModifiers held, const QKeyEvent& event) {
-    return modifier != 0 && ((held | alt_or_meta_of(event)) & MODIFIER_ALT);
+// A modifier key going down with Alt or Meta already held: part of a host
+// chord, never the machine's (frontend-modifier-keys.md R11). Meta is the
+// desktop's shortcut modifier, Alt the screen text selection's, and every
+// chord on either is the window's or the desktop's, so a SHIFT or CTRL
+// pressed under one would only be left down on the machine when the chord
+// takes the input elsewhere. A modifier already down when Alt or Meta
+// arrives is not affected.
+bool modifier_under_host_chord(HostModifiers modifier, HostModifiers held,
+                               const QKeyEvent& event) {
+    return modifier != 0 && ((held | alt_or_meta_of(event)) & NOT_THE_MACHINES);
 }
 
 }  // namespace
@@ -278,7 +282,7 @@ bool KeyboardInput::takes(const QKeyEvent& event) const {
     }
     const auto host_key = host_key_from_event(event, held_modifiers());
     if (!host_key ||
-        modifier_under_alt(modifier_for_code(host_key->code), held_modifiers(), event)) {
+        modifier_under_host_chord(modifier_for_code(host_key->code), held_modifiers(), event)) {
         return false;
     }
     if (host_key->code == "CapsLock" && caps_lock_sync_enabled()) {
@@ -323,9 +327,10 @@ bool KeyboardInput::key_press(const QKeyEvent& event) {
     if (!send_ || window_chord(event)) {
         return false;
     }
-    if (modifier_under_alt(modifier, held_modifiers(), event)) {
-        // Not the machine's yet: Alt is the selection's modifier. Kept for
-        // a key the machine takes while it is down.
+    if (modifier_under_host_chord(modifier, held_modifiers(), event)) {
+        // Not the machine's yet: part of a host chord. Kept for a key the
+        // machine takes while it is down, one the mapping binds with Alt or
+        // Meta.
         if (const auto resolved = resolve_key(mapping_, table_, *host_key, switches_);
             resolved && resolved->role != KeyRole::switched_off) {
             withheld_modifiers_[key_id(event)] = *resolved;
@@ -363,8 +368,8 @@ bool KeyboardInput::key_press(const QKeyEvent& event) {
     if (user_pressed_) {
         user_pressed_();
     }
-    // A modifier held back under Alt goes down first: the key it came
-    // with is the machine's, and so is the chord.
+    // A modifier held back under Alt or Meta goes down first: the key it
+    // came with is the machine's, and so is the chord.
     for (const auto& [id, withheld] : std::exchange(withheld_modifiers_, {})) {
         send_(held_.press(id, withheld));
     }

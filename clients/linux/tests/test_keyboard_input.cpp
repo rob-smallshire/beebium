@@ -270,6 +270,52 @@ TEST_CASE("With Alt held, Shift and Ctrl are the host's and never reach the mach
     CHECK_FALSE(wire.events.empty());
 }
 
+TEST_CASE("With Meta held, a Shift or Ctrl going down is the host chord's and never the machine's",
+          "[keyboard][qt][issue379]") {
+    // frontend-modifier-keys.md R11: Meta is the host's shortcut modifier,
+    // and a Shift or Ctrl fresh down under it is part of a host chord.
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.key_press(press(Qt::Key_Meta, XKB_LEFT_META, {}, Qt::MetaModifier));
+    const QKeyEvent shift =
+        press(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::MetaModifier | Qt::ShiftModifier);
+    CHECK_FALSE(input.takes(shift));
+    CHECK_FALSE(input.key_press(shift));
+    CHECK_FALSE(input.key_press(
+        press(Qt::Key_Control, XKB_LEFT_CONTROL, {}, Qt::MetaModifier | Qt::ControlModifier)));
+    CHECK(input.held_modifiers() == (MODIFIER_META | MODIFIER_SHIFT | MODIFIER_CONTROL));
+    // The chord's key is the window's, and nothing yields to it.
+    const QKeyEvent h = press(Qt::Key_H, XKB_H, QStringLiteral("H"),
+                              Qt::MetaModifier | Qt::ShiftModifier | Qt::ControlModifier);
+    CHECK_FALSE(input.key_press(h));
+    input.yield_to_window();
+    // Their key-ups send nothing either (R8).
+    CHECK_FALSE(input.key_release(release(Qt::Key_Control, XKB_LEFT_CONTROL, {}, Qt::MetaModifier)));
+    CHECK_FALSE(input.key_release(release(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::MetaModifier)));
+    CHECK(wire.events.empty());
+    CHECK(input.held_keys().empty());
+    input.key_release(release(Qt::Key_Meta, XKB_LEFT_META));
+    // Meta up, Shift is the machine's again.
+    CHECK(input.key_press(press(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, Qt::ShiftModifier)));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::key_down, 0}});
+}
+
+TEST_CASE("A Ctrl already down when Meta arrives keeps its state and gets its own up",
+          "[keyboard][qt][issue379]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    CHECK(input.key_press(press(Qt::Key_Control, XKB_LEFT_CONTROL)));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::key_down, 1}});
+    wire.events.clear();
+    input.key_press(press(Qt::Key_Meta, XKB_LEFT_META, {}, Qt::ControlModifier));
+    input.key_release(release(Qt::Key_Meta, XKB_LEFT_META, {}, Qt::ControlModifier));
+    CHECK(wire.events.empty());
+    CHECK(input.key_release(release(Qt::Key_Control, XKB_LEFT_CONTROL)));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::key_up, 1}});
+}
+
 TEST_CASE("Shift+F12 is Shift+Break and Ctrl+F12 Ctrl+Break, and Pause as F12",
           "[keyboard][qt][break]") {
     // The machine must have SHIFT down when Break comes, or a disc does not

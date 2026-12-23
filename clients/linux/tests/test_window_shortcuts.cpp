@@ -38,6 +38,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <string>
 
 using namespace beebium::linux_client;
 using namespace beebium::linux_client::testing;
@@ -84,6 +85,10 @@ struct LiveWindow {
     std::vector<std::uint32_t> keys_down() {
         std::lock_guard lock(server.keyboard.keys_mutex);
         return server.keyboard.keys_down;
+    }
+    std::vector<std::string> key_log() {
+        std::lock_guard lock(server.keyboard.keys_mutex);
+        return server.keyboard.key_log;
     }
 };
 
@@ -225,19 +230,51 @@ TEST_CASE("With the keys in the display, both forms fire and nothing reaches the
     press_chord(handle, CTRL_ALT, Qt::Key_H, XKB_H, QStringLiteral("h"));
     CHECK(home == 2);
 
-    // Give any stray key time to arrive: none of H or / did. CTRL, and the
-    // SHIFT pressed after Meta, which reached the machine on their way down
-    // and came up before the chord fired, are all there is beside the first H.
+    // Give any stray key time to arrive: none of H or / did. CTRL, which
+    // reached the machine on its way down, before the Alt, is all there is
+    // beside the first H; the SHIFT pressed after Meta never did (#379).
     press_chord(handle, Chord{}, Qt::Key_H, XKB_H, QStringLiteral("h"));
     REQUIRE(wait_until([&] {
         const auto keys = live.keys_down();
         return std::count(keys.begin(), keys.end(), 0x54u) == 2;
     }));
     for (const std::uint32_t ik : live.keys_down()) {
-        CHECK((ik == 0x54 || ik == 0x01 || ik == 0x00));
+        CHECK((ik == 0x54 || ik == 0x01));
     }
     const auto keys = live.keys_down();
     CHECK(std::count(keys.begin(), keys.end(), 0x68u) == 0);
+}
+
+TEST_CASE("Ctrl on the way to a Ctrl+Alt chord reaches the machine and comes up as it fires; "
+          "Shift on the way to a Meta+Shift chord never does",
+          "[shortcuts][window][issue379]") {
+    LiveWindow live;
+    live.window.activateWindow();
+    live.window.display().setFocus();
+    REQUIRE(wait_until([&] { return live.window.isActiveWindow(); }));
+    REQUIRE(live.window.display().hasFocus());
+    QWindow* handle = live.window.windowHandle();
+    REQUIRE(handle);
+    QAction* status_bar = live.action(QStringLiteral("Show Status Bar"));
+    REQUIRE(status_bar);
+    const bool shown = status_bar->isChecked();
+
+    // CTRL goes down before the Alt makes the chord the window's: it is the
+    // machine's, and comes up when the chord fires, not left held (R11).
+    press_chord(handle, CTRL_ALT, Qt::Key_Slash, XKB_SLASH, QStringLiteral("/"));
+    CHECK(status_bar->isChecked() == !shown);
+    REQUIRE(wait_until([&] { return live.key_log().size() >= 2; }));
+    int home = 0;
+    QObject::connect(&live.window, &MainWindow::home_requested, [&] { ++home; });
+    live.window.display().setFocus();
+    press_chord(handle, META_SHIFT, Qt::Key_H, XKB_H, QStringLiteral("H"));
+    CHECK(home == 1);
+    // Give any stray key time to arrive, then only the H typed after.
+    live.window.display().setFocus();
+    press_chord(handle, Chord{}, Qt::Key_H, XKB_H, QStringLiteral("h"));
+    REQUIRE(wait_until([&] { return live.key_log().size() >= 4; }));
+    CHECK(live.key_log() ==
+          std::vector<std::string>{"down 0x01", "up 0x01", "down 0x54", "up 0x54"});
 }
 
 // #264: once a switch has changed the mapping, the chord that made it must
@@ -471,13 +508,9 @@ TEST_CASE("Alt+C or Meta+C, Alt+Meta+C, and Alt+Shift+C or Meta+Shift+C copy fro
     CHECK(column_copies == 1);
 
     // Give any stray key time to arrive: only the H typed after is there,
-    // no C, and no SHIFT but the one pressed after Meta, which reached the
-    // machine on its way down and came up before the chord fired.
+    // no C and no SHIFT, under Alt or under Meta (#379).
     live.window.display().setFocus();
     press_chord(handle, Chord{}, Qt::Key_H, XKB_H, QStringLiteral("h"));
-    REQUIRE(wait_until([&] {
-        const auto keys = live.keys_down();
-        return std::count(keys.begin(), keys.end(), 0x54u) == 1;
-    }));
-    CHECK(live.keys_down() == std::vector<std::uint32_t>{0x00, 0x54});
+    REQUIRE(wait_until([&] { return !live.keys_down().empty(); }));
+    CHECK(live.keys_down() == std::vector<std::uint32_t>{0x54});
 }

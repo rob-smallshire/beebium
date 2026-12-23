@@ -109,9 +109,8 @@ public:
     // Whether a key would go to the machine rather than to the application,
     // for deciding shortcut overrides. Not while detached, and not with Alt
     // or Meta held unless the mapping binds this key with one of them, Alt being the host's menu key here
-    // (frontend-modifier-keys.md R5). A modifier key pressed with Alt held
-    // is never the machine's: Alt is the selection modifier, and its chords
-    // are the window's.
+    // (frontend-modifier-keys.md R5). A modifier key pressed with Alt or
+    // Meta held is never the machine's: it is part of a host chord (R11).
     bool takes(const QKeyEvent& event) const;
     // A key other than a modifier, pressed with Alt or Meta, that the mapping
     // does not bind with either: the window's. The BBC Micro has neither
@@ -207,9 +206,9 @@ private:
     // Host modifier keys down, by physical identity, whether or not the
     // mapping sends them to the machine.
     std::map<std::string, HostModifiers> host_modifiers_down_;
-    // The machine's SHIFT or CTRL for a modifier key pressed with Alt held,
-    // held back until a key the machine takes comes with it, and dropped if
-    // none does.
+    // The machine's SHIFT or CTRL for a modifier key pressed with Alt or
+    // Meta held, held back until a key the machine takes comes with it, and
+    // dropped if none does.
     std::map<std::string, ResolvedKey> withheld_modifiers_;
     HostCapsLock host_caps_lock_;
     std::chrono::milliseconds break_hold_{0};
