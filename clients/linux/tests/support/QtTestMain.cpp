@@ -37,6 +37,11 @@ int main(int argc, char* argv[]) {
     if (home.isValid()) {
         qputenv("HOME", home.path().toLocal8Bit());
     }
+    // The client's own per-user tree and cache are found from these, ahead
+    // of HOME, so none of the user's own may reach a test.
+    qunsetenv("XDG_CONFIG_HOME");
+    qunsetenv("XDG_CACHE_HOME");
+    qunsetenv("BEEBIUM_USER_DIRPATH");
     QStandardPaths::setTestModeEnabled(true);
     // No sound from tests, wherever they run, unless asked for by hand.
     if (qEnvironmentVariableIsEmpty("BEEBIUM_AUDIO_OUTPUT")) {
