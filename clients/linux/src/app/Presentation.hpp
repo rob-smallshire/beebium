@@ -20,7 +20,7 @@ namespace beebium::linux_client {
 // How a machine window presents itself (client specification 6.4).
 enum class Presentation {
     windowed,     // menus, status bar, the window manager's frame
-    full_screen,  // the desktop's full screen, menus and status bar kept (F11)
+    full_screen,  // the desktop's full screen, menus and status bar kept
     immersive,    // the picture alone, filling the screen (View > Enter
                   // Immersive Mode, as on macOS)
 };
@@ -34,7 +34,8 @@ struct Chrome {
 
 Chrome chrome_for(Presentation presentation);
 
-// F11: full screen on and off; from immersive, back to a window.
+// View > Full Screen: full screen on and off; from immersive, back to a
+// window.
 Presentation after_full_screen_key(Presentation current);
 
 // View > Enter/Exit Immersive Mode: into immersive, and out of it to a

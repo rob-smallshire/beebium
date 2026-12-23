@@ -251,7 +251,7 @@ bool KeyboardInput::window_chord(const QKeyEvent& event) const {
 }
 
 bool KeyboardInput::takes(const QKeyEvent& event) const {
-    if (!send_ || event.key() == Qt::Key_F11 || window_chord(event)) {
+    if (!send_ || window_chord(event)) {
         return false;
     }
     const auto host_key = host_key_from_event(event, held_modifiers());

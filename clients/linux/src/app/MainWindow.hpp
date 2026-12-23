@@ -107,8 +107,8 @@ public:
     // left running without asking (4.5).
     void set_quitting(bool quitting) { quitting_ = quitting; }
 
-    // Windowed, full screen or immersive (6.4), as the View menu, F11 and
-    // the exit bar choose it.
+    // Windowed, full screen or immersive (6.4), as the View menu, its
+    // shortcuts and the exit bar choose it.
     void set_presentation(Presentation presentation);
     // Go immersive the first time the machine is live (--immersive): a
     // machine shown edge to edge from the start, as on a kiosk.

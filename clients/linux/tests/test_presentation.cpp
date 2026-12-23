@@ -55,7 +55,7 @@ TEST_CASE("Only a change out of full screen is the desktop leaving it", "[presen
     CHECK_FALSE(left_full_screen(Qt::WindowFullScreen, Qt::WindowFullScreen | Qt::WindowActive));
 }
 
-TEST_CASE("F11 toggles full screen and leaves immersive", "[presentation]") {
+TEST_CASE("The Full Screen command toggles full screen and leaves immersive", "[presentation]") {
     CHECK(after_full_screen_key(Presentation::windowed) == Presentation::full_screen);
     CHECK(after_full_screen_key(Presentation::full_screen) == Presentation::windowed);
     CHECK(after_full_screen_key(Presentation::immersive) == Presentation::windowed);

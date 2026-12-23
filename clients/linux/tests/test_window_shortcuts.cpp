@@ -55,6 +55,7 @@ constexpr quint32 XKB_K = 37 + 8;
 constexpr quint32 XKB_E = 18 + 8;
 constexpr quint32 XKB_C = 46 + 8;
 constexpr quint32 XKB_F11 = 87 + 8;
+constexpr quint32 XKB_F = 33 + 8;
 
 struct LiveWindow {
     FakeServer server;
@@ -133,10 +134,14 @@ const Chord CTRL_ALT{{{Qt::Key_Control, XKB_LEFT_CONTROL}, {Qt::Key_Alt, XKB_LEF
 const Chord META{{{Qt::Key_Meta, XKB_LEFT_META}}, Qt::MetaModifier};
 const Chord META_SHIFT{{{Qt::Key_Meta, XKB_LEFT_META}, {Qt::Key_Shift, XKB_LEFT_SHIFT}},
                        Qt::MetaModifier | Qt::ShiftModifier};
+const Chord CTRL_ALT_SHIFT{{{Qt::Key_Control, XKB_LEFT_CONTROL},
+                            {Qt::Key_Alt, XKB_LEFT_ALT},
+                            {Qt::Key_Shift, XKB_LEFT_SHIFT}},
+                           Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier};
 
 }  // namespace
 
-TEST_CASE("Every machine-window shortcut carries Alt or Meta, F11 aside",
+TEST_CASE("Every machine-window shortcut carries Alt or Meta",
           "[shortcuts][window]") {
     LiveWindow live;
     int bound = 0;
@@ -144,10 +149,6 @@ TEST_CASE("Every machine-window shortcut carries Alt or Meta, F11 aside",
         for (const QKeySequence& sequence : action->shortcuts()) {
             INFO(action->text().toStdString() << ": " << sequence.toString().toStdString());
             const QKeyCombination combination = sequence[0];
-            if (combination.key() == Qt::Key_F11 &&
-                combination.keyboardModifiers() == Qt::NoModifier) {
-                continue;  // full screen, never the machine's
-            }
             CHECK((combination.keyboardModifiers() & (Qt::AltModifier | Qt::MetaModifier)));
             ++bound;
         }
@@ -181,8 +182,8 @@ TEST_CASE("Each machine-window action answers to a Meta form and a Ctrl+Alt form
         {QStringLiteral("Processor"), {QStringLiteral("Meta+7"), QStringLiteral("Ctrl+Alt+7")}},
         {QStringLiteral("Network"), {QStringLiteral("Meta+8"), QStringLiteral("Ctrl+Alt+8")}},
         {QStringLiteral("Enter Immersive Mode"),
-         {QStringLiteral("Meta+Shift+F"), QStringLiteral("Ctrl+Alt+F")}},
-        {QStringLiteral("Full Screen"), {QStringLiteral("F11")}},
+         {QStringLiteral("Meta+Shift+F"), QStringLiteral("Ctrl+Alt+Shift+F")}},
+        {QStringLiteral("Full Screen"), {QStringLiteral("Meta+F"), QStringLiteral("Ctrl+Alt+F")}},
         {QStringLiteral("Minimize"), {QStringLiteral("Meta+M"), QStringLiteral("Ctrl+Alt+M")}},
         {QStringLiteral("Show Beebium"),
          {QStringLiteral("Meta+Shift+H"), QStringLiteral("Ctrl+Alt+H")}},
@@ -309,6 +310,51 @@ TEST_CASE("Meta+K and Ctrl+Alt+K switch mappings back and forth and never type K
     }));
     const auto keys = live.keys_down();
     CHECK(std::count(keys.begin(), keys.end(), 0x46u) == 0);  // never a K
+}
+
+// #373: F11 is Logical's Copy, so it is the machine's; full screen and
+// immersive answer to F with Meta or Ctrl+Alt, immersive with Shift added.
+TEST_CASE("F11 reaches the machine as Copy; full screen and immersive are F chords",
+          "[shortcuts][window][issue373]") {
+    LiveWindow live;
+    live.window.activateWindow();
+    live.window.display().setFocus();
+    REQUIRE(wait_until([&] { return live.window.isActiveWindow(); }));
+    QWindow* handle = live.window.windowHandle();
+    REQUIRE(handle);
+    REQUIRE(live.window.display().keyboard().mapping().name == "Logical");
+
+    press_chord(handle, Chord{}, Qt::Key_F11, XKB_F11, QString());
+    REQUIRE(wait_until([&] {
+        const auto keys = live.keys_down();
+        return std::count(keys.begin(), keys.end(), 0x69u) == 1;
+    }));
+    CHECK(live.window.presentation() == Presentation::windowed);
+
+    press_chord(handle, META, Qt::Key_F, XKB_F, QStringLiteral("f"));
+    CHECK(live.window.presentation() == Presentation::full_screen);
+    press_chord(handle, META, Qt::Key_F, XKB_F, QStringLiteral("f"));
+    CHECK(live.window.presentation() == Presentation::windowed);
+    live.window.display().setFocus();
+    press_chord(handle, CTRL_ALT, Qt::Key_F, XKB_F, QStringLiteral("f"));
+    CHECK(live.window.presentation() == Presentation::full_screen);
+    live.window.display().setFocus();
+    press_chord(handle, CTRL_ALT, Qt::Key_F, XKB_F, QStringLiteral("f"));
+    CHECK(live.window.presentation() == Presentation::windowed);
+
+    press_chord(handle, META_SHIFT, Qt::Key_F, XKB_F, QStringLiteral("F"));
+    CHECK(live.window.presentation() == Presentation::immersive);
+    press_chord(handle, META_SHIFT, Qt::Key_F, XKB_F, QStringLiteral("F"));
+    CHECK(live.window.presentation() == Presentation::windowed);
+    live.window.display().setFocus();
+    press_chord(handle, CTRL_ALT_SHIFT, Qt::Key_F, XKB_F, QStringLiteral("F"));
+    CHECK(live.window.presentation() == Presentation::immersive);
+    press_chord(handle, CTRL_ALT_SHIFT, Qt::Key_F, XKB_F, QStringLiteral("F"));
+    CHECK(live.window.presentation() == Presentation::windowed);
+
+    // None of the F chords typed an F.
+    const auto keys = live.keys_down();
+    CHECK(std::count(keys.begin(), keys.end(), 0x43u) == 0);
 }
 
 namespace {

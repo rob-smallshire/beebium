@@ -83,7 +83,8 @@ TEST_CASE("Under the Logical mapping Ctrl shortcuts are the machine's, Ctrl+Tab 
     CHECK_FALSE(input.takes(key(QEvent::ShortcutOverride, Qt::Key_Tab, XKB_TAB, Qt::ControlModifier)));
     input.release_all();
 
-    CHECK_FALSE(input.takes(key(QEvent::ShortcutOverride, Qt::Key_F11, XKB_F11)));
+    // F11 is as any other key: Logical's Copy, so the machine's (#373).
+    CHECK(input.takes(key(QEvent::ShortcutOverride, Qt::Key_F11, XKB_F11)));
     input.key_press(key(QEvent::KeyPress, Qt::Key_Alt, XKB_LEFT_ALT, Qt::AltModifier));
     // Alt with a menu letter is the application's, and so is Alt+F12, Break
     // being plain F12 on Linux.

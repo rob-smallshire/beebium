@@ -12,7 +12,7 @@
 
 // A machine window's presentations against an in-process server (client
 // specification 6.4): immersive hides the chrome and fills the window with
-// the picture, F11 and the exit bar lead out, and losing the connection
+// the picture, Full Screen and the exit bar lead out, and losing the connection
 // ends it.
 
 #include "app/ConnectionRecovery.hpp"
@@ -132,7 +132,7 @@ TEST_CASE("Immersive hides the chrome and gives the picture the whole window",
     CHECK(live.immersive()->text().remove(QLatin1Char('&')) == QStringLiteral("Exit Immersive Mode"));
 }
 
-TEST_CASE("F11 leaves immersive for a window with its chrome back", "[immersive][window]") {
+TEST_CASE("Full Screen leaves immersive for a window with its chrome back", "[immersive][window]") {
     LiveWindow live;
     live.immersive()->trigger();
     REQUIRE(live.window.presentation() == Presentation::immersive);
@@ -178,7 +178,8 @@ TEST_CASE("Moving the mouse raises the exit bar only where the machine has no us
 
     // The keyboard reaches everything on the bar, either way.
     REQUIRE(live.full_screen());
-    CHECK(live.full_screen()->shortcut() == QKeySequence(Qt::Key_F11));
+    CHECK(live.full_screen()->shortcuts().contains(QKeySequence(QStringLiteral("Meta+F"))));
+    CHECK(live.full_screen()->shortcuts().contains(QKeySequence(QStringLiteral("Ctrl+Alt+F"))));
     for (const char* name : {"Show Sidebar", "Show Status Bar"}) {
         QAction* action = view_action(live.window, QLatin1String(name));
         REQUIRE(action);

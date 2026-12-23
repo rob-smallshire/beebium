@@ -523,8 +523,8 @@ void MainWindow::build_menus() {
     // Ctrl and Shift but no Alt or Meta, so every shortcut here carries one
     // of those and none is the machine's typing: each answers to a Meta form,
     // Meta playing the part of the macOS client's Command, and a Ctrl+Alt
-    // form, ordered for the session (Shortcuts.hpp). F11 is always the
-    // window's.
+    // form, ordered for the session (Shortcuts.hpp). No key is the window's
+    // alone: F11, Logical's Copy, goes to the machine as any other (#373).
     // File, Edit, View, Window and Help, as the macOS client's (13.2); the
     // application's own commands are the home window's (13.4).
     QMenu* file = menuBar()->addMenu(tr("&File"));
@@ -778,10 +778,10 @@ void MainWindow::build_menus() {
     }
     view->addSeparator();
     // Immersive as the macOS client has it, Meta+Shift+F for its
-    // Command-Shift-F.
+    // Command-Shift-F; Full Screen without the Shift, as Save As is to Save.
     immersive_action_ = view->addAction(tr("Enter &Immersive Mode"));
     set_session_shortcuts(immersive_action_, QKeySequence(QStringLiteral("Meta+Shift+F")),
-                          QKeySequence(QStringLiteral("Ctrl+Alt+F")));
+                          QKeySequence(QStringLiteral("Ctrl+Alt+Shift+F")));
     update_immersive_enabled();
     connect(session_, &MachineSession::connected_to_server, this,
             &MainWindow::update_immersive_enabled);
@@ -810,11 +810,12 @@ void MainWindow::build_menus() {
     }
     full_screen_action_ = view->addAction(tr("&Full Screen"));
     full_screen_action_->setCheckable(true);
-    full_screen_action_->setShortcut(QKeySequence(Qt::Key_F11));
+    set_session_shortcuts(full_screen_action_, QKeySequence(QStringLiteral("Meta+F")),
+                          QKeySequence(QStringLiteral("Ctrl+Alt+F")));
     connect(full_screen_action_, &QAction::triggered, this,
             [this] { set_presentation(after_full_screen_key(presentation_)); });
     // Window-wide, and on the window as well as in the menus: the menu bar
-    // is hidden while immersive, and F11 must still lead out (6.4).
+    // is hidden while immersive, and Full Screen must still lead out (6.4).
     window_actions.push_back(immersive_action_);
     window_actions.push_back(full_screen_action_);
     for (QAction* action : window_actions) {

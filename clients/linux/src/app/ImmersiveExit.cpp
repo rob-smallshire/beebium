@@ -22,7 +22,7 @@ namespace beebium::linux_client {
 ImmersiveExit::ImmersiveExit(QWidget* display) : QWidget(display), display_(display) {
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 8, 0, 0);
-    button_ = new QPushButton(tr("Exit Immersive Mode (F11)"), this);
+    button_ = new QPushButton(tr("Exit Immersive Mode"), this);
     button_->setObjectName(QStringLiteral("exitImmersive"));
     // Never take keyboard focus from the display: the keys stay the machine's.
     button_->setFocusPolicy(Qt::NoFocus);

@@ -1598,12 +1598,14 @@ public:
             entry->set_name(name);
         };
         add("a", 0x41, "a");
+        add("f", 0x43, "f");
         add("h", 0x54, "h");
         add("k", 0x46, "k");
         add("v", 0x63, "v");
         add("/", 0x68, "/");
         add("", 0x40, "Caps Lock");
         add("", 0x50, "Shift Lock");
+        add("", 0x69, "Copy");
         return grpc::Status::OK;
     }
 

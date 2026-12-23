@@ -95,9 +95,8 @@ public:
     void release_named_key(std::string_view source, std::string_view name);
 
     // Whether a key would go to the machine rather than to the application,
-    // for deciding shortcut overrides. Not while detached; never F11 (full
-    // screen); and not with Alt or Meta held unless the mapping binds this
-    // key with one of them, Alt being the host's menu key here
+    // for deciding shortcut overrides. Not while detached, and not with Alt
+    // or Meta held unless the mapping binds this key with one of them, Alt being the host's menu key here
     // (frontend-modifier-keys.md R5). A modifier key pressed with Alt held
     // is never the machine's: Alt is the selection modifier, and its chords
     // are the window's.
