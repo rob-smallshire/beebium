@@ -225,16 +225,16 @@ TEST_CASE("With the keys in the display, both forms fire and nothing reaches the
     press_chord(handle, CTRL_ALT, Qt::Key_H, XKB_H, QStringLiteral("h"));
     CHECK(home == 2);
 
-    // Give any stray key time to arrive: none of H or / did. CTRL, which
-    // reached the machine on its way down, is all there is beside the
-    // first H.
+    // Give any stray key time to arrive: none of H or / did. CTRL, and the
+    // SHIFT pressed after Meta, which reached the machine on their way down
+    // and came up before the chord fired, are all there is beside the first H.
     press_chord(handle, Chord{}, Qt::Key_H, XKB_H, QStringLiteral("h"));
     REQUIRE(wait_until([&] {
         const auto keys = live.keys_down();
         return std::count(keys.begin(), keys.end(), 0x54u) == 2;
     }));
     for (const std::uint32_t ik : live.keys_down()) {
-        CHECK((ik == 0x54 || ik == 0x01));
+        CHECK((ik == 0x54 || ik == 0x01 || ik == 0x00));
     }
     const auto keys = live.keys_down();
     CHECK(std::count(keys.begin(), keys.end(), 0x68u) == 0);
@@ -471,9 +471,13 @@ TEST_CASE("Alt+C or Meta+C, Alt+Meta+C, and Alt+Shift+C or Meta+Shift+C copy fro
     CHECK(column_copies == 1);
 
     // Give any stray key time to arrive: only the H typed after is there,
-    // no C and no SHIFT.
+    // no C, and no SHIFT but the one pressed after Meta, which reached the
+    // machine on its way down and came up before the chord fired.
     live.window.display().setFocus();
     press_chord(handle, Chord{}, Qt::Key_H, XKB_H, QStringLiteral("h"));
-    REQUIRE(wait_until([&] { return !live.keys_down().empty(); }));
-    CHECK(live.keys_down() == std::vector<std::uint32_t>{0x54});
+    REQUIRE(wait_until([&] {
+        const auto keys = live.keys_down();
+        return std::count(keys.begin(), keys.end(), 0x54u) == 1;
+    }));
+    CHECK(live.keys_down() == std::vector<std::uint32_t>{0x00, 0x54});
 }

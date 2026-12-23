@@ -1606,6 +1606,8 @@ public:
         add("", 0x40, "Caps Lock");
         add("", 0x50, "Shift Lock");
         add("", 0x69, "Copy");
+        add("", 0x00, "Shift");
+        add("", 0x01, "Ctrl");
         return grpc::Status::OK;
     }
 
