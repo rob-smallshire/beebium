@@ -586,6 +586,10 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
   also needs a pinned vcpkg commit that knows it, and changes the compiler, so
   every library is built again once. ARM64 code is therefore compiled by a newer
   toolset than x64: a build that passes on one does not prove the other.
+  On an ARM64 virtual machine with two processors, flat out, the native server
+  ran a Model B at about 7 times real speed and one with the 65C102 at about 4.9;
+  the x64 server, emulated by Windows, managed about 2.6 and 1.8. That is a
+  guide only: the x64 server was a slightly older build.
 - `packaging/scoop/beebium-server.json` — the canonical Scoop manifest. Its
   `bin` shims `bin\beebium-server.exe` once plainly and once per model as
   `[bin\beebium-server.exe, beebium-<model>, <model>]`, so Scoop's own shim
