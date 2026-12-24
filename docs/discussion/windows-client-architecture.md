@@ -152,9 +152,9 @@ Shift released on the BBC when the window was minimised.
   variants, declared in one table with the invariant asserted as the Linux
   `WindowShortcuts` does (R12), checked against the mapping files (Alt+F11
   Shift Lock and Alt+F12 Break are the machine's) and against a sourced table
-  of what the shell reserves (R13). Alt alone must not open the menu bar, so
-  the client has no classic menu bar: a WinUI `MenuBar` is not activated by a
-  bare Alt, but this is to be verified. Shortcut inhibition (R14) has no
+  of what the shell reserves (R13). Alt alone must not open the menu bar;
+  verified in milestone 1: a tapped Alt neither activates a WinUI `MenuBar`
+  nor swallows the next key, so the client has an ordinary menu bar. Shortcut inhibition (R14) has no
   Windows equivalent and no Windows need: the shell takes Win chords only.
 - **Pause is Break** everywhere (#378); the mapping files already say so.
 
@@ -270,11 +270,16 @@ Windows: no earlier client wrote there.
   reserved chords, and the per-user tree. xUnit or MSTest, headless, against
   an in-process fake server generated from the same protos. The repository's
   convention of a fake server per client holds.
-- **Continuous integration:** one job on `windows-2022`, matching the server
-  job's image, building both architectures and running the tests; path
-  filters on `clients/windows/**`, the protos, the fingerprint header and the
-  sync script. The ARM64 build is not run in CI (no ARM64 Windows runner);
-  the VM is where it is exercised by hand.
+- **Continuous integration:** its own workflow, `windows-client.yml` (job
+  `client-windows`), on `windows-2022` to match the server job's image,
+  building both architectures and running the tests. A workflow of its own
+  because only a workflow trigger can be path-filtered and `ci.yml` runs on
+  every push: the filters are `clients/windows/**`, the protos, the
+  fingerprint header, the sync script and the mapping corpus. The ARM64 build
+  is compiled in CI but not run (no ARM64 Windows runner); the VM is where it
+  is exercised by hand. The client's version is
+  `clients/windows/Directory.Build.props`, one of the files
+  `bump-my-version` rewrites.
 - **Warnings** zero on the client's own projects, nullable enabled, analysers
   on; generated code excluded.
 
@@ -339,6 +344,16 @@ and closes with the specification sections it conforms to recorded here.
 4. **Release.** The `.zip` and Scoop manifest, release workflow jobs, the
    README and Stardot note. Then MSIX if wanted.
 
-Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2); whether a WinUI `MenuBar` is safe with a bare Alt or the app
-needs a command bar instead (1); file associations for an unpackaged app (4);
+Milestone 1 landed on 2026-12-24 (593e52de, fb6eed4c and the four commits
+before them; 189 tests). Checked by hand on the VM against a real server:
+discovery, connect by row, by address and by `beebium://` link, typing with
+Return, Tab and Ctrl+M, focus lost and regained by a click, AltGr not
+sticking CTRL, Break on Alt+F12, Alt+Enter full screen, a clean server stop
+shown as stopped and reopened from the list, a killed server reconnected by
+itself. A stopped machine's overlay is the terminal state the specification
+asks for; choosing the machine again in the list reconnects in the same
+window. Not yet checked: the workflow (needs a push), the x86-64 build run,
+Windows 10, a physical PC, the mismatch refusal by hand.
+
+Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2); file associations for an unpackaged app (4);
 x86-64 and Windows 10 verification cadence on the build machine (1 onward).

@@ -38,7 +38,7 @@ beebium-server, invoked as beebium-model-b, beebium-master-128, ... (one executa
     +-- macOS Frontend (Swift/Metal) via Bonjour discovery
     +-- Linux / Raspberry Pi Frontend (Qt 6 Widgets / QRhi Vulkan) via Avahi discovery
     +-- Python Client (testing, automation)
-    +-- Future: Windows frontend
+    +-- Windows Frontend (WinUI 3 / C#, Win2D) via native DNS-SD discovery
 ```
 
 ### Core Design
@@ -139,6 +139,7 @@ beebium/
 │   ├── macos/                   # Swift/Metal frontend
 │   │   └── Beebium/
 │   ├── linux/                   # Qt 6 frontend for Linux and Raspberry Pi (src/app, src/connection, src/display, src/preset, tests)
+│   ├── windows/                 # WinUI 3 / C# frontend: BeebiumProtocol, BeebiumCore, Beebium, Beebium.Tests
 │   └── python/                  # Python client for testing/automation
 │       ├── src/
 │       └── tests/
@@ -351,6 +352,6 @@ Complete transcripts of BBC Micro documentation:
 
 ### Future Work
 
-- Windows frontend
+- Windows frontend: milestone 1 (a machine window that runs) landed December 2026; sound and storage, the rest of the shell, and release follow (#384, `docs/discussion/windows-client-architecture.md`)
 - Linux client: Flatpak packaging
 - CRT shader pipeline
