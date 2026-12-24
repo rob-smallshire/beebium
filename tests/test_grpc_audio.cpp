@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -114,19 +114,19 @@ beebium::AudioFormat expected_sn76489_only_format() {
     group->set_description("BBC Micro built-in SN76489 sound chip");
     group->set_color("#FF6B35");
 
-    auto* sn_lo = format.add_sources();  // (tone0, tone1), MOS channels 1 and 2
+    auto* sn_lo = format.add_sources();  // (tone0, tone1), MOS channels 3 and 2
     sn_lo->set_source_index(0);
     sn_lo->set_source_name("SN76489");
     sn_lo->set_encoding(beebium::ENCODING_2X16BIT_SIGNED);
-    sn_lo->add_channel_names("1");
+    sn_lo->add_channel_names("3");
     sn_lo->add_channel_names("2");
     sn_lo->set_group_id(1);
 
-    auto* sn_hi = format.add_sources();  // (tone2, noise), MOS channels 3 and 0
+    auto* sn_hi = format.add_sources();  // (tone2, noise), MOS channels 1 and 0
     sn_hi->set_source_index(1);
     sn_hi->set_source_name("SN76489");
     sn_hi->set_encoding(beebium::ENCODING_2X16BIT_SIGNED);
-    sn_hi->add_channel_names("3");
+    sn_hi->add_channel_names("1");
     sn_hi->add_channel_names("0");
     sn_hi->set_group_id(1);
 

@@ -63,8 +63,8 @@ TEST_CASE("AudioSourcePort reserves the SN76489's fields", "[audio][audio-source
     REQUIRE(lo != nullptr);
     REQUIRE(hi != nullptr);
     REQUIRE(lo->name == "SN76489");
-    REQUIRE(lo->channel_names == std::vector<std::string>{"1", "2"});
-    REQUIRE(hi->channel_names == std::vector<std::string>{"3", "0"});
+    REQUIRE(lo->channel_names == std::vector<std::string>{"3", "2"});
+    REQUIRE(hi->channel_names == std::vector<std::string>{"1", "0"});
     REQUIRE_FALSE(lo->bipolar);
     REQUIRE(lo->group_name == "Internal Sound");
     REQUIRE(port.field_info(2) == nullptr);

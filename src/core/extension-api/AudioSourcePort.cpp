@@ -20,7 +20,9 @@ namespace beebium {
 namespace {
 
 // The SN76489's two fields: (tone0, tone1) and (tone2, noise), named with MOS
-// SOUND channel numbers (0 is noise). Its channels are unipolar.
+// SOUND channel numbers: 0 is noise, and the MOS numbers the tones in the
+// opposite order to the chip, so 1 is tone2 and 3 is tone0. Its channels are
+// unipolar.
 AudioFieldInfo sn76489_info(std::vector<std::string> channel_names) {
     AudioFieldInfo info;
     info.name = "SN76489";
@@ -37,9 +39,9 @@ AudioFieldInfo sn76489_info(std::vector<std::string> channel_names) {
 
 AudioSourcePort::AudioSourcePort() {
     taken_[0] = true;
-    infos_[0] = sn76489_info({"1", "2"});
+    infos_[0] = sn76489_info({"3", "2"});
     taken_[1] = true;
-    infos_[1] = sn76489_info({"3", "0"});
+    infos_[1] = sn76489_info({"1", "0"});
 }
 
 void AudioSourcePort::register_source(std::size_t field_index, AudioFieldSource& source,

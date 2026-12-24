@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -20,6 +20,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_template_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "test_keyboard_helpers.hpp"
 #include "test_mode7_helpers.hpp"
@@ -397,6 +398,51 @@ TEMPLATE_TEST_CASE("BBC BASIC SOUND commands", "[sound][basic]", ModelB, ModelBP
         // Verify periodic noise is generating samples (may be constant at slow rates)
         REQUIRE(is_basic_channel_active(samples, 0));
     }
+}
+
+// The names a client is told for the SN76489's channels are the MOS's own SOUND
+// channel numbers, so SOUND n is heard in the field half named "n" and in no
+// other. The names come from the machine's audio source port, which is what
+// AudioService.GetAudioFormat reports.
+TEMPLATE_TEST_CASE("SOUND n is heard on the audio channel named n",
+                   "[sound][basic][audio-source-port]", ModelB, ModelBPlus) {
+    const int mos_channel = GENERATE(0, 1, 2, 3);
+    CAPTURE(mos_channel);
+
+    Mode7TestContext<TestType> ctx;
+    REQUIRE(ctx.booted);
+    auto& memory = ctx.machine.memory();
+    memory.enable_audio_output();
+    REQUIRE(memory.audio_buffer.has_value());
+
+    // Pitch 4 is white noise on channel 0 and a low note on the others; 100 is
+    // five seconds, so the sound outlasts the capture.
+    const std::string command = "SOUND " + std::to_string(mos_channel) + ",-15,4,100\r";
+    type_string_with_shift(ctx.machine, ctx.renderer, command.c_str());
+    run_cycles(ctx.machine, ctx.renderer, 200'000);
+    memory.audio_buffer->reset();
+    run_cycles(ctx.machine, ctx.renderer, 500'000);
+
+    std::vector<AudioSample> samples(4800);
+    samples.resize(memory.audio_buffer->read(samples.data(), samples.size()));
+    REQUIRE(samples.size() > 1000);
+
+    std::set<std::string> heard;
+    for (size_t field = 0; field < 2; ++field) {
+        const AudioFieldInfo* info = memory.audio_source_port().field_info(field);
+        REQUIRE(info != nullptr);
+        REQUIRE(info->channel_names.size() == 2);
+        for (size_t half = 0; half < 2; ++half) {
+            const bool active =
+                std::any_of(samples.begin(), samples.end(), [&](const AudioSample& sample) {
+                    return static_cast<int16_t>(sample.sources[field] >> (16 * half)) != 0;
+                });
+            if (active) {
+                heard.insert(info->channel_names[half]);
+            }
+        }
+    }
+    REQUIRE(heard == std::set<std::string>{std::to_string(mos_channel)});
 }
 
 // Waveform integrity tests - verify square wave properties
