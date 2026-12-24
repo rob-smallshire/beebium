@@ -805,10 +805,6 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: Copy extension API DLL to test directory
-        run: |
-          Copy-Item "build\src\server\Release\beebium_extension_api.dll" -Destination "build\tests\Release\" -Force
-
       - name: Run tests
         # See the macOS/Linux jobs for the rationale behind --timeout 120 and
         # --repeat until-pass:2. shell: bash uses the runner's Git Bash (with
