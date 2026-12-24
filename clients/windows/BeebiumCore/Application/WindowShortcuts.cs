@@ -1,0 +1,70 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+namespace Beebium.Client.Application;
+
+/// <summary>What an application shortcut does.</summary>
+public enum WindowCommand
+{
+    ShowMachines,
+    Connect,
+    CloseWindow,
+    FullScreen,
+}
+
+/// <summary>
+/// One shortcut: a modifier set and a key named as Windows' VirtualKey names
+/// it, with the W3C code of the key where a US keyboard has it, for checking
+/// against the mapping files.
+/// </summary>
+public sealed record WindowShortcut(WindowCommand Command, Keyboard.HostModifiers Modifiers, string Key, string Code)
+{
+    public string Text => string.Join('+', new[]
+    {
+        Modifiers.HasFlag(Keyboard.HostModifiers.Meta) ? "Win" : null,
+        Modifiers.HasFlag(Keyboard.HostModifiers.Control) ? "Ctrl" : null,
+        Modifiers.HasFlag(Keyboard.HostModifiers.Alt) ? "Alt" : null,
+        Modifiers.HasFlag(Keyboard.HostModifiers.Shift) ? "Shift" : null,
+        Key,
+    }.OfType<string>());
+}
+
+/// <summary>
+/// The client's shortcuts, as data (frontend-modifier-keys.md R12). The BBC
+/// Micro has Ctrl and Shift and nothing else, so every form carries Alt or
+/// Win: the keys the machine can be sent stay its own. Windows keeps most
+/// Win chords for itself and Ctrl+Alt is AltGr, so the forms are Alt chords.
+/// </summary>
+public static class WindowShortcuts
+{
+    private const Keyboard.HostModifiers Alt = Keyboard.HostModifiers.Alt;
+
+    public static readonly IReadOnlyList<WindowShortcut> All =
+    [
+        new(WindowCommand.ShowMachines, Alt, "H", "KeyH"),
+        new(WindowCommand.Connect, Alt, "O", "KeyO"),
+        new(WindowCommand.CloseWindow, Alt, "W", "KeyW"),
+        new(WindowCommand.FullScreen, Alt, "Enter", "Enter"),
+    ];
+
+    /// <summary>
+    /// The Alt chords Windows takes before or from any window: "Keyboard
+    /// shortcuts in Windows", support.microsoft.com, general shortcuts.
+    /// </summary>
+    public static readonly IReadOnlySet<string> TakenByWindows =
+        new HashSet<string> { "Alt+Tab", "Alt+Esc", "Alt+F4", "Alt+F8", "Alt+Space", "Alt+PrintScreen", "Alt+Shift+Tab", "Alt+Shift+Esc" };
+
+    public static WindowShortcut For(WindowCommand command) => All.Single(s => s.Command == command);
+
+    public static WindowCommand? Match(Keyboard.HostModifiers held, string key) =>
+        All.FirstOrDefault(s => s.Modifiers == held && s.Key == key)?.Command;
+}

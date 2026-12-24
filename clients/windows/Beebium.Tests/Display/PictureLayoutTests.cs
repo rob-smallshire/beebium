@@ -1,0 +1,90 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+using Beebium.Client.Display;
+
+namespace Beebium.Tests.Display;
+
+public sealed class PictureLayoutTests
+{
+    private static Frame Bitmap(uint width = 640) =>
+        new() { Width = width, Height = 256, DisplayWidth = 640, DisplayHeight = 256, FieldOrder = FieldOrder.Progressive };
+
+    private static Frame Teletext() =>
+        new() { Width = 480, Height = 500, DisplayWidth = 640, DisplayHeight = 500, FieldOrder = FieldOrder.EvenFirst };
+
+    [Fact]
+    public void The_window_decides_the_size_and_the_server_the_shape()
+    {
+        var fit = PictureLayout.Fit(Bitmap(), 2000, 900);       // wide: boxed at the sides
+        Assert.Equal(900, fit.Height, 3);
+        Assert.Equal(900 * 640 * 0.96 / 512, fit.Width, 3);
+        Assert.Equal((2000 - fit.Width) / 2, fit.X, 0.51);
+
+        fit = PictureLayout.Fit(Bitmap(), 400, 900);            // tall: boxed above and below
+        Assert.Equal(400, fit.Width, 3);
+        Assert.Equal((900 - fit.Height) / 2, fit.Y, 0.51);
+    }
+
+    [Theory]
+    [InlineData(512, 512)]
+    [InlineData(560, 512)]     // one pixel a line nearly fills it
+    [InlineData(1100, 1024)]
+    [InlineData(700, 700)]     // no whole multiple is near: fill the window
+    [InlineData(300, 300)]     // smaller than the picture
+    public void Lines_are_whole_pixels_where_the_window_allows(double window, double height) =>
+        Assert.Equal(height, PictureLayout.Fit(Bitmap(), 3000, window).Height, 3);
+
+    [Fact]
+    public void Changing_mode_keeps_the_pictures_size()
+    {
+        var (bitmap, teletext) = (PictureLayout.Fit(Bitmap(160), 1200, 700), PictureLayout.Fit(Teletext(), 1200, 700));
+        Assert.Equal(bitmap.Height, teletext.Height, 3);
+        Assert.InRange(teletext.Width / bitmap.Width, 0.95, 1.05);
+    }
+
+    [Fact]
+    public void A_split_screen_has_each_band_fill_the_width()
+    {
+        var frame = Bitmap();
+        frame.Regions.Add(new DisplayRegion { StartLine = 0, EndLine = 192, PixelWidth = 320 });
+        frame.Regions.Add(new DisplayRegion { StartLine = 192, EndLine = 256, PixelWidth = 640 });
+        var bands = PictureLayout.Bands(frame, new PixelRect(10, 20, 600, 512));
+        Assert.Equal(
+        [
+            new PictureBand(new PixelRect(0, 0, 320, 192), new PixelRect(10, 20, 600, 384)),
+            new PictureBand(new PixelRect(0, 192, 640, 64), new PixelRect(10, 404, 600, 128)),
+        ], bands);
+    }
+
+    [Fact]
+    public void One_region_or_none_is_the_whole_frame()
+    {
+        var picture = new PixelRect(0, 0, 600, 512);
+        Assert.Equal(new PixelRect(0, 0, 640, 256), Assert.Single(PictureLayout.Bands(Bitmap(), picture)).Source);
+    }
+
+    [Fact]
+    public void Eight_bands_are_drawn_and_no_line_outside_the_frame()
+    {
+        var frame = Bitmap();
+        for (uint i = 0; i < 9; i++)
+        {
+            frame.Regions.Add(new DisplayRegion { StartLine = i * 10, EndLine = (i * 10) + 10, PixelWidth = 640 });
+        }
+        frame.Regions[0].EndLine = 300;
+        Assert.Equal(7, PictureLayout.Bands(frame, new PixelRect(0, 0, 600, 512)).Count);
+    }
+
+    [Fact]
+    public void Nothing_fits_in_no_window() => Assert.Equal(default, PictureLayout.Fit(Bitmap(), 0, 100));
+}
