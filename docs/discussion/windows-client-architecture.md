@@ -90,8 +90,10 @@ adds to it.
   rectangle the display style dictates, then `Present` once, on the UI thread,
   when the mailbox has a frame: present-on-frame-arrival, as the other clients.
 - **Scaling** by whole numbers where the window allows, because the spike saw
-  uneven row heights at a fractional nearest-neighbour factor; the fractional
-  case uses the same path as the Linux client (specification 6.3). Pixel
+  uneven row heights at a fractional nearest-neighbour factor: scanlines are
+  whole device pixels when that fills at least 90 percent of the fitted
+  height, else the continuous aspect-fit the specification asks for (6.3),
+  the same path as the Linux client. Pixel
   shape, borders and boxing colour are the display style's data feeding one
   renderer, copied from the Linux `Presentation` module.
 - **Frame rate** is the server's: 50 a second in the bitmap modes, 25 in
@@ -245,9 +247,21 @@ Windows: no earlier client wrote there.
 
 - `clients/windows` is a .NET solution in its own right, like `clients/linux`
   is a CMake project: `BeebiumProtocol` (the stubs, from `src/service/proto`
-  and `src/core/extension-api/proto` by relative path), `Beebium` (the WinUI
-  app) and `Beebium.Tests`. `dotnet build` and `dotnet test` from the command
-  line, both architectures (`win-arm64`, `win-x64`).
+  and `src/core/extension-api/proto` by relative path, generated with
+  `GrpcServices=Both` so the tests' fake server shares the message types),
+  `BeebiumCore` (everything that is not XAML: keyboard, connection, liveness,
+  reconnect, picture layout, shortcuts, settings, the per-user tree, on plain
+  `net10.0`), `Beebium` (the WinUI app, a thin XAML layer over the core) and
+  `Beebium.Tests`, which reference the core and never the app, because an
+  unpackaged WinUI executable runs the Windows App SDK bootstrapper from a
+  module initialiser and would tie the tests to an installed runtime. The
+  core's suite therefore also runs on a Mac or Linux with the .NET SDK. The
+  generated protocol-fingerprint constant lives in the core. `dotnet build`
+  and `dotnet test` from the command line, both architectures (`win-arm64`,
+  `win-x64`).
+- The six built-in mappings are embedded into the core from
+  `tests/assets/keyboard-mappings` by path at build time, so there is no copy
+  to drift; a test checks all six ship and equal the corpus.
 - **Tests** on everything that is not XAML, as the other clients: the scan-code
   table, modifier derivation and the AltGr rule, mapping-file parsing and the
   corpus in `tests/assets/keyboard-mappings/rules.json`, frame geometry and
