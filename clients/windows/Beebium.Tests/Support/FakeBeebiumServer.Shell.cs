@@ -41,6 +41,8 @@ internal sealed partial class FakeBeebiumServer
     /// <summary>What the screen reads as; null when the hold it is read from has gone.</summary>
     public ScreenText? ScreenText { get; set; } = new();
     public ListTransportsResponse Transports { get; } = new();
+    public ListControllersResponse Controllers { get; } = new();
+    public string? ControlsRefusal { get; set; }
     public ListPointersResponse Pointers { get; } = new();
     public Channel<PointerStatus> PointerStatuses { get; } = Channel.CreateUnbounded<PointerStatus>();
     /// <summary>Every pointer event, in order.</summary>
@@ -53,6 +55,18 @@ internal sealed partial class FakeBeebiumServer
         app.MapGrpcService<FakeSerial>();
         app.MapGrpcService<FakeTransports>();
         app.MapGrpcService<FakePointers>();
+        app.MapGrpcService<FakeControllers>();
+    }
+
+    private sealed class FakeControllers(FakeBeebiumServer server) : ControllerService.ControllerServiceBase
+    {
+        public override Task<ListControllersResponse> ListControllers(ListControllersRequest request, ServerCallContext context) => Task.FromResult(server.Controllers);
+
+        public override Task<SetControlsResponse> SetControls(SetControlsRequest request, ServerCallContext context)
+        {
+            var answer = server.Answer(request, new SetControlsResponse());
+            return server.ControlsRefusal is { } refusal ? throw new RpcException(new Status(StatusCode.InvalidArgument, refusal)) : answer;
+        }
     }
 
     private sealed class FakePointers(FakeBeebiumServer server) : PointerService.PointerServiceBase

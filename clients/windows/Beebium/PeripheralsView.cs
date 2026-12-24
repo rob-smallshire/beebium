@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using Beebium.Client.Connection;
+using Beebium.Client.Controllers;
 using Beebium.Client.Peripherals;
 using Beebium.Client.Pointing;
 using Microsoft.UI.Text;
@@ -26,13 +27,15 @@ internal sealed partial class PeripheralsView : StackPanel, ISidebarMode
     private const double Indent = 16;
     private readonly SessionPeripherals _peripherals;
     private readonly SessionPointers _pointers;
+    private readonly SessionControllers _controllers;
     private readonly ExtensionPanels _panels;
     private readonly TextBlock _serial = Controls.Note();
 
-    public PeripheralsView(MachineSession session, SessionPeripherals peripherals, SessionPointers pointers)
+    public PeripheralsView(MachineSession session, SessionPeripherals peripherals, SessionPointers pointers, SessionControllers controllers)
     {
-        (_peripherals, _pointers, _panels) = (peripherals, pointers, new ExtensionPanels(session));
+        (_peripherals, _pointers, _controllers, _panels) = (peripherals, pointers, controllers, new ExtensionPanels(session));
         pointers.Changed += Update;
+        controllers.Changed += Update;
         Spacing = 8;
         Padding = new Thickness(12);
         _peripherals.Changed += Update;
@@ -66,6 +69,25 @@ internal sealed partial class PeripheralsView : StackPanel, ISidebarMode
         }
     }
 
+    private static StackPanel GamepadPicker(ControlGroup group, Thickness indent)
+    {
+        var picker = new ComboBox { Header = group.Name, HorizontalAlignment = HorizontalAlignment.Stretch };
+        picker.Items.Add("No gamepad");
+        for (var n = 1; n <= SessionControllers.Gamepads; n++)
+        {
+            picker.Items.Add($"Gamepad {n}");
+        }
+        picker.SelectedIndex = group.Gamepad + 1 ?? 0;
+        var problem = Controls.Note();
+        problem.Say(group.Problem);
+        picker.SelectionChanged += (_, _) =>
+        {
+            group.Gamepad = picker.SelectedIndex > 0 ? picker.SelectedIndex - 1 : null;
+            problem.Say("");
+        };
+        return new StackPanel { Margin = indent, Children = { picker, problem } };
+    }
+
     private static IEnumerable<PeripheralNode> WithChildren(PeripheralNode node) => node.Children.SelectMany(WithChildren).Prepend(node);
 
     private void Add(PeripheralNode node, int depth, IReadOnlyDictionary<string, ExtensionPanelView> panels)
@@ -85,6 +107,10 @@ internal sealed partial class PeripheralsView : StackPanel, ISidebarMode
             var legend = Controls.Note(HostPointer.Legend(pointer));
             legend.Margin = indent;
             Children.Add(legend);
+        }
+        foreach (var group in _controllers.Groups.Where(g => g.Controller.ControllerId == node.Id))
+        {
+            Children.Add(GamepadPicker(group, indent));
         }
         if (node.HasPanel)
         {

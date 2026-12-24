@@ -15,6 +15,7 @@ using Beebium.Client;
 using Beebium.Client.Application;
 using Beebium.Client.Audio;
 using Beebium.Client.Connection;
+using Beebium.Client.Controllers;
 using Beebium.Client.Indicators;
 using Beebium.Client.Keyboard;
 using Beebium.Client.Peripherals;
@@ -65,6 +66,9 @@ public sealed partial class MachineWindow : Window
     private readonly ScreenSelection _selection;
     private readonly SessionPointers _pointers;
     private readonly DisplayInput _input;
+    private readonly SessionControllers _controllers;
+    private readonly DispatcherQueueTimer _gamepadTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+    private bool _isActive;
     private readonly ToggleMenuFlyoutItem _showSidebar = new()
     {
         Text = "Sidebar",
@@ -104,10 +108,24 @@ public sealed partial class MachineWindow : Window
         _indicators.Listed += ShowLeds;
         _indicators.ValueChanged += (name, value) => _leds.GetValueOrDefault(name)?.Show(value);
         _pointers = new SessionPointers(Session, () => App.Current.Settings.Current.HostPointer, App.Current.Log);
+        _controllers = new SessionControllers(Session, new XInputGamepads(), App.Current.Log);
+        _gamepadTimer.Interval = TimeSpan.FromMilliseconds(10);
+        _gamepadTimer.Tick += (_, _) => _controllers.Update(_isActive);
+        _controllers.Changed += () =>
+        {
+            if (_controllers.Groups.Count > 0)
+            {
+                _gamepadTimer.Start();
+            }
+            else
+            {
+                _gamepadTimer.Stop();
+            }
+        };
         var peripherals = new SessionPeripherals(Session, App.Current.Log);
         _storage = new StorageView(Session, _indicators, peripherals);
         _memory = new MemoryView(Session);
-        _peripherals = new PeripheralsView(Session, peripherals, _pointers);
+        _peripherals = new PeripheralsView(Session, peripherals, _pointers, _controllers);
         _video = new VideoView(App.Current.Settings.Current.Video);
         _video.Changed += () => _renderer.Video = _video.Settings;
         _renderer.Video = _video.Settings;
@@ -578,6 +596,7 @@ public sealed partial class MachineWindow : Window
         App.Current.Power.DidWake -= _recovery.OnWake;
         _recovery.OnWindowClosing();
         _sound.Stop();
+        _gamepadTimer.Stop();
         _selection.Cancel();
         _keyboard.Detach();
         Session.Disconnect();
@@ -669,6 +688,7 @@ public sealed partial class MachineWindow : Window
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
+        _isActive = args.WindowActivationState != WindowActivationState.Deactivated;
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
             _keyboard.ReleaseAll();
