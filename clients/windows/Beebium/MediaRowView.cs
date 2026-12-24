@@ -386,12 +386,14 @@ internal sealed partial class DeckRowView : MediaRowView
     private readonly TextBlock _counter = new() { FontFamily = new FontFamily("Consolas"), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _duration = new() { FontFamily = new FontFamily("Consolas"), VerticalAlignment = VerticalAlignment.Center };
     private readonly TapeTimeline _timeline = new();
+    private readonly LevelMeterView _meter;
     private readonly Dictionary<DeckKey, (UiButton Button, Border Hint)> _keys = [];
     private readonly StackPanel _loaded = new() { Spacing = 6 };
 
     public DeckRowView(DeckRow deck) : base(deck)
     {
         _deck = deck;
+        _meter = new LevelMeterView(() => deck.Live.Level);
         ToolTipService.SetToolTip(_counter, "Tape counter");
         ToolTipService.SetToolTip(_duration, "Length of the tape");
         ToolTipService.SetToolTip(_timeline, "Drag to wind the tape; it moves when you let go");
@@ -425,7 +427,7 @@ internal sealed partial class DeckRowView : MediaRowView
         }
         var about = new Grid { ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } }, Children = { _state, More } };
         Grid.SetColumn(More, 1);
-        foreach (var part in new UIElement[] { _description, about, position, keys })
+        foreach (var part in new UIElement[] { _description, about, position, _meter, keys })
         {
             _loaded.Children.Add(part);
         }
@@ -439,6 +441,21 @@ internal sealed partial class DeckRowView : MediaRowView
     }
 
     protected override string ImageKind => "Tape image";
+
+    protected override void AddToInsertMenu(MenuFlyout menu)
+    {
+        var inputs = _deck.Live.Inputs;
+        var devices = new MenuFlyoutSubItem { Text = "Input Device" };
+        foreach (var input in inputs)
+        {
+            devices.Items.Add(CommandMenus.Item(input.Name, () => _ = _deck.Insert(input)));
+        }
+        if (inputs.Count == 0)
+        {
+            devices.Items.Add(Greyed("No audio inputs"));
+        }
+        menu.Items.Add(devices);
+    }
     protected override IReadOnlyList<string> OpenExtensions => new[] { ".uef", ".csw", ".wav" };
 
     protected override void Eject() => _ = _deck.Press(DeckKey.Eject);
@@ -447,6 +464,7 @@ internal sealed partial class DeckRowView : MediaRowView
     {
         base.Present();
         _loaded.ShowIf(!_deck.IsEmpty);
+        _meter.SetRunning(!_deck.IsEmpty && _deck.Live.IsCapturing);
         if (_deck.IsEmpty)
         {
             return;

@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using Beebium.Client.Audio;
 using Beebium.Client.Connection;
 using Beebium.Client.Indicators;
 using Beebium.Client.Storage;
@@ -39,7 +40,9 @@ internal sealed partial class StorageView : StackPanel
         (_session, _indicators) = (session, indicators);
         _discs = new SessionDiscs(session, App.Current.Log);
         _peripherals = new SessionPeripheralStorage(session, App.Current.Log);
-        _deck = new DeckRow(new SessionDeck(session, App.Current.Log), App.Current.Settings, () => session.IsServerLocal, TimeProvider.System);
+        var deck = new SessionDeck(session, App.Current.Log);
+        var live = new LiveInput(session, deck, new WasapiInputs(App.Current.Log), TimeProvider.System, App.Current.Log);
+        _deck = new DeckRow(deck, live, App.Current.Settings, () => session.IsServerLocal, TimeProvider.System);
         _deckView = new DeckRowView(_deck);
         _nothing.Margin = new Thickness(12);
         _nothing.TextWrapping = TextWrapping.Wrap;

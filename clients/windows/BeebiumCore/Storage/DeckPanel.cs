@@ -70,7 +70,8 @@ public static class DeckPanel
             DeckKey.FastForward => deck.Transport == TapeTransport.FastForwarding,
             _ => false,
         };
-        return new DeckKeyState(refusal.Length == 0, isDown, isDown ? Motion(deck) : TapeMotion.None, refusal.Length > 0 ? refusal : Name(key));
+        return new DeckKeyState(refusal.Length == 0, isDown, isDown ? Motion(deck) : TapeMotion.None, 
+            refusal.Length > 0 ? refusal : isLive && key == DeckKey.Eject ? "End the live input" : Name(key));
     }
 
     public static string Name(DeckKey key) => key switch

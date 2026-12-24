@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using Beebium.Client.Application;
+using Beebium.Client.Audio;
 
 namespace Beebium.Client.Storage;
 
@@ -20,17 +21,22 @@ public sealed class DeckRow : MediaRow
     private readonly SessionDeck _deck;
     private readonly SettingsStore _settings;
     private bool _wasEmpty = true;
+    private RowMessage? _loss;
 
-    public DeckRow(SessionDeck deck, SettingsStore settings, Func<bool> isServerLocal, TimeProvider time)
+    public DeckRow(SessionDeck deck, LiveInput live, SettingsStore settings, Func<bool> isServerLocal, TimeProvider time)
         : base(settings, isServerLocal, time)
     {
-        (_deck, _settings) = (deck, settings);
+        (_deck, Live, _settings) = (deck, live, settings);
         deck.Changed += Refresh;
+        live.Changed += Refresh;
+        live.Starved += message => ShowFailure(message);
+        live.Lost += message => ShowFailure(_loss = message);
     }
 
     /// <summary>A model without a cassette interface has no deck: absent, not disabled.</summary>
     public bool Exists => _deck.Status.HasCassetteInterface;
     public DeckStatus Status => _deck.Status;
+    public LiveInput Live { get; }
     public ReadOnlySpan<byte> SignalMap => _deck.SignalMap.Span;
 
     public override string Medium => "tape";
@@ -57,7 +63,19 @@ public sealed class DeckRow : MediaRow
     public async Task Press(DeckKey key)
     {
         DismissMessage();
+        if (key == DeckKey.Eject && Live.IsCapturing)
+        {
+            // The deck plays out what it holds, then lets the tape go. Pressed again, it is made to.
+            Live.End();
+            return;
+        }
         ShowFailure(await _deck.Press(key));
+    }
+
+    public async Task Insert(AudioInput input)
+    {
+        DismissMessage();
+        ShowFailure(await Live.Start(input));
     }
 
     public async Task Seek(double seconds)
@@ -68,7 +86,8 @@ public sealed class DeckRow : MediaRow
 
     private void Refresh()
     {
-        if (IsEmpty && !_wasEmpty)
+        // Why a live input went outlives it.
+        if (IsEmpty && !_wasEmpty && Message != _loss)
         {
             ForgetFailure();
         }

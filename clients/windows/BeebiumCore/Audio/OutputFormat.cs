@@ -42,15 +42,17 @@ public readonly record struct OutputFormat(int Channels, int SampleRate, int Bit
     public bool Takes(int sampleRate) => this == new OutputFormat(2, sampleRate, 32, true);
 
     /// <summary>The renderer's own format, as a WAVEFORMATEX.</summary>
-    public static byte[] StereoFloat(int sampleRate)
+    public static byte[] StereoFloat(int sampleRate) => Float(sampleRate, 2);
+
+    public static byte[] Float(int sampleRate, int channels)
     {
-        const int FrameSize = 2 * sizeof(float);
+        var frameSize = channels * sizeof(float);
         var format = new byte[PlainSize];
         BinaryPrimitives.WriteUInt16LittleEndian(format, TagFloat);
-        BinaryPrimitives.WriteUInt16LittleEndian(format.AsSpan(2), 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(format.AsSpan(2), (ushort)channels);
         BinaryPrimitives.WriteInt32LittleEndian(format.AsSpan(4), sampleRate);
-        BinaryPrimitives.WriteInt32LittleEndian(format.AsSpan(8), sampleRate * FrameSize);
-        BinaryPrimitives.WriteUInt16LittleEndian(format.AsSpan(12), FrameSize);
+        BinaryPrimitives.WriteInt32LittleEndian(format.AsSpan(8), sampleRate * frameSize);
+        BinaryPrimitives.WriteUInt16LittleEndian(format.AsSpan(12), (ushort)frameSize);
         BinaryPrimitives.WriteUInt16LittleEndian(format.AsSpan(14), 32);
         return format;
     }

@@ -33,6 +33,34 @@ internal partial interface IMMDeviceEnumerator
 internal partial interface IMMDevice
 {
     void Activate(in Guid iid, uint clsContext, nint parameters, out nint instance);
+    void OpenPropertyStore(uint access, out nint properties);
+    void GetId(out nint id);
+    void GetState(out uint state);
+}
+
+[GeneratedComInterface, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+internal partial interface IMMDeviceCollection
+{
+    void GetCount(out uint count);
+    void Item(uint index, out nint device);
+}
+
+[GeneratedComInterface, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+internal partial interface IPropertyStore
+{
+    void GetCount(out uint count);
+    void GetAt(uint index, out PropertyKey key);
+    void GetValue(in PropertyKey key, out PropertyVariant value);
+}
+
+/// <summary>A PROPVARIANT, of which only a string is read.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct PropertyVariant
+{
+    public ushort Type;
+    private readonly ushort _reserved1, _reserved2, _reserved3;
+    public nint Value;
+    private readonly nint _rest;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -69,6 +97,30 @@ internal partial interface IAudioClient
     void GetService(in Guid iid, out nint service);
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct AudioClientProperties
+{
+    public uint Size;
+    public int IsOffload;
+    public int Category;
+    public int Options;
+}
+
+[GeneratedComInterface, Guid("726778CD-F60A-4EDA-82DE-E47610CD78AA")]
+internal partial interface IAudioClient2 : IAudioClient
+{
+    void IsOffloadCapable(int category, out int isCapable);
+    [PreserveSig] int SetClientProperties(in AudioClientProperties properties);
+}
+
+[GeneratedComInterface, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317")]
+internal partial interface IAudioCaptureClient
+{
+    void GetBuffer(out nint data, out uint frames, out uint flags, out ulong devicePosition, out ulong time);
+    void ReleaseBuffer(uint frames);
+    void GetNextPacketSize(out uint frames);
+}
+
 [GeneratedComInterface, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2")]
 internal partial interface IAudioRenderClient
 {
@@ -84,11 +136,14 @@ internal partial interface IAudioClockAdjustment
 
 internal static partial class Wasapi
 {
-    public const int Shared = 0, Render = 0, Console = 0;
+    public const int Shared = 0, Render = 0, Input = 1, Console = 0;
     public const uint EventCallback = 0x00040000, NoPersist = 0x00080000, RateAdjust = 0x00100000,
                       SrcDefaultQuality = 0x08000000, AutoConvertPcm = 0x80000000;
     public const uint BufferSilent = 2;
-    private const uint InProcess = 1;
+    private const uint InProcess = 1, Active = 1, ReadOnly = 0;
+    private const int RawStream = 1;
+    private const ushort StringType = 31;
+    private static readonly PropertyKey NameKey = new() { Format = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), Id = 14 };
 
     private static readonly StrategyBasedComWrappers Wrappers = new();
 
@@ -112,6 +167,122 @@ internal static partial class Wasapi
         {
             Release(device);
         }
+    }
+
+    public static IAudioClient2 ActivateInput(IMMDeviceEnumerator enumerator, string id)
+    {
+        var device = Device(enumerator, id);
+        try
+        {
+            device.Activate(typeof(IAudioClient2).GUID, InProcess, 0, out var client);
+            return Own<IAudioClient2>(client);
+        }
+        finally
+        {
+            Release(device);
+        }
+    }
+
+    /// <summary>Asks for the device's sound without the effects its driver would put on it.</summary>
+    public static bool TryUseRawStream(IAudioClient2 client) => client.SetClientProperties(new AudioClientProperties
+    {
+        Size = (uint)Marshal.SizeOf<AudioClientProperties>(),
+        Options = RawStream,
+    }) >= 0;
+
+    public static IReadOnlyList<AudioInput> ActiveInputs(IMMDeviceEnumerator enumerator)
+    {
+        enumerator.EnumAudioEndpoints(Input, Active, out var found);
+        var devices = Own<IMMDeviceCollection>(found);
+        try
+        {
+            devices.GetCount(out var count);
+            var inputs = new List<AudioInput>();
+            for (var i = 0u; i < count; i++)
+            {
+                devices.Item(i, out var item);
+                var device = Own<IMMDevice>(item);
+                try
+                {
+                    device.GetId(out var id);
+                    inputs.Add(new AudioInput(TakeString(id), FriendlyName(device)));
+                }
+                finally
+                {
+                    Release(device);
+                }
+            }
+            return inputs;
+        }
+        finally
+        {
+            Release(devices);
+        }
+    }
+
+    public static bool IsActive(IMMDeviceEnumerator enumerator, string id)
+    {
+        var device = Device(enumerator, id);
+        try
+        {
+            device.GetState(out var state);
+            return state == Active;
+        }
+        finally
+        {
+            Release(device);
+        }
+    }
+
+    public static unsafe OutputFormat MixFormat(IAudioClient client)
+    {
+        client.GetMixFormat(out var format);
+        try
+        {
+            // The plain structure ends with the size of what follows it.
+            var extra = *(ushort*)(format + OutputFormat.PlainSize - sizeof(ushort));
+            return OutputFormat.Read(new ReadOnlySpan<byte>((void*)format, OutputFormat.PlainSize + extra));
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(format);
+        }
+    }
+
+    private static IMMDevice Device(IMMDeviceEnumerator enumerator, string id)
+    {
+        var text = Marshal.StringToCoTaskMemUni(id);
+        try
+        {
+            enumerator.GetDevice(text, out var device);
+            return Own<IMMDevice>(device);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(text);
+        }
+    }
+
+    private static string FriendlyName(IMMDevice device)
+    {
+        device.OpenPropertyStore(ReadOnly, out var opened);
+        var properties = Own<IPropertyStore>(opened);
+        try
+        {
+            properties.GetValue(NameKey, out var value);
+            return value.Type == StringType ? TakeString(value.Value) : "Unnamed input";
+        }
+        finally
+        {
+            Release(properties);
+        }
+    }
+
+    private static string TakeString(nint text)
+    {
+        var taken = Marshal.PtrToStringUni(text) ?? "";
+        Marshal.FreeCoTaskMem(text);
+        return taken;
     }
 
     public static T Service<T>(IAudioClient client) where T : class

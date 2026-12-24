@@ -36,6 +36,10 @@ internal sealed partial class FakeBeebiumServer
     public InsertDiscResponse InsertDisc { get; set; } = new() { Success = true };
     public InsertTapeResponse InsertTape { get; set; } = new() { Success = true };
     public CassetteResponse DeckAnswer { get; set; } = new() { Success = true };
+    public ConcurrentQueue<AudioInputChunk> LiveChunks { get; } = new();
+    public StreamAudioSummary? LiveRefusal { get; set; }
+    /// <summary>How the live stream ended, once it has.</summary>
+    public volatile string LiveEnd = "";
     public TapeSignalMap SignalMap { get; set; } = new();
     public ListLibraryResponse Library { get; } = new();
     public ListIndicatorsResponse Indicators { get; } = new();
@@ -104,6 +108,26 @@ internal sealed partial class FakeBeebiumServer
             Task.FromResult(new ListBlankTapesResponse { Tapes = { new BlankTape { Label = "C30", Filename = "C30.uef" } } });
         public override Task<TapeSignalMap> GetTapeSignalMap(GetTapeSignalMapRequest request, ServerCallContext context) =>
             server.Answer(request, server.SignalMap);
+        public override async Task<StreamAudioSummary> StreamAudio(IAsyncStreamReader<AudioInputChunk> requestStream, ServerCallContext context)
+        {
+            try
+            {
+                while (await requestStream.MoveNext())
+                {
+                    server.LiveChunks.Enqueue(requestStream.Current);
+                    if (server.LiveRefusal is { } refusal)
+                    {
+                        return refusal;
+                    }
+                }
+                server.LiveEnd = "completed";
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException)
+            {
+                server.LiveEnd = "cancelled";
+            }
+            return new StreamAudioSummary();
+        }
         public override Task<CassetteResponse> EjectTape(EjectTapeRequest request, ServerCallContext context) => server.Answer(request, server.DeckAnswer);
         public override Task<CassetteResponse> Play(PlayRequest request, ServerCallContext context) => server.Answer(request, server.DeckAnswer);
         public override Task<CassetteResponse> Stop(StopRequest request, ServerCallContext context) => server.Answer(request, server.DeckAnswer);

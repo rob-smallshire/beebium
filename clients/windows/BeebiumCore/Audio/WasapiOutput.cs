@@ -109,7 +109,7 @@ public sealed class WasapiOutput : IAudioOutput
         var client = Wasapi.ActivateDefault(enumerator);
         try
         {
-            var mix = MixFormat(client);
+            var mix = Wasapi.MixFormat(client);
             var isDirect = mix.Takes(_renderer.SampleRate);
             var isSteered = RateSteering.IsEnabled && isDirect;
             var flags = Wasapi.EventCallback | Wasapi.NoPersist
@@ -159,21 +159,6 @@ public sealed class WasapiOutput : IAudioOutput
             Wasapi.Release(adjustment);
             Wasapi.Release(render);
             Wasapi.Release(client);
-        }
-    }
-
-    private static unsafe OutputFormat MixFormat(IAudioClient client)
-    {
-        client.GetMixFormat(out var format);
-        try
-        {
-            // The plain structure ends with the size of what follows it.
-            var extra = *(ushort*)(format + OutputFormat.PlainSize - sizeof(ushort));
-            return OutputFormat.Read(new ReadOnlySpan<byte>((void*)format, OutputFormat.PlainSize + extra));
-        }
-        finally
-        {
-            Marshal.FreeCoTaskMem(format);
         }
     }
 

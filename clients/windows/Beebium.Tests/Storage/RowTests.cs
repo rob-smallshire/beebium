@@ -10,7 +10,9 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using System.Runtime.InteropServices;
 using Beebium.Client.Application;
+using Beebium.Client.Audio;
 using Beebium.Client.Connection;
 using Beebium.Client.Storage;
 using Beebium.Tests.Support;
@@ -22,6 +24,8 @@ namespace Beebium.Tests.Storage;
 public sealed class RowTests : IDisposable
 {
     private readonly string _dirpath = Directory.CreateTempSubdirectory("beebium-tests-").FullName;
+
+    private readonly FakeInputs _inputs = new();
 
     public void Dispose() => Directory.Delete(_dirpath, recursive: true);
 
@@ -42,7 +46,7 @@ public sealed class RowTests : IDisposable
         var settings = new SettingsStore(Path.Combine(_dirpath, "settings.json"), _ => { });
         var driveRow = new DriveRow(discs, 1, settings, () => session.IsServerLocal, TimeProvider.System);
         discs.Changed += driveRow.Refresh;
-        var deckRow = new DeckRow(deck, settings, () => session.IsServerLocal, TimeProvider.System);
+        var deckRow = new DeckRow(deck, new LiveInput(session, deck, _inputs, TimeProvider.System, _ => { }), settings, () => session.IsServerLocal, TimeProvider.System);
         await session.Connect(server.Endpoint);
         server.Push(new DeckStatus { HasCassetteInterface = true });
         await Until(() => discs.IsLoaded && deckRow.Exists && discs.Library.Count > 0 && deck.Library.Count > 0 && hardDiscs.Devices.Count > 0, "the machine's storage");
@@ -59,6 +63,65 @@ public sealed class RowTests : IDisposable
         System.IO.File.WriteAllText(filepath, "");
         return filepath;
     }
+
+    private static DeckStatus Live() => new()
+    {
+        HasCassetteInterface = true, TapeInserted = true, Tape = new TapeMetadata { Format = "LIVE", Name = "Line In" },
+    };
+
+    [Fact]
+    public void A_live_input_is_streamed_as_it_comes_until_Eject_ends_it() => Run(() => With(async (server, _, deck) =>
+    {
+        await deck.Insert(FakeInputs.LineIn);
+        _inputs.Capture!.Give(0.5f, 0, 0.25f, 0);
+        await Until(() => server.LiveChunks.Count == 2, "the format and the samples");
+        var chunks = server.LiveChunks.ToList();
+        Assert.Equal(new AudioInputFormat { SampleRate = 44100, SampleFormat = AudioSampleFormat.F32, Channels = 2, Channel = "left", DeviceName = "Line In" },
+            chunks[0].Format);
+        Assert.Equal([0.5f, 0, 0.25f, 0], MemoryMarshal.Cast<byte, float>(chunks[1].Samples.Span).ToArray());
+        Assert.InRange(deck.Live.Level.Peak, -6.1, -6);
+
+        server.Push(Live());
+        await Until(() => !deck.IsEmpty, "the live tape");
+        Assert.Equal("End the live input", DeckPanel.KeyState(DeckKey.Eject, deck.Status).Hint);
+        await deck.Press(DeckKey.Eject);
+        await Until(() => server.LiveEnd.Length > 0, "the stream's end");
+        // In good order, so that what the server holds is played out.
+        Assert.Equal("completed", server.LiveEnd);
+        Assert.Empty(server.Requests);
+        Assert.Null(deck.Message);
+    }, isLocal: false));
+
+    [Theory]
+    [InlineData(true, "The input device changed while the live tape was playing; choose it again from Input Device.", "Line In gave 44100 Hz, stereo, and now gives 48000 Hz, mono.")]
+    [InlineData(false, "The input device was disconnected while the live tape was playing.", "Line In")]
+    public void A_lost_input_cancels_the_stream_and_its_failure_outlives_the_tape(bool isThere, string title, string detail) => Run(() => With(async (server, _, deck) =>
+    {
+        await deck.Insert(FakeInputs.LineIn);
+        server.Push(Live());
+        await Until(() => !deck.IsEmpty && !server.LiveChunks.IsEmpty, "the live tape");
+        _inputs.Capture!.Lose(new InputLoss(isThere ? new InputFormat(48000, 1) : null));
+        await Until(() => deck.Message is not null && server.LiveEnd.Length > 0, "the failure");
+        Assert.Equal("cancelled", server.LiveEnd);
+        Assert.True(_inputs.Capture.IsDisposed);
+        server.Push(new DeckStatus { HasCassetteInterface = true });
+        await Until(() => deck.IsEmpty, "the eject");
+        Assert.Equal(new RowMessage(title, detail), deck.Message);
+    }));
+
+    [Fact]
+    public void A_live_input_refused_by_the_server_or_by_Windows_says_why() => Run(() => With(async (server, _, deck) =>
+    {
+        server.LiveRefusal = new StreamAudioSummary { Error = "There is a tape in the deck.", Kind = CassetteErrorKind.DeckOccupied };
+        await deck.Insert(FakeInputs.LineIn);
+        await Until(() => deck.Message is not null, "the refusal");
+        Assert.Equal(new RowMessage("", "There is a tape in the deck.", OffersEject: true), deck.Message);
+        Assert.True(_inputs.Capture!.IsDisposed);
+
+        _inputs.Refusal = new AudioInputException("Beebium could not open Line In.", new IOException("Gone."));
+        await deck.Insert(FakeInputs.LineIn);
+        Assert.Equal(new RowMessage("Beebium could not open Line In.", "Gone."), deck.Message);
+    }));
 
     [Fact]
     public void A_file_dropped_on_the_window_goes_to_the_deck_or_the_first_empty_drive() => Run(() => With(async (server, drive, deck) =>
