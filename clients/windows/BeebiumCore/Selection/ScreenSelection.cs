@@ -75,6 +75,9 @@ public sealed class ScreenSelection(MachineSession session, Func<bool> copiesDis
         Changed?.Invoke();
     }
 
+    /// <summary>The pixel of the picture shown at a point of the drawable; null off it.</summary>
+    public FramePoint? FrameAt(double x, double y) => session.Frames.Showing is { } frame ? Mapping(frame).FrameAt(x, y) : null;
+
     /// <summary>Starts a selection at a point of the drawable, ending any other.</summary>
     /// <returns>False outside the picture, or when there is none.</returns>
     public bool Begin(double x, double y, Interpretation interpretation)

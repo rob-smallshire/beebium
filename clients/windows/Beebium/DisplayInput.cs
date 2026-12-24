@@ -11,8 +11,8 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using Beebium.Client.Keyboard;
+using Beebium.Client.Pointing;
 using Beebium.Client.Selection;
-using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -29,29 +29,39 @@ internal sealed partial class DisplaySurface : Grid
 
 /// <summary>
 /// The mouse over the display, and the keys that qualify what it does:
-/// selecting text (client specification 6.5).
+/// selecting text (client specification 6.5) or moving the machine's own
+/// pointer (15).
 /// </summary>
 internal sealed class DisplayInput
 {
     private readonly DisplaySurface _surface;
-    private readonly CanvasSwapChainPanel _panel;
+    private readonly DisplayRenderer _renderer;
     private readonly ScreenSelection _selection;
+    private readonly SessionPointers _pointers;
     private readonly KeyboardInput _keyboard;
+    private readonly Lazy<InputCursor> _blank = new(Native.BlankCursor), _text = new(() => InputSystemCursor.Create(InputSystemCursorShape.IBeam));
     private bool _isDragging, _isTextMode;
 
-    public DisplayInput(DisplaySurface surface, CanvasSwapChainPanel panel, ScreenSelection selection, KeyboardInput keyboard)
+    public DisplayInput(DisplaySurface surface, DisplayRenderer renderer, ScreenSelection selection, SessionPointers pointers, KeyboardInput keyboard)
     {
-        (_surface, _panel, _selection, _keyboard) = (surface, panel, selection, keyboard);
+        (_surface, _renderer, _selection, _pointers, _keyboard) = (surface, renderer, selection, pointers, keyboard);
         surface.PointerPressed += OnPressed;
         surface.PointerMoved += OnMoved;
         surface.PointerReleased += (_, e) =>
         {
+            Point(e, isWindows: _isTextMode);
             _isDragging = false;
             surface.ReleasePointerCapture(e.Pointer);
         };
-        surface.PointerCaptureLost += (_, _) => _isDragging = false;
+        surface.PointerExited += (_, _) => Leave();
+        surface.PointerCaptureLost += (_, _) =>
+        {
+            _isDragging = false;
+            Leave();
+        };
         // The modifiers are the selection's to the end of it.
         selection.Changed += () => keyboard.AreModifiersWithheld = selection.IsSelecting;
+        pointers.CursorChanged += ShowCursor;
     }
 
     public event Action? TextModeChanged;
@@ -68,7 +78,8 @@ internal sealed class DisplayInput
             }
             _keyboard.YieldToWindow();
             _keyboard.IsWithheld = _isTextMode = value;
-            _surface.Cursor = value ? InputSystemCursor.Create(InputSystemCursorShape.IBeam) : null;
+            _pointers.Point(null, HostButtons.None, isWindows: true);
+            ShowCursor();
             if (!value)
             {
                 _keyboard.SyncCapsLock();
@@ -96,18 +107,23 @@ internal sealed class DisplayInput
 
     private void OnPressed(object sender, PointerRoutedEventArgs e)
     {
-        var (held, point) = (CommandMenus.HeldNow(), e.GetCurrentPoint(_panel));
-        if (point.Properties.IsLeftButtonPressed && SelectionKeys.Starts(held, _isTextMode))
+        var held = CommandMenus.HeldNow();
+        var isWindows = _isTextMode || _selection.IsSelecting;
+        if (e.GetCurrentPoint(_surface).Properties.IsLeftButtonPressed && SelectionKeys.Starts(held, _isTextMode))
         {
+            isWindows = true;
             _keyboard.YieldToWindow();
-            var (x, y) = Pixel(point);
-            _isDragging = _selection.Begin(x, y, SelectionKeys.For(held, _isTextMode)) && _surface.CapturePointer(e.Pointer);
+            var (x, y) = Pixel(e);
+            _isDragging = _selection.Begin(x, y, SelectionKeys.For(held, _isTextMode));
         }
         else if (!_isTextMode)
         {
-            // A click gives the machine back.
+            // A click gives the machine back, and is not the machine's.
             _selection.Cancel();
         }
+        Point(e, isWindows);
+        // A drag goes on to its end, wherever that is.
+        _surface.CapturePointer(e.Pointer);
     }
 
     private void OnMoved(object sender, PointerRoutedEventArgs e)
@@ -115,10 +131,28 @@ internal sealed class DisplayInput
         if (_isDragging)
         {
             Interpret();
-            var (x, y) = Pixel(e.GetCurrentPoint(_panel));
+            var (x, y) = Pixel(e);
             _selection.MoveTo(x, y);
         }
+        Point(e, _isDragging || _isTextMode);
     }
 
-    private (double X, double Y) Pixel(PointerPoint point) => (point.Position.X * _panel.CompositionScaleX, point.Position.Y * _panel.CompositionScaleY);
+    private void Leave() => _pointers.Point(null, HostButtons.None, _isTextMode);
+
+    private void Point(PointerRoutedEventArgs e, bool isWindows)
+    {
+        var properties = e.GetCurrentPoint(_surface).Properties;
+        var (x, y) = Pixel(e);
+        _pointers.Point(_selection.FrameAt(x, y),
+            (properties.IsLeftButtonPressed ? HostButtons.Left : 0) | (properties.IsMiddleButtonPressed ? HostButtons.Middle : 0) | (properties.IsRightButtonPressed ? HostButtons.Right : 0),
+            isWindows);
+    }
+
+    private void ShowCursor() => _surface.Cursor = _pointers.HidesCursor ? _blank.Value : _isTextMode ? _text.Value : null;
+
+    private (double X, double Y) Pixel(PointerRoutedEventArgs e)
+    {
+        var at = e.GetCurrentPoint(_renderer.Panel).Position;
+        return (at.X * _renderer.Panel.CompositionScaleX, at.Y * _renderer.Panel.CompositionScaleY);
+    }
 }

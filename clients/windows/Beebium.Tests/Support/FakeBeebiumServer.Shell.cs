@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading.Channels;
+using System.Collections.Concurrent;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 
@@ -40,6 +41,10 @@ internal sealed partial class FakeBeebiumServer
     /// <summary>What the screen reads as; null when the hold it is read from has gone.</summary>
     public ScreenText? ScreenText { get; set; } = new();
     public ListTransportsResponse Transports { get; } = new();
+    public ListPointersResponse Pointers { get; } = new();
+    public Channel<PointerStatus> PointerStatuses { get; } = Channel.CreateUnbounded<PointerStatus>();
+    /// <summary>Every pointer event, in order.</summary>
+    public ConcurrentQueue<PointerEvent> PointerEvents { get; } = [];
 
     private static void MapShell(WebApplication app)
     {
@@ -47,6 +52,24 @@ internal sealed partial class FakeBeebiumServer
         app.MapGrpcService<FakeExtensionUi>();
         app.MapGrpcService<FakeSerial>();
         app.MapGrpcService<FakeTransports>();
+        app.MapGrpcService<FakePointers>();
+    }
+
+    private sealed class FakePointers(FakeBeebiumServer server) : PointerService.PointerServiceBase
+    {
+        public override Task<ListPointersResponse> ListPointers(ListPointersRequest request, ServerCallContext context) => Task.FromResult(server.Pointers);
+
+        public override async Task<StreamPointerResponse> StreamPointer(IAsyncStreamReader<PointerEvent> requestStream, ServerCallContext context)
+        {
+            await foreach (var e in requestStream.ReadAllAsync(context.CancellationToken))
+            {
+                server.PointerEvents.Enqueue(e);
+            }
+            return new();
+        }
+
+        public override Task WatchPointerStatus(WatchPointerStatusRequest request, IServerStreamWriter<PointerStatus> responseStream, ServerCallContext context) =>
+            Relay(server.PointerStatuses.Reader, responseStream, context);
     }
 
     private sealed class FakeExtensionUi(FakeBeebiumServer server) : ExtensionUiService.ExtensionUiServiceBase

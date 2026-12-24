@@ -19,6 +19,7 @@ using Beebium.Client.Indicators;
 using Beebium.Client.Keyboard;
 using Beebium.Client.Peripherals;
 using Beebium.Client.Machines;
+using Beebium.Client.Pointing;
 using Beebium.Client.Selection;
 using Beebium.Client.Servers;
 using Microsoft.UI.Dispatching;
@@ -62,6 +63,7 @@ public sealed partial class MachineWindow : Window
     private readonly ToggleMenuFlyoutItem _selectText = new() { Text = "Select Screen Text", KeyboardAcceleratorTextOverride = WindowShortcuts.For(WindowCommand.SelectText).Text };
     private readonly RadioMenuFlyoutItem _mode7Codes = new() { Text = "Character Codes", GroupName = "Mode7" }, _mode7Displayed = new() { Text = "Displayed Characters", GroupName = "Mode7" };
     private readonly ScreenSelection _selection;
+    private readonly SessionPointers _pointers;
     private readonly DisplayInput _input;
     private readonly ToggleMenuFlyoutItem _showSidebar = new()
     {
@@ -101,10 +103,11 @@ public sealed partial class MachineWindow : Window
         _indicators = new SessionIndicators(Session, App.Current.Log);
         _indicators.Listed += ShowLeds;
         _indicators.ValueChanged += (name, value) => _leds.GetValueOrDefault(name)?.Show(value);
+        _pointers = new SessionPointers(Session, () => App.Current.Settings.Current.HostPointer, App.Current.Log);
         var peripherals = new SessionPeripherals(Session, App.Current.Log);
         _storage = new StorageView(Session, _indicators, peripherals);
         _memory = new MemoryView(Session);
-        _peripherals = new PeripheralsView(Session, peripherals);
+        _peripherals = new PeripheralsView(Session, peripherals, _pointers);
         _video = new VideoView(App.Current.Settings.Current.Video);
         _video.Changed += () => _renderer.Video = _video.Settings;
         _renderer.Video = _video.Settings;
@@ -112,7 +115,7 @@ public sealed partial class MachineWindow : Window
         _selection.Changed += () => _renderer.Selection = _selection.Overlay();
         _renderer.Resized += PlaceSelection;
         _video.Changed += PlaceSelection;
-        _input = new DisplayInput(Surface, _renderer.Panel, _selection, _keyboard);
+        _input = new DisplayInput(Surface, _renderer, _selection, _pointers, _keyboard);
         _input.TextModeChanged += ShowState;
         var mixer = new Mixer(App.Current.Settings.Current.Mixer);
         mixer.Changed += (control, setting) => App.Current.Settings.UpdateOften(s => s.WithMixer(control, setting));
@@ -230,7 +233,20 @@ public sealed partial class MachineWindow : Window
         // One setting for every window, so shown afresh.
         mode7.Loaded += (_, _) => (App.Current.Settings.Current.CopiesMode7AsDisplayed ? _mode7Displayed : _mode7Codes).IsChecked = true;
         Menus.Items.Add(CommandMenus.Menu("Edit", _copy, _copyColumns, _copyGraphics, _paste, new MenuFlyoutSeparator(), _selectText, mode7));
-        Menus.Items.Add(CommandMenus.Menu("View", new MenuFlyoutItemBase[] { _showSidebar, _showStatusBar, _fullScreen, new MenuFlyoutSeparator() }.Concat(_modeItems.Values).ToArray()));
+        var hostPointer = new MenuFlyoutSubItem { Text = "Host Pointer" };
+        foreach (var (state, text) in new[] { (HostPointerState.Hidden, "Hidden"), (HostPointerState.ShownWhenApart, "Shown When Apart"), (HostPointerState.Shown, "Shown") })
+        {
+            var item = new RadioMenuFlyoutItem { Text = text, GroupName = "HostPointer" };
+            item.Click += (_, _) =>
+            {
+                App.Current.Settings.Update(s => s with { HostPointer = state });
+                _pointers.Update();
+            };
+            // One setting for every window, so shown afresh.
+            item.Loaded += (_, _) => item.IsChecked = App.Current.Settings.Current.HostPointer == state;
+            hostPointer.Items.Add(item);
+        }
+        Menus.Items.Add(CommandMenus.Menu("View", new MenuFlyoutItemBase[] { _showSidebar, _showStatusBar, _fullScreen, hostPointer, new MenuFlyoutSeparator() }.Concat(_modeItems.Values).ToArray()));
         Menus.Items.Add(CommandMenus.Help(this));
     }
 
@@ -376,6 +392,7 @@ public sealed partial class MachineWindow : Window
         {
             _keyboard.Detach();
         }
+        _pointers.IsLive = _recovery.Verdict == ConnectionVerdict.Live;
         if (_recovery.Verdict != ConnectionVerdict.Live)
         {
             // Its still may be gone, and the machine can say nothing of it.

@@ -12,6 +12,7 @@
 
 using Beebium.Client.Connection;
 using Beebium.Client.Peripherals;
+using Beebium.Client.Pointing;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,12 +25,14 @@ internal sealed partial class PeripheralsView : StackPanel, ISidebarMode
     private const string SerialPort = "serial-port";
     private const double Indent = 16;
     private readonly SessionPeripherals _peripherals;
+    private readonly SessionPointers _pointers;
     private readonly ExtensionPanels _panels;
     private readonly TextBlock _serial = Controls.Note();
 
-    public PeripheralsView(MachineSession session, SessionPeripherals peripherals)
+    public PeripheralsView(MachineSession session, SessionPeripherals peripherals, SessionPointers pointers)
     {
-        (_peripherals, _panels) = (peripherals, new ExtensionPanels(session));
+        (_peripherals, _pointers, _panels) = (peripherals, pointers, new ExtensionPanels(session));
+        pointers.Changed += Update;
         Spacing = 8;
         Padding = new Thickness(12);
         _peripherals.Changed += Update;
@@ -76,6 +79,12 @@ internal sealed partial class PeripheralsView : StackPanel, ISidebarMode
             var also = Controls.Note($"Also on: {string.Join(", ", node.AlsoAt)}");
             also.Margin = indent;
             Children.Add(also);
+        }
+        if (_pointers.Devices.FirstOrDefault(d => d.PointerId == node.Id) is { } pointer)
+        {
+            var legend = Controls.Note(HostPointer.Legend(pointer));
+            legend.Margin = indent;
+            Children.Add(legend);
         }
         if (node.HasPanel)
         {

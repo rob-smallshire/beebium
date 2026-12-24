@@ -59,6 +59,9 @@ public sealed record ClientSettings
     /// <summary>Whether a Mode 7 copy has the characters displayed rather than those of the codes.</summary>
     public bool CopiesMode7AsDisplayed { get; init; }
 
+    /// <summary>When the cursor shows over a machine that has a pointing device.</summary>
+    public Pointing.HostPointerState HostPointer { get; init; } = Pointing.HostPointerState.ShownWhenApart;
+
     /// <summary>How the picture is shown in a new window.</summary>
     public VideoSettings Video { get; init; } = new();
 
