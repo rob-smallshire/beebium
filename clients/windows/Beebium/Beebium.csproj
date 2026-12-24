@@ -12,15 +12,21 @@
     <Platforms>ARM64;x64</Platforms>
     <RuntimeIdentifiers>win-arm64;win-x64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
+    <!-- Program.cs has the entry point. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- Unpackaged, on the machine's own .NET and Windows App runtimes. -->
+    <!-- Unpackaged, and carrying the .NET and Windows App runtimes, so there is nothing else to install. -->
     <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
-    <SelfContained>false</SelfContained>
-    <EnableMsixTooling>false</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <!-- Not for MSIX: without it a publish leaves out Beebium.pri, which holds the windows' XAML. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- The interface is in English, so the frameworks' other languages are left out. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- WinUI alone: the whole SDK would add its AI libraries, 45 MB of them, to what is shipped. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <ProjectReference Include="../BeebiumCore/BeebiumCore.csproj" />

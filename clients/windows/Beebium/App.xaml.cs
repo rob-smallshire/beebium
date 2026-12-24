@@ -38,10 +38,17 @@ public partial class App : Application
     private readonly LaunchOrdinals _ordinals = new();
     private ServerLocation? _servers;
     private HomeWindow? _home;
-    private bool _isLaunching, _isQuitting;
+    private readonly string? _request;
+    private readonly SingleInstance? _instance;
+    private readonly Queue<string?> _requests = new();
+    private bool _isLaunching, _isQuitting, _isServingRequests;
 
-    public App()
+    /// <param name="request">What it was started with (<see cref="StartRequest"/>).</param>
+    /// <param name="instance">Through which later starts hand over theirs; null when another client has the place.</param>
+    public App(string? request, SingleInstance? instance)
     {
+        _request = request;
+        _instance = instance;
         _log = new ClientLog(_directories.LogsDirpath, TimeProvider.System);
         UnhandledException += (_, e) => Log($"UNHANDLED: {e.Exception}");
         Log($"Beebium {AboutDialog.Version}, protocol {ProtocolFingerprint.Value}, {Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
@@ -89,18 +96,61 @@ public partial class App : Application
         _browser.Removed += key => _uiThread.TryEnqueue(() => UpdateMachines(key, null));
         IsBrowsing = _browser.Start();
 
-        var link = Environment.GetCommandLineArgs().Skip(1).Select(ConnectLink.Parse).FirstOrDefault(e => e is not null);
-        if (link is not null)
+        _ = Task.Run(Register);
+        _ = Serve(_request);
+        _instance?.Listen(request => _uiThread.TryEnqueue(() => _ = Serve(request)), Log);
+    }
+
+    // At every start, so that a client moved or replaced is followed.
+    private void Register()
+    {
+        try
         {
-            Open(link);
+            if (Program.SetRegistration(true))
+            {
+                Log("registered to open beebium:// links and saved machines");
+            }
         }
-        else if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault() is { } request)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            _ = OpenRequested(request);
+            Log($"not registered to open links and saved machines: {e.Message}");
         }
-        else
+    }
+
+    // One at a time: Windows starts a client for each of several documents opened together.
+    private async Task Serve(string? request)
+    {
+        _requests.Enqueue(request);
+        if (_isServingRequests)
         {
-            ShowHome();
+            return;
+        }
+        _isServingRequests = true;
+        try
+        {
+            while (_requests.TryDequeue(out var next))
+            {
+                while (_isLaunching)
+                {
+                    await Task.Delay(50);
+                }
+                if (next is null)
+                {
+                    ShowHome();
+                }
+                else if (ConnectLink.Parse(next) is { } link)
+                {
+                    Open(link);
+                }
+                else
+                {
+                    await OpenRequested(next);
+                }
+            }
+        }
+        finally
+        {
+            _isServingRequests = false;
         }
     }
 
@@ -117,7 +167,7 @@ public partial class App : Application
         {
             _home.Show(asked);
         }
-        _home.Activate();
+        Native.ComeForward(_home);
         return _home;
     }
 
@@ -184,7 +234,7 @@ public partial class App : Application
         }
         if (_machineWindows.FirstOrDefault(w => !w.IsEnded && w.Session.Identity.Uuid == machine.Uuid) is { } window)
         {
-            window.Activate();
+            Native.ComeForward(window);
         }
         else if (!machine.IsRunning)
         {
@@ -215,7 +265,7 @@ public partial class App : Application
                 : new LaunchOutcome(null, "The Beebium server for this machine is not installed on this computer.");
             if (outcome.Server is { } server)
             {
-                AddWindow(new MachineWindow(server.Endpoint, server)).Activate();
+                Native.ComeForward(AddWindow(new MachineWindow(server.Endpoint, server)));
                 from?.ShowDone();
             }
             else
@@ -285,7 +335,7 @@ public partial class App : Application
         {
             window.Reopen();
         }
-        window.Activate();
+        Native.ComeForward(window);
     }
 
     private MachineWindow AddWindow(MachineWindow window)

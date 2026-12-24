@@ -21,6 +21,29 @@ internal static partial class Native
     /// <summary>Device pixels to a view pixel on the window's monitor, before it has been laid out.</summary>
     public static double ScaleOf(Window window) => GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
 
+    /// <summary>Lets the client at the pipe's other end bring a window forward, as only the one the user started may.</summary>
+    public static void LetComeForward(System.IO.Pipes.NamedPipeClientStream pipe)
+    {
+        if (GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var process))
+        {
+            AllowSetForegroundWindow(process);
+        }
+    }
+
+    /// <summary>Brings a window before the others, out of the taskbar if it is there.</summary>
+    public static void ComeForward(Window window)
+    {
+        if (window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+        window.Activate();
+        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+    }
+
+    /// <summary>Has Explorer read again what opens what.</summary>
+    public static void TellShellOfAssociations() => SHChangeNotify(ShcneAssocChanged, 0, 0, 0);
+
     /// <summary>The system's sound for what cannot be done.</summary>
     public static void Beep() => MessageBeep(0);
 
@@ -46,6 +69,23 @@ internal static partial class Native
             Marshal.Release(cursor);
         }
     }
+
+    private const int ShcneAssocChanged = 0x08000000;
+
+    [LibraryImport("shell32.dll")]
+    private static partial void SHChangeNotify(int change, uint flags, nint item1, nint item2);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint process);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllowSetForegroundWindow(uint process);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetForegroundWindow(nint window);
 
     [LibraryImport("user32.dll")]
     private static partial nint CreateCursor(nint instance, int hotX, int hotY, int width, int height, ReadOnlySpan<byte> and, ReadOnlySpan<byte> xor);
