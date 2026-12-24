@@ -366,5 +366,21 @@ microphone gave silence upstream of the client), this build's mixer by ear,
 a change of the default output device, dark theme, x86-64 at run time,
 Windows 10, a physical PC, and the workflow.
 
+Milestone 3a landed on 2026-12-24 (9248e038 to a25ace4c, ten commits; 405
+tests on the VM): the home window with the preset catalogue, launching the
+installed server with `--exit-with-parent` and release through the launcher
+hand-off, machines as documents with Save, Save As, Move and the close
+prompt, the machine draft and the configurator with one form renderer
+(`ControlView`, which extension views reuse), speed, the MOS ROM, cartridge
+sockets, library ROM pickers, blank hard discs, the cassette row, wake, and
+the shutdown sequence. Specification 13.4, 5.1 to 5.10, 12.2, 9.3.1, 4.4 and
+4.5 are implemented; 4.4 by tests only, since the VM has no sleep state. The
+VM's suite found one bug the Mac's did not: a launched machine was recorded
+as running before the server answered Run, so a connection lost at that
+moment left it blocked; fixed with a failing test first. Connect is
+Alt+Shift+O and Alt+O opens a saved machine; New, Open and Connect live only
+in the home window. Not registered with Windows yet: the `beebium://` link
+and the machine document's file type (milestone 4).
+
 Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2); file associations for an unpackaged app (4);
 x86-64 and Windows 10 verification cadence on the build machine (1 onward).
