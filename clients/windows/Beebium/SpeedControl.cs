@@ -55,10 +55,10 @@ internal sealed partial class SpeedControl : StackPanel
     public SpeedControl()
     {
         AutomationProperties.SetName(_slider, "Emulation speed");
-        // No part of a scale with a middle is the filled part.
+        // No part of a scale with a middle is the filled part: the whole track shows through.
         foreach (var state in new[] { "", "PointerOver", "Pressed" })
         {
-            _slider.Resources[$"SliderTrackValueFill{state}"] = Controls.ThemeBrush("ControlStrongFillColorDefaultBrush");
+            _slider.Resources[$"SliderTrackValueFill{state}"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         }
         _marker.RenderTransform = _markerPlace;
         _markerLane.Children.Add(_marker);
