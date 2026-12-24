@@ -1,0 +1,68 @@
+# Build the Windows client for both architectures and run its tests.
+#
+# A workflow of its own, not a job in ci.yml, because only a workflow's
+# trigger can be limited to paths: the client is built from its own folder and
+# the few shared files listed here, and the Windows runners are the scarcest.
+# A contract change that leaves the client's fingerprint behind is caught by
+# ci.yml's preflight on every push.
+#
+# The app is only compiled: the tests cover the part of the client with no
+# window (clients/windows/README.md), and need no Windows App Runtime.
+
+name: Windows client
+
+on:
+  push:
+    # Branches only, as in ci.yml: never on release tags.
+    branches:
+      - "**"
+    paths:
+      - "clients/windows/**"
+      - "src/service/proto/**"
+      - "src/core/extension-api/proto/**"
+      - "src/service/include/beebium/service/ProtocolFingerprint.hpp"
+      - "scripts/sync_protocol_fingerprint.py"
+      # The built-in mappings are embedded from here, and the tests run them.
+      - "tests/assets/keyboard-mappings/**"
+      - ".github/workflows/windows-client.yml"
+  pull_request:
+    paths:
+      - "clients/windows/**"
+      - "src/service/proto/**"
+      - "src/core/extension-api/proto/**"
+      - "src/service/include/beebium/service/ProtocolFingerprint.hpp"
+      - "scripts/sync_protocol_fingerprint.py"
+      # The built-in mappings are embedded from here, and the tests run them.
+      - "tests/assets/keyboard-mappings/**"
+      - ".github/workflows/windows-client.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  client-windows:
+    name: Build and Test Windows Client
+    # Pinned as the server's Windows jobs are. An x64 host builds win-arm64 too.
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: clients/windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Test
+        run: dotnet test Beebium.Tests -c Release
+
+      # Warnings are errors in this solution (Directory.Build.props).
+      - name: Build the app (x64)
+        run: dotnet build Beebium -c Release -r win-x64 -p:Platform=x64
+
+      - name: Build the app (arm64)
+        run: dotnet build Beebium -c Release -r win-arm64 -p:Platform=ARM64

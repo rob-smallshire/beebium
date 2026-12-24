@@ -105,6 +105,12 @@ regex = true
 search = '"name": "@beebium/client",\s*"version": "{current_version}",'
 replace = '"name": "@beebium/client",\n  "version": "{new_version}",'
 
+# --- Windows GUI client -----------------------------------------------------
+[[tool.bumpversion.files]]
+filename = "clients/windows/Directory.Build.props"
+search = "<Version>{current_version}</Version>"
+replace = "<Version>{new_version}</Version>"
+
 # --- macOS GUI client (scenario 1, deferred -- kept in lockstep anyway) -----
 [[tool.bumpversion.files]]
 filename = "clients/macos/Beebium/project.yml"
