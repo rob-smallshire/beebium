@@ -85,6 +85,20 @@ std::wstring extract_instance_name(const std::wstring& full_name) {
     return full_name;
 }
 
+// This computer's mDNS host name, "<computer>.local", which Windows's own
+// responder answers for. Empty if the computer's name cannot be read.
+std::wstring local_host_name() {
+    DWORD size = 0;  // counts the terminating null when the buffer is too small
+    GetComputerNameExW(ComputerNameDnsHostname, nullptr, &size);
+    if (size == 0) return {};
+    std::wstring name(size, L'\0');
+    if (!GetComputerNameExW(ComputerNameDnsHostname, name.data(), &size) || size == 0) {
+        return {};
+    }
+    name.resize(size);  // without the null, now that it has succeeded
+    return name + L".local";
+}
+
 }  // namespace
 
 /// Windows implementation of Advertiser using windns.h.
@@ -128,6 +142,12 @@ private:
         instance_name_wide_ = to_wide(info.instance_name) + L"."
                             + to_wide(info.service_type) + L".local";
 
+        host_name_wide_ = local_host_name();
+        if (host_name_wide_.empty()) {
+            return "this computer's name could not be read (error " +
+                   std::to_string(static_cast<unsigned long>(GetLastError())) + ")";
+        }
+
         // Build TXT record keys and values as separate arrays
         txt_keys_.clear();
         txt_values_.clear();
@@ -151,7 +171,10 @@ private:
         ZeroMemory(&service_instance_, sizeof(service_instance_));
         service_instance_.pszInstanceName =
             const_cast<PWSTR>(instance_name_wide_.c_str());
-        service_instance_.pszHostName = nullptr;  // Use default hostname
+        // Required: with no host name DnsServiceRegister refuses the request,
+        // with ERROR_OUTOFMEMORY (14).
+        service_instance_.pszHostName =
+            const_cast<PWSTR>(host_name_wide_.c_str());
         service_instance_.ip4Address = nullptr;   // Auto-detect
         service_instance_.ip6Address = nullptr;   // Auto-detect
         service_instance_.wPort = info.port;
@@ -241,6 +264,7 @@ private:
 
         // Clear stored strings
         instance_name_wide_.clear();
+        host_name_wide_.clear();
         txt_keys_.clear();
         txt_values_.clear();
         txt_key_ptrs_.clear();
@@ -254,6 +278,7 @@ private:
 
     // String storage (must outlive registration)
     std::wstring instance_name_wide_;
+    std::wstring host_name_wide_;
     std::vector<std::wstring> txt_keys_;
     std::vector<std::wstring> txt_values_;
     std::vector<PWSTR> txt_key_ptrs_;

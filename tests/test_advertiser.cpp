@@ -16,6 +16,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -422,15 +423,44 @@ static bool wait_for_advertising_windows(Advertiser& advertiser, int timeout_ms 
     return false;
 }
 
-// Helper to check if mDNS is functional (may not be on CI environments)
+// Whether a registration completes here, which takes a working mDNS responder.
 static bool is_mdns_functional() {
     auto advertiser = create_advertiser();
     ServiceInfo info;
     info.instance_name = "mDNS Test";
     info.port = 12345;
-    bool result = advertiser->start(info);
+    const bool advertising =
+        advertiser->start(info) && wait_for_advertising_windows(*advertiser);
     advertiser->stop();
-    return result;
+    return advertising;
+}
+
+namespace beebium::discovery {
+// The native provider, which create_advertiser() passes over where Apple's
+// Bonjour is installed (src/discovery/src/DiscoveryProviders.hpp).
+std::unique_ptr<Advertiser> make_windows_native_advertiser();
+}  // namespace beebium::discovery
+
+// DnsServiceRegister checks a request before any responder is involved, so a
+// refusal is a fault in the request, not in the environment, and never skipped.
+TEST_CASE("Windows accepts the native advertiser's request", "[advertiser][windows]") {
+    ReportLines report;  // outlives the advertiser, which reports as it goes
+    auto advertiser = make_windows_native_advertiser();
+    advertiser->set_reporter(report.reporter());
+
+    ServiceInfo info = machine_info("Beebium Native Test");
+    SECTION("with TXT records") {
+        info.txt_records["uuid"] = "test-uuid-1234";
+    }
+    SECTION("without TXT records") {
+        info.txt_records.clear();
+    }
+    const bool accepted = advertiser->start(info);
+    for (const auto& line : report.taken()) {
+        UNSCOPED_INFO(line);
+    }
+    REQUIRE(accepted);
+    advertiser->stop();
 }
 
 TEST_CASE("WindowsAdvertiser can start and stop", "[advertiser][windows]") {
