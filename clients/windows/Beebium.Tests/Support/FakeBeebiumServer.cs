@@ -69,6 +69,7 @@ internal sealed partial class FakeBeebiumServer : IAsyncDisposable
         _app.MapGrpcService<FakeSystem>();
         _app.MapGrpcService<FakeVideo>();
         _app.MapGrpcService<FakeKeyboard>();
+        _app.MapGrpcService<FakeDebugger>();
         MapMedia(_app);
         _app.Start();
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
@@ -112,7 +113,7 @@ internal sealed partial class FakeBeebiumServer : IAsyncDisposable
         }
     }
 
-    private sealed class FakeSystem(FakeBeebiumServer server) : SystemService.SystemServiceBase
+    private sealed partial class FakeSystem(FakeBeebiumServer server) : SystemService.SystemServiceBase
     {
         public override Task<SystemInfo> GetSystemInfo(GetSystemInfoRequest request, ServerCallContext context) =>
             Task.FromResult(server.Info);
@@ -121,7 +122,9 @@ internal sealed partial class FakeBeebiumServer : IAsyncDisposable
         {
             var events = server._status.Reader;
             Interlocked.Increment(ref server.StatusSubscribers);
+            Interlocked.Increment(ref server._liveStreams);
             await Relay(events, responseStream, context);
+            Interlocked.Decrement(ref server._liveStreams);
         }
     }
 

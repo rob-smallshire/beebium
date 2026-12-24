@@ -1,0 +1,79 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+using System.Collections.Concurrent;
+using Grpc.Core;
+
+namespace Beebium.Tests.Support;
+
+/// <summary>The machine as a whole: running, saving, naming and shutting down.</summary>
+internal sealed partial class FakeBeebiumServer
+{
+    private int _liveStreams;
+
+    /// <summary>The calls on the machine received, in order.</summary>
+    public ConcurrentQueue<string> Machine { get; } = new();
+    /// <summary>What a save, move or rename is refused with, if it is.</summary>
+    public Status? MachineRefusal { get; set; }
+
+    private sealed partial class FakeSystem
+    {
+        private static string Authority(ServerCallContext context) => context.RequestHeaders.GetValue("x-beebium-instance-uuid") ?? "nobody";
+
+        private MachineIdentity Keep(string machineDirpath, string call)
+        {
+            server.Machine.Enqueue(call);
+            if (server.MachineRefusal is { } refusal)
+            {
+                throw new RpcException(refusal);
+            }
+            server.Info.MachineDirpath = machineDirpath;
+            server.Info.Identity.Name = Path.GetFileNameWithoutExtension(machineDirpath);
+            return server.Info.Identity;
+        }
+
+        public override Task<SaveMachineResponse> SaveMachine(SaveMachineRequest request, ServerCallContext context)
+        {
+            var identity = Keep(request.DestinationDirpath, $"save {request.DestinationDirpath}{(request.ReplaceExisting ? " replace" : "")}");
+            return Task.FromResult(new SaveMachineResponse { MachineDirpath = request.DestinationDirpath, Identity = identity });
+        }
+
+        public override Task<SetMachineNameResponse> SetMachineName(SetMachineNameRequest request, ServerCallContext context) =>
+            Task.FromResult(new SetMachineNameResponse { Identity = Keep(Path.Combine("machines", request.Name + ".beebium-machine"), $"name {request.Name}") });
+
+        public override async Task<ShutdownResponse> RequestShutdown(ShutdownRequest request, ServerCallContext context)
+        {
+            // As the server does: its clients' streams are given time to end.
+            for (var i = 0; i < 100 && server._liveStreams > 0; i++)
+            {
+                await Task.Delay(10);
+            }
+            server.Machine.Enqueue($"shut down by {Authority(context)}, streams {server._liveStreams}");
+            return new ShutdownResponse { Accepted = true };
+        }
+
+        public override Task<ReleaseFromLauncherResponse> ReleaseFromLauncher(ReleaseFromLauncherRequest request, ServerCallContext context)
+        {
+            server.Machine.Enqueue($"released by {Authority(context)}");
+            return Task.FromResult(new ReleaseFromLauncherResponse { WatchReleased = true });
+        }
+    }
+
+    private sealed class FakeDebugger(FakeBeebiumServer server) : DebuggerControl.DebuggerControlBase
+    {
+        public override Task<RunResponse> Run(RunRequest request, ServerCallContext context)
+        {
+            server.Machine.Enqueue("run");
+            return Task.FromResult(new RunResponse { Success = true });
+        }
+    }
+}

@@ -50,6 +50,9 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
     /// <summary>The guest's readiness for input, from every status event.</summary>
     public event Action<bool>? GuestReadyReported;
 
+    /// <summary>Whether a machine not yet saved would lose what it has written, from every status event.</summary>
+    public event Action<bool>? UnsavedChangesReported;
+
     public FrameMailbox Frames { get; } = new();
 
     /// <summary>The connection while there is one: set before <see cref="Connected"/> is raised.</summary>
@@ -58,6 +61,8 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
     public Endpoint? Endpoint { get; private set; }
     public bool IsConnected { get; private set; }
     public Liveness Liveness => _liveness.State;
+    /// <summary>What the server said of itself on connecting.</summary>
+    public SystemInfo Info { get; private set; } = new();
     public MachineIdentity Identity { get; private set; } = new();
     public BbcKeyTable KeyTable { get; private set; } = BbcKeyTable.Empty;
 
@@ -142,6 +147,7 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
         cancel.ThrowIfCancelledAsRpc();
         log($"video {video.Width}x{video.Height} at {video.FramerateHz} Hz, {catalogue.Mappings.Count} keys");
 
+        Info = info;
         Identity = info.Identity ?? new MachineIdentity();
         KeyTable = BbcKeyTable.FromProto(catalogue);
         IsServerLocal = HostIdentity.IsSameHost(info.HostFingerprint, hostFingerprint);
@@ -200,10 +206,17 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
         Update(() => _liveness.OnEvent(Now, status.Status == ServerStatusType.ServerStatusShuttingDown));
         if (status.Status == ServerStatusType.ServerStatusIdentityChanged && status.Identity is { } identity)
         {
-            Identity = identity;
-            IdentityChanged?.Invoke();
+            TakeIdentity(identity);
         }
         GuestReadyReported?.Invoke(status.GuestReady);
+        UnsavedChangesReported?.Invoke(status.TemplateMediaWritten);
+    }
+
+    /// <summary>The machine's identity now, from an event or the answer to a call that changed it.</summary>
+    internal void TakeIdentity(MachineIdentity identity)
+    {
+        Identity = identity;
+        IdentityChanged?.Invoke();
     }
 
     private async Task TickLiveness(CancellationToken cancel)

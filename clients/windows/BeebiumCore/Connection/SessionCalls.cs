@@ -16,19 +16,19 @@ namespace Beebium.Client.Connection;
 
 /// <summary>What came of a call: the answer, or why there was none.</summary>
 /// <param name="Value">Null when the machine could not be reached or the connection has ended.</param>
-public readonly record struct Reply<T>(T? Value, string Failure) where T : class;
+public readonly record struct Reply<T>(T? Value, string Failure, StatusCode Code = StatusCode.OK) where T : class;
 
 /// <summary>Calls and streams that belong to a connection and end with it.</summary>
 internal static class SessionCalls
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-    public static async Task<Reply<T>> Ask<T>(this SessionLink link, Func<CallOptions, AsyncUnaryCall<T>> call, Action<string> log)
+    public static async Task<Reply<T>> Ask<T>(this SessionLink link, Func<CallOptions, AsyncUnaryCall<T>> call, Action<string> log, TimeSpan? timeout = null)
         where T : class
     {
         try
         {
-            using var asked = call(new CallOptions(deadline: DateTime.UtcNow + Timeout, cancellationToken: link.Ended));
+            using var asked = call(new CallOptions(deadline: DateTime.UtcNow + (timeout ?? Timeout), cancellationToken: link.Ended));
             var value = await asked;
             return link.Ended.IsCancellationRequested ? new(null, "The connection ended.") : new(value, "");
         }
@@ -38,7 +38,7 @@ internal static class SessionCalls
             {
                 log($"{typeof(T).Name} not received: {e.Status}");
             }
-            return new(null, e.Status.Detail);
+            return new(null, e.Status.Detail, e.StatusCode);
         }
     }
 
