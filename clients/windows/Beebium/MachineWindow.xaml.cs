@@ -141,7 +141,7 @@ public sealed partial class MachineWindow : Window
         _keys = new KeyboardView(_keyboard, Tap);
         _processor = new ProcessorView(Session);
         _network = new NetworkView(Session, () => KeyRow.For(_keyboard.Mapping, Session.KeyTable).FirstOrDefault(k => k is { BbcKey: "Break", BbcShift: false, BbcCtrl: false })?.HostKey ?? "",
-            () => Tap("Break", false, false), () => Display.Focus(FocusState.Programmatic));
+            () => Tap("Break", false, false), FocusMachine);
         _typing = new SessionTyping(Session, App.Current.Log);
         _typing.Changed += ShowState;
         _paste = CommandMenus.Item("Paste", () => _ = Paste(), WindowCommand.Paste);
@@ -662,14 +662,17 @@ public sealed partial class MachineWindow : Window
         e.Handled = true;  // else the window's root takes the focus away again
     }
 
-    // A menu that closes hands the focus to the menu bar, where the machine's keys would work the menus.
+    // A menu or a list that closes hands the focus to the menu bar, being first, where the machine's keys would work
+    // the menus. Tab has a direction, and a click on the bar comes from the display.
     private void OnMenusGettingFocus(UIElement sender, GettingFocusEventArgs e)
     {
-        if (e.OldFocusedElement is Microsoft.UI.Xaml.Controls.Primitives.Popup)
+        if (e.Direction == FocusNavigationDirection.None && e.OldFocusedElement != Display)
         {
             e.TrySetNewFocusedElement(Display);
         }
     }
+
+    private void FocusMachine() => Display.Focus(FocusState.Programmatic);
 
     private void OnDisplayFocus(bool isFocused)
     {

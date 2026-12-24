@@ -89,14 +89,15 @@ internal sealed partial class VideoView : StackPanel
     private sealed partial class ColourButton : UiButton
     {
         private readonly Border _swatch = new() { Width = 32, Height = 16, CornerRadius = new CornerRadius(2), BorderThickness = new Thickness(1), BorderBrush = Controls.ThemeBrush("ControlStrongStrokeColorDefaultBrush") };
-        private readonly ColorPicker _picker = new() { IsMoreButtonVisible = false, IsAlphaEnabled = false, IsColorChannelTextInputVisible = false };
+        private readonly ColorPicker _picker = new() { IsMoreButtonVisible = false, IsAlphaEnabled = false, IsColorChannelTextInputVisible = false, AllowFocusOnInteraction = true };
         private bool _isShowing;
 
         public ColourButton(string name)
         {
             Content = _swatch;
             AutomationProperties.SetName(this, name);
-            Flyout = new Flyout { Content = _picker };
+            // Its box for a number is typed in, though nothing else of the sidebar takes the keyboard.
+            Flyout = new Flyout { Content = _picker, AllowFocusOnInteraction = true };
             _picker.ColorChanged += (_, e) =>
             {
                 if (!_isShowing)

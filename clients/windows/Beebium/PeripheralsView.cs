@@ -16,6 +16,7 @@ using Beebium.Client.Peripherals;
 using Beebium.Client.Pointing;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Beebium;
@@ -69,23 +70,25 @@ internal sealed partial class PeripheralsView : StackPanel, ISidebarMode
         }
     }
 
+    // A menu, since a ComboBox takes no choice without taking the keyboard from the machine too.
     private static StackPanel GamepadPicker(ControlGroup group, Thickness indent)
     {
-        var picker = new ComboBox { Header = group.Name, HorizontalAlignment = HorizontalAlignment.Stretch };
-        picker.Items.Add("No gamepad");
-        for (var n = 1; n <= SessionControllers.Gamepads; n++)
-        {
-            picker.Items.Add($"Gamepad {n}");
-        }
-        picker.SelectedIndex = group.Gamepad + 1 ?? 0;
+        static string NameOf(int? gamepad) => gamepad is { } n ? $"Gamepad {n + 1}" : "No gamepad";
+        var menu = new MenuFlyout();
+        var picker = new DropDownButton { Content = NameOf(group.Gamepad), Flyout = menu, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(picker, $"Gamepad for {group.Name}");
         var problem = Controls.Note();
         problem.Say(group.Problem);
-        picker.SelectionChanged += (_, _) =>
+        foreach (var gamepad in Enumerable.Range(0, SessionControllers.Gamepads).Select(n => (int?)n).Prepend(null))
         {
-            group.Gamepad = picker.SelectedIndex > 0 ? picker.SelectedIndex - 1 : null;
-            problem.Say("");
-        };
-        return new StackPanel { Margin = indent, Children = { picker, problem } };
+            menu.Items.Add(CommandMenus.Item(NameOf(gamepad), () =>
+            {
+                group.Gamepad = gamepad;
+                picker.Content = NameOf(gamepad);
+                problem.Say("");
+            }));
+        }
+        return new StackPanel { Margin = indent, Spacing = 4, Children = { Controls.Caption(group.Name), picker, problem } };
     }
 
     private static IEnumerable<PeripheralNode> WithChildren(PeripheralNode node) => node.Children.SelectMany(WithChildren).Prepend(node);
