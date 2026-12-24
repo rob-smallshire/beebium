@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -285,42 +285,40 @@ grpc::Status KeyboardServiceImpl::WatchTypingStatus(
     const auto interval = std::chrono::milliseconds(
         request->min_interval_ms() > 0 ? request->min_interval_ms() : 20);
 
+    // Every comparison below is with the status last sent, never with a later
+    // reading: a change between the two would be taken as already reported.
+    // The queue's sequence is not in the status, so it is read before it, and
+    // a change between those two is reported again and not missed.
+    uint64_t sent_sequence = 0;
+    TypingStatus sent;
+    const auto send_status = [&](uint64_t sequence) {
+        sent_sequence = sequence;
+        snapshot_typing_status(sent);
+        return writer->Write(sent);
+    };
+
     // Send a snapshot immediately, so a client that subscribes after the queue
     // has already drained is told so rather than waiting for a change that
     // will never come.
-    uint64_t last_sequence = keyboard_.type_ahead().status_sequence();
-    bool last_running = machine_running_();
-    {
-        TypingStatus status;
-        snapshot_typing_status(status);
-        if (!writer->Write(status)) {
-            return grpc::Status::OK;  // Client went away during the first push.
-        }
+    if (!send_status(keyboard_.type_ahead().status_sequence())) {
+        return grpc::Status::OK;  // Client went away during the first push.
     }
 
     // Push when the queue changes, and when the machine stops or starts: a
     // stopped machine leaves the queue unchanged, and a client waiting for it
     // to drain must hear that it never will. While the guest is not ready,
     // push as time passes too, so a client can budget its wait for it.
-    uint64_t last_cycles = cycles_since_reset_();
     while (!context->IsCancelled()) {
         std::this_thread::sleep_for(interval);
 
         const uint64_t sequence = keyboard_.type_ahead().status_sequence();
-        const bool running = machine_running_();
-        const uint64_t cycles = cycles_since_reset_();
-        const bool waiting_for_guest =
-            !keyboard_.type_ahead().guest_ready() && cycles != last_cycles;
-        last_cycles = cycles;
-        if (sequence == last_sequence && running == last_running && !waiting_for_guest) {
+        const bool waiting_for_guest = !keyboard_.type_ahead().guest_ready() &&
+                                       cycles_since_reset_() != sent.cycles_since_reset();
+        if (sequence == sent_sequence && machine_running_() == sent.machine_running() &&
+            !waiting_for_guest) {
             continue;
         }
-        last_sequence = sequence;
-        last_running = running;
-
-        TypingStatus status;
-        snapshot_typing_status(status);
-        if (!writer->Write(status)) {
+        if (!send_status(sequence)) {
             break;  // Client disconnected.
         }
     }

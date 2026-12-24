@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -24,7 +24,11 @@
 #include "keyboard.grpc.pb.h"
 #include <grpcpp/grpcpp.h>
 
+#include <atomic>
+#include <chrono>
 #include <fstream>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace {
@@ -749,6 +753,46 @@ TEST_CASE("KeyboardService WatchTypingStatus pushes the count while the guest is
     while (reader->Read(&drained)) {
     }
     (void)reader->Finish();
+}
+
+TEST_CASE("KeyboardService WatchTypingStatus pushes a run made just after the first status",
+          "[grpc][keyboard][typing]") {
+    beebium::ModelB machine;
+    machine.break_down();  // the guest is not ready
+
+    // The guest runs once, after the count in the first status was read and
+    // before anything else reads it, then never again.
+    std::atomic<int> reads{0};
+    beebium::service::KeyboardServiceImpl service(
+        machine.state().memory.system_via_peripheral, {}, [] { return true; },
+        [&reads]() -> uint64_t { return reads.fetch_add(1) == 0 ? 100 : 200; });
+    grpc::ServerBuilder builder;
+    int port = 0;
+    builder.AddListeningPort("127.0.0.1:0", grpc::InsecureServerCredentials(), &port);
+    builder.RegisterService(&service);
+    const auto server = builder.BuildAndStart();
+    REQUIRE(server != nullptr);
+    const auto stub = beebium::KeyboardService::NewStub(grpc::CreateChannel(
+        "127.0.0.1:" + std::to_string(port), grpc::InsecureChannelCredentials()));
+
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
+    beebium::WatchTypingStatusRequest request;
+    request.set_min_interval_ms(5);
+    auto reader = stub->WatchTypingStatus(&context, request);
+
+    beebium::TypingStatus status;
+    REQUIRE(reader->Read(&status));
+    CHECK(status.cycles_since_reset() == 100);
+    const bool pushed = reader->Read(&status);
+    CHECK(pushed);
+    CHECK(status.cycles_since_reset() == 200);
+
+    context.TryCancel();
+    while (reader->Read(&status)) {
+    }
+    (void)reader->Finish();
+    server->Shutdown();
 }
 
 namespace {
