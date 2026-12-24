@@ -51,8 +51,11 @@ public partial class App : Application
         Mappings = MappingCatalogue.Load(_directories.KeyboardMappingsDirpath, Log);
         _browser = new DnsSdBrowser(Log);
         _launcher = new ServerLauncher(ServerProcess.Start, Log, TimeSpan.FromSeconds(30));
+        Power = new SystemPower(_uiThread, Log);
         FindServers();
     }
+
+    internal SystemPower Power { get; }
 
     /// <summary>The presets and saved machines, as the servers in use tell of them.</summary>
     public PresetCatalogue Presets { get; private set; }

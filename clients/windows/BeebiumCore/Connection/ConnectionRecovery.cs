@@ -48,6 +48,22 @@ public sealed class ConnectionRecovery
 
     public void Retry() => Apply(_policy.OnRetry());
 
+    /// <summary>The computer is going to sleep: nothing is tried until it wakes.</summary>
+    public void OnWillSleep()
+    {
+        _wait?.Cancel();
+        _policy.OnWillSleep();
+    }
+
+    /// <summary>The computer woke, which most connections do not survive.</summary>
+    public void OnWake()
+    {
+        if (_policy.OnWake(_session.IsConnected && _session.Liveness is Liveness.Active or Liveness.Unreachable) is { } delay)
+        {
+            Apply(delay);
+        }
+    }
+
     public void OnWindowClosing()
     {
         _wait?.Cancel();

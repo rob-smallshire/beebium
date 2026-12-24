@@ -227,4 +227,27 @@ public sealed class MachineSessionTests
         await Task.Delay(300);
         Assert.Equal(0, changes);
     });
+
+    [Fact]
+    public void Waking_rebuilds_a_connection_that_still_looks_alive_unless_the_machine_was_stopped() => Run(async () =>
+    {
+        await using var server = FakeBeebiumServer.Start();
+        var session = MakeSession();
+        var recovery = new ConnectionRecovery(session, TimeProvider.System);
+        await session.Connect(server.Endpoint);
+        server.Push(ServerStatusType.ServerStatusReady);
+        await Until(() => server.StatusSubscribers == 1, "the status stream");
+        recovery.OnWillSleep();
+        recovery.OnWake();
+        await Until(() => server.StatusSubscribers == 2 && recovery.Verdict == ConnectionVerdict.Live, "the new connection");
+
+        server.Push(ServerStatusType.ServerStatusShuttingDown);
+        server.EndStatus();
+        await Until(() => recovery.Verdict == ConnectionVerdict.Stopped, "the stop");
+        recovery.OnWake();
+        await Task.Delay(50);
+        Assert.Equal(ConnectionVerdict.Stopped, recovery.Verdict);
+        Assert.Equal(2, server.StatusSubscribers);
+        session.Disconnect();
+    });
 }

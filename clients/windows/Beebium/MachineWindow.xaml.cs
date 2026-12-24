@@ -98,6 +98,8 @@ public sealed partial class MachineWindow : Window
         Session.IdentityChanged += ShowState;
         Session.GuestReadyReported += _keyboard.SetGuestReady;
         _recovery.VerdictChanged += OnVerdictChanged;
+        App.Current.Power.WillSleep += _recovery.OnWillSleep;
+        App.Current.Power.DidWake += _recovery.OnWake;
 
         // Before any control sees the key: the display's keys are the machine's.
         Root.PreviewKeyDown += OnKeyDown;
@@ -459,6 +461,8 @@ public sealed partial class MachineWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        App.Current.Power.WillSleep -= _recovery.OnWillSleep;
+        App.Current.Power.DidWake -= _recovery.OnWake;
         _recovery.OnWindowClosing();
         _sound.Stop();
         _keyboard.Detach();
