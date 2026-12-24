@@ -23,7 +23,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <6502/6502.h>
 
-#include <array>
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
@@ -44,7 +43,6 @@ struct CycleRecord {
 class TestCpu {
 public:
     explicit TestCpu(const M6502Config* config) {
-        ram_.fill(0);
         M6502_Init(&cpu_, config);
     }
 
@@ -135,7 +133,8 @@ public:
 
 private:
     M6502 cpu_{};
-    std::array<uint8_t, 65536> ram_{};
+    // On the heap, as a test has a TestCpu in each of many sections.
+    std::vector<uint8_t> ram_ = std::vector<uint8_t>(65536);
     std::vector<CycleRecord> cycles_;
 };
 
