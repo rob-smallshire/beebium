@@ -573,6 +573,26 @@ client owns the server's lifetime and how many clients are connected:
 | this client owns the server and is its sole client | shut the server down |
 | this client owns the server and other clients remain | ask the user |
 
+The user can choose the first row in advance. A window on a machine this
+client launched is linked to it: the close shuts the machine down. The status
+bar carries a link control, a toggle showing two chain links joined (linked)
+or pulled apart (unlinked), beside the connection state; its help text says
+what a close will do in each state and what a click does ("Linked: closing
+this window will shut down the machine. Click to unlink." and the converse).
+Unlinking marks the window only: nothing is sent until the close, which then
+releases the server from the launcher (so it outlives this client) and
+disconnects this window, leaving the machine running for another client to
+find by discovery or address. Re-linking before the close restores the shutdown.
+The control appears only for a machine this client launched; a window
+connected to a server it does not own has nothing to unlink. The state is per
+window and not persisted.
+
+- MANDATORY: the link toggle in the status bar for launched machines, both
+  states told in the help text, unlinked close releases and disconnects
+  without shutting down.
+- LATITUDE: the glyph's drawing and its exact position among the status bar's
+  right-hand items.
+
 The teardown order is load-bearing: the client disconnects all its gRPC streams
 before asking the server to shut down, because the server's graceful shutdown
 waits for client streams to close. The channel-owning stream disconnects last.
