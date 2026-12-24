@@ -7,6 +7,7 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
     <AnalysisMode>Default</AnalysisMode>
+    <Version>0.28.1</Version>
     <Product>Beebium</Product>
     <Company>Robert Smallshire</Company>
     <Copyright>Copyright 2026 Robert Smallshire</Copyright>

@@ -29,8 +29,12 @@ public sealed record ConnectionFailure(FailureKind Kind, string Sentence, string
 {
     public static ConnectionFailure From(RpcException error, Endpoint endpoint) =>
         error.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded
-            ? new(FailureKind.Unreachable, $"No machine answered at {endpoint}.", error.Status.Detail)
-            : new(FailureKind.Refused, $"The machine at {endpoint} refused the connection.", error.Status.Detail);
+            ? new(FailureKind.Unreachable, $"No machine answered at {endpoint}.", Cause(error))
+            : new(FailureKind.Refused, $"The machine at {endpoint} refused the connection.", Cause(error));
+
+    // What the system said, where there is that: gRPC wraps it in words of its own.
+    private static string Cause(RpcException error) =>
+        error.Status.DebugException?.GetBaseException().Message ?? error.Status.Detail;
 
     /// <summary>The refusal of a server whose protocol is not this client's, or null if it is.</summary>
     public static ConnectionFailure? FromProtocol(SystemInfo info, string clientFingerprint)

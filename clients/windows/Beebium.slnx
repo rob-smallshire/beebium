@@ -5,5 +5,9 @@
   </Configurations>
   <Project Path="BeebiumProtocol/BeebiumProtocol.csproj" />
   <Project Path="BeebiumCore/BeebiumCore.csproj" />
+  <Project Path="Beebium/Beebium.csproj">
+    <Platform Solution="*|ARM64" Project="ARM64" />
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
   <Project Path="Beebium.Tests/Beebium.Tests.csproj" />
 </Solution>

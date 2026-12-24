@@ -26,6 +26,10 @@ public sealed record DiscoveredMachine(
 
     public string Uuid => Txt.GetValueOrDefault("uuid") ?? "";
 
+    /// <summary>Whether another announcement says the same; they are repeated.</summary>
+    public bool IsSameAs(DiscoveredMachine other) => this with { Txt = other.Txt } == other
+        && Txt.Count == other.Txt.Count && Txt.All(pair => other.Txt.GetValueOrDefault(pair.Key) == pair.Value);
+
     /// <summary>This host's first, then by name (client specification 4.1).</summary>
     public static int Compare(DiscoveredMachine a, DiscoveredMachine b)
     {

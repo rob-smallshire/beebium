@@ -26,7 +26,7 @@ public interface IHostKeyboard
 {
     /// <summary>
     /// The character the layout gives a key, ignoring Ctrl (R9): empty for
-    /// none, or for a control character.
+    /// none. Return and Tab have theirs, by which the catalogue lists them.
     /// </summary>
     string CharacterFor(HostKeyEvent key, bool shift, bool altGr);
 

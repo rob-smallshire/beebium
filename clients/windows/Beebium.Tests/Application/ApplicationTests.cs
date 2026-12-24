@@ -67,6 +67,7 @@ public sealed class ApplicationTests : IDisposable
         var settings = ClientSettings.Load(filepath, _log.Add);
         Assert.Equal([new Endpoint("b", 1), new Endpoint("a")], settings.Recents);
         Assert.Equal("mine", settings.KeyboardMappingId);
+        Assert.DoesNotContain("\"recents\"", File.ReadAllText(filepath), StringComparison.Ordinal);
         Assert.Empty(_log);
     }
 
@@ -113,6 +114,16 @@ public sealed class ApplicationTests : IDisposable
         Assert.Equal(WindowCommand.CloseWindow, WindowShortcuts.Match(HostModifiers.Alt, "W"));
         Assert.Null(WindowShortcuts.Match(HostModifiers.Alt | HostModifiers.Control, "W"));   // AltGr+W
         Assert.Null(WindowShortcuts.Match(HostModifiers.None, "W"));
+    }
+
+    [Fact]
+    public void A_repeated_announcement_is_told_from_a_changed_one()
+    {
+        static DiscoveredMachine Machine(ushort port, string uuid) =>
+            new("key", "name", new Endpoint("host", port), false, new Dictionary<string, string> { ["uuid"] = uuid });
+        Assert.True(Machine(1, "a").IsSameAs(Machine(1, "a")));
+        Assert.False(Machine(1, "a").IsSameAs(Machine(2, "a")));
+        Assert.False(Machine(1, "a").IsSameAs(Machine(1, "b")));
     }
 
     [Fact]

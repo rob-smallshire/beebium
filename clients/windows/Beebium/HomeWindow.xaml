@@ -1,0 +1,49 @@
+<!--
+  Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+
+  This file is part of Beebium.
+
+  Beebium is free software: you can redistribute it and/or modify it under the terms of the
+  GNU General Public License as published by the Free Software Foundation, either version 3 of the
+  License, or (at your option) any later version. Beebium is distributed in the hope that it will
+  be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+  FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+  You should have received a copy of the GNU General Public License along with Beebium.
+  If not, see <https://www.gnu.org/licenses/>.
+-->
+<Window
+    x:Class="Beebium.HomeWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Beebium"
+    Title="Beebium">
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <MenuBar x:Name="Menus" />
+        <StackPanel Grid.Row="1" Margin="16,8,16,8">
+            <TextBlock Text="Running Machines" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock x:Name="Summary" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+        </StackPanel>
+        <ListView x:Name="MachinesList" Grid.Row="2" Margin="8,0,8,8" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnMachineClicked">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:MachineRow">
+                    <Grid Padding="0,8" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{x:Bind State}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Window>

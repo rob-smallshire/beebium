@@ -173,6 +173,28 @@ public sealed class MachineSessionTests
     });
 
     [Fact]
+    public void A_machine_that_stopped_and_came_back_can_be_connected_to_again() => Run(async () =>
+    {
+        var session = MakeSession();
+        var recovery = new ConnectionRecovery(session, TimeProvider.System);
+        int port;
+        await using (var server = FakeBeebiumServer.Start())
+        {
+            port = server.Endpoint.Port;
+            await session.Connect(server.Endpoint);
+            await Until(() => server.StatusSubscribers == 1, "the status stream");
+            server.Push(ServerStatusType.ServerStatusShuttingDown);
+            server.EndStatus();
+            await Until(() => recovery.Verdict == ConnectionVerdict.Stopped, "stopped");
+        }
+        await using var restarted = FakeBeebiumServer.Start(port);
+        await session.Reconnect();
+        Assert.True(session.IsConnected);
+        Assert.Equal(ConnectionVerdict.Live, recovery.Verdict);
+        session.Disconnect();
+    });
+
+    [Fact]
     public void A_server_that_dies_and_returns_is_reconnected_to() => Run(async () =>
     {
         var server = FakeBeebiumServer.Start();

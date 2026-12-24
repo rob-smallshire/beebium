@@ -48,7 +48,9 @@ public sealed partial class WindowsKeyboard : IHostKeyboard
         var buffer = stackalloc char[Capacity];
         var length = ToUnicodeEx(key.VirtualKey, key.ScanCode, state, buffer, Capacity, KeepDeadKeyState, GetKeyboardLayout(0));
         var text = length > 0 ? new string(buffer, 0, Math.Min(length, Capacity)) : "";
-        return text.Any(char.IsControl) ? "" : text;
+        // Return and Tab are known by theirs. With AltGr, which is Ctrl and
+        // Alt to the layout, one is only the Ctrl folded in.
+        return altGr && text.Any(char.IsControl) ? "" : text;
     }
 
     [LibraryImport("user32.dll")]

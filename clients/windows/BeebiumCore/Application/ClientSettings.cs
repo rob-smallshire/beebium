@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Beebium.Client.Connection;
 using Beebium.Client.Keyboard;
 
@@ -32,6 +33,7 @@ public sealed record ClientSettings
     /// <summary>The keyboard mapping in use, by its id.</summary>
     public string KeyboardMappingId { get; init; } = BuiltInMappings.Logical.Id;
 
+    [JsonIgnore]
     public IReadOnlyList<Endpoint> Recents => RecentConnections.Select(Endpoint.Parse).OfType<Endpoint>().ToList();
 
     public ClientSettings WithRecent(Endpoint endpoint) => this with
