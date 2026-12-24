@@ -48,7 +48,7 @@ public partial class App : Application
         InitializeComponent();
         Settings = new SettingsStore(_directories.SettingsFilepath, Log);
         Dialogs = new DialogLocations(Settings, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), _directories.RootDirpath);
-        Mappings = MappingCatalogue.Load(_directories.KeyboardMappingsDirpath, Log);
+        LoadMappings();
         _browser = new DnsSdBrowser(Log);
         _launcher = new ServerLauncher(ServerProcess.Start, Log, TimeSpan.FromSeconds(30));
         Power = new SystemPower(_uiThread, Log);
@@ -72,7 +72,9 @@ public partial class App : Application
 
     public SettingsStore Settings { get; }
     public DialogLocations Dialogs { get; }
-    public IReadOnlyList<MappingFile> Mappings { get; }
+    public IReadOnlyList<MappingFile> Mappings { get; private set; }
+    /// <summary>Why files among the user's mappings are not offered, a line for each.</summary>
+    public IReadOnlyList<string> MappingProblems { get; private set; }
     public string HostFingerprint { get; } = HostIdentity.Fingerprint();
     public bool IsBrowsing { get; private set; }
 
@@ -306,6 +308,25 @@ public partial class App : Application
             }
         };
         return window;
+    }
+
+    /// <summary>Looks again at the user's mapping files, which may have been added to.</summary>
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Mappings), nameof(MappingProblems))]
+    public void LoadMappings()
+    {
+        var problems = new List<string>();
+        Mappings = MappingCatalogue.Load(_directories.KeyboardMappingsDirpath, problems.Add);
+        foreach (var problem in problems.Except(MappingProblems ?? new List<string>()))
+        {
+            Log(problem);
+        }
+        MappingProblems = problems;
+    }
+
+    public void RevealMappings()
+    {
+        Directory.CreateDirectory(_directories.KeyboardMappingsDirpath);
+        FileDialogs.OpenFolder(_directories.KeyboardMappingsDirpath);
     }
 
     public void UseMapping(MappingFile mapping)

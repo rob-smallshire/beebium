@@ -13,6 +13,7 @@
 using Beebium.Client.Audio;
 using Beebium.Client.Connection;
 using Beebium.Client.Indicators;
+using Beebium.Client.Peripherals;
 using Beebium.Client.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -28,18 +29,17 @@ internal sealed partial class StorageView : StackPanel
 {
     private readonly MachineSession _session;
     private readonly SessionDiscs _discs;
-    private readonly SessionPeripheralStorage _peripherals;
+    private readonly SessionPeripherals _peripherals;
     private readonly SessionIndicators _indicators;
     private readonly DeckRow _deck;
     private readonly DeckRowView _deckView;
     private readonly StackPanel _driveViews = new(), _peripheralViews = new();
     private readonly TextBlock _nothing = Controls.Caption();
 
-    public StorageView(MachineSession session, SessionIndicators indicators)
+    public StorageView(MachineSession session, SessionIndicators indicators, SessionPeripherals peripherals)
     {
-        (_session, _indicators) = (session, indicators);
+        (_session, _indicators, _peripherals) = (session, indicators, peripherals);
         _discs = new SessionDiscs(session, App.Current.Log);
-        _peripherals = new SessionPeripheralStorage(session, App.Current.Log);
         var deck = new SessionDeck(session, App.Current.Log);
         var live = new LiveInput(session, deck, new WasapiInputs(App.Current.Log), TimeProvider.System, App.Current.Log);
         _deck = new DeckRow(deck, live, App.Current.Settings, () => session.IsServerLocal, TimeProvider.System);
@@ -147,7 +147,7 @@ internal sealed partial class PeripheralRowView : StackPanel
         Spacing = 4;
         Padding = new Thickness(12, 10, 12, 12);
         Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var filename = device.BackingPath.Split('/', '\\')[^1];
+        var filename = ServerPath.FilenameOf(device.BackingPath);
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Controls.Heading(device.Name), _activity } });
         Children.Add(Controls.Caption(filename.Length > 0 ? filename : "No image"));
         SetActive(false);

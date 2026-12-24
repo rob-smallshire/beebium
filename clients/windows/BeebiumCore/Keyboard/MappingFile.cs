@@ -47,7 +47,7 @@ public sealed class MappingFileException(string message) : Exception(message);
 /// the entries that apply on Windows with a standard keyboard are kept: this
 /// client reads mapping files and does not write them.
 /// </summary>
-public sealed class MappingFile
+public sealed record MappingFile
 {
     private const string Platform = "windows";
     // On Windows a standard keyboard is always taken to be attached (3.5).
@@ -58,6 +58,13 @@ public sealed class MappingFile
     public bool CharacterMapping { get; init; } = true;
     public bool SynchronizeCapsLock { get; init; } = true;
     public required IReadOnlyList<MappingEntry> Keys { get; init; }
+
+    /// <summary>The BBC keys the user may switch off, and whether each is.</summary>
+    public IReadOnlyDictionary<string, bool> Switches => Keys.Where(k => k.Disabled is not null)
+        .DistinctBy(k => k.BbcKey).ToDictionary(k => k.BbcKey, k => k.Disabled == true);
+
+    public MappingFile WithKeySwitchedOff(string bbcKey, bool isOff) =>
+        this with { Keys = Keys.Select(k => k.Disabled is not null && k.BbcKey == bbcKey ? k with { Disabled = isOff } : k).ToList() };
 
     /// <exception cref="MappingFileException">Not a version 2 mapping file, with the reason.</exception>
     public static MappingFile Parse(string json)

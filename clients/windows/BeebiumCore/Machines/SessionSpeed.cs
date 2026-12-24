@@ -22,15 +22,19 @@ public sealed class SessionSpeed
     private const uint IntervalMs = 500;
     private readonly MachineSession _session;
     private readonly Action<string> _log;
+    private readonly ShownWatch _watch;
     private bool _econetNeedsRealTime;
 
     public SessionSpeed(MachineSession session, Action<string> log)
     {
         (_session, _log) = (session, log);
-        session.Connected += () => _ = Follow(session.Link!);
+        _watch = new ShownWatch(session, Follow);
     }
 
     public event Action? Changed;
+
+    /// <summary>The speed is followed while it is shown.</summary>
+    public bool IsShown { get => _watch.IsShown; set => _watch.IsShown = value; }
 
     /// <summary>The speed asked for, 1 being real time. While unlimited, the one to go back to.</summary>
     public double Multiplier { get; private set; } = 1;

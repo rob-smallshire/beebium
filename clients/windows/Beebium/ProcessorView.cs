@@ -20,7 +20,7 @@ using Microsoft.UI.Xaml.Input;
 namespace Beebium;
 
 /// <summary>The processor's sidebar: how fast the machine is to run, and how fast it does (client specification 5.6).</summary>
-internal sealed partial class ProcessorView : StackPanel
+internal sealed partial class ProcessorView : StackPanel, ISidebarMode
 {
     // The slider goes by doublings, a quarter of one at a time.
     private const double Slowest = -2, Fastest = 4;
@@ -63,6 +63,8 @@ internal sealed partial class ProcessorView : StackPanel
         _speed.Changed += Update;
         Update();
     }
+
+    public bool IsShown { set => _speed.IsShown = value; }
 
     private void Update()
     {

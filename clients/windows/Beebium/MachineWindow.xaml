@@ -26,7 +26,7 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <MenuBar x:Name="Menus" Grid.ColumnSpan="2" />
+        <MenuBar x:Name="Menus" Grid.ColumnSpan="2" GettingFocus="OnMenusGettingFocus" />
 
         <ContentControl x:Name="Display" Grid.Row="1" IsTabStop="True" UseSystemFocusVisuals="False"
                         AutomationProperties.Name="BBC Micro screen"
@@ -61,12 +61,14 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <SelectorBar x:Name="Modes" SelectionChanged="OnModeSelected" />
-                <TextBlock x:Name="SidebarBanner" Grid.Row="1" Margin="12,4" TextWrapping="Wrap" Visibility="Collapsed"
+                <TextBlock x:Name="ModeHeading" Grid.Row="1" Margin="12,4" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="SidebarBanner" Grid.Row="2" Margin="12,4" TextWrapping="Wrap" Visibility="Collapsed"
                            Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                <ScrollViewer Grid.Row="2" IsTabStop="False">
+                <ScrollViewer Grid.Row="3" IsTabStop="False">
                     <ContentControl x:Name="ModeContent" IsTabStop="False" HorizontalContentAlignment="Stretch" />
                 </ScrollViewer>
             </Grid>
@@ -78,11 +80,14 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="MachineText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
             <StackPanel x:Name="Leds" Grid.Column="1" Orientation="Horizontal" Spacing="12" />
             <TextBlock x:Name="KeysText" Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" />
-            <TextBlock x:Name="ConnectionText" Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" />
+            <HyperlinkButton x:Name="CancelPaste" Grid.Column="3" Content="Cancel (Esc)" Padding="0" FontSize="12" Visibility="Collapsed"
+                             AllowFocusOnInteraction="False" Click="OnCancelPaste" />
+            <TextBlock x:Name="ConnectionText" Grid.Column="4" Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>
     </Grid>
 </Window>

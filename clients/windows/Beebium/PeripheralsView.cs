@@ -1,0 +1,91 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+using Beebium.Client.Connection;
+using Beebium.Client.Peripherals;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Beebium;
+
+/// <summary>What is attached to the machine, by where, each with its own panel (client specification 12.3).</summary>
+internal sealed partial class PeripheralsView : StackPanel, ISidebarMode
+{
+    private const string SerialPort = "serial-port";
+    private const double Indent = 16;
+    private readonly SessionPeripherals _peripherals;
+    private readonly ExtensionPanels _panels;
+    private readonly TextBlock _serial = Controls.Note();
+
+    public PeripheralsView(MachineSession session, SessionPeripherals peripherals)
+    {
+        (_peripherals, _panels) = (peripherals, new ExtensionPanels(session));
+        Spacing = 8;
+        Padding = new Thickness(12);
+        _peripherals.Changed += Update;
+        _peripherals.SerialChanged += () => _serial.Say(_peripherals.Serial);
+        Update();
+    }
+
+    public bool IsShown { set => _peripherals.IsShown = _panels.IsShown = value; }
+
+    private void Update()
+    {
+        Children.Clear();
+        var panels = _panels.For(_peripherals.Groups.SelectMany(g => g.Nodes).SelectMany(WithChildren).Where(n => n.HasPanel).Select(n => n.Id));
+        foreach (var group in _peripherals.Groups)
+        {
+            Children.Add(Controls.Heading(group.Name));
+            if (group.Point == SerialPort)
+            {
+                Children.Add(_serial);
+            }
+            foreach (var node in group.Nodes)
+            {
+                Add(node, 0, panels);
+            }
+        }
+        if (Children.Count == 0)
+        {
+            Children.Add(Controls.Note(!_peripherals.IsLoaded ? "Loading..."
+                : _peripherals.Failure.Length > 0 ? $"The peripherals could not be listed: {_peripherals.Failure}"
+                : "This machine has no peripherals."));
+        }
+    }
+
+    private static IEnumerable<PeripheralNode> WithChildren(PeripheralNode node) => node.Children.SelectMany(WithChildren).Prepend(node);
+
+    private void Add(PeripheralNode node, int depth, IReadOnlyDictionary<string, ExtensionPanelView> panels)
+    {
+        var indent = new Thickness(Indent * depth, 0, 0, 0);
+        var name = new TextBlock { Text = node.Name, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap, Margin = indent };
+        ToolTipService.SetToolTip(name, node.Description.Length > 0 ? node.Description : null);
+        Children.Add(name);
+        if (node.AlsoAt.Count > 0)
+        {
+            var also = Controls.Note($"Also on: {string.Join(", ", node.AlsoAt)}");
+            also.Margin = indent;
+            Children.Add(also);
+        }
+        if (node.HasPanel)
+        {
+            var panel = panels[node.Id];
+            panel.Margin = new Thickness(Indent * (depth + 1), 0, 0, 0);
+            Children.Add(panel);
+        }
+        foreach (var child in node.Children)
+        {
+            Add(child, depth + 1, panels);
+        }
+    }
+}

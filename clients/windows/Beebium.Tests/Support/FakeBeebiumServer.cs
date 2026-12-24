@@ -72,6 +72,7 @@ internal sealed partial class FakeBeebiumServer : IAsyncDisposable
         _app.MapGrpcService<FakeDebugger>();
         _app.MapGrpcService<FakeEconet>();
         MapMedia(_app);
+        MapShell(_app);
         _app.Start();
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         Endpoint = new Endpoint("127.0.0.1", new Uri(address).Port);
@@ -155,6 +156,15 @@ internal sealed partial class FakeBeebiumServer : IAsyncDisposable
             Record("break down", new BreakDownResponse());
         public override Task<BreakUpResponse> BreakUp(BreakUpRequest request, ServerCallContext context) =>
             Record("break up", new BreakUpResponse());
+        public override Task<TypeQuicklyResponse> TypeQuickly(TypeQuicklyRequest request, ServerCallContext context) => server.Answer(request,
+            request.Text.Contains('\u2603') ? new TypeQuicklyResponse { Error = "The BBC has no snowman." } : new TypeQuicklyResponse { Accepted = true, PendingCharacters = (uint)request.Text.Length });
+        public override Task<ClearTypingResponse> ClearTyping(ClearTypingRequest request, ServerCallContext context)
+        {
+            server.Typing.Writer.TryWrite(new() { Idle = true });
+            return server.Answer(request, new ClearTypingResponse());
+        }
+        public override Task WatchTypingStatus(WatchTypingStatusRequest request, IServerStreamWriter<TypingStatus> responseStream, ServerCallContext context) =>
+            Relay(server.Typing.Reader, responseStream, context);
         public override Task<LockKeyState> GetLockState(GetLockStateRequest request, ServerCallContext context) =>
             Task.FromResult(new LockKeyState { CapsLockOn = server.GuestCapsLockIsOn });
         public override Task<AllKeyMappingsResponse> GetAllKeyMappings(GetAllKeyMappingsRequest request, ServerCallContext context) =>

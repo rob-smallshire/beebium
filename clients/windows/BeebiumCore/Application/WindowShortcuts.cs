@@ -25,6 +25,7 @@ public enum WindowCommand
     Quit,
     FullScreen,
     Sidebar,
+    Paste,
 }
 
 /// <summary>
@@ -66,6 +67,7 @@ public static class WindowShortcuts
         new(WindowCommand.Quit, Alt, "Q", "KeyQ"),
         new(WindowCommand.FullScreen, Alt, "Enter", "Enter"),
         new(WindowCommand.Sidebar, Alt, "B", "KeyB"),
+        new(WindowCommand.Paste, Alt, "V", "KeyV"),
     ];
 
     /// <summary>

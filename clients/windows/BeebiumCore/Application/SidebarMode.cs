@@ -12,10 +12,15 @@
 
 namespace Beebium.Client.Application;
 
-/// <summary>What a machine window's sidebar shows, in the order offered (client specification 13.1).</summary>
+/// <summary>The sidebar's modes, in the order every client gives them (client specification 13.1).</summary>
 public enum SidebarMode
 {
     Storage,
+    Memory,
+    Peripherals,
+    Video,
     Sound,
+    Keyboard,
     Processor,
+    Network,
 }

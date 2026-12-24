@@ -302,4 +302,48 @@ public sealed class KeyboardInputTests
         Assert.False(_input.KeyPress(KeyA));
         Assert.Equal(2, _sent.Count);
     }
+
+    [Fact]
+    public async Task A_click_adds_the_shift_it_needs_and_takes_only_that_away()
+    {
+        Assert.True(await _input.Tap("Break", withShift: true));
+        Assert.Equal([Down(Shift), BreakDown, BreakUp, Up(Shift)], _sent);
+        _sent.Clear();
+        _input.KeyPress(ShiftLeft);
+        await _input.Tap("Break", withShift: true);
+        Assert.Equal([Down(Shift), BreakDown, BreakUp], _sent);
+        _input.KeyRelease(ShiftLeft);
+        Assert.Equal(Up(Shift), _sent[^1]);
+    }
+
+    [Fact]
+    public async Task A_clicked_key_let_go_with_the_rest_is_not_let_go_twice()
+    {
+        var tap = _input.Tap("a");
+        _input.ReleaseAll();
+        await tap;
+        Assert.Equal([Down(A), Up(A)], _sent);
+    }
+
+    [Fact]
+    public async Task A_click_cannot_fight_a_synchronised_caps_lock_or_press_what_is_not_there()
+    {
+        Assert.False(await _input.Tap("Caps Lock"));
+        Assert.False(await _input.Tap("No Such Key"));
+        Assert.Empty(_sent);
+    }
+
+    [Fact]
+    public void A_mappings_labelled_keys_are_listed_and_its_switches_kept()
+    {
+        var rows = KeyRow.For(BuiltInMappings.Logical, BbcKeyTable.Empty);
+        Assert.Contains(rows, r => r.BbcKey == "Break" && r.Action == "Break");
+        Assert.DoesNotContain(rows, r => r.HostKey.Length == 0);
+        // The machine here has no Copy key.
+        Assert.DoesNotContain(KeyRow.For(BuiltInMappings.Logical, Table), r => r.BbcKey == "Copy");
+
+        var game = BuiltInMappings.All.First(m => m.Switches.Count > 0);
+        var (key, isOff) = game.Switches.First();
+        Assert.Equal(!isOff, game.WithKeySwitchedOff(key, !isOff).Switches[key]);
+    }
 }

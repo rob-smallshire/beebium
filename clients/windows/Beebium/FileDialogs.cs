@@ -67,11 +67,15 @@ internal static class FileDialogs
     }
 
     /// <summary>Shows a file selected in its folder, in Explorer.</summary>
-    public static void Reveal(string filepath)
+    public static void Reveal(string filepath) => Explore($"/select,\"{filepath}\"");
+
+    public static void OpenFolder(string dirpath) => Explore($"\"{dirpath}\"");
+
+    private static void Explore(string arguments)
     {
         try
         {
-            using var explorer = Process.Start("explorer.exe", $"/select,\"{filepath}\"");
+            using var explorer = Process.Start("explorer.exe", arguments);
         }
         catch (System.ComponentModel.Win32Exception e)
         {

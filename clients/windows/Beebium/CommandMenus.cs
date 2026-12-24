@@ -80,7 +80,8 @@ internal static class CommandMenus
         }
     }
 
-    private static HostModifiers HeldNow()
+    /// <summary>The modifiers held as this event was sent.</summary>
+    public static HostModifiers HeldNow()
     {
         static bool IsDown(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
         return (IsDown(VirtualKey.Shift) ? HostModifiers.Shift : 0)

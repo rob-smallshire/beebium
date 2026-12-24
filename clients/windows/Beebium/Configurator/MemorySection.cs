@@ -116,7 +116,7 @@ internal sealed partial class MemorySection : SectionView
         public async void Show(MachineConfiguration configuration, string image, string title)
         {
             _image = image;
-            var filename = image.Split('/', '\\')[^1];
+            var filename = Client.Storage.ServerPath.FilenameOf(image);
             ToolTipService.SetToolTip(Title, image.Length > 0 ? image : null);
             Set(title, filename);
             if (title.Length == 0 && image.Length > 0 && await configuration.Describe(image) is { DisplayTitle: { Length: > 0 } known } && _image == image)
@@ -249,7 +249,7 @@ internal sealed partial class MemorySection : SectionView
                 _image.ShowNoImage(content.Type switch
                 {
                     "rom" => "ROM (no image)",
-                    "ram" when content.Image.Length > 0 => $"Sideways RAM (preload: {content.Image.Split('/', '\\')[^1]})",
+                    "ram" when content.Image.Length > 0 => $"Sideways RAM (preload: {Client.Storage.ServerPath.FilenameOf(content.Image)})",
                     "ram" => "Sideways RAM",
                     _ => "Empty",
                 });

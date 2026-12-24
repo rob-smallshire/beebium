@@ -30,6 +30,7 @@ internal sealed partial class FakeBeebiumServer
     public Channel<PacingStats> Pacing { get; } = Channel.CreateUnbounded<PacingStats>();
     /// <summary>What Econet's status says.</summary>
     public GetEconetStatusResponse Econet { get; set; } = new();
+    public Channel<GetEconetStatusResponse> EconetStatuses { get; } = Channel.CreateUnbounded<GetEconetStatusResponse>();
 
     private sealed partial class FakeSystem
     {
@@ -104,5 +105,14 @@ internal sealed partial class FakeBeebiumServer
     private sealed class FakeEconet(FakeBeebiumServer server) : EconetService.EconetServiceBase
     {
         public override Task<GetEconetStatusResponse> GetEconetStatus(GetEconetStatusRequest request, ServerCallContext context) => Task.FromResult(server.Econet);
+
+        public override async Task WatchEconetStatus(WatchEconetStatusRequest request, IServerStreamWriter<GetEconetStatusResponse> responseStream, ServerCallContext context)
+        {
+            await responseStream.WriteAsync(server.Econet);
+            await Relay(server.EconetStatuses.Reader, responseStream, context);
+        }
+
+        public override Task<SetStationIdResponse> SetStationId(SetStationIdRequest request, ServerCallContext context) =>
+            server.Answer(request, request.StationId == 13 ? new SetStationIdResponse { Error = "Thirteen is unlucky." } : new SetStationIdResponse { Success = true });
     }
 }

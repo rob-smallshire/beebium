@@ -17,11 +17,13 @@ using Beebium.Client.Audio;
 using Beebium.Client.Connection;
 using Beebium.Client.Indicators;
 using Beebium.Client.Keyboard;
+using Beebium.Client.Peripherals;
 using Beebium.Client.Machines;
 using Beebium.Client.Servers;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.Graphics;
@@ -34,7 +36,6 @@ public sealed partial class MachineWindow : Window
     private readonly KeyboardInput _keyboard;
     private readonly ConnectionRecovery _recovery;
     private readonly DisplayRenderer _renderer;
-    private readonly List<(MappingFile Mapping, RadioMenuFlyoutItem Item)> _mappingItems = [];
     private readonly ToggleMenuFlyoutItem _fullScreen = new()
     {
         Text = "Full Screen",
@@ -46,8 +47,17 @@ public sealed partial class MachineWindow : Window
     private readonly SessionIndicators _indicators;
     private readonly Dictionary<string, LedView> _leds = [];
     private readonly StorageView _storage;
+    private readonly MemoryView _memory;
+    private readonly PeripheralsView _peripherals;
+    private readonly VideoView _video;
     private readonly SoundView _sound;
+    private readonly KeyboardView _keys;
     private readonly ProcessorView _processor;
+    private readonly NetworkView _network;
+    private readonly SessionTyping _typing;
+    private readonly Dictionary<SidebarMode, RadioMenuFlyoutItem> _modeItems = [];
+    private readonly ToggleMenuFlyoutItem _showStatusBar = new() { Text = "Status Bar" };
+    private readonly MenuFlyoutItem _paste;
     private readonly ToggleMenuFlyoutItem _showSidebar = new()
     {
         Text = "Sidebar",
@@ -86,11 +96,23 @@ public sealed partial class MachineWindow : Window
         _indicators = new SessionIndicators(Session, App.Current.Log);
         _indicators.Listed += ShowLeds;
         _indicators.ValueChanged += (name, value) => _leds.GetValueOrDefault(name)?.Show(value);
-        _storage = new StorageView(Session, _indicators);
+        var peripherals = new SessionPeripherals(Session, App.Current.Log);
+        _storage = new StorageView(Session, _indicators, peripherals);
+        _memory = new MemoryView(Session);
+        _peripherals = new PeripheralsView(Session, peripherals);
+        _video = new VideoView(App.Current.Settings.Current.Video);
+        _video.Changed += () => _renderer.Video = _video.Settings;
+        _renderer.Video = _video.Settings;
         var mixer = new Mixer(App.Current.Settings.Current.Mixer);
         mixer.Changed += (control, setting) => App.Current.Settings.UpdateOften(s => s.WithMixer(control, setting));
         _sound = new SoundView(Session, new SessionAudio(Session, mixer, r => new WasapiOutput(r, App.Current.Log), App.Current.Log));
+        _keys = new KeyboardView(_keyboard, Tap);
         _processor = new ProcessorView(Session);
+        _network = new NetworkView(Session, () => KeyRow.For(_keyboard.Mapping, Session.KeyTable).FirstOrDefault(k => k is { BbcKey: "Break", BbcShift: false, BbcCtrl: false })?.HostKey ?? "",
+            () => Tap("Break", false, false), () => Display.Focus(FocusState.Programmatic));
+        _typing = new SessionTyping(Session, App.Current.Log);
+        _typing.Changed += ShowState;
+        _paste = CommandMenus.Item("Paste", () => _ = Paste(), WindowCommand.Paste);
         BuildMenus();
         BuildSidebar();
         SizeForPicture();
@@ -146,45 +168,49 @@ public sealed partial class MachineWindow : Window
     public void UseMapping(MappingFile mapping)
     {
         _keyboard.SetMapping(mapping);
-        foreach (var (offered, item) in _mappingItems)
-        {
-            item.IsChecked = offered.Id == mapping.Id;
-        }
+        _keys.Update();
     }
 
     /// <summary>The largest whole multiple of a full picture that sits well on the screen.</summary>
     private void SizeForPicture()
     {
-        const double PictureWidth = 640 * Client.Display.PictureLayout.AuthenticPixelAspect, PictureHeight = 512;
+        var video = _video.Settings;
+        var margins = 1 - (2 * video.Margin());
+        double pictureWidth = 640 * video.PixelAspect() / margins, pictureHeight = 512 / margins;
         const double MenuAndStatus = 40 + 26;
         var scale = Native.ScaleOf(this);
         var screen = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        var times = Math.Max(1, Math.Floor(((screen.Height * 0.85) - (MenuAndStatus * scale)) / PictureHeight));
+        var times = Math.Max(1, Math.Floor(((screen.Height * 0.85) - (MenuAndStatus * scale)) / pictureHeight));
         var sidebar = App.Current.Settings.Current.IsSidebarShown ? SidebarWidth * scale : 0;
-        AppWindow.ResizeClient(new SizeInt32((int)((PictureWidth * times) + sidebar), (int)((PictureHeight * times) + (MenuAndStatus * scale))));
+        AppWindow.ResizeClient(new SizeInt32((int)Math.Ceiling((pictureWidth * times) + sidebar), (int)Math.Ceiling((pictureHeight * times) + (MenuAndStatus * scale))));
     }
 
     private void BuildMenus()
     {
         _fullScreen.Click += (_, _) => ToggleFullScreen();
-        var mappings = new MenuFlyoutSubItem { Text = "Keyboard Mapping" };
-        foreach (var mapping in App.Current.Mappings)
+        _showStatusBar.Click += (_, _) =>
         {
-            var item = new RadioMenuFlyoutItem
+            App.Current.Settings.Update(s => s with { IsStatusBarShown = !s.IsStatusBarShown });
+            ShowPresenter();
+        };
+        foreach (var mode in Enum.GetValues<SidebarMode>())
+        {
+            var item = _modeItems[mode] = new RadioMenuFlyoutItem { Text = mode.ToString(), GroupName = "SidebarMode" };
+            item.Click += (_, _) =>
             {
-                Text = mapping.Name,
-                GroupName = "KeyboardMapping",
-                IsChecked = mapping.Id == _keyboard.Mapping.Id,
+                Modes.SelectedItem = Modes.Items[(int)mode];
+                if (!App.Current.Settings.Current.IsSidebarShown)
+                {
+                    ToggleSidebar();
+                }
             };
-            item.Click += (_, _) => App.Current.UseMapping(mapping);
-            _mappingItems.Add((mapping, item));
-            mappings.Items.Add(item);
         }
         Menus.Items.Add(CommandMenus.Menu("File", _save, _saveAs, _rename, _move, new MenuFlyoutSeparator(),
             CommandMenus.Item("Machines", () => App.Current.ShowHome(), WindowCommand.ShowMachines), new MenuFlyoutSeparator(),
             CommandMenus.Item("Close Window", () => _ = RequestClose(isQuitting: false), WindowCommand.CloseWindow),
             CommandMenus.Item("Quit", () => _ = App.Current.Quit(), WindowCommand.Quit)));
-        Menus.Items.Add(CommandMenus.Menu("View", _showSidebar, _fullScreen, new MenuFlyoutSeparator(), mappings));
+        Menus.Items.Add(CommandMenus.Menu("Edit", _paste));
+        Menus.Items.Add(CommandMenus.Menu("View", new MenuFlyoutItemBase[] { _showSidebar, _showStatusBar, _fullScreen, new MenuFlyoutSeparator() }.Concat(_modeItems.Values).ToArray()));
         Menus.Items.Add(CommandMenus.Help(this));
     }
 
@@ -197,7 +223,8 @@ public sealed partial class MachineWindow : Window
         var isFullScreen = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
         _fullScreen.IsChecked = isFullScreen;
         Menus.ShowIf(!isFullScreen);
-        StatusBar.ShowIf(!isFullScreen);
+        _showStatusBar.IsChecked = App.Current.Settings.Current.IsStatusBarShown;
+        StatusBar.ShowIf(!isFullScreen && App.Current.Settings.Current.IsStatusBarShown);
         ShowSidebar();
     }
 
@@ -209,10 +236,13 @@ public sealed partial class MachineWindow : Window
     {
         foreach (var mode in Enum.GetValues<SidebarMode>())
         {
-            Modes.Items.Add(new SelectorBarItem { Text = mode.ToString(), Tag = mode, IsSelected = mode == App.Current.Settings.Current.SidebarMode });
+            var item = new SelectorBarItem { Icon = new FontIcon { Glyph = GlyphOf(mode), FontSize = 16 }, Tag = mode, IsSelected = mode == App.Current.Settings.Current.SidebarMode };
+            AutomationProperties.SetName(item, mode.ToString());
+            ToolTipService.SetToolTip(item, mode.ToString());
+            Modes.Items.Add(item);
         }
         _showSidebar.Click += (_, _) => ToggleSidebar();
-        ShowSidebar();
+        ShowPresenter();
     }
 
     private void OnModeSelected(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -221,13 +251,42 @@ public sealed partial class MachineWindow : Window
         {
             ModeContent.Content = mode switch
             {
+                SidebarMode.Memory => _memory,
+                SidebarMode.Peripherals => _peripherals,
+                SidebarMode.Video => _video,
                 SidebarMode.Sound => _sound,
+                SidebarMode.Keyboard => _keys,
                 SidebarMode.Processor => _processor,
+                SidebarMode.Network => _network,
                 _ => _storage,
             };
+            ModeHeading.Text = mode.ToString();
+            _modeItems[mode].IsChecked = true;
             App.Current.Settings.Update(s => s with { SidebarMode = mode });
+            ShowMode();
         }
     }
+
+    // A mode follows its machine only while it is there to be seen.
+    private void ShowMode()
+    {
+        foreach (var mode in new ISidebarMode[] { _memory, _peripherals, _keys, _processor, _network })
+        {
+            mode.IsShown = ModeContent.Content == mode && Sidebar.Visibility == Visibility.Visible;
+        }
+    }
+
+    private static string GlyphOf(SidebarMode mode) => mode switch
+    {
+        SidebarMode.Storage => "\uE74E",
+        SidebarMode.Memory => "\uE950",
+        SidebarMode.Peripherals => "\uE88E",
+        SidebarMode.Video => "\uE7F4",
+        SidebarMode.Sound => "\uE767",
+        SidebarMode.Keyboard => "\uE765",
+        SidebarMode.Processor => "\uEC4A",
+        _ => "\uE968",
+    };
 
     private void ToggleSidebar()
     {
@@ -240,6 +299,7 @@ public sealed partial class MachineWindow : Window
         var isShown = App.Current.Settings.Current.IsSidebarShown;
         _showSidebar.IsChecked = isShown;
         Sidebar.ShowIf(isShown && AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen);
+        ShowMode();
     }
 
     private async Task OnDrop(DragEventArgs e)
@@ -261,7 +321,7 @@ public sealed partial class MachineWindow : Window
         _leds.Clear();
         foreach (var led in _indicators.Leds)
         {
-            Leds.Children.Add(_leds[led.Name] = new LedView(led));
+            Leds.Children.Add(_leds[led.Name] = new LedView(led, key => Tap(key, false, false)));
         }
     }
 
@@ -271,6 +331,7 @@ public sealed partial class MachineWindow : Window
     {
         _failure = null;
         _keyboard.Attach(Session.KeyTable, Session.Send);
+        _keys.Use(Session.KeyTable);
         Display.Focus(FocusState.Programmatic);
         ShowState();
     }
@@ -326,13 +387,16 @@ public sealed partial class MachineWindow : Window
         }
         ConnectionText.Text = _failure is not null ? "Not connected"
             : _recovery.Verdict != ConnectionVerdict.Live ? overlay!.Title
-            : Session.IsConnected ? $"Connected to {Session.Endpoint}" : $"Connecting to {Session.Endpoint}";
+            : Session.IsConnected ? "Connected" : "Connecting";
+        ToolTipService.SetToolTip(ConnectionText, Session.Endpoint?.ToString());
         var isAvailable = Session.IsConnected && _failure is null && _recovery.Verdict == ConnectionVerdict.Live;
         SidebarBanner.Text = $"Not available: {ConnectionText.Text}";
         SidebarBanner.ShowIf(!isAvailable);
         ModeContent.IsEnabled = isAvailable;
         ModeContent.Opacity = isAvailable ? 1 : 0.4;
-        KeysText.Text = _isDisplayFocused && _keyboard.IsAttached ? "Keys go to the BBC Micro" : "Keys go to this window";
+        _paste.IsEnabled = isAvailable && !_typing.IsPasting;
+        CancelPaste.ShowIf(_typing.IsPasting);
+        KeysText.Text = _typing.IsPasting ? "Pasting" : _isDisplayFocused && _keyboard.IsAttached ? "Keys go to the BBC Micro" : "Keys go to this window";
     }
 
     private void OnRetry(object sender, RoutedEventArgs e)
@@ -475,10 +539,44 @@ public sealed partial class MachineWindow : Window
 
     // The keyboard
 
+    /// <summary>Presses a BBC key for a click; a beep says that it cannot be.</summary>
+    private async void Tap(string bbcKey, bool withShift, bool withCtrl)
+    {
+        if (!await _keyboard.Tap(bbcKey, withShift, withCtrl))
+        {
+            Native.Beep();
+        }
+    }
+
+    /// <summary>Types the clipboard's text on the machine's keyboard (client specification 7.5).</summary>
+    private async Task Paste()
+    {
+        var clipboard = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+        if (!clipboard.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text))
+        {
+            await MachineDialogs.Tell(this, "Paste", "There is no text on the clipboard to type into the machine.");
+        }
+        else if (await _typing.Paste(await clipboard.GetTextAsync()) is { } failure)
+        {
+            await MachineDialogs.Tell(this, "Paste", failure);
+        }
+    }
+
+    private void OnCancelPaste(object sender, RoutedEventArgs e) => _ = _typing.Cancel();
+
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         Display.Focus(FocusState.Pointer);
         e.Handled = true;  // else the window's root takes the focus away again
+    }
+
+    // A menu that closes hands the focus to the menu bar, where the machine's keys would work the menus.
+    private void OnMenusGettingFocus(UIElement sender, GettingFocusEventArgs e)
+    {
+        if (e.OldFocusedElement is Microsoft.UI.Xaml.Controls.Primitives.Popup)
+        {
+            e.TrySetNewFocusedElement(Display);
+        }
     }
 
     private void OnDisplayFocus(bool isFocused)
@@ -510,6 +608,13 @@ public sealed partial class MachineWindow : Window
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (_isDisplayFocused && _typing.IsPasting && e.Key == Windows.System.VirtualKey.Escape)
+        {
+            // The one key that is not the machine's while it is typed for.
+            _ = _typing.Cancel();
+            e.Handled = true;
+            return;
+        }
         if (_isDisplayFocused && _keyboard.KeyPress(KeyOf(e)))
         {
             e.Handled = true;
@@ -525,6 +630,9 @@ public sealed partial class MachineWindow : Window
                     return true;
                 case WindowCommand.Sidebar:
                     ToggleSidebar();
+                    return true;
+                case WindowCommand.Paste when _paste.IsEnabled:
+                    _ = Paste();
                     return true;
                 case WindowCommand.Save when Machine.CanSave:
                     _ = Save();

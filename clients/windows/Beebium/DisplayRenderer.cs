@@ -39,6 +39,7 @@ internal sealed class DisplayRenderer : IDisposable
     private readonly AutoResetEvent _wake = new(false);
     private readonly Lock _gate = new();
     private Size _wanted;
+    private VideoSettings _video = VideoSettings.Default;
     private volatile bool _isStopping;
 
     public DisplayRenderer(FrameMailbox frames, Action<string> log)
@@ -52,6 +53,19 @@ internal sealed class DisplayRenderer : IDisposable
     }
 
     public CanvasSwapChainPanel Panel { get; } = new();
+
+    /// <summary>How the picture is shown, from now on, though no frame should come.</summary>
+    public VideoSettings Video
+    {
+        set
+        {
+            lock (_gate)
+            {
+                _video = value;
+            }
+            _wake.Set();
+        }
+    }
 
     public void Dispose()
     {
@@ -100,9 +114,10 @@ internal sealed class DisplayRenderer : IDisposable
             while (_wake.WaitOne() && !_isStopping)
             {
                 Size wanted;
+                VideoSettings video;
                 lock (_gate)
                 {
-                    wanted = _wanted;
+                    (wanted, video) = (_wanted, _video);
                 }
                 if (wanted.IsEmpty)
                 {
@@ -127,12 +142,14 @@ internal sealed class DisplayRenderer : IDisposable
                         Upload(device, ref picture, frame);
                     }
                 }
-                using (var drawing = chain.CreateDrawingSession(Colors.Black))
+                using (var drawing = chain.CreateDrawingSession(ColourOf(video.Boxing())))
                 {
                     if (picture is not null && shown is not null)
                     {
                         drawing.Units = CanvasUnits.Pixels;
-                        foreach (var band in PictureLayout.Bands(shown, PictureLayout.Fit(shown, size.PixelWidth, size.PixelHeight)))
+                        var place = PictureLayout.Fit(shown, size.PixelWidth, size.PixelHeight, video.PixelAspect(), video.Margin());
+                        drawing.FillRectangle(RectOf(PictureLayout.WithMargin(place, video.Margin())), ColourOf(video.EdgeMargin()));
+                        foreach (var band in PictureLayout.Bands(shown, place))
                         {
                             drawing.DrawImage(picture, RectOf(band.Target), RectOf(band.Source), 1, CanvasImageInterpolation.NearestNeighbor);
                         }
@@ -170,6 +187,8 @@ internal sealed class DisplayRenderer : IDisposable
         picture = CanvasBitmap.CreateFromBytes(device, frame.Pixels, (int)width, (int)height,
             DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Ignore);
     }
+
+    private static Windows.UI.Color ColourOf(Client.Indicators.Rgb colour) => Windows.UI.Color.FromArgb(255, colour.R, colour.G, colour.B);
 
     private static Rect RectOf(PixelRect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
 }

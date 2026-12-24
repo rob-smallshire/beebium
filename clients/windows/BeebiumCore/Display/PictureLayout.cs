@@ -43,22 +43,23 @@ public static class PictureLayout
     public static uint ScreenLines(Frame frame) =>
         DisplayHeight(frame) * (frame.FieldOrder == FieldOrder.Progressive ? 2u : 1u);
 
-    public static double Aspect(Frame frame) =>
-        DisplayWidth(frame) * AuthenticPixelAspect / ScreenLines(frame);
+    public static double Aspect(Frame frame, double pixelAspect = AuthenticPixelAspect) =>
+        DisplayWidth(frame) * pixelAspect / ScreenLines(frame);
 
     /// <summary>
     /// The picture boxed in a drawable of this many device pixels, never
     /// stretched. Each line is a whole number of pixels high when that
     /// nearly fills the window, so all lines are alike; else it fits.
     /// </summary>
-    public static PixelRect Fit(Frame frame, double drawableWidth, double drawableHeight)
+    /// <param name="margin">The share of the boxed area kept clear at each edge.</param>
+    public static PixelRect Fit(Frame frame, double drawableWidth, double drawableHeight, double pixelAspect = AuthenticPixelAspect, double margin = 0)
     {
         if (frame.Width == 0 || frame.Height == 0 || drawableWidth <= 0 || drawableHeight <= 0)
         {
             return default;
         }
-        var (aspect, lines) = (Aspect(frame), ScreenLines(frame));
-        var height = Math.Min(drawableHeight, drawableWidth / aspect);
+        var (aspect, lines) = (Aspect(frame, pixelAspect), ScreenLines(frame));
+        var height = Math.Min(drawableHeight, drawableWidth / aspect) * (1 - (2 * margin));
         var whole = Math.Floor(height / lines) * lines;
         if (whole >= height * WholeMultipleFillsAtLeast)
         {
@@ -66,6 +67,13 @@ public static class PictureLayout
         }
         var width = height * aspect;
         return new PixelRect(Math.Round((drawableWidth - width) / 2), Math.Round((drawableHeight - height) / 2), width, height);
+    }
+
+    /// <summary>The picture with its margin around it.</summary>
+    public static PixelRect WithMargin(PixelRect picture, double margin)
+    {
+        var (x, y) = (picture.Width * margin / (1 - (2 * margin)), picture.Height * margin / (1 - (2 * margin)));
+        return new(picture.X - x, picture.Y - y, picture.Width + (2 * x), picture.Height + (2 * y));
     }
 
     /// <summary>The frame's bands over the fitted picture, each filling its width.</summary>

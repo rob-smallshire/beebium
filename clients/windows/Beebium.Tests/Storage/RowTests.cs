@@ -42,7 +42,7 @@ public sealed class RowTests : IDisposable
         var session = new MachineSession(FakeBeebiumServer.HostFingerprint, FakeBeebiumServer.Fingerprint, _ => { });
         var discs = new SessionDiscs(session, _ => { });
         var deck = new SessionDeck(session, _ => { });
-        var hardDiscs = new SessionPeripheralStorage(session, _ => { });
+        var hardDiscs = new Beebium.Client.Peripherals.SessionPeripherals(session, _ => { });
         var settings = new SettingsStore(Path.Combine(_dirpath, "settings.json"), _ => { });
         var driveRow = new DriveRow(discs, 1, settings, () => session.IsServerLocal, TimeProvider.System);
         discs.Changed += driveRow.Refresh;

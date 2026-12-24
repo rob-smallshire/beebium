@@ -26,7 +26,7 @@ public class SpeedTests
         await using var server = FakeBeebiumServer.Start();
         server.Econet = new() { RequiresRealTime = true };
         var session = new MachineSession(FakeBeebiumServer.HostFingerprint, FakeBeebiumServer.Fingerprint, _ => { });
-        var speed = new SessionSpeed(session, _ => { });
+        var speed = new SessionSpeed(session, _ => { }) { IsShown = true };
         await session.Connect(server.Endpoint);
         server.Pacing.Writer.TryWrite(new() { SpeedMultiplier = 4, AchievedSpeedMultiplier = 3.2 });
         await Until(() => speed.Achieved is 3.2, "the sample");
@@ -46,7 +46,7 @@ public class SpeedTests
         await using var server = FakeBeebiumServer.Start();
         server.Econet = new() { RequiresRealTime = true };
         var session = new MachineSession(FakeBeebiumServer.HostFingerprint, FakeBeebiumServer.Fingerprint, _ => { });
-        var speed = new SessionSpeed(session, _ => { });
+        var speed = new SessionSpeed(session, _ => { }) { IsShown = true };
         await session.Connect(server.Endpoint);
         await speed.Set(2);
         await Until(() => speed.IsEconetCutOff, "the warning");

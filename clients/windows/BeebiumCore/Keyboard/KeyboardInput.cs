@@ -50,6 +50,8 @@ public interface IHostKeyboard
 /// <param name="runAfterPostedInput">Runs an action once the input messages already posted have been handled.</param>
 public sealed class KeyboardInput(IHostKeyboard host, Action<Action> runAfterPostedInput)
 {
+    // Long enough for the MOS to scan the key.
+    private static readonly TimeSpan TapHold = TimeSpan.FromMilliseconds(50);
     private const HostModifiers NotTheMachines = HostModifiers.Alt | HostModifiers.Meta;
 
     private readonly HeldKeys _held = new();
@@ -141,6 +143,28 @@ public sealed class KeyboardInput(IHostKeyboard host, Action<Action> runAfterPos
             return IsAttached;
         }
         return Press(key);
+    }
+
+    /// <summary>
+    /// Presses a BBC key by its name and lets it go, for a click (client
+    /// specification 7.4): one more key of the held set, so that SHIFT and
+    /// CTRL are asserted only if they are not down already.
+    /// </summary>
+    /// <returns>False if there is no such key to press, or Caps Lock is the host's to decide.</returns>
+    public async Task<bool> Tap(string bbcKey, bool withShift = false, bool withCtrl = false)
+    {
+        DecideCtrl();
+        if (!IsAttached || (bbcKey == "Caps Lock" && Mapping.SynchronizeCapsLock)
+            || KeyResolver.ForBbcKey(_table, bbcKey, withShift, withCtrl) is not { } key)
+        {
+            return false;
+        }
+        var id = $"click:{bbcKey}";
+        Send(_held.Press(id, key));
+        await Task.Delay(TapHold);
+        // Nothing to send if all was let go meanwhile.
+        Send(_held.Release(id));
+        return true;
     }
 
     /// <summary>A key came up. True if it was the machine's.</summary>

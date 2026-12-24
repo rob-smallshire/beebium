@@ -15,7 +15,8 @@ using Beebium.Client.Connection;
 namespace Beebium.Client.Indicators;
 
 /// <summary>One of the machine's LEDs, as the server registers it.</summary>
-public sealed record Led(string Name, string Label, Rgb Colour);
+/// <param name="Key">The BBC key that lights it, by name, or empty.</param>
+public sealed record Led(string Name, string Label, Rgb Colour, string Key = "");
 
 /// <summary>
 /// The LEDs of a window's machine (client specification 10): whichever the
@@ -56,7 +57,8 @@ public sealed class SessionIndicators
         Leds = listing.Indicators.Select(i => new Led(
             i.Name,
             i.Metadata.TryGetValue("label", out var label) ? label : i.Name,
-            LedColour.Parse(i.Metadata.TryGetValue("color", out var colour) ? colour : ""))).ToList();
+            LedColour.Parse(i.Metadata.TryGetValue("color", out var colour) ? colour : ""),
+            i.Metadata.TryGetValue("related_key", out var key) ? key : "")).ToList();
         Listed?.Invoke();
         await link.Follow(service.Subscribe(new SubscribeIndicatorsRequest { MinIntervalMs = HoldOffMs }, cancellationToken: link.Ended), update =>
         {

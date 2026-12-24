@@ -179,8 +179,21 @@ internal sealed partial class LedView : StackPanel
     private const double Diameter = 11;
     private readonly Microsoft.UI.Xaml.Shapes.Ellipse _ring;
 
-    public LedView(Led led)
+    /// <param name="tap">Presses a BBC key by its name.</param>
+    public LedView(Led led, Action<string> tap)
     {
+        if (led.Key.Length > 0)
+        {
+            // The space between its parts is its own too.
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            ToolTipService.SetToolTip(this, $"Click to press {led.Key} on the machine.");
+            PointerPressed += (_, e) =>
+            {
+                // Else the click would take the focus from the machine's picture.
+                e.Handled = true;
+                tap(led.Key);
+            };
+        }
         Orientation = Orientation.Horizontal;
         Spacing = 4;
         _ring = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = Diameter, Height = Diameter, Stroke = Controls.Brush(led.Colour) };

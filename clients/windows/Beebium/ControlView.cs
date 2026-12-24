@@ -469,7 +469,7 @@ internal sealed partial class ControlView : StackPanel
         public override void Update(Control control)
         {
             _file = control.FileReference;
-            _name.Text = _file.DisplayName.Length > 0 ? _file.DisplayName : _file.Path.Split('/', '\\')[^1];
+            _name.Text = _file.DisplayName.Length > 0 ? _file.DisplayName : Client.Storage.ServerPath.FilenameOf(_file.Path);
             ToolTipService.SetToolTip(_name, _file.Path.Length > 0 ? _file.Path : null);
             _state.Children.Clear();
             if (_file.StateText.Length > 0)

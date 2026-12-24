@@ -72,7 +72,8 @@ public static class KeyResolver
         if ((exact ?? subset ?? unqualified) is { } found)
         {
             // Switched off, it still wins its key and silences it.
-            return found.Disabled == true ? new ResolvedKey(KeyRole.SwitchedOff) : FromEntry(found, table);
+            return found.Disabled == true ? new ResolvedKey(KeyRole.SwitchedOff)
+                : ForBbcKey(table, found.BbcKey, found.BbcShift, found.BbcCtrl);
         }
         return mapping.CharacterMapping && key.Text.Length > 0 && table.ByCharacter(key.Text) is { } character
             ? new ResolvedKey(KeyRole.Matrix, character.IkNumber, FromCharacter: true, character.NeedsShift)
@@ -90,13 +91,14 @@ public static class KeyResolver
     private static bool IsFor(MappingEntry entry, HostKey key) =>
         entry.Code is not null ? entry.Code == key.Code : entry.ScanCode == key.NativeCode;
 
-    private static ResolvedKey? FromEntry(MappingEntry entry, BbcKeyTable table)
+    /// <summary>A BBC key by its name; null when the machine has none so called.</summary>
+    public static ResolvedKey? ForBbcKey(BbcKeyTable table, string bbcKey, bool withShift = false, bool withCtrl = false)
     {
-        if (entry.BbcKey == BreakName)
+        if (bbcKey == BreakName)
         {
-            return new ResolvedKey(KeyRole.Break, 0, false, entry.BbcShift, entry.BbcCtrl);
+            return new ResolvedKey(KeyRole.Break, 0, false, withShift, withCtrl);
         }
-        if (table.IkByName(entry.BbcKey) is not { } ik)
+        if (table.IkByName(bbcKey) is not { } ik)
         {
             return null;
         }
@@ -106,6 +108,6 @@ public static class KeyResolver
             BbcKeyTable.CtrlIk => KeyRole.Ctrl,
             _ => KeyRole.Matrix,
         };
-        return new ResolvedKey(role, ik, false, entry.BbcShift, entry.BbcCtrl);
+        return new ResolvedKey(role, ik, false, withShift, withCtrl);
     }
 }

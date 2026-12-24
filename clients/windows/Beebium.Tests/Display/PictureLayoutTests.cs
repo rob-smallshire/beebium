@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using Beebium.Client.Display;
+using Beebium.Client.Indicators;
 
 namespace Beebium.Tests.Display;
 
@@ -87,4 +88,32 @@ public sealed class PictureLayoutTests
 
     [Fact]
     public void Nothing_fits_in_no_window() => Assert.Equal(default, PictureLayout.Fit(Bitmap(), 0, 100));
+
+    [Fact]
+    public void A_margin_is_the_same_share_of_each_edge_and_the_lines_stay_whole()
+    {
+        var picture = PictureLayout.Fit(Bitmap(), 3000, 512 / 0.96, margin: 0.02);
+        Assert.Equal(512, picture.Height, 3);
+        var area = PictureLayout.WithMargin(picture, 0.02);
+        Assert.Equal(512 / 0.96, area.Height, 3);
+        Assert.Equal(area.Width * 0.02, picture.X - area.X, 3);
+        Assert.Equal(area.Width / area.Height, picture.Width / picture.Height, 6);
+    }
+
+    [Fact]
+    public void Square_pixels_are_about_4_per_cent_wider() =>
+        Assert.Equal(1 / 0.96, PictureLayout.Fit(Bitmap(), 3000, 512, pixelAspect: 1).Width / PictureLayout.Fit(Bitmap(), 3000, 512).Width, 6);
+
+    [Theory]
+    [InlineData("#102030", 0x10, 0x20, 0x30)]
+    [InlineData("102030", 15, 15, 15)]
+    [InlineData("#12", 15, 15, 15)]
+    [InlineData("#gggggg", 15, 15, 15)]
+    [InlineData(null, 15, 15, 15)]
+    public void A_colour_that_is_none_is_the_default(string? text, byte r, byte g, byte b) =>
+        Assert.Equal(new Rgb(r, g, b), new VideoSettings { BoxingColour = text! }.Boxing());
+
+    [Fact]
+    public void A_margin_out_of_range_is_brought_into_it() =>
+        Assert.Equal((0, 0.1), (new VideoSettings { EdgeMarginPercent = -4 }.Margin(), new VideoSettings { EdgeMarginPercent = 90 }.Margin()));
 }

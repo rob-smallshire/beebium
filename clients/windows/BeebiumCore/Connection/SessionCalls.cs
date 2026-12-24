@@ -43,7 +43,8 @@ internal static class SessionCalls
     }
 
     /// <summary>Takes each message of a stream until it or the connection ends.</summary>
-    public static async Task Follow<T>(this SessionLink link, AsyncServerStreamingCall<T> call, Func<T, Task> take, Action<string> log)
+    /// <returns>How the stream ended: OK if the server had no more to say, Cancelled if the end was ours.</returns>
+    public static async Task<StatusCode> Follow<T>(this SessionLink link, AsyncServerStreamingCall<T> call, Func<T, Task> take, Action<string> log)
     {
         using (call)
         {
@@ -59,11 +60,13 @@ internal static class SessionCalls
                 if (!link.Ended.IsCancellationRequested)
                 {
                     log($"{typeof(T).Name} stream ended: {e.Status}");
+                    return e.StatusCode;
                 }
             }
             catch (OperationCanceledException)
             {
             }
+            return link.Ended.IsCancellationRequested ? StatusCode.Cancelled : StatusCode.OK;
         }
     }
 }

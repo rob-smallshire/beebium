@@ -20,6 +20,13 @@ internal static partial class Native
     /// <summary>Device pixels to a view pixel on the window's monitor, before it has been laid out.</summary>
     public static double ScaleOf(Window window) => GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
 
+    /// <summary>The system's sound for what cannot be done.</summary>
+    public static void Beep() => MessageBeep(0);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool MessageBeep(uint type);
+
     [LibraryImport("user32.dll")]
     private static partial uint GetDpiForWindow(nint window);
 }

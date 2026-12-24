@@ -14,6 +14,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Beebium.Client.Audio;
 using Beebium.Client.Connection;
+using Beebium.Client.Display;
 using Beebium.Client.Keyboard;
 
 namespace Beebium.Client.Application;
@@ -53,6 +54,10 @@ public sealed record ClientSettings
 
     public bool IsSidebarShown { get; init; } = true;
     public SidebarMode SidebarMode { get; init; }
+    public bool IsStatusBarShown { get; init; } = true;
+
+    /// <summary>How the picture is shown in a new window.</summary>
+    public VideoSettings Video { get; init; } = new();
 
     [JsonIgnore]
     public IReadOnlyList<Endpoint> Recents => RecentConnections.Select(Endpoint.Parse).OfType<Endpoint>().ToList();

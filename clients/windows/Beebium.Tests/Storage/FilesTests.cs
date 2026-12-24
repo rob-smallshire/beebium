@@ -92,7 +92,12 @@ public sealed class FilesTests : IDisposable
         settings.Update(s => s with { SidebarMode = SidebarMode.Sound });
         settings.UpdateOften(s => s.WithMixer("master", new MixerSetting(0.25, true)));
         Assert.Empty(Settings().Current.Mixer);
-        await Task.Delay(700);
+        // Another reader sees it once it is saved, which is soon.
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (Settings().Current.Mixer.Count == 0 && DateTime.UtcNow < until)
+        {
+            await Task.Delay(50);
+        }
         var current = Settings().Current;
         Assert.Equal(new MixerSetting(0.25, true), current.Mixer["master"]);
         Assert.Equal(SidebarMode.Sound, current.SidebarMode);
