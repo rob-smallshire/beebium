@@ -204,7 +204,8 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
     private void OnStatus(ServerStatusEvent status)
     {
         Update(() => _liveness.OnEvent(Now, status.Status == ServerStatusType.ServerStatusShuttingDown));
-        if (status.Status == ServerStatusType.ServerStatusIdentityChanged && status.Identity is { } identity)
+        // READY has it as the stream begins: a change since GetSystemInfo is told nowhere else.
+        if (status.Status is ServerStatusType.ServerStatusReady or ServerStatusType.ServerStatusIdentityChanged && status.Identity is { } identity)
         {
             TakeIdentity(identity);
         }

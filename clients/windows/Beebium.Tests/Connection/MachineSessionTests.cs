@@ -156,6 +156,24 @@ public sealed class MachineSessionTests
     });
 
     [Fact]
+    public void A_rename_before_the_status_stream_began_is_in_its_first_event() => Run(async () =>
+    {
+        await using var server = FakeBeebiumServer.Start();
+        server.Push(new ServerStatusEvent
+        {
+            Status = ServerStatusType.ServerStatusReady,
+            Identity = new MachineIdentity { Uuid = "u-1", Name = "Renamed" },
+        });
+        var session = MakeSession();
+        var changes = 0;
+        session.IdentityChanged += () => changes++;
+        await session.Connect(server.Endpoint);
+        await Until(() => session.DisplayName == "Renamed", "the new name");
+        Assert.Equal(1, changes);
+        session.Disconnect();
+    });
+
+    [Fact]
     public void A_server_that_announces_its_stop_is_not_fought() => Run(async () =>
     {
         await using var server = FakeBeebiumServer.Start();
