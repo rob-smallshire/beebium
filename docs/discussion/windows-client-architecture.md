@@ -101,6 +101,12 @@ adds to it.
   from plain window maximising. No window-style tricks.
 - **The host pointer** follows the cursor-by-ownership rule of
   `pointing-devices.md`, through `ProtectedCursor` on the panel.
+- **The display takes focus on a click.** A Win2D swap-chain panel takes no
+  pointer input of its own, so a click on it moves keyboard focus away and
+  typing stops (found by Rob in the spike). The display element has a
+  background brush (transparent suffices) behind the panel, and its
+  `PointerPressed` handler takes focus and marks the event handled. A test
+  clicks before it types.
 
 
 ## 4. Keyboard
@@ -175,10 +181,13 @@ Proved in the spike (proof 4, 2026-12-24) and carried in as decisions:
 - **Pre-roll and rate steering.** The reference 120 ms pre-roll is ample on a
   device with a steady clock, but the device's clock is not to be trusted:
   the virtual device ran 140 ms fast in its first 3 s and then gained up to a
-  millisecond a second in jumps, draining the ring in about 100 s. The client
-  steers `IAudioClockAdjustment` from the ring's fill, within a tight limit
-  (the spike's 0.4 percent is seven cents of pitch and too wide for a real
-  device), and starts with the adaptive pre-roll the other clients use
+  millisecond a second in jumps, draining the ring in about 100 s. Rob's
+  ruling: the virtual device's behaviour is background, not something to
+  plan work around, since the client's own path is sample-exact and the
+  faults followed that device's clock; a listen on a physical PC settles it.
+  Rate adjustment through `IAudioClockAdjustment`, steered from the ring's
+  fill within a tight limit, remains a small later item for ordinary clock
+  drift. The client starts with the adaptive pre-roll the other clients use
   (specification 8.3). Buffer health reports underruns, ring depth and the
   server's drops (sequence gaps).
 - **The first subscriber to a running server receives up to a second of old
