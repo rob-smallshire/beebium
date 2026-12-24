@@ -315,7 +315,7 @@ class ServerStatusEvent:
     status: ServerStatus
     message: str
     shutdown_grace_ms: int  # Grace period for SHUTTING_DOWN
-    identity: MachineIdentity | None = None  # For IDENTITY_CHANGED events
+    identity: MachineIdentity | None = None  # For READY and IDENTITY_CHANGED events
     shutdown_conditions: tuple[ShutdownConditionStatus, ...] = ()  # For SHUTDOWN_PROGRESS
     reset_kind: ResetKind = ResetKind.UNSPECIFIED  # For MACHINE_RESET events
     # On every event: a machine not yet saved has written to the copies of the
@@ -538,7 +538,8 @@ class System:
     def watch_status(self) -> Iterator[ServerStatusEvent]:
         """Stream server status events.
 
-        Server sends READY immediately upon subscription, then status changes.
+        Server sends READY immediately upon subscription, with the machine's
+        identity at that moment, then status changes.
         Stream ends when server shuts down or client disconnects.
 
         Yields:
@@ -552,6 +553,8 @@ class System:
 
             if response.status == system_pb2.SERVER_STATUS_READY:
                 status = ServerStatus.READY
+                if response.HasField("identity"):
+                    identity = MachineIdentity._from_proto(response.identity, self)
             elif response.status == system_pb2.SERVER_STATUS_SHUTTING_DOWN:
                 status = ServerStatus.SHUTTING_DOWN
             elif response.status == system_pb2.SERVER_STATUS_IDENTITY_CHANGED:

@@ -831,11 +831,18 @@ class TestSystemListDescriptionPlaceholders:
 
 
 class TestWatchStatusIdentityTemplate:
-    """IDENTITY_CHANGED events carry the name and both forms of the description."""
+    """READY and IDENTITY_CHANGED carry the name and both forms of the description."""
 
-    def test_identity_changed_event_carries_the_description(self, system, mock_stub):
+    @pytest.mark.parametrize(
+        ("wire_status", "status"),
+        [
+            (system_pb2.SERVER_STATUS_READY, ServerStatus.READY),
+            (system_pb2.SERVER_STATUS_IDENTITY_CHANGED, ServerStatus.IDENTITY_CHANGED),
+        ],
+    )
+    def test_event_carries_the_identity(self, system, mock_stub, wire_status, status):
         event = system_pb2.ServerStatusEvent(
-            status=system_pb2.SERVER_STATUS_IDENTITY_CHANGED,
+            status=wire_status,
             identity=system_pb2.MachineIdentity(
                 uuid="u",
                 name="Lab Beeb",
@@ -847,7 +854,14 @@ class TestWatchStatusIdentityTemplate:
         )
         mock_stub.WatchServerStatus.return_value = iter([event])
         (received,) = list(system.watch_status())
-        assert received.status == ServerStatus.IDENTITY_CHANGED
+        assert received.status == status
         assert received.identity.name == "Lab Beeb"
         assert received.identity.description == "Station 81"
         assert received.identity.description_template == "Station {econet-station}"
+
+    def test_ready_from_a_server_that_sends_no_identity(self, system, mock_stub):
+        event = system_pb2.ServerStatusEvent(status=system_pb2.SERVER_STATUS_READY)
+        mock_stub.WatchServerStatus.return_value = iter([event])
+        (received,) = list(system.watch_status())
+        assert received.status == ServerStatus.READY
+        assert received.identity is None
