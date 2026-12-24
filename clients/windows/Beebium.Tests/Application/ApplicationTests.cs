@@ -86,8 +86,15 @@ public sealed class ApplicationTests : IDisposable
         File.WriteAllText(Path.Combine(_dirpath, "a.json"), """{ "version": 2, "id": "mine", "name": "Mine", "keys": [] }""");
         File.WriteAllText(Path.Combine(_dirpath, "b.json"), """{ "version": 2, "id": "mine", "name": "Again", "keys": [] }""");
         File.WriteAllText(Path.Combine(_dirpath, "c.json"), "{}");
+        File.WriteAllText(Path.Combine(_dirpath, "d.json"), "{\n nonsense");
         Assert.Equal([.. BuiltInMappings.Names, "Mine"], MappingCatalogue.Load(_dirpath, _log.Add).Select(m => m.Name));
-        Assert.Equal(2, _log.Count);
+        Assert.Equal(
+            [
+                "The keyboard mapping in b.json is not used: another mapping has the id mine.",
+                "The keyboard mapping in c.json is not used: no version.",
+                "The keyboard mapping in d.json is not used: not JSON, at line 2.",
+            ],
+            _log);
     }
 
     [Fact]

@@ -76,7 +76,7 @@ public sealed record MappingFile
         }
         catch (JsonException e)
         {
-            throw new MappingFileException($"not JSON: {e.Message}");
+            throw new MappingFileException($"not JSON, at line {e.LineNumber + 1}");
         }
         using (document)
         {

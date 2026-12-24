@@ -17,7 +17,7 @@ public static class MappingCatalogue
 {
     /// <summary>
     /// Every mapping that reads. A file that does not, or that takes the id
-    /// of one already listed, is left out and the reason logged.
+    /// of one already listed, is left out and the reason told, in a sentence.
     /// </summary>
     public static IReadOnlyList<MappingFile> Load(string userDirpath, Action<string> log)
     {
@@ -31,17 +31,20 @@ public static class MappingCatalogue
                     var mapping = MappingFile.Parse(File.ReadAllText(filepath));
                     if (BuiltInMappings.All.Concat(users).Any(m => m.Id == mapping.Id))
                     {
-                        log($"keyboard mapping {filepath} not used: another has the id {mapping.Id}");
+                        log(NotUsed(filepath, $"another mapping has the id {mapping.Id}"));
                         continue;
                     }
                     users.Add(mapping);
                 }
                 catch (Exception e) when (e is MappingFileException or IOException or UnauthorizedAccessException)
                 {
-                    log($"keyboard mapping {filepath} not used: {e.Message}");
+                    log(NotUsed(filepath, e.Message.TrimEnd('.')));
                 }
             }
         }
         return [.. BuiltInMappings.All, .. users.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
+
+    private static string NotUsed(string filepath, string reason) =>
+        $"The keyboard mapping in {Path.GetFileName(filepath)} is not used: {reason}.";
 }
