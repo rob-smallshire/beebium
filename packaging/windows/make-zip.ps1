@@ -1,7 +1,7 @@
 # Package the built Windows servers into a self-contained, distributable ZIP.
 #
 # Run after building the beebium-servers target (Release) with the
-# x64-windows-static-md triplet. It installs the relocatable tree to a staging
+# <arch>-windows-static-md triplet. It installs the relocatable tree to a staging
 # prefix and zips bin/ + share/ with their contents at the archive root, so the
 # Scoop manifest's "bin\beebium-server.exe" path resolves and the server finds
 # its extensions (bin\extensions) and ROMs/presets (..\share\beebium) relative
@@ -11,10 +11,11 @@
 # and are deliberately omitted.
 #
 # Usage, from a VS Developer PowerShell at the repo root:
-#   .\packaging\windows\make-zip.ps1 -BuildDir build-win-static -Version 0.1.0
+#   .\packaging\windows\make-zip.ps1 -BuildDir build-win-static -Version 0.1.0 -Arch x64
 param(
   [string]$BuildDir = "build-win-static",
   [string]$Version  = "0.1.0",
+  [ValidateSet("x64", "arm64")][string]$Arch = "x64",
   [string]$StageDir = "$env:TEMP\beebium-win-stage",
   [string]$OutDir   = "."
 )
@@ -24,7 +25,7 @@ Remove-Item -Recurse -Force $StageDir -ErrorAction SilentlyContinue
 cmake --install $BuildDir --config Release --prefix $StageDir
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$zip = Join-Path $OutDir "beebium-server-$Version-windows-x64.zip"
+$zip = Join-Path $OutDir "beebium-server-$Version-windows-$Arch.zip"
 Remove-Item -Force $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $StageDir "bin"), (Join-Path $StageDir "share") `
                  -DestinationPath $zip -CompressionLevel Optimal

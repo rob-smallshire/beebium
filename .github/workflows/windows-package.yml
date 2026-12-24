@@ -1,19 +1,32 @@
 # Build the self-contained Windows server ZIP.
 #
 # Like the Linux bundle, this is a from-source static build (gRPC/protobuf/abseil
-# linked statically via the x64-windows-static-md triplet), so it is expensive
+# linked statically via the <arch>-windows-static-md triplet), so it is expensive
 # and runs only on demand or as a reusable job in the release flow -- never on
 # push. The vcpkg NuGet binary cache makes reruns cheap after the first build.
 #
-# The result is beebium-server-<version>-windows-x64.zip: bin/ (every server
+# The result is beebium-server-<version>-windows-<arch>.zip: bin/ (every server
 # + ABI DLLs + extensions) and share/beebium (ROMs/presets), self-contained
 # except for the Visual C++ Redistributable.
 
 name: Windows package
 
+# ARM64 is built natively, on GitHub's ARM64 runner. It is not in a release yet:
+# release.yml calls this without it, and has the list of what a release holds.
+
 on:
   workflow_dispatch:
+    inputs:
+      arm64:
+        description: "Build the ARM64 package too"
+        type: boolean
+        default: true
   workflow_call:
+    inputs:
+      arm64:
+        description: "Build the ARM64 package too"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,17 +34,25 @@ permissions:
 
 jobs:
   build:
-    name: build (x64)
+    name: build (${{ matrix.arch }})
     # Pinned to windows-2022 for Visual Studio 2022, matching ci.yml. Revisit
     # with the VS 2026 toolset (generator "Visual Studio 18 2026").
-    runs-on: windows-2022
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The ARM64 runner has Visual Studio 2022 too.
+        include: ${{ fromJSON(inputs.arm64 && '[{"arch":"x64","runner":"windows-2022"},{"arch":"arm64","runner":"windows-11-arm"}]' || '[{"arch":"x64","runner":"windows-2022"}]') }}
+    defaults:
+      run:
+        shell: pwsh
     env:
-      VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
+      VCPKG_DEFAULT_TRIPLET: ${{ matrix.arch }}-windows-static-md
       # Build the tooling (protoc, grpc_cpp_plugin) with the same static,
       # release-only triplet as the target. Static libs + dynamic CRT still run,
-      # and sharing host=target avoids a second, native x64-windows (debug+release)
+      # and sharing host=target avoids a second, native dynamic (debug+release)
       # build of the whole gRPC/protobuf/abseil stack just to obtain them.
-      VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static-md
+      VCPKG_DEFAULT_HOST_TRIPLET: ${{ matrix.arch }}-windows-static-md
       # The committed overlay triplet (static libs + dynamic CRT, release-only).
       VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/triplets
       VCPKG_DOWNLOADS: ${{ github.workspace }}/vcpkg-downloads
@@ -45,7 +66,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/vcpkg-downloads
-          key: vcpkg-downloads-windows-static-77df67c
+          key: vcpkg-downloads-windows-static-${{ matrix.arch }}-77df67c
 
       - name: Configure vcpkg NuGet binary cache
         run: |
@@ -71,11 +92,11 @@ jobs:
         run: |
           foreach ($attempt in 1..3) {
             cmake -B build-win-static `
-              -G "Visual Studio 17 2022" -A x64 `
+              -G "Visual Studio 17 2022" -A ${{ matrix.arch }} `
               -DCMAKE_TOOLCHAIN_FILE="${env:VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" `
               -DVCPKG_INSTALLED_DIR="${env:VCPKG_INSTALLED_DIR}" `
-              -DVCPKG_TARGET_TRIPLET=x64-windows-static-md `
-              -DVCPKG_HOST_TRIPLET=x64-windows-static-md `
+              -DVCPKG_TARGET_TRIPLET=${{ matrix.arch }}-windows-static-md `
+              -DVCPKG_HOST_TRIPLET=${{ matrix.arch }}-windows-static-md `
               -DVCPKG_MANIFEST_INSTALL=OFF `
               -DBEEBIUM_BUILD_TESTS=OFF
             if ($LASTEXITCODE -eq 0) { break }
@@ -94,6 +115,8 @@ jobs:
 
       - name: Setup MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
 
       - name: Verify self-containment
         run: |
@@ -106,17 +129,22 @@ jobs:
             Write-Host "::error::server links a dynamic gRPC/protobuf/abseil/OpenSSL DLL; the static-md bundle is not self-contained"
             exit 1
           }
+          $machine = @{ x64 = 'x64'; arm64 = 'ARM64' }['${{ matrix.arch }}']
+          if (-not (dumpbin /headers $exe | Select-String -Pattern "machine \($machine\)" -CaseSensitive)) {
+            Write-Host "::error::the server is not a native $machine executable"
+            exit 1
+          }
           Write-Host "self-contained: no gRPC/protobuf/abseil DLL dependencies"
 
       - name: Package ZIP
-        run: pwsh -File packaging/windows/make-zip.ps1 -BuildDir build-win-static -Version ${{ steps.ver.outputs.version }} -OutDir _artifacts
+        run: pwsh -File packaging/windows/make-zip.ps1 -BuildDir build-win-static -Version ${{ steps.ver.outputs.version }} -Arch ${{ matrix.arch }} -OutDir _artifacts
 
       - name: List artifacts
         run: Get-ChildItem _artifacts
 
       - uses: actions/upload-artifact@v7
         with:
-          name: bundle-windows-x64
+          name: bundle-windows-${{ matrix.arch }}
           path: _artifacts/*.zip
           if-no-files-found: error
 
@@ -125,9 +153,16 @@ jobs:
   # proves the bundle is self-contained and works without the build environment
   # -- the Windows analogue of scripts/smoke-installed-tree.sh.
   smoke:
-    name: smoke (clean runner)
+    name: smoke (clean ${{ matrix.arch }} runner)
     needs: build
-    runs-on: windows-2022
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.arm64 && '[{"arch":"x64","runner":"windows-2022"},{"arch":"arm64","runner":"windows-11-arm"}]' || '[{"arch":"x64","runner":"windows-2022"}]') }}
+    defaults:
+      run:
+        shell: pwsh
     steps:
       # Only scripts/ (the extension-library check) and packaging/scoop/ (the
       # manifest's bin list); no sources and no build tree, so the runner stays
@@ -141,7 +176,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: bundle-windows-x64
+          name: bundle-windows-${{ matrix.arch }}
           path: dl
 
       - name: Extract the ZIP and run a server from it

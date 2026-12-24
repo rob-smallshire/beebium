@@ -51,9 +51,17 @@ permissions:
 
 jobs:
   client-windows:
-    name: Test Windows Client
+    name: Test Windows Client (${{ matrix.arch }})
     # Pinned as the server's Windows jobs are.
-    runs-on: windows-2022
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
     defaults:
       run:
         working-directory: clients/windows

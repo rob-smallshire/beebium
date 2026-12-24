@@ -558,13 +558,13 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
 
 ### How the ZIP is built and shipped
 
-- `triplets/x64-windows-static-md.cmake` — static gRPC/protobuf/abseil, dynamic
+- `triplets/{x64,arm64}-windows-static-md.cmake` — static gRPC/protobuf/abseil, dynamic
   CRT. `dumpbin /dependents` (asserted in CI) confirms only system DLLs + the
   VC++ runtime + our own ABI DLLs, no gRPC/protobuf/abseil DLLs.
 - `cmake --install` produces the right tree on Windows with no fixups: `bin/`
   (exes + ABI DLLs + `extensions/<name>/`), `share/beebium/{roms,presets}`.
 - `packaging/windows/make-zip.ps1` installs to a staging prefix and zips `bin/` +
-  `share/` (root-level) into `beebium-server-<version>-windows-x64.zip` (~30 MB;
+  `share/` (root-level) into `beebium-server-<version>-windows-<arch>.zip` (~30 MB;
   the `lib/` import libraries are omitted).
 - `.github/workflows/windows-package.yml` runs all of the above on `windows-2022`
   (vcpkg static-md install with the NuGet binary cache, build with `--parallel 2`
@@ -573,6 +573,16 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
   separate clean runner — extracts it and runs a server (the build-isolation
   smoke). It exposes `workflow_call`, so `release.yml` reuses it and attaches the
   ZIP to the draft.
+- **ARM64** is built natively on `windows-11-arm`, never cross-compiled, so the
+  tests and the smoke run what was built. `ci.yml` builds and tests it on every
+  push; until that has passed once, `continue-on-error` keeps it from failing
+  the run. `windows-package.yml` makes its ZIP when dispatched, but `release.yml`
+  does not ask for it yet. To put it in a release: pass `arm64: true` there, add
+  the ZIP to the list of expected assets, and add an `arm64` entry to the Scoop
+  manifest and `sync-bucket.sh`. Both runners have Visual Studio 2022; a
+  developer's computer with Visual Studio 2026 needs CMake 4.2 or later and the
+  generator "Visual Studio 18 2026", and a build that passes there does not prove
+  the older toolset.
 - `packaging/scoop/beebium-server.json` — the canonical Scoop manifest. Its
   `bin` shims `bin\beebium-server.exe` once plainly and once per model as
   `[bin\beebium-server.exe, beebium-<model>, <model>]`, so Scoop's own shim
@@ -594,7 +604,7 @@ beebium-server` works. What remains:
 
 1. A WinGet manifest.
 2. Azure Trusted Signing (decide whether to sign from the next release or later).
-3. Later: an arm64 server for Windows, and the GUI MSIX + Store path.
+3. The arm64 server in a release (above), and later the GUI MSIX + Store path.
 
 The `static-md` vs full `static` decision is settled in favour of `static-md`
 (dynamic CRT, only the VC++ Redistributable needed). The sign-now vs
