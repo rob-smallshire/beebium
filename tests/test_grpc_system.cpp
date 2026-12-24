@@ -29,6 +29,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <atomic>
 #include <fstream>
 #include <functional>
 #include <optional>
@@ -712,7 +713,12 @@ public:
     std::string machine_dirpath() const override { return dirpath; }
     bool machine_saved() const override { return saved; }
     std::string document_name() const override { return saved ? document : std::string(); }
-    bool template_media_written() const override { return written; }
+    // The service asks this just before it writes each event of a
+    // WatchServerStatus stream, so `on_event` runs there.
+    bool template_media_written() const override {
+        if (on_event) on_event();
+        return written;
+    }
     SaveOutcome save(const std::string& destination, bool replace_existing,
                      const std::string& requested_uuid,
                      const std::string& description_template) override {
@@ -742,6 +748,7 @@ public:
         described_as = description_template;
     }
 
+    std::function<void()> on_event;
     std::string dirpath = "/machines/transient";
     std::string document = "Elite";
     bool saved = false;
@@ -757,6 +764,47 @@ public:
 };
 
 }  // namespace
+
+TEST_CASE("WatchServerStatus reports a Break and a guest made ready while READY is sent",
+          "[grpc][system]") {
+#ifndef BEEBIUM_ROM_DIR
+    SKIP("needs the MOS and BASIC ROMs");
+#else
+    FakeMachineStore store;
+    SystemTestFixture fixture({}, {}, true, &store);
+    std::atomic<bool> done{false};
+    store.on_event = [&] {
+        if (done.exchange(true)) return;
+        fixture.machine().break_down();
+        fixture.machine().break_up();
+        fixture.machine().run(1'000'000);  // half a second, to BASIC's prompt
+    };
+
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
+    auto reader = fixture.system().WatchServerStatus(&context, {});
+    beebium::ServerStatusEvent event;
+    REQUIRE(reader->Read(&event));
+    CHECK(event.status() == beebium::SERVER_STATUS_READY);
+
+    bool reset = false;
+    bool ready = false;
+    // Heartbeats keep coming, so stop after a few with neither event.
+    for (int heartbeats = 0; heartbeats < 4 && !(reset && ready) && reader->Read(&event);) {
+        if (event.status() == beebium::SERVER_STATUS_MACHINE_RESET) reset = true;
+        if (event.status() == beebium::SERVER_STATUS_GUEST_READY) ready = true;
+        if (event.status() == beebium::SERVER_STATUS_HEARTBEAT) ++heartbeats;
+    }
+    CHECK(fixture.machine().memory().system_via_peripheral.type_ahead().guest_ready());
+    CHECK(reset);
+    CHECK(ready);
+
+    context.TryCancel();
+    while (reader->Read(&event)) {
+    }
+    (void)reader->Finish();
+#endif
+}
 
 TEST_CASE("SystemService without a machine store cannot save", "[grpc][system][save]") {
     SystemTestFixture fixture;

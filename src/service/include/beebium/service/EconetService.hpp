@@ -130,14 +130,18 @@ public:
             request->min_interval_ms() > 0 ? request->min_interval_ms() : 50);
 
         // Initial push: send a snapshot immediately so the client has
-        // something to render without waiting for the first state change.
+        // something to render without waiting for the first state change. The
+        // sequence is read before the status, so a change between the two is
+        // sent again and not missed.
         uint64_t last_seq = 0;
+        if constexpr (HasEconetSocket<Memory>) {
+            last_seq = machine_.state().memory.econet_socket.status_sequence();
+        }
         {
             GetEconetStatusResponse snapshot;
-            std::lock_guard<std::mutex> lock(mutex_);
-            populate_status_(snapshot);
-            if constexpr (HasEconetSocket<Memory>) {
-                last_seq = machine_.state().memory.econet_socket.status_sequence();
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                populate_status_(snapshot);
             }
             if (!writer->Write(snapshot)) {
                 return grpc::Status::OK;  // Client disconnected during initial push.

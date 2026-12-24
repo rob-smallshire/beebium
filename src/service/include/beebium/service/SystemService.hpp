@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -788,6 +788,14 @@ grpc::Status SystemServiceImpl<MachineType>::WatchServerStatus(
         guard = std::make_unique<ConnectionGuard>(*connection_tracker_);
     }
 
+    // Track the machine-reset generation this watcher has already emitted, so a
+    // reset that happened before this subscription is not replayed (the client
+    // resyncs on the READY event below), and every later reset is delivered.
+    // Read before READY is made and sent: a reset, or the guest becoming ready,
+    // while it is being sent comes after what it says, and must follow it.
+    uint64_t last_reset_gen = reset_generation_.load(std::memory_order_acquire);
+    uint64_t last_ready_gen = guest_ready_generation_.load(std::memory_order_acquire);
+
     // Send READY event immediately upon subscription
     ServerStatusEvent ready_event;
     ready_event.set_status(SERVER_STATUS_READY);
@@ -802,12 +810,6 @@ grpc::Status SystemServiceImpl<MachineType>::WatchServerStatus(
     // within a couple of seconds (its timeout is a few of these intervals).
     const auto heartbeat_interval = std::chrono::milliseconds(500);
     auto last_heartbeat = std::chrono::steady_clock::now();
-
-    // Track the machine-reset generation this watcher has already emitted, so a
-    // reset that happened before this subscription is not replayed (the client
-    // resyncs on the READY event above), and every later reset is delivered.
-    uint64_t last_reset_gen = reset_generation_.load(std::memory_order_acquire);
-    uint64_t last_ready_gen = guest_ready_generation_.load(std::memory_order_acquire);
 
     // Wait for events in a loop
     // Use wait_for with timeout to periodically check for client cancellation,

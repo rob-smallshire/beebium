@@ -81,6 +81,8 @@ All core services are defined in `src/service/proto/`. The major services are do
 
 `AudioService.SubscribeAudio` serves several streams at once: each subscriber sees its own continuous 48 kHz stream, with its own drops and `sequence` as the global produced index of each chunk's first sample (see `docs/sound-subsystem.md`, Several subscribers).
 
+**Watch streams compare with what they sent.** A stream that sends a status at once and then again on each change must fix every baseline it compares with (a sequence number, a cycle count, a running flag) before it writes, and never from a reading made after the write: a change between the two would count as already reported, and if nothing else changed the client would never hear of it. Take a baseline that is in the message from the message itself, and read one that is not, such as a sequence number, before filling the message in, so that a change in between is sent twice and not missed. Later readings are compared with what was last sent. Three streams once had this wrong: `KeyboardService.WatchTypingStatus` lost a run made just after the first status, `SystemService.WatchServerStatus` a reset or a `SERVER_STATUS_GUEST_READY` that came while READY was being sent, and `EconetService.WatchEconetStatus` a change made just after the first snapshot. To test for it, make the change happen inside the gap, through something the service calls there, and do not wait for a loaded machine to do it (`tests/test_grpc_keyboard.cpp`, `tests/test_grpc_system.cpp`).
+
 ### VideoService
 
 Streams video frames from the emulator.
