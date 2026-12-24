@@ -29,6 +29,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <array>
 #include <atomic>
 #include <fstream>
 #include <functional>
@@ -804,6 +805,44 @@ TEST_CASE("WatchServerStatus reports a Break and a guest made ready while READY 
     }
     (void)reader->Finish();
 #endif
+}
+
+TEST_CASE("WatchServerStatus tells every watcher of an identity change", "[grpc][system]") {
+    SystemTestFixture fixture;
+    struct Watcher {
+        grpc::ClientContext context;
+        std::unique_ptr<grpc::ClientReader<beebium::ServerStatusEvent>> reader;
+    };
+    std::array<Watcher, 2> watchers;
+    beebium::ServerStatusEvent event;
+    for (auto& watcher : watchers) {
+        watcher.context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(20));
+        watcher.reader = fixture.system().WatchServerStatus(&watcher.context, {});
+        REQUIRE(watcher.reader->Read(&event));
+        REQUIRE(event.status() == beebium::SERVER_STATUS_READY);
+    }
+
+    grpc::ClientContext context;
+    beebium::SetMachineNameRequest request;
+    request.set_name("Girton");
+    beebium::SetMachineNameResponse response;
+    REQUIRE(fixture.system().SetMachineName(&context, request, &response).ok());
+
+    for (auto& watcher : watchers) {
+        std::vector<std::string> names;
+        // Heartbeats keep coming, so stop after a few.
+        for (int heartbeats = 0; heartbeats < 4 && watcher.reader->Read(&event);) {
+            if (event.status() == beebium::SERVER_STATUS_IDENTITY_CHANGED) {
+                names.push_back(event.identity().name());
+            }
+            if (event.status() == beebium::SERVER_STATUS_HEARTBEAT) ++heartbeats;
+        }
+        CHECK(names == std::vector<std::string>{"Girton"});  // told, and told once
+        watcher.context.TryCancel();
+        while (watcher.reader->Read(&event)) {
+        }
+        (void)watcher.reader->Finish();
+    }
 }
 
 TEST_CASE("SystemService without a machine store cannot save", "[grpc][system][save]") {

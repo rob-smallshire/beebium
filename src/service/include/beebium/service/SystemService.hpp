@@ -341,13 +341,14 @@ private:
     std::condition_variable watchers_cv_;
     std::atomic<bool> shutdown_signaled_{false};
     std::atomic<uint32_t> shutdown_grace_ms_{5000};
-    std::atomic<bool> identity_changed_{false};
     // Machine-reset signal: a monotonic generation bumped on each reset, plus
     // the last reset's kind. Each watcher tracks the generation it last emitted,
     // so every watcher sees every reset (coalescing bursts to the latest).
     std::atomic<uint64_t> reset_generation_{0};
     std::atomic<bool> last_reset_hard_{false};
     std::atomic<uint64_t> guest_ready_generation_{0};
+    // Likewise for a change of the machine's name, uuid or description.
+    std::atomic<uint64_t> identity_generation_{0};
 
     // Description templates (#153).
     const NamePlaceholderRegistry* description_placeholders_ = nullptr;
@@ -788,13 +789,15 @@ grpc::Status SystemServiceImpl<MachineType>::WatchServerStatus(
         guard = std::make_unique<ConnectionGuard>(*connection_tracker_);
     }
 
-    // Track the machine-reset generation this watcher has already emitted, so a
-    // reset that happened before this subscription is not replayed (the client
-    // resyncs on the READY event below), and every later reset is delivered.
-    // Read before READY is made and sent: a reset, or the guest becoming ready,
-    // while it is being sent comes after what it says, and must follow it.
+    // Track the generations this watcher has already emitted, so a reset that
+    // happened before this subscription is not replayed (the client resyncs on
+    // the READY event below), and every later one is delivered. The same goes
+    // for the guest becoming ready and for a change of identity. Read before
+    // READY is made and sent: what happens while it is being sent comes after
+    // what it says, and must follow it.
     uint64_t last_reset_gen = reset_generation_.load(std::memory_order_acquire);
     uint64_t last_ready_gen = guest_ready_generation_.load(std::memory_order_acquire);
+    uint64_t last_identity_gen = identity_generation_.load(std::memory_order_acquire);
 
     // Send READY event immediately upon subscription
     ServerStatusEvent ready_event;
@@ -817,9 +820,9 @@ grpc::Status SystemServiceImpl<MachineType>::WatchServerStatus(
     while (!context->IsCancelled()) {
         std::unique_lock<std::mutex> lock(watchers_mutex_);
         watchers_cv_.wait_for(lock, std::chrono::milliseconds(100),
-                              [this, context, last_reset_gen, last_ready_gen] {
+                              [this, context, last_reset_gen, last_ready_gen, last_identity_gen] {
             return shutdown_signaled_.load() ||
-                   identity_changed_.load() ||
+                   identity_generation_.load(std::memory_order_acquire) != last_identity_gen ||
                    reset_generation_.load(std::memory_order_acquire) != last_reset_gen ||
                    guest_ready_generation_.load(std::memory_order_acquire) != last_ready_gen ||
                    context->IsCancelled();
@@ -867,8 +870,11 @@ grpc::Status SystemServiceImpl<MachineType>::WatchServerStatus(
             }
         }
 
-        // Handle identity change event
-        if (identity_changed_.exchange(false)) {
+        // Handle identity change events: one per generation advance, carrying
+        // the identity as it now is.
+        uint64_t identity_gen = identity_generation_.load(std::memory_order_acquire);
+        if (identity_gen != last_identity_gen) {
+            last_identity_gen = identity_gen;
             ServerStatusEvent event;
             event.set_status(SERVER_STATUS_IDENTITY_CHANGED);
             event.set_message("Machine identity changed");
@@ -901,7 +907,7 @@ void SystemServiceImpl<MachineType>::notify_shutdown(uint32_t grace_ms) {
 
 template<typename MachineType>
 void SystemServiceImpl<MachineType>::notify_identity_changed() {
-    identity_changed_.store(true);
+    identity_generation_.fetch_add(1, std::memory_order_release);
     watchers_cv_.notify_all();
 }
 
