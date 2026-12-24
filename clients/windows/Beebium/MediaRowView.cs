@@ -147,7 +147,7 @@ internal abstract partial class MediaRowView : StackPanel
         _insertMenu.Items.Clear();
         if (!isLocal)
         {
-            _insertMenu.Items.Add(Greyed(MediaRow.RemoteReason));
+            _insertMenu.Items.Add(Controls.Greyed(MediaRow.RemoteReason));
         }
         var recent = new MenuFlyoutSubItem { Text = "Recent" };
         var recents = _row.Recents;
@@ -161,7 +161,7 @@ internal abstract partial class MediaRowView : StackPanel
         var plural = _row.Medium == "disc" ? "Discs" : "Tapes";
         if (recents.Count == 0)
         {
-            _insertMenu.Items.Add(Greyed($"No Recent {plural}"));
+            _insertMenu.Items.Add(Controls.Greyed($"No Recent {plural}"));
         }
         else
         {
@@ -184,13 +184,13 @@ internal abstract partial class MediaRowView : StackPanel
         }
         else
         {
-            _insertMenu.Items.Add(Greyed($"No blank {_row.Medium}s to copy"));
+            _insertMenu.Items.Add(Controls.Greyed($"No blank {_row.Medium}s to copy"));
         }
 
         var offered = _row.OfferedLibrary;
         if (offered.Count == 0)
         {
-            _insertMenu.Items.Add(Greyed($"No library {_row.Medium}s for this machine"));
+            _insertMenu.Items.Add(Controls.Greyed($"No library {_row.Medium}s for this machine"));
         }
         else
         {
@@ -216,7 +216,7 @@ internal abstract partial class MediaRowView : StackPanel
         _actionsMenu.Items.Clear();
         if (!_row.IsServerLocal)
         {
-            _actionsMenu.Items.Add(Greyed(MediaRow.RemoteReason));
+            _actionsMenu.Items.Add(Controls.Greyed(MediaRow.RemoteReason));
         }
         switch (_row.Actions)
         {
@@ -237,8 +237,6 @@ internal abstract partial class MediaRowView : StackPanel
         item.IsEnabled = _row.IsServerLocal;
         _actionsMenu.Items.Add(item);
     }
-
-    protected static MenuFlyoutItem Greyed(string text) => new() { Text = text, IsEnabled = false };
 
     private async Task Browse()
     {
@@ -452,7 +450,7 @@ internal sealed partial class DeckRowView : MediaRowView
         }
         if (inputs.Count == 0)
         {
-            devices.Items.Add(Greyed("No audio inputs"));
+            devices.Items.Add(Controls.Greyed("No audio inputs"));
         }
         menu.Items.Add(devices);
     }

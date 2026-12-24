@@ -81,6 +81,77 @@ internal static class Controls
         return button;
     }
 
+    /// <summary>A button with a menu that is filled as it opens, so that it is as things are.</summary>
+    public static UiButton MenuButton(string name, Action<MenuFlyout> fill) => MenuButton(name, menu =>
+    {
+        fill(menu);
+        return Task.CompletedTask;
+    });
+
+    public static UiButton MenuButton(string name, Func<MenuFlyout, Task> fill)
+    {
+        var button = IconButton("\uE712", name);
+        button.VerticalAlignment = VerticalAlignment.Center;
+        var isFilling = false;
+        button.Click += async (_, _) =>
+        {
+            if (!isFilling)
+            {
+                isFilling = true;
+                var menu = new MenuFlyout();
+                await fill(menu);
+                isFilling = false;
+                menu.ShowAt(button);
+            }
+        };
+        return button;
+    }
+
+    public static UIElement StateIcon(Indicator.Types.State state)
+    {
+        var (glyph, brush, name) = state switch
+        {
+            Indicator.Types.State.Ok => ("\uE73E", "SystemFillColorSuccessBrush", "OK"),
+            Indicator.Types.State.Warn => ("\uE7BA", "SystemFillColorCautionBrush", "Warning"),
+            Indicator.Types.State.Error => ("\uEA39", "SystemFillColorCriticalBrush", "Error"),
+            _ => ("\uE9CE", "TextFillColorSecondaryBrush", "Unknown"),
+        };
+        var icon = Icon(glyph);
+        (icon.FontSize, icon.Foreground, icon.VerticalAlignment) = (12, ThemeBrush(brush), VerticalAlignment.Center);
+        AutomationProperties.SetName(icon, name);
+        return icon;
+    }
+
+    public static MenuFlyoutItem Greyed(string text) => new() { Text = text, IsEnabled = false };
+
+    /// <summary>Parts side by side, those marked sharing the width there is.</summary>
+    public static Grid Columns(double spacing, params (UIElement Part, bool Grows)[] parts)
+    {
+        var grid = new Grid { ColumnSpacing = spacing };
+        foreach (var (part, grows) in parts)
+        {
+            Grid.SetColumn((FrameworkElement)part, grid.ColumnDefinitions.Count);
+            grid.ColumnDefinitions.Add(new() { Width = grows ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            grid.Children.Add(part);
+        }
+        return grid;
+    }
+
+    /// <summary>A caption that says as much as it has to.</summary>
+    public static TextBlock Note(string text = "")
+    {
+        var note = Caption(text);
+        note.TextWrapping = TextWrapping.Wrap;
+        note.ShowIf(text.Length > 0);
+        return note;
+    }
+
+    public static void Say(this TextBlock note, string text)
+    {
+        note.Text = text;
+        note.ShowIf(text.Length > 0);
+    }
+
     public static void ShowIf(this UIElement element, bool isShown) =>
         element.Visibility = isShown ? Visibility.Visible : Visibility.Collapsed;
 

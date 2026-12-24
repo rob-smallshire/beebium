@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using Beebium.Client.Application;
 using Beebium.Client.Discovery;
 using Beebium.Client.Machines;
 using Beebium.Client.Servers;
@@ -21,11 +22,13 @@ namespace Beebium;
 /// <summary>The presets, searched by one field, and a machine started from one (client specification 5.1).</summary>
 internal sealed partial class PresetsPage : Grid
 {
+    private const string PresetSuffix = ".beebium-preset";
     private readonly HomeWindow _window;
     private readonly AutoSuggestBox _search = new() { PlaceholderText = "Search presets", QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _nothing = new() { TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(24) };
     private readonly StackPanel _groups = new() { Spacing = 8 };
     private readonly UiButton _launch = new() { Content = "Launch", Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
+    private readonly UiButton _configure = new() { Content = "Configure...", IsEnabled = false };
     private PresetListing? _chosen;
 
     public PresetsPage(HomeWindow window)
@@ -36,14 +39,18 @@ internal sealed partial class PresetsPage : Grid
         RowDefinitions.Add(new RowDefinition());
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var list = new ScrollViewer { Content = new Grid { Children = { _groups, _nothing } } };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _launch } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _configure, _launch } };
         SetRow(list, 1);
-        SetRow(buttons, 2);
+        var import = new UiButton { Content = "Import Preset..." };
+        import.Click += (_, _) => _ = Import();
+        var foot = Controls.Columns(8, (import, false), (buttons, true));
+        SetRow(foot, 2);
         Children.Add(_search);
         Children.Add(list);
-        Children.Add(buttons);
+        Children.Add(foot);
         _search.TextChanged += (_, _) => Fill();
         _launch.Click += (_, _) => Launch(_chosen);
+        _configure.Click += (_, _) => _window.Configure(_chosen!);
         _ = Load();
     }
 
@@ -73,7 +80,7 @@ internal sealed partial class PresetsPage : Grid
         var grid = new CardGrid();
         foreach (var preset in presets)
         {
-            grid.AddCard(preset, preset.Name, new[] { preset.Description }, App.Current.Presets.Thumbnail(preset));
+            grid.AddCard(preset, preset.Name, new[] { preset.Description }, App.Current.Presets.Thumbnail(preset), menu: Menu(preset));
         }
         if (grid.Items.Count == 0)
         {
@@ -96,10 +103,60 @@ internal sealed partial class PresetsPage : Grid
         _groups.Children.Add(grid);
     }
 
+    private MenuFlyout Menu(PresetListing preset)
+    {
+        var menu = new MenuFlyout();
+        menu.Items.Add(CommandMenus.Item("Launch", () => Launch(preset)));
+        menu.Items.Add(CommandMenus.Item("Configure...", () => _window.Configure(preset)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(CommandMenus.Item("Export...", () => _ = Export(preset)));
+        if (!preset.IsBuiltIn)
+        {
+            menu.Items.Add(CommandMenus.Item("Delete...", () => _ = Delete(preset)));
+        }
+        return menu;
+    }
+
+    private async Task Import()
+    {
+        if (await FileDialogs.Open(XamlRoot, FileDialog.ImportPreset, "Import a preset", "Beebium presets", new[] { PresetSuffix, ".json" }) is { } filepath)
+        {
+            await Report("The preset could not be imported.", App.Current.Presets.Import(filepath));
+        }
+    }
+
+    private async Task Export(PresetListing preset)
+    {
+        if (await FileDialogs.Save(XamlRoot, FileDialog.ExportPreset, $"Export {preset.Name}", preset.Id + PresetSuffix, "Beebium presets") is { } filepath)
+        {
+            await Report("The preset could not be exported.", App.Current.Presets.Export(preset, filepath));
+        }
+    }
+
+    private async Task Delete(PresetListing preset)
+    {
+        if (await MachineDialogs.Ask(XamlRoot, $"Delete {preset.Name}?", "The preset is deleted from this computer. Machines made from it are not.", "Delete", null) == MachineDialogs.Answer.Yes)
+        {
+            await Report("The preset could not be deleted.", App.Current.Presets.Delete(preset));
+        }
+    }
+
+    private async Task Report(string title, Task<string?> done)
+    {
+        if (await done is { } failure)
+        {
+            await MachineDialogs.Tell(XamlRoot, title, failure);
+        }
+        else
+        {
+            await Load();
+        }
+    }
+
     private void Choose(PresetListing? preset)
     {
         _chosen = preset;
-        _launch.IsEnabled = preset is not null;
+        _launch.IsEnabled = _configure.IsEnabled = preset is not null;
     }
 
     private void Launch(PresetListing? preset)

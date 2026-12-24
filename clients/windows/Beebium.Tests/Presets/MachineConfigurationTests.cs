@@ -42,6 +42,8 @@ public sealed class MachineConfigurationTests : IDisposable
                 var answer = _resolve(TextOf(words[1]));
                 await (_gate?.Task ?? Task.CompletedTask);
                 return new(answer.Contains("\"error\"", StringComparison.Ordinal) ? 65 : 0, answer, "");
+            case "list-library" when _resolve("{}").Contains("\"error\"", StringComparison.Ordinal):
+                return new(78, "", "Error: the preset has an error");
             case "list-library":
                 var isFull = TextOf(words[^1]).Contains("mine.rom", StringComparison.Ordinal);
                 return new(0, $$"""{"id":"view","kind":"rom","socket":"sideways","title":"View","usable":{{(isFull ? "false" : "true")}}}""", "");
@@ -132,7 +134,7 @@ public sealed class MachineConfigurationTests : IDisposable
         var sideways = new SidewaysDraft(configuration.Draft!, configuration.Schema!);
         sideways.Set(sideways.Sockets[0], new("rom", "mine.rom"));
         await Until(() => !configuration.LibraryRoms[0].Usable, "the draft's own listing");
-        Assert.True((await configuration.LibraryRomsFor(sideways.Sockets[0]))[0].Usable);
+        Assert.True((await configuration.LibraryRomsFor(sideways.Sockets[0]))![0].Usable);
         Assert.Equal("mine.rom", sideways.Content(sideways.Sockets[0]).Image);
         Assert.Equal("Mine 1.0", (await configuration.Describe("mine.rom"))!.DisplayTitle);
         await configuration.Describe("mine.rom");
@@ -146,6 +148,18 @@ public sealed class MachineConfigurationTests : IDisposable
         var refused = await configuration.CreateHardDisc("20 MB", "data.dat", overwrite: false);
         Assert.Equal((null, "The file exists."), (refused.Filepath, refused.Failure));
         Assert.Equal(("data.dat", ""), await configuration.CreateHardDisc("20 MB", "data.dat", overwrite: true));
+    });
+
+    [Fact]
+    public void The_library_is_not_empty_only_because_the_draft_is_wrong() => Run(async () =>
+    {
+        var configuration = await Load();
+        await Until(() => configuration.IsLibraryListed, "the listing");
+        _resolve = text => $$"""{"preset": {{text}}, "diagnostics": [{"severity": "error", "message": "no"}]}""";
+        configuration.Draft!.Set("/speed", -1);
+        await Until(() => !configuration.IsLibraryListed, "the refusal");
+        Assert.Single(configuration.LibraryRoms);
+        Assert.Null(await configuration.LibraryRomsFor(new SidewaysDraft(configuration.Draft, configuration.Schema!).Sockets[^1]));
     });
 
     [Fact]

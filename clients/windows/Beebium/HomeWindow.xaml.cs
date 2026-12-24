@@ -34,6 +34,7 @@ public sealed partial class HomeWindow : Window
     private readonly PresetsPage _presets;
     private readonly SavedMachinesPage _saved;
     private readonly RunningMachinesPage _running;
+    private ConfiguratorPage? _configurator;
 
     public HomeWindow(HomePage page)
     {
@@ -73,9 +74,29 @@ public sealed partial class HomeWindow : Window
     /// <summary>The servers in use changed: everything they told of is asked for again.</summary>
     public void Reload()
     {
+        CloseConfigurator();
         _ = _presets.Load();
         _ = _saved.Refresh();
     }
+
+    /// <summary>Opens a preset to be changed before a machine is made of it. It takes the presets' place until it is done with.</summary>
+    internal void Configure(Client.Servers.PresetListing preset)
+    {
+        if (App.Current.Servers is { } servers)
+        {
+            _configurator = new(this, preset, servers);
+            Show(HomePage.Presets);
+            ShowPage();
+        }
+    }
+
+    internal void CloseConfigurator()
+    {
+        _configurator = null;
+        ShowPage();
+    }
+
+    internal void ReloadPresets() => _ = _presets.Load();
 
     /// <summary>Says what is being done, until it is done.</summary>
     public void ShowBusy(string text)
@@ -129,10 +150,12 @@ public sealed partial class HomeWindow : Window
         _ = _saved.Refresh();
     }
 
-    private void OnPageSelected(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => Page.Content = (HomePage)sender.Items.IndexOf(sender.SelectedItem) switch
+    private void OnPageSelected(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => ShowPage();
+
+    private void ShowPage() => Page.Content = (HomePage)Pages.Items.IndexOf(Pages.SelectedItem) switch
     {
         HomePage.Saved => _saved,
         HomePage.Running => _running,
-        _ => _presets,
+        _ => _configurator is not null ? _configurator : _presets,
     };
 }

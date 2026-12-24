@@ -31,7 +31,6 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
     private readonly Dictionary<string, Task<RomDescription?>> _descriptions = [];
     private string _executable = "";
     private int _edits;
-    private bool _isSettled;
     private Task<IReadOnlyList<BlankHardDisc>>? _blankHardDiscs;
     private Task<IReadOnlyList<string>>? _serialPorts;
 
@@ -46,13 +45,18 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
     public MachineDraft? Draft { get; private set; }
     public PresetSchema? Schema { get; private set; }
     public IReadOnlyList<PresetDiagnostic> Diagnostics { get; private set; } = [];
-    /// <summary>The library's, with the server's verdict on each for the draft.</summary>
+    /// <summary>The library's, with the server's verdict on each for the draft, or for the last it could list them for.</summary>
     public IReadOnlyList<LibraryRom> LibraryRoms { get; private set; } = [];
+    /// <summary>Whether that is the draft as it was last looked at: the server lists none for one with an error.</summary>
+    public bool IsLibraryListed { get; private set; }
     /// <summary>Why there is no verdict, or empty.</summary>
     public string Failure { get; private set; } = "";
 
     /// <summary>Whether the server has seen the draft as it is and finds no error in it.</summary>
-    public bool CanCreate => Draft is not null && _isSettled && Failure.Length == 0 && !Diagnostics.Any(d => d.IsError);
+    public bool CanCreate => Draft is not null && IsSettled && Failure.Length == 0 && !Diagnostics.Any(d => d.IsError);
+
+    /// <summary>Whether the verdict is on the draft as it is now.</summary>
+    public bool IsSettled { get; private set; }
 
     public async Task Load(PresetListing preset)
     {
@@ -71,7 +75,7 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         {
             Draft = new(resolved);
             Draft.Edited += OnEdited;
-            _isSettled = true;
+            IsSettled = true;
             _ = ListRoms();
         }
         else if (Failure.Length == 0)
@@ -103,12 +107,15 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         return _descriptions.TryGetValue(image, out var known) ? known : _descriptions[image] = Ask();
     }
 
-    /// <summary>The library's ROMs for a socket. For a full one the verdict is on replacing what is there.</summary>
-    public async Task<IReadOnlyList<LibraryRom>> LibraryRomsFor(DraftSocket socket)
+    /// <summary>
+    /// The library's ROMs for a socket. For a full one the verdict is on
+    /// replacing what is there. Null when the server cannot list them.
+    /// </summary>
+    public async Task<IReadOnlyList<LibraryRom>?> LibraryRomsFor(DraftSocket socket)
     {
         if (new SidewaysDraft(Draft!, Schema!).Content(socket).Type == "empty")
         {
-            return LibraryRoms;
+            return IsLibraryListed ? LibraryRoms : null;
         }
         var emptied = Draft!.Copy();
         new SidewaysDraft(emptied, Schema!).Set(socket, SocketContent.Empty);
@@ -138,7 +145,7 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
     private async void OnEdited()
     {
         var edit = ++_edits;
-        _isSettled = false;
+        IsSettled = false;
         Changed?.Invoke();
         await Task.Delay(pause);
         if (edit != _edits)
@@ -163,7 +170,7 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
             }
         }
         Take(answer);
-        _isSettled = true;
+        IsSettled = true;
         Changed?.Invoke();
         await ListRoms();
     }
@@ -188,17 +195,17 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         var roms = await List(Draft!);
         if (edit == _edits)
         {
-            LibraryRoms = roms;
+            (LibraryRoms, IsLibraryListed) = (roms ?? LibraryRoms, roms is not null);
             Changed?.Invoke();
         }
     }
 
-    private async Task<IReadOnlyList<LibraryRom>> List(MachineDraft draft)
+    private async Task<IReadOnlyList<LibraryRom>?> List(MachineDraft draft)
     {
         var filepath = Write(draft);
         var result = await run(_executable, ["--format", "jsonl", "list-library", "rom", "--preset", filepath]);
         File.Delete(filepath);
-        return LibraryRom.Parse(result.Output);
+        return result.IsOk ? LibraryRom.Parse(result.Output) : null;
     }
 
     private string Write(MachineDraft draft)

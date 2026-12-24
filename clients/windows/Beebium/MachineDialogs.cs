@@ -28,11 +28,13 @@ internal static class MachineDialogs
         No,
     }
 
-    public static async Task<Answer> Ask(Window window, string title, string text, string yes, string? no)
+    public static Task<Answer> Ask(Window window, string title, string text, string yes, string? no) => Ask(window.Content.XamlRoot, title, text, yes, no);
+
+    public static async Task<Answer> Ask(XamlRoot root, string title, string text, string yes, string? no)
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = window.Content.XamlRoot,
+            XamlRoot = root,
             Title = title,
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = yes,
@@ -51,9 +53,11 @@ internal static class MachineDialogs
         };
     }
 
-    public static async Task Tell(Window window, string title, string text) => await Dialogs.Show(new ContentDialog
+    public static Task Tell(Window window, string title, string text) => Tell(window.Content.XamlRoot, title, text);
+
+    public static async Task Tell(XamlRoot root, string title, string text) => await Dialogs.Show(new ContentDialog
     {
-        XamlRoot = window.Content.XamlRoot,
+        XamlRoot = root,
         Title = title,
         Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
         CloseButtonText = "Close",

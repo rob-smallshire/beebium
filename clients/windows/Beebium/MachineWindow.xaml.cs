@@ -47,6 +47,7 @@ public sealed partial class MachineWindow : Window
     private readonly Dictionary<string, LedView> _leds = [];
     private readonly StorageView _storage;
     private readonly SoundView _sound;
+    private readonly ProcessorView _processor;
     private readonly ToggleMenuFlyoutItem _showSidebar = new()
     {
         Text = "Sidebar",
@@ -89,6 +90,7 @@ public sealed partial class MachineWindow : Window
         var mixer = new Mixer(App.Current.Settings.Current.Mixer);
         mixer.Changed += (control, setting) => App.Current.Settings.UpdateOften(s => s.WithMixer(control, setting));
         _sound = new SoundView(Session, new SessionAudio(Session, mixer, r => new WasapiOutput(r, App.Current.Log), App.Current.Log));
+        _processor = new ProcessorView(Session);
         BuildMenus();
         BuildSidebar();
         SizeForPicture();
@@ -220,6 +222,7 @@ public sealed partial class MachineWindow : Window
             ModeContent.Content = mode switch
             {
                 SidebarMode.Sound => _sound,
+                SidebarMode.Processor => _processor,
                 _ => _storage,
             };
             App.Current.Settings.Update(s => s with { SidebarMode = mode });

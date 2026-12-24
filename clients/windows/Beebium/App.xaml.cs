@@ -61,6 +61,10 @@ public partial class App : Application
     public PresetCatalogue Presets { get; private set; }
     public SavedMachines Saved { get; private set; }
 
+    /// <summary>The servers in use; null when there are none.</summary>
+    internal ServerLocation? Servers => _servers;
+    public string DraftsDirpath => _directories.DraftsDirpath;
+
     public static new App Current => (App)Application.Current;
 
     /// <summary>The machine list, the set of open windows or the recents changed.</summary>
@@ -154,6 +158,19 @@ public partial class App : Application
     public Task Launch(PresetListing preset, HomeWindow? from) =>
         Start(preset.Model, preset.Name, () => LaunchArguments.ForPreset(preset.Id, _ordinals.Next(preset.Id)), from);
 
+    /// <summary>A new machine from a preset as it was edited, or from the preset itself if it was not.</summary>
+    /// <param name="draftFilepath">Read by the server as it starts, and deleted then.</param>
+    /// <returns>Whether it started.</returns>
+    public async Task<bool> LaunchDraft(PresetListing preset, string? draftFilepath, HomeWindow from)
+    {
+        var isStarted = await Start(preset.Model, preset.Name, () => LaunchArguments.ForPreset(draftFilepath ?? preset.Id, _ordinals.Next(preset.Id)), from);
+        if (draftFilepath is not null)
+        {
+            File.Delete(draftFilepath);
+        }
+        return isStarted;
+    }
+
     /// <summary>A saved machine, by its directory or its document; its window, if it has one.</summary>
     public async Task OpenSaved(string path)
     {
@@ -181,11 +198,11 @@ public partial class App : Application
         }
     }
 
-    private async Task Start(string model, string name, Func<IReadOnlyList<string>> arguments, HomeWindow? from)
+    private async Task<bool> Start(string model, string name, Func<IReadOnlyList<string>> arguments, HomeWindow? from)
     {
         if (_isLaunching)
         {
-            return;
+            return false;
         }
         _isLaunching = true;
         from?.ShowBusy($"Starting {name}.");
@@ -203,6 +220,7 @@ public partial class App : Application
             {
                 ShowHome().ShowFailure($"{name} could not be started.", outcome.Failure);
             }
+            return outcome.Server is not null;
         }
         finally
         {

@@ -45,9 +45,12 @@ internal static class FileDialogs
             Title = title,
             SuggestedFolder = App.Current.Dialogs.StartDirpath(dialog),
             SuggestedFileName = Path.GetFileNameWithoutExtension(filename),
-            DefaultFileExtension = extension,
         };
-        picker.FileTypeChoices.Add(kind, [extension]);
+        if (extension.Length > 0)
+        {
+            picker.DefaultFileExtension = extension;
+            picker.FileTypeChoices.Add(kind.Length > 0 ? kind : $"{extension} files", [extension]);
+        }
         return Remember(dialog, (await picker.PickSaveFileAsync())?.Path);
     }
 
