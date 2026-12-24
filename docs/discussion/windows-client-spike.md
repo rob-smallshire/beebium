@@ -43,8 +43,9 @@ Windows 11 SDK), and git. Nothing else.
    key (the mapping files in tests/assets/keyboard-mappings key on W3C codes;
    a fixed table from Windows virtual-key and scan codes is needed, as the
    Linux client's EvdevCodes.cpp is for evdev) so BASIC can be typed at.
-   Break is BreakDown/BreakUp. Success: MODE 7 and MODE 0 both display
-   correctly at 50 frames a second with the VM's 3D acceleration on, and
+   Break is BreakDown/BreakUp. Success: MODE 0 displays correctly at the
+   server's 50 frames a second and MODE 7 at its 25 (the server publishes
+   a teletext frame per two fields), with the VM's 3D acceleration on, and
    typing works.
 
 ## Measurements to bring back
@@ -79,3 +80,38 @@ afterwards, not the spike.
 Keep going if all three proofs pass and frame drawing is smooth in the VM.
 Stop, and reconsider Qt on Windows, if the Windows App SDK toolchain or Win2D
 costs more than a day of fighting, or if frame drawing cannot hold 50 Hz.
+
+## Outcome (2026-12-24)
+
+All three proofs passed in the VM on the first day, with `dotnet build` alone
+and Visual Studio never opened. Discovery by the native dnsapi DNS-SD calls
+listed the Mac's server 1.1 s after it began advertising and dropped it
+within 0.2 s of its stopping. SystemInfo answered in under 0.6 s and the
+protocol fingerprint matched. MODE 0 and MODE 2 drew at 50 frames a second
+and MODE 7 at 25 through a Win2D swap chain on a SwapChainPanel, at 5 to 8
+percent of one core idle and 11 percent while scrolling (a WriteableBitmap
+held the rate too but at twice the cost, blurred, and on the UI thread).
+Key to presented frame was 54 ms median in MODE 0 and 85 ms in MODE 7,
+nearly all of it before the frame arrived. Mica, rounded corners and a
+custom title bar all appeared. Recommendation adopted: continue with WinUI 3
+in C#, drawing with the Win2D swap chain.
+
+Findings the real client must carry:
+
+- Connect by the address DNS-SD resolves, not the advertised host name,
+  which .NET's resolver answered with the loopback address in the VM.
+- Keep the gRPC stubs in a class library of their own: the XAML compiler's
+  pre-pass does not see types Grpc.Tools generates inside the WinUI project.
+- The XAML type-info generator rejects C# `required` and `init` members on
+  classes used as `x:DataType`; plain properties work.
+- AltGr on a UK layout arrives as a false left Ctrl down followed by right
+  Alt with the extended flag; a real Ctrl+Alt is left Ctrl plus a
+  non-extended left Alt, so the two can be told apart and the false Ctrl
+  must not reach the BBC.
+- Nearest-neighbour scaling at a non-integer factor makes row heights
+  uneven; the client should scale by whole numbers where the window allows.
+- Reconnect after the stream ends with Unavailable is unwritten; the app
+  stayed responsive.
+
+Not covered: x86-64, Windows 10, a physical PC, long runs, and the
+smoothness of motion on a real monitor.
