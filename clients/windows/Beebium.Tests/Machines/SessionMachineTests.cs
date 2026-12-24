@@ -47,12 +47,31 @@ public sealed class SessionMachineTests
     [InlineData(false, 0)]
     public void Only_a_machine_started_here_is_set_running_and_once(bool isOurs, int runs) => Run(async () =>
     {
-        var (server, session, _) = await Connect(isOurs);
+        var (server, session, machine) = await Connect(isOurs);
         await using var stopped = server;
-        await session.Reconnect();
-        await Task.Delay(50);
         await Until(() => server.Machine.Count == runs, "the run");
+        await machine.CountClients();  // the run has been answered by then
+        await session.Reconnect();
+        await machine.CountClients();
+        await Task.Delay(50);
+        Assert.Equal(runs, server.Machine.Count);
         Assert.All(server.Machine, call => Assert.Equal("run", call));
+        session.Disconnect();
+    });
+
+    [Fact]
+    public void A_run_lost_with_the_connection_is_asked_for_again() => Run(async () =>
+    {
+        var server = FakeBeebiumServer.Start();
+        await using var stopped = server;
+        server.IsRunLost = true;
+        var session = new MachineSession(FakeBeebiumServer.HostFingerprint, FakeBeebiumServer.Fingerprint, _ => { });
+        _ = new SessionMachine(session, new LaunchedServer(server.Endpoint, Uuid, new EndedProcess()), _ => { });
+        await session.Connect(server.Endpoint);
+        await Until(() => Volatile.Read(ref server.RunsLost) == 1, "the run to be asked for");
+        server.IsRunLost = false;
+        await session.Reconnect();
+        await Until(() => server.Machine.Contains("run"), "the run");
         session.Disconnect();
     });
 
@@ -148,6 +167,19 @@ public sealed class SessionMachineTests
     [InlineData("CON", false)]
     public void A_name_must_be_one_Windows_can_give_a_folder(string name, bool isGood) =>
         Assert.Equal(isGood, MachineNames.Problem(name) is null);
+
+    [Theory]
+    [InlineData("Elite", "Elite")]
+    [InlineData("Model B with ROM/RAM Board (Disc) #1", "Model B with ROM-RAM Board (Disc) #1")]
+    [InlineData("a:b?", "a-b-")]
+    [InlineData("CON", "Machine CON")]
+    [InlineData("con.txt", "Machine con.txt")]
+    [InlineData("", "Machine")]
+    public void A_name_suggested_for_a_folder_is_one_Windows_can_give(string name, string suggested)
+    {
+        Assert.Equal(suggested, MachineNames.ForFolder(name));
+        Assert.Null(MachineNames.Problem(suggested));
+    }
 
     [Fact]
     public void A_machines_directory_has_its_name_and_the_suffix_once()

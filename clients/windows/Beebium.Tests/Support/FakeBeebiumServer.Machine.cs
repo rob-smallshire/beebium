@@ -83,12 +83,21 @@ internal sealed partial class FakeBeebiumServer
         }
     }
 
+    /// <summary>Whether a run is held until its connection ends, as one is that a drop overtakes.</summary>
+    public volatile bool IsRunLost;
+    public int RunsLost;
+
     private sealed class FakeDebugger(FakeBeebiumServer server) : DebuggerControl.DebuggerControlBase
     {
-        public override Task<RunResponse> Run(RunRequest request, ServerCallContext context)
+        public override async Task<RunResponse> Run(RunRequest request, ServerCallContext context)
         {
+            if (server.IsRunLost)
+            {
+                Interlocked.Increment(ref server.RunsLost);
+                await Task.Delay(Timeout.Infinite, context.CancellationToken);
+            }
             server.Machine.Enqueue("run");
-            return Task.FromResult(new RunResponse { Success = true });
+            return new RunResponse { Success = true };
         }
     }
 

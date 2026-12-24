@@ -169,17 +169,19 @@ public sealed class SessionMachine
     private void OnConnected()
     {
         Take(_session.Info.MachineDirpath, _session.Info.MachineSaved, null);
-        if (IsOurs && !_hasRun)
-        {
-            _hasRun = true;
-            _ = StartRunning(_session.Link!);
-        }
+        _ = StartRunning();
     }
 
-    // A server started for this client waits to be told.
-    private async Task StartRunning(SessionLink link)
+    // A server started for this client waits to be told. A connection lost
+    // before the answer may have taken the request with it, so the next asks again.
+    private async Task StartRunning()
     {
+        if (!IsOurs || _hasRun || _session.Link is not { } link)
+        {
+            return;
+        }
         var reply = await link.Ask(o => new DebuggerControl.DebuggerControlClient(link.Channel).RunAsync(new RunRequest(), o), _log);
+        _hasRun |= reply.Value is not null;
         if (reply.Value is { Success: false } refused)
         {
             _log($"the machine did not run: {refused.Error}");
