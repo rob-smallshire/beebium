@@ -815,7 +815,7 @@ grpcurl -plaintext \
 
 Events:
 ```json
-{"status": "SERVER_STATUS_READY", "message": "Server ready"}
+{"status": "SERVER_STATUS_READY", "message": "Server ready", "identity": {"name": "Lab Beeb", "description": "Station 80 (AUN)", "...": "..."}}
 ```
 ```json
 {"status": "SERVER_STATUS_IDENTITY_CHANGED", "identity": {"name": "Lab Beeb", "description": "Station 81 (AUN)", "...": "..."}}
@@ -823,6 +823,10 @@ Events:
 ```json
 {"status": "SERVER_STATUS_SHUTTING_DOWN", "message": "Server shutting down", "shutdownGraceMs": 5000}
 ```
+
+`SERVER_STATUS_READY` carries the machine's identity as the stream begins, so
+a client that read it from `GetSystemInfo` first takes this one in its place and
+misses no change made in between.
 
 `SERVER_STATUS_IDENTITY_CHANGED` carries the new identity whenever its uuid,
 name or description changes: a `SetMachineName`, `MoveMachine` or `SetMachineDescription`, a

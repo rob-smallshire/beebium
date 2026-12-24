@@ -845,6 +845,38 @@ TEST_CASE("WatchServerStatus tells every watcher of an identity change", "[grpc]
     }
 }
 
+TEST_CASE("WatchServerStatus READY carries the identity as it now is", "[grpc][system]") {
+    SystemTestFixture fixture;
+    {
+        // Renamed before anyone watches, so no event tells of it.
+        grpc::ClientContext context;
+        beebium::SetMachineNameRequest request;
+        request.set_name("Girton");
+        beebium::SetMachineNameResponse response;
+        REQUIRE(fixture.system().SetMachineName(&context, request, &response).ok());
+    }
+    beebium::SystemInfo info;
+    {
+        grpc::ClientContext context;
+        REQUIRE(fixture.system().GetSystemInfo(&context, {}, &info).ok());
+    }
+
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
+    auto reader = fixture.system().WatchServerStatus(&context, {});
+    beebium::ServerStatusEvent event;
+    REQUIRE(reader->Read(&event));
+    CHECK(event.status() == beebium::SERVER_STATUS_READY);
+    REQUIRE(event.has_identity());
+    CHECK(event.identity().name() == "Girton");
+    CHECK(event.identity().SerializeAsString() == info.identity().SerializeAsString());
+
+    context.TryCancel();
+    while (reader->Read(&event)) {
+    }
+    (void)reader->Finish();
+}
+
 TEST_CASE("SystemService without a machine store cannot save", "[grpc][system][save]") {
     SystemTestFixture fixture;
     {

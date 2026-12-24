@@ -799,10 +799,15 @@ grpc::Status SystemServiceImpl<MachineType>::WatchServerStatus(
     uint64_t last_ready_gen = guest_ready_generation_.load(std::memory_order_acquire);
     uint64_t last_identity_gen = identity_generation_.load(std::memory_order_acquire);
 
-    // Send READY event immediately upon subscription
+    // Send READY event immediately upon subscription. It carries the identity,
+    // so a client that read it before subscribing has any change since.
     ServerStatusEvent ready_event;
     ready_event.set_status(SERVER_STATUS_READY);
     ready_event.set_message("Server ready");
+    {
+        std::lock_guard<std::mutex> lock(watchers_mutex_);
+        populate_identity_proto(ready_event.mutable_identity());
+    }
     if (!write_event(writer, ready_event)) {
         // Client disconnected before we could send READY
         return grpc::Status::OK;

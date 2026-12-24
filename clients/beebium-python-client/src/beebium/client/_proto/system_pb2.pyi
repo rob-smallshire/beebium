@@ -88,7 +88,7 @@ class _ServerStatusTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Serv
     DESCRIPTOR: _descriptor.EnumDescriptor
     SERVER_STATUS_READY: _ServerStatusType.ValueType  # 0
     """Server is ready and running normally
-    Sent immediately when client subscribes
+    Sent immediately when client subscribes, with the identity field set
     """
     SERVER_STATUS_SHUTTING_DOWN: _ServerStatusType.ValueType  # 1
     """Server is beginning shutdown sequence
@@ -129,7 +129,7 @@ class ServerStatusType(_ServerStatusType, metaclass=_ServerStatusTypeEnumTypeWra
 
 SERVER_STATUS_READY: ServerStatusType.ValueType  # 0
 """Server is ready and running normally
-Sent immediately when client subscribes
+Sent immediately when client subscribes, with the identity field set
 """
 SERVER_STATUS_SHUTTING_DOWN: ServerStatusType.ValueType  # 1
 """Server is beginning shutdown sequence
@@ -1029,8 +1029,8 @@ class ServerStatusEvent(_message.Message):
     """
     @_builtins.property
     def identity(self) -> Global___MachineIdentity:
-        """For IDENTITY_CHANGED: the updated identity, sent when its uuid, name or
-        description changes
+        """For READY: the identity as the stream begins. For IDENTITY_CHANGED: the
+        updated identity, sent when its uuid, name or description changes
         """
 
     @_builtins.property

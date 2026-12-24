@@ -451,8 +451,8 @@ message ServerStatusEvent {
     // Clients should disconnect within this time
     uint32 shutdown_grace_ms = 3;
 
-    // For IDENTITY_CHANGED: the updated identity, sent when its uuid, name or
-    // description changes
+    // For READY: the identity as the stream begins. For IDENTITY_CHANGED: the
+    // updated identity, sent when its uuid, name or description changes
     MachineIdentity identity = 4;
 
     // For SHUTDOWN_PROGRESS: status of each subsystem condition
@@ -488,7 +488,7 @@ enum ResetKind {
 // Server status types
 enum ServerStatusType {
     // Server is ready and running normally
-    // Sent immediately when client subscribes
+    // Sent immediately when client subscribes, with the identity field set
     SERVER_STATUS_READY = 0;
 
     // Server is beginning shutdown sequence
