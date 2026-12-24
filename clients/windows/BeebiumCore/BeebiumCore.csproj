@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything of the client that is not XAML. Apart from the app because an
+       unpackaged WinUI executable starts the Windows App SDK's bootstrapper
+       from a module initialiser, so tests could not load it without the
+       Windows App Runtime installed. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Beebium.Client</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BeebiumProtocol/BeebiumProtocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The built-in keyboard mappings are the conformance corpus's files themselves. -->
+    <BuiltInMapping Include="Logical;Arcadians;Boffin;Planetoid;Snapper;Thrust" />
+    <EmbeddedResource Include="@(BuiltInMapping->'$(BeebiumMappingsDirpath)%(Identity).json')" LogicalName="keyboard-mappings/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Beebium.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Test names are sentences with underscores. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Grpc.AspNetCore.Server" Version="2.85.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../BeebiumCore/BeebiumCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The conformance corpus (docs/keyboard-mapping-files.md section 6). -->
+    <Content Include="$(BeebiumMappingsDirpath)*.json" LinkBase="keyboard-mappings" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

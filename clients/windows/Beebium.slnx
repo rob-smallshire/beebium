@@ -1,0 +1,9 @@
+<Solution>
+  <Configurations>
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="BeebiumProtocol/BeebiumProtocol.csproj" />
+  <Project Path="BeebiumCore/BeebiumCore.csproj" />
+  <Project Path="Beebium.Tests/Beebium.Tests.csproj" />
+</Solution>

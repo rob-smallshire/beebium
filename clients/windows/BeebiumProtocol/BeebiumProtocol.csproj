@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The gRPC stubs, generated at build time from the server's own protos and
+       never committed. A library of its own because the XAML compiler's first
+       pass does not see code generated in the same project. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ServiceProtoDirpath>$(BeebiumRepositoryDirpath)src/service/proto/</ServiceProtoDirpath>
+    <ExtensionProtoDirpath>$(BeebiumRepositoryDirpath)src/core/extension-api/proto/</ExtensionProtoDirpath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+    <!-- Both sides of each service: the server's base classes are what the
+         tests' in-process fake server derives from. -->
+    <Protobuf Include="$(ServiceProtoDirpath)*.proto" ProtoRoot="$(ServiceProtoDirpath)" GrpcServices="Both" />
+    <Protobuf Include="$(ExtensionProtoDirpath)*.proto" ProtoRoot="$(ExtensionProtoDirpath)" GrpcServices="Both" />
+  </ItemGroup>
+</Project>

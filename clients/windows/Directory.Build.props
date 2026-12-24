@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Default</AnalysisMode>
+    <Product>Beebium</Product>
+    <Company>Robert Smallshire</Company>
+    <Copyright>Copyright 2026 Robert Smallshire</Copyright>
+    <!-- The checkout's root, and what the client shares with the rest of it by relative path. -->
+    <BeebiumRepositoryDirpath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../'))</BeebiumRepositoryDirpath>
+    <BeebiumMappingsDirpath>$(BeebiumRepositoryDirpath)tests/assets/keyboard-mappings/</BeebiumMappingsDirpath>
+  </PropertyGroup>
+</Project>

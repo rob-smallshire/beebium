@@ -14,9 +14,9 @@
 
 Computes the single Beebium protocol fingerprint from the canonical core proto
 set and writes it, identically, into the server (C++ header), the Python client,
-the TypeScript client, and the macOS/Swift client. Run as part of proto
-regeneration; the same value ends up in all four so the connect-time handshake
-compares one constant built once -- never each language hashing its own
+the TypeScript client, the macOS/Swift client and the Windows/C# client. Run as
+part of proto regeneration; the same value ends up in all five so the
+connect-time handshake compares one constant built once -- never each language hashing its own
 (differing) stub subset.
 
     python scripts/sync_protocol_fingerprint.py            # write the files
@@ -121,11 +121,28 @@ enum ProtocolFingerprint {{
     )
 
 
+def render_csharp(fp: str) -> str:
+    return (
+        _GPL.format(c="//")
+        + f"""
+// {_GENERATED}
+
+namespace Beebium.Client;
+
+public static class ProtocolFingerprint
+{{
+    public const string Value = "{fp}";
+}}
+"""
+    )
+
+
 _TARGETS = [
     ("src/service/include/beebium/service/ProtocolFingerprint.hpp", render_cpp),
     ("clients/beebium-python-client/src/beebium/client/_proto/protocol_fingerprint.py", render_python),
     ("clients/beebium-typescript-client/src/protocol_fingerprint.ts", render_typescript),
     ("clients/macos/Beebium/Beebium/ProtocolFingerprint.swift", render_swift),
+    ("clients/windows/BeebiumCore/ProtocolFingerprint.cs", render_csharp),
 ]
 
 
