@@ -9,7 +9,7 @@
 #     extension-dir search (exe_parent / "extensions") finds it on every
 #     platform and every build configuration.
 #   - On Windows additionally copies the plugin DLL into
-#     "<build>/tests/<CONFIG>/" so test binaries that link the plugin
+#     the test executables' directory so test binaries that link the plugin
 #     (or LoadLibrary it) can resolve it through the Windows DLL search,
 #     matching the beebium_extension_api.dll / beebium_extension_ui_proto.dll
 #     arrangement.
@@ -29,6 +29,31 @@
 
 set(_BEEBIUM_PLUGIN_ABI_SOURCE
     "${CMAKE_CURRENT_LIST_DIR}/../src/core/extension-api/PluginAbiVersion.cpp")
+
+# Copy a shared library beside the test executables after each link. Windows has
+# no RPATH: a DLL is found in the directory of the executable that loads it.
+# Does nothing on other platforms, or when the tests are not built.
+#
+# The directory is named without $<TARGET_FILE_DIR:some_test>: naming the test
+# would make the library depend on it, and the test already depends on the
+# library. Multi-configuration generators (Visual Studio) add a directory for
+# the configuration; the others (Ninja) do not.
+function(beebium_copy_dll_to_tests TARGET)
+    if(NOT WIN32 OR NOT BEEBIUM_BUILD_TESTS)
+        return()
+    endif()
+    get_property(_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    set(_tests_dirpath "${CMAKE_BINARY_DIR}/tests")
+    if(_multi_config)
+        string(APPEND _tests_dirpath "/$<CONFIG>")
+    endif()
+    add_custom_command(TARGET ${TARGET} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_tests_dirpath}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:${TARGET}> "${_tests_dirpath}/"
+        COMMENT "Copying $<TARGET_FILE_NAME:${TARGET}> beside the test executables"
+    )
+endfunction()
 
 function(beebium_finalize_plugin)
     cmake_parse_arguments(ARG "" "TARGET;NAME" "" ${ARGN})
@@ -140,16 +165,7 @@ function(beebium_finalize_plugin)
     # Windows test runtime: any test binary that statically links the
     # plugin (or LoadLibrary's it directly) needs the DLL findable via
     # the Windows DLL search (which looks in the loading executable's
-    # directory). Mirrors the existing copy steps for
-    # beebium_extension_api.dll / beebium_extension_ui_proto.dll.
-    if(WIN32 AND BEEBIUM_BUILD_TESTS)
-        add_custom_command(TARGET ${ARG_TARGET} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory
-                "${CMAKE_BINARY_DIR}/tests/$<CONFIG>"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:${ARG_TARGET}>
-                "${CMAKE_BINARY_DIR}/tests/$<CONFIG>/"
-            COMMENT "Copying ${ARG_NAME}.dll to tests/$<CONFIG>/ for runtime loading"
-        )
-    endif()
+    # directory), as beebium_extension_api.dll and
+    # beebium_extension_ui_proto.dll are.
+    beebium_copy_dll_to_tests(${ARG_TARGET})
 endfunction()

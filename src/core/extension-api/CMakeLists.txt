@@ -131,21 +131,14 @@ set_target_properties(beebium_extension_ui_proto PROPERTIES
 )
 
 # On Windows, place the DLL next to the server executables so the
-# loader finds it without manual PATH setup, and copy it into the
-# tests directory so catch_discover_tests can launch each test binary
-# at configure time. Mirrors the beebium_extension_api.dll arrangement.
+# loader finds it without manual PATH setup, and copy it beside the
+# test executables, which need it too. Mirrors the
+# beebium_extension_api.dll arrangement.
 if(WIN32)
     set_target_properties(beebium_extension_ui_proto PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/src/server"
     )
-    add_custom_command(TARGET beebium_extension_ui_proto POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            "${CMAKE_BINARY_DIR}/tests/$<CONFIG>"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:beebium_extension_ui_proto>
-            "${CMAKE_BINARY_DIR}/tests/$<CONFIG>/"
-        COMMENT "Copying beebium_extension_ui_proto.dll to tests/$<CONFIG> for runtime loading"
-    )
+    beebium_copy_dll_to_tests(beebium_extension_ui_proto)
 endif()
 
 # beebium_extension_ui_service: gRPC service stubs for ExtensionUiService
@@ -254,10 +247,9 @@ set_target_properties(beebium_extension_api PROPERTIES
 # alongside the server executables so they can load it without manual
 # PATH setup or a deployment copy step.
 #
-# Test executables live in build/tests/$<CONFIG>/ and also link
-# beebium_core (which PUBLIC-links beebium_extension_api), so they
-# need a sibling copy of the DLL to load at runtime. A post-build
-# custom command copies the DLL into the tests directory so ctest
+# Test executables also link beebium_core (which PUBLIC-links
+# beebium_extension_api), so they need a sibling copy of the DLL to
+# load at runtime. beebium_copy_dll_to_tests puts it there so ctest
 # (including catch_discover_tests, which invokes each test exe to
 # enumerate cases) can load them. This matches the existing
 # copy-alongside-server arrangement above for deployment targets.
@@ -265,14 +257,7 @@ if(WIN32)
     set_target_properties(beebium_extension_api PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/src/server"
     )
-    add_custom_command(TARGET beebium_extension_api POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            "${CMAKE_BINARY_DIR}/tests/$<CONFIG>"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:beebium_extension_api>
-            "${CMAKE_BINARY_DIR}/tests/$<CONFIG>/"
-        COMMENT "Copying beebium_extension_api.dll to tests/$<CONFIG> for runtime loading"
-    )
+    beebium_copy_dll_to_tests(beebium_extension_api)
 endif()
 
 # Install the extension ABI shared libraries into <prefix>/lib. The server
