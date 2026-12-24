@@ -113,5 +113,16 @@ Findings the real client must carry:
 - Reconnect after the stream ends with Unavailable is unwritten; the app
   stayed responsive.
 
-Not covered: x86-64, Windows 10, a physical PC, long runs, and the
-smoothness of motion on a real monitor.
+Audio was added as a fourth proof at Rob's request, because the clients do
+the mixing, DC removal and gains themselves. It passed by measurement: the
+VM's output, recorded by WASAPI loopback, matched an independent rendering of
+the server's stream to -146 dB over 61.6 s with no gaps or clicks; muting a
+channel and gliding the master behaved; audio added about two points of one
+core. Findings carried into `windows-client-architecture.md` section 5:
+WASAPI through hand-declared COM, mixing at the ring's exit, the high-pass in
+doubles, rate steering of the device clock from the ring's fill (the virtual
+device drifts badly), the stale first burst discarded, frame buffers pooled,
+and the server's swapped SN76489 channel names (#383).
+
+Not covered: x86-64, Windows 10, a physical PC or sound card, long runs, the
+smoothness of motion on a real monitor, and a human ear on the sound.

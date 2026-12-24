@@ -280,6 +280,7 @@ Two controllers for the Model B's FDC socket, chosen with `--fdc`:
 ### Design Discussions (`docs/discussion/`)
 
 - `debugger-capabilities.md` - Debugging features roadmap
+- `windows-client-spike.md` and `windows-client-architecture.md` - The Windows client: the WinUI 3 / C# feasibility spike (discovery by the native DNS-SD API, gRPC, frames on a Win2D swap chain, WASAPI audio with client-side mixing) with its outcome, and the architecture note that carries its findings as decisions, with the threading model, keyboard (AltGr, Alt-based shortcuts), audio, discovery, the per-user tree, build, packaging and milestones (non-normative)
 - `raspberry-pi-linux-client-discussion.md` and `linux-client-architecture.md` - The Linux / Raspberry Pi client: the three-contract approach (server capabilities, client specification, platform presentation) and the Qt 6 / Vulkan architecture note (non-normative)
 - `memory-interface-design.md` - Python debugger API
 - `pointing-devices.md` - The design for pointing devices on the User Port (#211): one quadrature engine behind the AMX and RB2 pin maps, `PointerService`, the correspondence loop that observes the guest's own pointer (passive discovery of its variables in memory, the sprite observer), hover as the one host mode with capture a command, the host cursor hidden by ownership not recognition, and the rule that no client test touches the real cursor; `docs/pointing/emulator-survey.md` is the survey behind it
