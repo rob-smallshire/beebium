@@ -11,6 +11,8 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Threading.Channels;
 using Grpc.Core;
 
 namespace Beebium.Tests.Support;
@@ -25,8 +27,21 @@ internal sealed partial class FakeBeebiumServer
     /// <summary>What a save, move or rename is refused with, if it is.</summary>
     public Status? MachineRefusal { get; set; }
 
+    public Channel<PacingStats> Pacing { get; } = Channel.CreateUnbounded<PacingStats>();
+    /// <summary>What Econet's status says.</summary>
+    public GetEconetStatusResponse Econet { get; set; } = new();
+
     private sealed partial class FakeSystem
     {
+        public override Task WatchPacingStats(WatchPacingStatsRequest request, IServerStreamWriter<PacingStats> responseStream, ServerCallContext context) =>
+            Relay(server.Pacing.Reader, responseStream, context);
+
+        public override Task<SetSpeedMultiplierResponse> SetSpeedMultiplier(SetSpeedMultiplierRequest request, ServerCallContext context)
+        {
+            server.Machine.Enqueue(string.Create(CultureInfo.InvariantCulture, $"speed {request.SpeedMultiplier}"));
+            return Task.FromResult(new SetSpeedMultiplierResponse { SpeedMultiplier = request.SpeedMultiplier });
+        }
+
         private static string Authority(ServerCallContext context) => context.RequestHeaders.GetValue("x-beebium-instance-uuid") ?? "nobody";
 
         private MachineIdentity Keep(string machineDirpath, string call)
@@ -75,5 +90,10 @@ internal sealed partial class FakeBeebiumServer
             server.Machine.Enqueue("run");
             return Task.FromResult(new RunResponse { Success = true });
         }
+    }
+
+    private sealed class FakeEconet(FakeBeebiumServer server) : EconetService.EconetServiceBase
+    {
+        public override Task<GetEconetStatusResponse> GetEconetStatus(GetEconetStatusRequest request, ServerCallContext context) => Task.FromResult(server.Econet);
     }
 }

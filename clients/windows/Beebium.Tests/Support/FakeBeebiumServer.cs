@@ -70,6 +70,7 @@ internal sealed partial class FakeBeebiumServer : IAsyncDisposable
         _app.MapGrpcService<FakeVideo>();
         _app.MapGrpcService<FakeKeyboard>();
         _app.MapGrpcService<FakeDebugger>();
+        _app.MapGrpcService<FakeEconet>();
         MapMedia(_app);
         _app.Start();
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();

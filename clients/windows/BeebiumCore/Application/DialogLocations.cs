@@ -13,18 +13,25 @@
 namespace Beebium.Client.Application;
 
 /// <summary>A file dialog, which remembers its own folder: no two share one.</summary>
-public enum FileDialog
+/// <param name="Name">What its folder is kept by in the settings.</param>
+public readonly record struct FileDialog(string Name, bool IsSave)
 {
-    InsertDisc,
-    InsertTape,
-    NewBlankDisc,
-    NewBlankTape,
-    SaveDiscCopy,
-    SaveTapeCopy,
-    OpenMachine,
-    SaveMachine,
-    MoveMachine,
-    ChooseServers,
+    public static readonly FileDialog
+        InsertDisc = new("InsertDisc", false),
+        InsertTape = new("InsertTape", false),
+        NewBlankDisc = new("NewBlankDisc", true),
+        NewBlankTape = new("NewBlankTape", true),
+        SaveDiscCopy = new("SaveDiscCopy", true),
+        SaveTapeCopy = new("SaveTapeCopy", true),
+        OpenMachine = new("OpenMachine", false),
+        SaveMachine = new("SaveMachine", true),
+        MoveMachine = new("MoveMachine", true),
+        ChooseServers = new("ChooseServers", false),
+        ImportPreset = new("ImportPreset", false),
+        ExportPreset = new("ExportPreset", true);
+
+    /// <summary>The one that chooses a path of a machine being made.</summary>
+    public static FileDialog Configure(string key, bool isSave) => new($"Configure-{key}", isSave);
 }
 
 /// <summary>
@@ -34,18 +41,16 @@ public enum FileDialog
 /// </summary>
 public sealed class DialogLocations(SettingsStore settings, string documentsDirpath, string userRootDirpath)
 {
-    public static bool IsSave(FileDialog dialog) => dialog is not (FileDialog.InsertDisc or FileDialog.InsertTape or FileDialog.OpenMachine or FileDialog.ChooseServers);
-
     public string StartDirpath(FileDialog dialog) =>
-        settings.Current.DialogDirpaths.TryGetValue(dialog.ToString(), out var dirpath)
-        && Directory.Exists(dirpath) && !IsExcluded(dirpath) && (!IsSave(dialog) || IsWritable(dirpath))
+        settings.Current.DialogDirpaths.TryGetValue(dialog.Name, out var dirpath)
+        && Directory.Exists(dirpath) && !IsExcluded(dirpath) && (!dialog.IsSave || IsWritable(dirpath))
             ? dirpath : documentsDirpath;
 
     public void Remember(FileDialog dialog, string chosenFilepath)
     {
         if (Path.GetDirectoryName(Path.GetFullPath(chosenFilepath)) is { } dirpath && !IsExcluded(dirpath))
         {
-            settings.Update(s => s.WithDialogDirpath(dialog.ToString(), dirpath));
+            settings.Update(s => s.WithDialogDirpath(dialog.Name, dirpath));
         }
     }
 

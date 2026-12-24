@@ -90,6 +90,20 @@ public sealed class CatalogueTests : IDisposable
         Assert.Single(_commands, c => c.Contains("show-preset b --thumbnail", StringComparison.Ordinal));
     });
 
+    [Fact]
+    public void The_users_presets_are_managed_by_the_server() => Run(async () =>
+    {
+        _answer = arguments => arguments[0] == "delete-preset" ? new(65, "", "Error: system presets cannot be deleted") : new(0, Rows, "");
+        var catalogue = new PresetCatalogue(Servers("model-b"), RunCommand, _dirpath);
+        await catalogue.Load();
+        _commands.Clear();
+        Assert.Null(await catalogue.Import("given.beebium-preset"));
+        Assert.Null(await catalogue.Export(catalogue.Presets[1], "out.beebium-preset"));
+        Assert.Equal("System presets cannot be deleted.", await catalogue.Delete(catalogue.Presets[0]));
+        Assert.Equal(["import-preset given.beebium-preset", "export-preset mine --output out.beebium-preset", "delete-preset b"],
+            _commands.Select(c => c["beebium-model-b ".Length..]));
+    });
+
     private SettingsStore Settings(params string[] machineDirpaths)
     {
         var settings = new SettingsStore(Path.Combine(_dirpath, "settings.json"), _ => { });

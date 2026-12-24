@@ -25,6 +25,7 @@ public sealed class MachineConfigurationTests : IDisposable
     // What resolve-preset says of whatever it is given.
     private Func<string, string> _resolve = text => $$"""{"preset": {{text}}, "diagnostics": []}""";
     private TaskCompletionSource? _gate;
+    private Action<string> _import = _ => { };
 
     public void Dispose() => Directory.Delete(_dirpath, recursive: true);
 
@@ -46,6 +47,9 @@ public sealed class MachineConfigurationTests : IDisposable
                 return new(0, $$"""{"id":"view","kind":"rom","socket":"sideways","title":"View","usable":{{(isFull ? "false" : "true")}}}""", "");
             case "describe-rom":
                 return new(0, """{"recognised": true, "title": "Mine", "version": "1.0"}""", "");
+            case "import-preset":
+                _import(words[1]);
+                return new(0, "mine", "");
             case "create-hard-disc":
                 return words.Contains("--overwrite") ? new(0, words[2] + "\n", "") : new(73, "", "Error: the file exists");
             default:
@@ -142,5 +146,17 @@ public sealed class MachineConfigurationTests : IDisposable
         var refused = await configuration.CreateHardDisc("20 MB", "data.dat", overwrite: false);
         Assert.Equal((null, "The file exists."), (refused.Filepath, refused.Failure));
         Assert.Equal(("data.dat", ""), await configuration.CreateHardDisc("20 MB", "data.dat", overwrite: true));
+    });
+
+    [Fact]
+    public void A_draft_is_kept_as_a_new_preset_under_its_own_name() => Run(async () =>
+    {
+        var configuration = await Load();
+        var kept = "";
+        _import = filepath => kept = File.ReadAllText(filepath);
+        Assert.Null(await configuration.SaveAsPreset("Mine"));
+        Schemas.AssertJson("""{"model": "model-b", "speed": 1.0, "name": "Mine"}""", System.Text.Json.Nodes.JsonNode.Parse(kept));
+        Assert.Equal("", configuration.Draft!.Text("/name"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dirpath, "drafts")));
     });
 }

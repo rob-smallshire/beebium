@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using Beebium.Client.Machines;
 using Beebium.Client.Servers;
 
 namespace Beebium.Client.Presets;
@@ -58,7 +59,7 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         Preset = preset;
         _executable = servers.ExecutableFor(preset.Model) ?? "";
         var schema = run(_executable, ["describe-preset-schema"]);
-        var resolution = await Resolve(preset.Filepath.Length > 0 ? preset.Filepath : preset.Id);
+        var resolution = await Resolve(PresetCatalogue.IdentityOf(preset));
         var described = await schema;
         Schema = PresetSchema.Parse(described.Output);
         Take(resolution);
@@ -82,6 +83,18 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
 
     /// <summary>Writes the draft as a preset for a machine to be started from, and answers with its file.</summary>
     public string WriteDraft() => Write(Draft!);
+
+    /// <summary>Keeps the draft as a new preset of the user's. The preset it came from is not touched.</summary>
+    /// <returns>What went wrong, or null.</returns>
+    public async Task<string?> SaveAsPreset(string name)
+    {
+        var named = Draft!.Copy();
+        named.Set("/name", name);
+        var filepath = Write(named);
+        var result = await run(_executable, ["import-preset", filepath]);
+        File.Delete(filepath);
+        return result.IsOk ? null : result.Failure;
+    }
 
     /// <summary>What the server makes of a ROM image, asked once for each.</summary>
     public Task<RomDescription?> Describe(string image)

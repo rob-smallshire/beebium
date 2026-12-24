@@ -45,6 +45,28 @@ public sealed class PresetCatalogue(ServerLocation? servers, RunCommand run, str
         IsLoaded = true;
     }
 
+    /// <summary>Adds a preset file or archive to the user's own. What it is given is only read.</summary>
+    /// <returns>What went wrong, or null; so for each of these.</returns>
+    public Task<string?> Import(string filepath) => Manage("import-preset", filepath);
+
+    /// <summary>Writes a preset as an archive, to keep or to give away.</summary>
+    public Task<string?> Export(PresetListing preset, string filepath) => Manage("export-preset", IdentityOf(preset), "--output", filepath);
+
+    public Task<string?> Delete(PresetListing preset) => Manage("delete-preset", preset.Id);
+
+    /// <summary>What tells the server which preset is meant.</summary>
+    public static string IdentityOf(PresetListing preset) => preset.Filepath.Length > 0 ? preset.Filepath : preset.Id;
+
+    private async Task<string?> Manage(params string[] arguments)
+    {
+        if (servers?.ExecutableFor(ListingModel) is not { } executable)
+        {
+            return Failure;
+        }
+        var result = await run(executable, arguments);
+        return result.IsOk ? null : result.Failure;
+    }
+
     /// <summary>The file of a preset's picture, or null when it has none.</summary>
     public Task<string?> Thumbnail(PresetListing preset)
     {

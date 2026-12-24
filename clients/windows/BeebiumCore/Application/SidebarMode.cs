@@ -17,4 +17,5 @@ public enum SidebarMode
 {
     Storage,
     Sound,
+    Processor,
 }
