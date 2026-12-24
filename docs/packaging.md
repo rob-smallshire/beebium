@@ -525,6 +525,10 @@ The Windows app (`clients/windows`, WinUI 3) ships as
 - **Self-contained and unpackaged:** the .NET and Windows App runtimes are in the
   `.zip`, with the app at its root. It needs no redistributable. The servers are
   not in it: the app runs those on the `PATH`, or in a folder chosen in the app.
+  The two runtimes are Microsoft's, under their own licences (.NET MIT, the
+  Windows App SDK runtime under Microsoft's terms); Beebium's GPL covers
+  Beebium alone and claims nothing over them. The `.zip` carries their
+  notices, and the README's License section says the same.
 - **`packaging/windows/make-client-zip.ps1`** publishes and zips one
   architecture, on a host of either. The version is
   `clients/windows/Directory.Build.props`, which bump-my-version edits.

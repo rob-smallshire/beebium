@@ -197,6 +197,8 @@ This sets up a pre-commit hook that verifies copyright notices in source files.
 Beebium is licensed under the [GNU General Public License v3.0](COPYING.txt).
 Files derived from sources licensed under GPL-3.0 only carry that licence instead of "or any later version": currently `src/core/include/beebium/disc/Intel8271.hpp`, derived from beebjit.
 
+The Windows app's packages carry copies of Microsoft's .NET runtime (MIT licence) and Windows App SDK runtime (Microsoft's own terms), which the app runs on. Beebium's licence covers Beebium; it makes no claim over those runtimes, which remain under their own licences and are included only so that the app runs without a separate install. The packages carry their notices.
+
 ## Acknowledgments
 
 - **Tom Seddon** - The 6502 library is ported from [B2](https://github.com/tom-seddon/b2), Tom's excellent BBC Micro emulator
