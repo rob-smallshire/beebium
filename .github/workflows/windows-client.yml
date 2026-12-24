@@ -26,6 +26,8 @@ on:
       # The built-in mappings are embedded from here, and the tests run them.
       - "tests/assets/keyboard-mappings/**"
       - "packaging/windows/*client*"
+      - "packaging/windows/client-licences/**"
+      - "COPYING.txt"
       - ".github/workflows/windows-client.yml"
       - ".github/workflows/windows-client-package.yml"
   pull_request:
@@ -38,6 +40,8 @@ on:
       # The built-in mappings are embedded from here, and the tests run them.
       - "tests/assets/keyboard-mappings/**"
       - "packaging/windows/*client*"
+      - "packaging/windows/client-licences/**"
+      - "COPYING.txt"
       - ".github/workflows/windows-client.yml"
       - ".github/workflows/windows-client-package.yml"
   workflow_dispatch:

@@ -529,6 +529,11 @@ The Windows app (`clients/windows`, WinUI 3) ships as
   Windows App SDK runtime under Microsoft's terms); Beebium's GPL covers
   Beebium alone and claims nothing over them. The `.zip` carries their
   notices, and the README's License section says the same.
+- **`packaging/windows/make-client-notices.ps1`** writes those notices,
+  `THIRD-PARTY-NOTICES.txt`, for every package the publish's
+  `Beebium.deps.json` lists, from the texts in the NuGet packages. For packages
+  that ship none, `packaging/windows/client-licences/` has them. A package with
+  neither stops the build: add its text there.
 - **`packaging/windows/make-client-zip.ps1`** publishes and zips one
   architecture, on a host of either. The version is
   `clients/windows/Directory.Build.props`, which bump-my-version edits.

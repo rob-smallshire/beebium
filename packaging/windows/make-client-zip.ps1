@@ -23,7 +23,8 @@ Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 $platform = if ($Arch -eq "arm64") { "ARM64" } else { "x64" }
 dotnet publish (Join-Path $client "Beebium") -c Release -r "win-$Arch" "-p:Platform=$platform" -p:DebugType=none -o $stage
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with $LASTEXITCODE" }
-Copy-Item (Join-Path $root "packaging\python-server\COPYING.txt") $stage
+Copy-Item (Join-Path $root "COPYING.txt") $stage
+& (Join-Path $PSScriptRoot "make-client-notices.ps1") -PublishDirpath $stage
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $zip = Join-Path (Resolve-Path $OutDir) "Beebium-$version-windows-$Arch.zip"

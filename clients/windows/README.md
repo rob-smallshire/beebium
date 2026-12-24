@@ -21,7 +21,8 @@ its joysticks.
 
 The client needs Windows 10 version 1809 or later, or on Arm64 Windows 11, and
 the Beebium server, which runs its machines. It carries the .NET and Windows App
-runtimes, so neither has to be installed.
+runtimes, so neither has to be installed. Their licences, and those of the other
+libraries it uses, are in `THIRD-PARTY-NOTICES.txt` beside `Beebium.exe`.
 
 With [Scoop](https://scoop.sh), which installs the server too:
 

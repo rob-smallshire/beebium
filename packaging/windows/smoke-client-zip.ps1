@@ -1,5 +1,6 @@
 # Run the Windows client from its ZIP, on a computer of the ZIP's architecture
-# with a desktop session: it opens its home window, tells Windows that it opens
+# with a desktop session: it has its licence and the notices of the software it
+# carries, opens its home window, tells Windows that it opens
 # links and saved machines, and hands a second start's request to the first.
 #
 # It registers this copy for the current user and removes the registration
@@ -30,6 +31,15 @@ try {
   $exe = "$work\app\Beebium.exe"
   $env:BEEBIUM_USER_DIRPATH = "$work\user"
   $version = [regex]::Match((Split-Path $Zip -Leaf), '^Beebium-(.+)-windows-').Groups[1].Value
+
+  if (-not (Select-String -Path "$work\app\COPYING.txt" -Pattern "GNU GENERAL PUBLIC LICENSE" -Quiet)) { throw "COPYING.txt is not the GPL" }
+  $notices = Get-Content "$work\app\THIRD-PARTY-NOTICES.txt" -Raw
+  $carried = (Get-Content "$work\app\Beebium.deps.json" -Raw | ConvertFrom-Json -AsHashtable).libraries
+  $carried = @($carried.Keys | Where-Object { $carried[$_].type -in "package", "runtimepack" } | ForEach-Object { $_ -replace '^runtimepack\.', '' -replace '/', ' ' })
+  foreach ($expected in $carried + "The MIT License (MIT)" + "MICROSOFT WINDOWS APP SDK") {
+    if (-not $notices.Contains($expected)) { throw "THIRD-PARTY-NOTICES.txt does not have: $expected" }
+  }
+  Write-Host "ok: the licence, and notices for the $($carried.Count) packages it carries"
 
   $first = Start-Process $exe -PassThru
   Wait-For "the home window opens" { $first.Refresh(); if ($first.HasExited) { throw "Beebium.exe exited with $($first.ExitCode)" }; $first.MainWindowTitle -eq "Beebium" }
