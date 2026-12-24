@@ -817,32 +817,28 @@ jobs:
         # --repeat until-pass:2. shell: bash uses the runner's Git Bash (with
         # -eo pipefail) so the retry-visibility logic matches the other jobs.
         #
-        # BEEBIUM_REQUIRE_MDNS_BROWSE is deliberately NOT set here yet. The
-        # Windows browser ([browser][integration]) drives a real DnsServiceBrowse
-        # /Resolve round trip, which needs a working in-box mDNS responder; it is
-        # not yet confirmed whether the GitHub-hosted windows-2022 image provides
-        # one. Until a run proves the round trip completes here, these cases skip
-        # (rather than fail) when it does not, so an unrelated change is not
-        # blocked by CI infrastructure. Once confirmed, set
-        # BEEBIUM_REQUIRE_MDNS_BROWSE: "1" (as the macOS jobs do) so the Windows
-        # browser is required-tested on every push.
+        # The browser integration round trip ([browser][integration]) is required
+        # on x64, as on macOS: a skipped browse test becomes a failure. ARM64 is
+        # to follow once a run has passed there. The variable is exported here
+        # and not set under env:, because the tests ask only whether it exists
+        # and an expression could only leave it empty for ARM64.
         shell: bash
         run: |
+          if [ "${{ matrix.arch }}" = x64 ]; then
+            export BEEBIUM_REQUIRE_MDNS_BROWSE=1
+          fi
           ctest --test-dir build --build-config Release --output-on-failure --timeout 120 --repeat until-pass:2 2>&1 | tee ctest.log
           if grep -qE '\*\*\*(Failed|Timeout|Exception)' ctest.log; then
             echo "::warning::A test failed on its first attempt and passed on rerun (flaky). See the ctest output above and root-cause it; do not rely on the retry."
           fi
 
       - name: Diagnose native Windows mDNS (informational)
-        # This runner is Windows Server 2022 with no Apple Bonjour, so the
-        # dual-provider factory selects the NATIVE DnsService* path -- the only
-        # place it runs at runtime (dev boxes with Bonjour take the Bonjour
-        # path). The [browser][integration] cases skip here rather than assert,
-        # so run the native advertise->browse->resolve round trip directly with
-        # BEEBIUM_MDNS_TRACE=1 to capture the DnsServiceBrowse/Resolve DNS_STATUS
-        # codes. Purpose: determine whether native browse actually works on a
-        # clean box (goal: make it work and then require it) vs. an environment
-        # limitation. Informational only -- never gates the build.
+        # The runners have no Apple Bonjour, so the dual-provider factory selects
+        # the NATIVE DnsService* path -- the only place it runs in CI, and dev
+        # boxes with Bonjour never take it. Run the native advertise->browse->
+        # resolve round trip with BEEBIUM_MDNS_TRACE=1 to record the DNS_STATUS
+        # codes, which explain a failure of the tests above, or a skip on ARM64.
+        # Informational only -- never gates the build.
         if: always()
         continue-on-error: true
         shell: bash
