@@ -100,7 +100,12 @@ public sealed class CatalogueTests : IDisposable
         Assert.Null(await catalogue.Import("given.beebium-preset"));
         Assert.Null(await catalogue.Export(catalogue.Presets[1], "out.beebium-preset"));
         Assert.Equal("System presets cannot be deleted.", await catalogue.Delete(catalogue.Presets[0]));
-        Assert.Equal(["import-preset given.beebium-preset", "export-preset mine --output out.beebium-preset", "delete-preset b"],
+        var (copied, filename) = (catalogue.Presets[1] with { Name = "Mine Copy 2" }, "C-1.beebium-preset");
+        Assert.Equal("Mine Copy", catalogue.NameForCopy(copied));
+        Assert.Null(await catalogue.Duplicate(copied, "Mine Copy"));
+        Assert.Equal(filename, PresetCatalogue.FilenameFor(copied with { Filepath = Path.Combine(_dirpath, filename) }));
+        Assert.Equal("mine.beebium-preset", PresetCatalogue.FilenameFor(copied));
+        Assert.Equal(["import-preset given.beebium-preset", "export-preset mine --output out.beebium-preset", "delete-preset b", "create-preset --name Mine Copy --from mine"],
             _commands.Select(c => c["beebium-model-b ".Length..]));
     });
 

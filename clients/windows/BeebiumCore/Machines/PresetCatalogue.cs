@@ -47,19 +47,32 @@ public sealed class PresetCatalogue(ServerLocation? servers, RunCommand run, str
 
     /// <summary>Adds a preset file or archive to the user's own. What it is given is only read.</summary>
     /// <returns>What went wrong, or null; so for each of these.</returns>
-    public Task<string?> Import(string filepath) => Manage("import-preset", filepath);
+    public Task<string?> Import(string filepath) => Manage(ListingModel, "import-preset", filepath);
 
     /// <summary>Writes a preset as an archive, to keep or to give away.</summary>
-    public Task<string?> Export(PresetListing preset, string filepath) => Manage("export-preset", IdentityOf(preset), "--output", filepath);
+    public Task<string?> Export(PresetListing preset, string filepath) => Manage(ListingModel, "export-preset", IdentityOf(preset), "--output", filepath);
 
-    public Task<string?> Delete(PresetListing preset) => Manage("delete-preset", preset.Id);
+    public Task<string?> Delete(PresetListing preset) => Manage(ListingModel, "delete-preset", preset.Id);
+
+    /// <summary>Adds a copy of a preset, under another name, to the user's own.</summary>
+    public Task<string?> Duplicate(PresetListing preset, string name) => Manage(preset.Model, "create-preset", "--name", name, "--from", IdentityOf(preset));
+
+    /// <summary>A name for a copy that no preset has.</summary>
+    public string NameForCopy(PresetListing preset)
+    {
+        var stem = System.Text.RegularExpressions.Regex.Replace(preset.Name, @" Copy( \d+)?$", "");
+        return Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? $"{stem} Copy" : $"{stem} Copy {n}").First(name => Presets.All(p => p.Name != name));
+    }
+
+    /// <summary>What to call an exported preset: its own file's name, if it has a file.</summary>
+    public static string FilenameFor(PresetListing preset) => preset.Filepath.Length > 0 ? Path.GetFileName(preset.Filepath) : $"{preset.Id}.beebium-preset";
 
     /// <summary>What tells the server which preset is meant.</summary>
     public static string IdentityOf(PresetListing preset) => preset.Filepath.Length > 0 ? preset.Filepath : preset.Id;
 
-    private async Task<string?> Manage(params string[] arguments)
+    private async Task<string?> Manage(string model, params string[] arguments)
     {
-        if (servers?.ExecutableFor(ListingModel) is not { } executable)
+        if (servers?.ExecutableFor(model) is not { } executable)
         {
             return Failure;
         }

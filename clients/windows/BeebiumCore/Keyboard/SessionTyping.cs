@@ -22,6 +22,8 @@ namespace Beebium.Client.Keyboard;
 /// </summary>
 public sealed class SessionTyping(MachineSession session, Action<string> log)
 {
+    private const string Lost = "The connection to the machine was lost, so some of the text may not have been typed.";
+
     public event Action? Changed;
 
     public bool IsPasting { get; private set; }
@@ -40,7 +42,7 @@ public sealed class SessionTyping(MachineSession session, Action<string> log)
             var reply = await link.Ask(o => service.TypeQuicklyAsync(new() { Text = text, Translate = true }, o), log);
             if (reply.Value is not { Accepted: true } accepted)
             {
-                return reply.Value is null ? $"The machine did not answer: {reply.Failure}" : reply.Value.Error;
+                return link.Ended.IsCancellationRequested ? Lost : reply.Value is null ? $"The machine did not answer: {reply.Failure}" : reply.Value.Error;
             }
             return accepted.PendingCharacters == 0 ? null : await Typed(link, service);
         }
@@ -78,7 +80,7 @@ public sealed class SessionTyping(MachineSession session, Action<string> log)
             { Idle: true, DiscardedByReset: 1 } => "The machine was reset, so the last character was not typed.",
             { Idle: true, DiscardedByReset: > 1 and var lost } => $"The machine was reset, so the last {lost} characters were not typed.",
             { Idle: true } => null,
-            _ => "The connection to the machine was lost, so some of the text may not have been typed.",
+            _ => Lost,
         };
     }
 

@@ -109,7 +109,12 @@ internal sealed partial class PresetsPage : Grid
         menu.Items.Add(CommandMenus.Item("Launch", () => Launch(preset)));
         menu.Items.Add(CommandMenus.Item("Configure...", () => _window.Configure(preset)));
         menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(CommandMenus.Item("Duplicate...", () => _ = Duplicate(preset)));
         menu.Items.Add(CommandMenus.Item("Export...", () => _ = Export(preset)));
+        if (preset.Filepath.Length > 0)
+        {
+            menu.Items.Add(CommandMenus.Item("Show in Explorer", () => FileDialogs.Reveal(preset.Filepath)));
+        }
         if (!preset.IsBuiltIn)
         {
             menu.Items.Add(CommandMenus.Item("Delete...", () => _ = Delete(preset)));
@@ -125,9 +130,17 @@ internal sealed partial class PresetsPage : Grid
         }
     }
 
+    private async Task Duplicate(PresetListing preset)
+    {
+        if (await MachineDialogs.Name(_window, "Duplicate the preset", "Duplicate", App.Current.Presets.NameForCopy(preset), null, canReplace: false, isFolderName: false) is { } chosen)
+        {
+            await Report("The preset could not be duplicated.", App.Current.Presets.Duplicate(preset, chosen.Chosen));
+        }
+    }
+
     private async Task Export(PresetListing preset)
     {
-        if (await FileDialogs.Save(XamlRoot, FileDialog.ExportPreset, $"Export {preset.Name}", preset.Id + PresetSuffix, "Beebium presets") is { } filepath)
+        if (await FileDialogs.Save(XamlRoot, FileDialog.ExportPreset, $"Export {preset.Name}", PresetCatalogue.FilenameFor(preset), "Beebium presets") is { } filepath)
         {
             await Report("The preset could not be exported.", App.Current.Presets.Export(preset, filepath));
         }
