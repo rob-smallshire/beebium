@@ -18,6 +18,7 @@ the macOS `.app`, see [macOS App Packaging](macos-app-packaging.md).
 | Server (Windows) | Self-contained `.zip` (built + smoke-tested in CI, attached to the release) + Scoop bucket + WinGet | **Done** (`.zip` in CI/release); Scoop bucket + WinGet pending |
 | App (Linux GUI) | Per-distribution, per-arch `.deb` (`beebium-client`, release asset) for Debian 13 (trixie) with Raspberry Pi OS trixie, and Ubuntu 26.04 | **Done** (built and smoked in CI on every push, attached to the release) |
 | App (macOS GUI) | Signed + notarized per-arch DMG (release asset) + Homebrew cask `beebium-gui` | **Done** (cask + DMG); Developer ID signed/notarized, cask synced automatically on publish; needs macOS 13+ |
+| App (Windows GUI) | Self-contained per-arch `.zip` (x64, arm64; release asset) + Scoop `beebium-gui` | **Done**, unsigned; the manifest is synced automatically on publish |
 | Python client | PyPI (`beebium`) | Planned |
 | TypeScript client | npm (`@beebium/client`) | Planned |
 
@@ -34,7 +35,7 @@ only manual step.** Pushing the tag fires `release.yml`, which runs the whole
 tail automatically:
 
 1. builds and verifies every server package (Linux `.deb`/`.tar.gz`/`.rpm`, the
-   macOS formula and bundles, the Windows `.zip`);
+   macOS formula and bundles, the Windows `.zip`) and every app package;
 2. assembles a **draft** GitHub Release with the assets attached (the draft is
    the assembly point, behind the publish-boundary gate);
 3. publishes the Python client and the beebium-server platform wheels to PyPI;
@@ -52,9 +53,12 @@ tail automatically:
    source tarball + its `sha256`, and the `beebium-gui` **cask**
    (`packaging/homebrew/sync-gui-cask.sh`) to the two published DMG assets + their
    per-arch hashes — the cask is a clean no-op when a release carries no DMGs;
-3. pins the Scoop bucket (`rob-smallshire/scoop-beebium`,
-   `packaging/scoop/sync-bucket.sh`) to the published Windows `.zip` asset + hash;
-4. commits (formula and cask separately, `beebium-server <v>` / `beebium-gui <v>`)
+3. pins the Scoop bucket (`rob-smallshire/scoop-beebium`) to the published
+   Windows `.zip` assets + hashes: `beebium-server`
+   (`packaging/scoop/sync-bucket.sh`) and the app, `beebium-gui`
+   (`packaging/scoop/sync-gui-bucket.sh`), a clean no-op when a release carries no
+   Windows app;
+4. commits (server and app separately, `beebium-server <v>` / `beebium-gui <v>`)
    and pushes each repo.
 
 The workflow writes to those two repos over SSH using **deploy keys** (secrets
@@ -111,8 +115,12 @@ beebium/
 │   ├── debian/{postinst,prerm}    # .deb maintainer scripts
 │   ├── smoke/test_smoke.py        # client-drives-installed-server interaction smoke
 │   ├── windows/make-zip.ps1       # assemble the Windows .zip from the install tree
+│   ├── windows/make-client-zip.ps1   # publish and zip the Windows app
+│   ├── windows/smoke-client-zip.ps1  # open the Windows app from its .zip and check it
 │   ├── scoop/
 │   │   ├── beebium-server.json    # CANONICAL Scoop manifest (synced into the bucket)
+│   │   ├── beebium-gui.json       # CANONICAL Scoop manifest of the Windows app
+│   │   ├── sync-gui-bucket.sh     # pin a released app's .zips into the Scoop bucket
 │   │   └── sync-bucket.sh          # pin a released .zip into the Scoop bucket
 │   └── homebrew/
 │       ├── beebium-server.rb      # CANONICAL formula (source of truth, reviewed/CI'd)
@@ -505,13 +513,38 @@ requires either a verified organisation or roughly three years of individual
 identity history. Signing matters more for the GUI (end users download it) than
 the server (devs/CI tolerate a warning), but is worth doing for both.
 
-### GUI client (future)
+Neither is signed yet: the certificate is a decision to be made. For the app the
+step belongs in `make-client-zip.ps1`, between the publish and the zip, on
+`Beebium.exe` and the project's own DLLs.
 
-The eventual Windows front end (the counterpart to the macOS app and the planned
-`beebium-gui` cask) would ship as an **MSIX** package — the modern Windows app
-format, with clean install/uninstall, sandboxing and auto-update — distributed
-through the **Microsoft Store** (which handles signing, trust and updates) and/or
-**WinGet**. A WiX Toolset v5 **MSI** would only be added if traditional
+### The Windows desktop client (`beebium-gui`)
+
+The Windows app (`clients/windows`, WinUI 3) ships as
+`Beebium-<version>-windows-x64.zip` and `-arm64.zip`:
+
+- **Self-contained and unpackaged:** the .NET and Windows App runtimes are in the
+  `.zip`, with the app at its root. It needs no redistributable. The servers are
+  not in it: the app runs those on the `PATH`, or in a folder chosen in the app.
+- **`packaging/windows/make-client-zip.ps1`** publishes and zips one
+  architecture, on a host of either. The version is
+  `clients/windows/Directory.Build.props`, which bump-my-version edits.
+- **`packaging/windows/smoke-client-zip.ps1`** opens the app from its `.zip`: the
+  home window, the registration with Windows, a second start handing over to the
+  first, and `--unregister`.
+- **`.github/workflows/windows-client-package.yml`** runs the first for both
+  architectures on `windows-2022` and the second on a clean runner of each
+  (`windows-2022`, `windows-11-arm`). `windows-client.yml` calls it when the
+  client changes, `release.yml` to attach the `.zip` files.
+- **`packaging/scoop/beebium-gui.json`** is the canonical Scoop manifest. It
+  depends on `beebium-server`, makes the Start menu shortcut, and registers the
+  app for `beebium://` links and saved machines, undoing that on uninstall.
+  `sync-gui-bucket.sh` pins it to a published release, and does nothing for a
+  release without the app.
+
+An **MSIX** package, the modern Windows app
+format, with clean install/uninstall, sandboxing and auto-update, may follow,
+distributed through the **Microsoft Store** (which handles signing, trust and
+updates) and/or **WinGet**. A WiX Toolset v5 **MSI** would only be added if traditional
 enterprise deployment (Intune/SCCM/Group Policy) is needed.
 
 ### How the ZIP is built and shipped
@@ -552,7 +585,7 @@ beebium-server` works. What remains:
 
 1. A WinGet manifest.
 2. Azure Trusted Signing (decide whether to sign from the next release or later).
-3. Later: arm64 Windows (Windows on ARM), and the GUI MSIX + Store path.
+3. Later: an arm64 server for Windows, and the GUI MSIX + Store path.
 
 The `static-md` vs full `static` decision is settled in favour of `static-md`
 (dynamic CRT, only the VC++ Redistributable needed). The sign-now vs

@@ -1,4 +1,5 @@
-# Build the Windows client for both architectures and run its tests.
+# Test the Windows client, then package it for both architectures and run each
+# package (windows-client-package.yml).
 #
 # A workflow of its own, not a job in ci.yml, because only a workflow's
 # trigger can be limited to paths: the client is built from its own folder and
@@ -6,8 +7,8 @@
 # A contract change that leaves the client's fingerprint behind is caught by
 # ci.yml's preflight on every push.
 #
-# The app is only compiled: the tests cover the part of the client with no
-# window (clients/windows/README.md), and need no Windows App Runtime.
+# The tests cover the part of the client with no window
+# (clients/windows/README.md); the package's smoke opens the app itself.
 
 name: Windows client
 
@@ -24,7 +25,9 @@ on:
       - "scripts/sync_protocol_fingerprint.py"
       # The built-in mappings are embedded from here, and the tests run them.
       - "tests/assets/keyboard-mappings/**"
+      - "packaging/windows/*client*"
       - ".github/workflows/windows-client.yml"
+      - ".github/workflows/windows-client-package.yml"
   pull_request:
     paths:
       - "clients/windows/**"
@@ -34,7 +37,9 @@ on:
       - "scripts/sync_protocol_fingerprint.py"
       # The built-in mappings are embedded from here, and the tests run them.
       - "tests/assets/keyboard-mappings/**"
+      - "packaging/windows/*client*"
       - ".github/workflows/windows-client.yml"
+      - ".github/workflows/windows-client-package.yml"
   workflow_dispatch:
 
 permissions:
@@ -42,8 +47,8 @@ permissions:
 
 jobs:
   client-windows:
-    name: Build and Test Windows Client
-    # Pinned as the server's Windows jobs are. An x64 host builds win-arm64 too.
+    name: Test Windows Client
+    # Pinned as the server's Windows jobs are.
     runs-on: windows-2022
     defaults:
       run:
@@ -60,9 +65,6 @@ jobs:
       - name: Test
         run: dotnet test Beebium.Tests -c Release
 
-      # Warnings are errors in this solution (Directory.Build.props).
-      - name: Build the app (x64)
-        run: dotnet build Beebium -c Release -r win-x64 -p:Platform=x64
-
-      - name: Build the app (arm64)
-        run: dotnet build Beebium -c Release -r win-arm64 -p:Platform=ARM64
+  package:
+    needs: client-windows
+    uses: ./.github/workflows/windows-client-package.yml

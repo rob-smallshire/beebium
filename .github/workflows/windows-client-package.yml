@@ -1,0 +1,83 @@
+# Package the Windows client into its self-contained ZIPs, one per
+# architecture (Beebium-<version>-windows-<arch>.zip), and run each from its
+# ZIP on a clean runner of that architecture.
+#
+# Each ZIP carries the .NET and Windows App runtimes, so the smoke runner needs
+# neither. The executables are NOT signed: see docs/packaging.md, "Code
+# signing". The scripts are in packaging/windows/, so CI and a developer's own
+# computer run the same steps.
+#
+# windows-client.yml calls this when the client changes; release.yml calls it
+# to attach the ZIPs.
+
+name: Windows client package
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build client .zip (${{ matrix.arch }})
+    # An x64 host packages both architectures.
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      # Warnings are errors in this solution (Directory.Build.props).
+      - name: Publish and package
+        run: pwsh -File packaging/windows/make-client-zip.ps1 -Arch ${{ matrix.arch }} -OutDir _artifacts
+
+      - name: Check the version is the repository's
+        run: |
+          $v = (Select-String -Path .bumpversion.toml -Pattern '^current_version = "(.+)"').Matches[0].Groups[1].Value
+          $zip = "_artifacts\Beebium-$v-windows-${{ matrix.arch }}.zip"
+          if (-not (Test-Path $zip)) { Write-Host "::error::expected $zip"; Get-ChildItem _artifacts; exit 1 }
+
+      # Not "bundle-*": release.yml makes the server wheels from those.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-client-${{ matrix.arch }}
+          path: _artifacts/*.zip
+          if-no-files-found: error
+
+  smoke:
+    name: smoke client .zip (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: packaging/windows
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-client-${{ matrix.arch }}
+          path: dl
+
+      - name: Run the client from the ZIP
+        shell: pwsh
+        run: |
+          $zip = (Get-ChildItem dl\*.zip)[0].FullName
+          pwsh -File packaging/windows/smoke-client-zip.ps1 -Zip $zip
+          if ($LASTEXITCODE -ne 0) { exit 1 }

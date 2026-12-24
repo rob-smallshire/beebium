@@ -272,12 +272,13 @@ Windows: no earlier client wrote there.
   convention of a fake server per client holds.
 - **Continuous integration:** its own workflow, `windows-client.yml` (job
   `client-windows`), on `windows-2022` to match the server job's image,
-  building both architectures and running the tests. A workflow of its own
+  running the tests and then packaging both architectures and opening each
+  package (`windows-client-package.yml`, which the release uses too). A workflow of its own
   because only a workflow trigger can be path-filtered and `ci.yml` runs on
   every push: the filters are `clients/windows/**`, the protos, the
-  fingerprint header, the sync script and the mapping corpus. The ARM64 build
-  is compiled in CI but not run (no ARM64 Windows runner); the VM is where it
-  is exercised by hand. The client's version is
+  fingerprint header, the sync script, the mapping corpus and the packaging
+  scripts. The ARM64 package is built on the x64 runner and opened on
+  `windows-11-arm`; the VM is where it is exercised by hand. The client's version is
   `clients/windows/Directory.Build.props`, one of the files
   `bump-my-version` rewrites.
 - **Warnings** zero on the client's own projects, nullable enabled, analysers
@@ -286,17 +287,44 @@ Windows: no earlier client wrote there.
 
 ## 9. Packaging
 
-Later than the first milestones, and never a build-time dependency:
+Decided in milestone 4, and never a build-time dependency:
 
-- A portable `.zip` of the unpackaged app with the Windows App SDK runtime
-  self-contained, attached to the release beside the server's `.zip`, and a
-  Scoop manifest in the existing bucket. This is the route that works on the
-  Windows 10 build machine without a store.
+- **A portable `.zip` per architecture**, `Beebium-<version>-windows-x64.zip`
+  and `-arm64.zip`, with the app at its root, self-contained: the .NET and
+  Windows App runtimes are inside, so nothing is installed first. About 70 MB
+  each, 180 to 200 MB extracted. The SDK supports this for an unpackaged app
+  (`WindowsAppSDKSelfContained`), and none of its libraries needs the Visual C++
+  Redistributable. A developer's build is self-contained too, so what is run by
+  hand is what is shipped.
+- **Only the SDK's WinUI part is referenced** (`Microsoft.WindowsAppSDK.WinUI`).
+  The whole SDK brings its AI libraries, 45 MB of them, into the output.
+- **`EnableMsixTooling` is on although there is no MSIX**: without it a publish
+  leaves out `Beebium.pri`, which holds the compiled XAML.
+- **Scoop**: `beebium-gui`, named as the Homebrew cask is, in the server's
+  bucket. It depends on `beebium-server`, makes a Start menu shortcut, and runs
+  the client with `--register` after installing and `--unregister` before
+  uninstalling.
+- **What Windows opens with it**: the `beebium://` scheme and the
+  `.beebium-machine` document type, in `HKCU\Software\Classes`, so no
+  administrator is needed. The client writes them at every start where they do
+  not already name the running copy, not on the first run only: a copy that was
+  moved, or replaced by a newer one, is then followed, and the copy started last
+  is the one that opens things. Disc images are not claimed, since other
+  emulators open them.
+- **One client runs for a user's files.** Windows starts a process for each
+  document or link opened, and two would write the same `settings.json`. A later
+  start passes its request through a named pipe, open to the same user only, and
+  ends; the running client serves requests in turn. The name is made from the
+  per-user root, so a client with a `BEEBIUM_USER_DIRPATH` of its own runs
+  beside it. The pipe is ours and not the SDK's `AppInstance` because a relative
+  path has to be made whole before it leaves the process it was given to, and
+  because the tests can drive it.
+- **Not signed yet**, which is a gap: SmartScreen warns about a downloaded copy.
+  Signing needs a certificate, which is Rob's decision (`docs/packaging.md`,
+  "Code signing"). The step belongs in `make-client-zip.ps1`, between the
+  publish and the zip.
 - MSIX for WinGet and the Store, if wanted, after the `.zip` ships; it needs a
   signing certificate and a packaging project, both out of scope now.
-- An icon from the Shape of Beebium generator, `.ssd`, `.dsd`, `.hfe` and the
-  machine document file associations through the unpackaged
-  `Windows.ApplicationModel` registration or the registry.
 
 
 ## 10. What to take from the other clients
@@ -410,5 +438,5 @@ reaches us there is untried. Untried by hand: Copy (the VM shares the Mac's
 clipboard, so the developer stopped using it), a real gamepad, the
 real-time banner, a station collision, the Unattached section.
 
-Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2); file associations for an unpackaged app (4);
+Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2);
 x86-64 and Windows 10 verification cadence on the build machine (1 onward).

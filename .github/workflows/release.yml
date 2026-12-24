@@ -6,7 +6,8 @@
 #
 #   1. builds the self-contained Linux .deb + .tar.gz (both arches),
 #   2. builds, tests and audits the macOS Homebrew formula (both arches),
-#   3. builds the self-contained Windows .zip (x64),
+#   3. builds the self-contained Windows server .zip (x64) and the Windows
+#      client .zips (x64, arm64),
 #   4. assembles a DRAFT GitHub Release with the Linux and Windows artifacts,
 #   5. publishes the Python client to PyPI (publish-python.yml) as soon as its
 #      own gates pass, in parallel with the server builds -- it needs nothing
@@ -135,6 +136,11 @@ jobs:
 
   windows:
     uses: ./.github/workflows/windows-package.yml
+
+  # The Windows client's self-contained .zips (x64 and arm64), each opened from
+  # its ZIP on a clean runner. Unsigned (docs/packaging.md, "Code signing").
+  windows-client:
+    uses: ./.github/workflows/windows-client-package.yml
 
   # Repackage the Linux release bundles into beebium-server platform wheels (no
   # compile: the server bytes are the tarball's). This is the one Python job that
@@ -426,7 +432,7 @@ jobs:
 
   release:
     name: draft GitHub Release
-    needs: [linux, linux-client, macos-formula, macos-bundle, macos-app, verify-dmgs, windows]
+    needs: [linux, linux-client, macos-formula, macos-bundle, macos-app, verify-dmgs, windows, windows-client]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -449,6 +455,13 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           pattern: linux-client-*
+          path: _artifacts
+          merge-multiple: true
+
+      # The Windows client .zips (one per arch) join the release asset set.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: windows-client-*
           path: _artifacts
           merge-multiple: true
 
@@ -484,7 +497,9 @@ jobs:
             "beebium-client_${V}.ubuntu26.04_amd64.deb" \
             "beebium-client_${V}.ubuntu26.04_arm64.deb" \
             "Beebium-${V}-macos-arm64.dmg" \
-            "Beebium-${V}-macos-x86_64.dmg" | sort)"
+            "Beebium-${V}-macos-x86_64.dmg" \
+            "Beebium-${V}-windows-x64.zip" \
+            "Beebium-${V}-windows-arm64.zip" | sort)"
           actual="$(ls -1 | sort)"
           if [ "${expected}" != "${actual}" ]; then
             echo "::error::published asset set mismatch"
@@ -534,6 +549,16 @@ jobs:
             r="beebium-server-${V}-1.${rpm_arch}.rpm"
             a="$(rpm -qp --qf '%{ARCH}' "${r}")"
             [ "${a}" = "${rpm_arch}" ] || { echo "::error::${r} arch=${a}, expected ${rpm_arch}"; exit 1; }
+          done
+
+          # 3c. Each Windows client .zip holds the app at its root, built for
+          #     the architecture its filename names.
+          for pair in x64:x86-64 arm64:Aarch64; do
+            z="Beebium-${V}-windows-${pair%%:*}.zip"
+            unzip -p "${z}" Beebium.exe > /tmp/Beebium.exe
+            description="$(file -b /tmp/Beebium.exe)"
+            grep -qi "${pair##*:}" <<<"${description}" \
+              || { echo "::error::${z} Beebium.exe is '${description}', expected ${pair##*:}"; exit 1; }
           done
 
           # 4. Actually RUN the shipped amd64 server (this runner is amd64):

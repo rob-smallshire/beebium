@@ -1,6 +1,6 @@
 ## Get Beebium
 
-The full BBC Micro emulator, ready to run. The app, the emulator servers, the ROMs, presets and extensions are all in one download.
+The full BBC Micro emulator, ready to run. On macOS the app, the emulator servers, the ROMs, presets and extensions are all in one download; on Linux and Windows the app and the servers are two.
 
 ### macOS
 
@@ -39,7 +39,18 @@ sudo apt install ./beebium-client_@@V@@.debian13_arm64.deb ./beebium-server_@@V@
 sudo apt install ./beebium-client_@@V@@.ubuntu26.04_arm64.deb ./beebium-server_@@V@@_arm64.deb
 ```
 
-*A Windows application is planned. For now, Windows runs Beebium through the headless servers below.*
+### Windows
+
+Install with [Scoop](https://scoop.sh), which fetches the app and the servers it runs machines in:
+
+```
+scoop bucket add beebium https://github.com/rob-smallshire/scoop-beebium
+scoop install beebium-gui
+```
+
+Or download the app, extract it to a folder of its own and run **Beebium.exe**: [x64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-x64.zip) · [Arm64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-arm64.zip). It also needs the [Windows servers](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/beebium-server-@@V@@-windows-x64.zip), extracted to another folder; choose that folder in the app with **File > Servers...**
+
+The app is not signed, so Windows may warn before it first runs a downloaded copy: choose **More info**, then **Run anyway**. Requires Windows 10 version 1809 or newer; on Arm64, Windows 11.
 
 ---
 

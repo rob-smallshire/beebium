@@ -1,0 +1,33 @@
+{
+  "version": "0.1.0",
+  "description": "BBC Micro emulator: the Beebium application for Windows",
+  "homepage": "https://github.com/rob-smallshire/beebium",
+  "license": "GPL-3.0-or-later",
+  "depends": "beebium-server",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/rob-smallshire/beebium/releases/download/v0.1.0/Beebium-0.1.0-windows-x64.zip",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "arm64": {
+      "url": "https://github.com/rob-smallshire/beebium/releases/download/v0.1.0/Beebium-0.1.0-windows-arm64.zip",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "shortcuts": [
+    ["Beebium.exe", "Beebium"]
+  ],
+  "post_install": "Start-Process \"$dir\\Beebium.exe\" -ArgumentList '--register' -Wait",
+  "pre_uninstall": "Start-Process \"$dir\\Beebium.exe\" -ArgumentList '--unregister' -Wait",
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/rob-smallshire/beebium/releases/download/v$version/Beebium-$version-windows-x64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/rob-smallshire/beebium/releases/download/v$version/Beebium-$version-windows-arm64.zip"
+      }
+    }
+  }
+}

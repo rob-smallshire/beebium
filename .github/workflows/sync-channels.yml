@@ -1,8 +1,8 @@
 # Propagate a published release to the downstream package channels.
 #
 # Publishing the GitHub Release for v<version> is the single act that puts the
-# macOS server on the Homebrew tap (rob-smallshire/homebrew-beebium) and the
-# Windows server in the Scoop bucket (rob-smallshire/scoop-beebium). This
+# macOS server and app on the Homebrew tap (rob-smallshire/homebrew-beebium) and
+# the Windows server and app in the Scoop bucket (rob-smallshire/scoop-beebium). This
 # replaces the old laptop steps (packaging/homebrew/sync-tap.sh and
 # packaging/scoop/sync-bucket.sh, run by hand after each release).
 #
@@ -225,7 +225,7 @@ jobs:
         with:
           ref: v${{ needs.resolve.outputs.version }}
 
-      - name: Sync the manifest into the bucket
+      - name: Sync the server and app manifests into the bucket
         run: |
           set -euo pipefail
 
@@ -237,38 +237,62 @@ jobs:
           export GIT_SSH_COMMAND="ssh -i ${HOME}/.ssh/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=${HOME}/.ssh/known_hosts"
 
           git clone --depth 1 "${BUCKET_REPO}" _bucket
-          manifest_filepath="_bucket/bucket/beebium-server.json"
-
-          # Idempotence: if the bucket already pins this version, do nothing.
-          current="$(jq -r '.version' "${manifest_filepath}")"
-          if [ "${current}" = "${VERSION}" ]; then
-            echo "already at ${VERSION}, nothing to do"
-            exit 0
-          fi
-
-          bash packaging/scoop/sync-bucket.sh "${VERSION}" _bucket
-
-          # Publish-boundary check: the written manifest pins this version, the
-          # asset URL carries it, and the hash is real (non-placeholder).
-          written="$(jq -r '.version' "${manifest_filepath}")"
-          if [ "${written}" != "${VERSION}" ]; then
-            echo "::error::manifest version is '${written}' after sync, expected ${VERSION}"
-            exit 1
-          fi
-          url="$(jq -r '.architecture["64bit"].url' "${manifest_filepath}")"
-          case "${url}" in
-            *"/v${VERSION}/"*) ;;
-            *) echo "::error::manifest 64bit url does not carry v${VERSION}: ${url}"; exit 1 ;;
-          esac
-          hash="$(jq -r '.architecture["64bit"].hash' "${manifest_filepath}")"
-          if [ -z "${hash}" ] || [ "${hash}" = "null" ] || [ "${hash}" = "0000000000000000000000000000000000000000000000000000000000000000" ]; then
-            echo "::error::manifest 64bit hash is missing or still the placeholder after sync"
-            exit 1
-          fi
-          echo "Manifest pinned to ${VERSION}, hash ${hash}"
-
           git -C _bucket config user.name "Beebium CI"
           git -C _bucket config user.email "robert@smallshire.org.uk"
-          git -C _bucket add bucket/beebium-server.json
-          git -C _bucket commit -m "beebium-server ${VERSION}"
+
+          # sync_manifest <name> <script> <architecture>...
+          sync_manifest() {
+            local name="$1" script="$2"; shift 2
+            local manifest_filepath="_bucket/bucket/${name}.json"
+
+            # The checkout is the release TAG: one cut before the Windows app
+            # has no script for it.
+            if [ ! -f "${script}" ]; then
+              echo "no ${script} at v${VERSION}; skipping ${name}"
+              return 0
+            fi
+
+            # Idempotence: if the bucket already pins this version, do nothing.
+            if [ -f "${manifest_filepath}" ] && [ "$(jq -r '.version' "${manifest_filepath}")" = "${VERSION}" ]; then
+              echo "${name} already at ${VERSION}, nothing to do"
+              return 0
+            fi
+
+            bash "${script}" "${VERSION}" _bucket
+            # The app's script is a clean no-op for a release without its .zips.
+            if [ -z "$(git -C _bucket status --porcelain -- "bucket/${name}.json")" ]; then
+              echo "${name} not synced"
+              return 0
+            fi
+
+            # Publish-boundary check: the written manifest pins this version,
+            # each asset URL carries it, and each hash is real (non-placeholder).
+            local written arch url hash
+            written="$(jq -r '.version' "${manifest_filepath}")"
+            if [ "${written}" != "${VERSION}" ]; then
+              echo "::error::${name} manifest version is '${written}' after sync, expected ${VERSION}"
+              exit 1
+            fi
+            for arch in "$@"; do
+              url="$(jq -r --arg a "${arch}" '.architecture[$a].url' "${manifest_filepath}")"
+              case "${url}" in
+                *"/v${VERSION}/"*) ;;
+                *) echo "::error::${name} manifest ${arch} url does not carry v${VERSION}: ${url}"; exit 1 ;;
+              esac
+              hash="$(jq -r --arg a "${arch}" '.architecture[$a].hash' "${manifest_filepath}")"
+              if [ -z "${hash}" ] || [ "${hash}" = "null" ] || [ "${hash}" = "0000000000000000000000000000000000000000000000000000000000000000" ]; then
+                echo "::error::${name} manifest ${arch} hash is missing or still the placeholder after sync"
+                exit 1
+              fi
+              echo "${name} ${arch} pinned to ${VERSION}, hash ${hash}"
+            done
+
+            git -C _bucket add "bucket/${name}.json"
+            git -C _bucket commit -m "${name} ${VERSION}"
+          }
+
+          sync_manifest beebium-server packaging/scoop/sync-bucket.sh 64bit
+          sync_manifest beebium-gui packaging/scoop/sync-gui-bucket.sh 64bit arm64
+
+          # One push for whatever commits (0, 1 or 2) were made.
           git -C _bucket push

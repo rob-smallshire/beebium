@@ -17,6 +17,51 @@ Keyboard, Processor and Network. Text can be selected on the screen and copied,
 and pasted as typing. The mouse works a machine's pointing device, and gamepads
 its joysticks.
 
+## Installing
+
+The client needs Windows 10 version 1809 or later, or on Arm64 Windows 11, and
+the Beebium server, which runs its machines. It carries the .NET and Windows App
+runtimes, so neither has to be installed.
+
+With [Scoop](https://scoop.sh), which installs the server too:
+
+```powershell
+scoop bucket add beebium https://github.com/rob-smallshire/scoop-beebium
+scoop install beebium-gui
+```
+
+From the release's `.zip` files:
+
+1. Extract `Beebium-<version>-windows-x64.zip`, or `-arm64.zip`, to a folder of
+   its own, and run `Beebium.exe` there.
+2. Extract `beebium-server-<version>-windows-x64.zip` to another folder. It is
+   for x64 only, and runs on Arm64 under Windows 11's emulation. It needs the
+   Microsoft Visual C++ Redistributable.
+3. In the client choose that folder with File, Servers..., unless its `bin` is
+   on the `PATH`.
+
+The client is not signed, so Windows may warn before it first runs a downloaded
+copy: choose More info, then Run anyway. Scoop's copies give no warning.
+
+A machine is listed on the network, by this client and others, only if its server
+can advertise it. On a Windows computer without Apple's Bonjour that needs the
+server's next patch release. Machines the client starts itself need no
+advertising.
+
+### Links and saved machines
+
+Each time it starts, the client tells Windows, for your account only, that it
+opens `beebium://` links and `.beebium-machine` documents; if you move or update
+it, start it once. A saved machine is a folder, and its document is the file of
+the same name inside it. Before you delete a copy that came from a `.zip`, undo
+that with:
+
+```powershell
+.\Beebium.exe --unregister
+```
+
+Scoop does so when it uninstalls. `--register` registers without opening a window.
+
 ## Projects
 
 | Project | What it is |
@@ -47,18 +92,25 @@ dotnet build Beebium -c Release -r win-arm64 -p:Platform=ARM64
 dotnet test Beebium.Tests -c Release
 ```
 
-Either architecture builds on the other. Warnings are errors. To run the
-application the computer also needs the .NET 10 runtime and the Windows App
-Runtime 2.7, of its own architecture:
+Either architecture builds on the other. Warnings are errors. What is built
+carries its runtimes, as what is shipped does:
 
 ```powershell
 Beebium\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\Beebium.exe
 ```
 
+From the repository's root, the release's `.zip` files and the check that CI runs
+on each, which opens the client's window for a few seconds:
+
+```powershell
+.\packaging\windows\make-client-zip.ps1 -Arch x64 -OutDir _artifacts
+.\packaging\windows\smoke-client-zip.ps1 -Zip _artifacts\Beebium-<version>-windows-x64.zip
+```
+
 ## Running
 
 Machines run in the Beebium server, which is installed separately
-(`docs/packaging.md`). The client uses the one on the `PATH`, Scoop's shim
+(see Installing). The client uses the one on the `PATH`, Scoop's shim
 included; for one elsewhere, choose its folder with File, Servers...
 
 With no arguments the client opens its home window. Given one of these it opens
@@ -70,11 +122,11 @@ that machine's window and nothing else:
 | `"C:\path\to\Name.beebium-machine"` | A saved machine |
 | `model-b-disc` | A new machine, from the preset with that id |
 
-Windows is not told of the link or of saved machines yet, so neither opens the
-client from Explorer or a browser.
+One client runs at a time for each user. Started again, it hands what it was given
+to the one running, which opens it and comes to the front.
 
 `BeebiumProtocol`, `BeebiumCore` and `Beebium.Tests` also build and run on
-macOS and Linux, where the three tests that need Windows' own keyboard or a sound
+macOS and Linux, where the tests that need Windows' own keyboard or a sound
 device are skipped.
 
 ## Keys
