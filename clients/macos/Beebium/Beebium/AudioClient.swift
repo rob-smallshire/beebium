@@ -24,7 +24,7 @@ struct AudioSourceInfo: Identifiable {
     /// channel name) pairs, ready for display in the mixer.
     ///
     /// A group may span several sources: the SN76489 is two sources (index 0 =
-    /// "1","2", index 1 = "3","0") in one group. Each channel's mixer index comes
+    /// "3","2", index 1 = "1","0") in one group. Each channel's mixer index comes
     /// from concatenating the group's sources in source-index order (0..3 =
     /// tone0, tone1, tone2, noise), which matches the order AudioRenderer unpacks
     /// and the indices AudioMixerState, meters, pan and mute-solo use. Each row

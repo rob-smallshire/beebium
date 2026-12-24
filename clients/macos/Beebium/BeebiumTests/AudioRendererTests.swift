@@ -401,8 +401,8 @@ final class AudioRendererTests: XCTestCase {
             ChannelGroupInfo(id: 2, name: "Music 5000", description: "", color: ""),
         ]
         let sources = [
-            AudioSourceInfo(id: 0, name: "SN76489", channelNames: ["1", "2"], groupId: 1),
-            AudioSourceInfo(id: 1, name: "SN76489", channelNames: ["3", "0"], groupId: 1),
+            AudioSourceInfo(id: 0, name: "SN76489", channelNames: ["3", "2"], groupId: 1),
+            AudioSourceInfo(id: 1, name: "SN76489", channelNames: ["1", "0"], groupId: 1),
             AudioSourceInfo(id: 2, name: "Music5000", channelNames: ["Left", "Right"], groupId: 2),
         ]
         let sidebar = AudioSourceInfo.groupsForSidebar(groups: groups, sources: sources, snFieldCount: 2)
@@ -418,15 +418,15 @@ final class AudioRendererTests: XCTestCase {
     func testChannelsInGroupDisplaysNumericNameOrderWithStableIndexPairing() {
         // Deliberately out of source-index order to prove the function sorts.
         let sources = [
-            AudioSourceInfo(id: 1, name: "SN76489", channelNames: ["3", "0"], groupId: 1),
+            AudioSourceInfo(id: 1, name: "SN76489", channelNames: ["1", "0"], groupId: 1),
             AudioSourceInfo(id: 3, name: "", channelNames: [], groupId: 0),
-            AudioSourceInfo(id: 0, name: "SN76489", channelNames: ["1", "2"], groupId: 1),
+            AudioSourceInfo(id: 0, name: "SN76489", channelNames: ["3", "2"], groupId: 1),
         ]
 
         let channels = AudioSourceInfo.channelsInGroup(sources, groupId: 1)
 
         // Displayed noise-first, but "0" still controls mixer channel 3.
-        XCTAssertEqual(channels.map { $0.0 }, [3, 0, 1, 2])
+        XCTAssertEqual(channels.map { $0.0 }, [3, 2, 1, 0])
         XCTAssertEqual(channels.map { $0.1 }, ["0", "1", "2", "3"])
     }
 
@@ -459,8 +459,8 @@ final class AudioRendererTests: XCTestCase {
 
     func testChannelsInUnknownGroupIsEmpty() {
         let sources = [
-            AudioSourceInfo(id: 0, name: "SN76489", channelNames: ["1", "2"], groupId: 1),
-            AudioSourceInfo(id: 1, name: "SN76489", channelNames: ["3", "0"], groupId: 1),
+            AudioSourceInfo(id: 0, name: "SN76489", channelNames: ["3", "2"], groupId: 1),
+            AudioSourceInfo(id: 1, name: "SN76489", channelNames: ["1", "0"], groupId: 1),
         ]
 
         XCTAssertTrue(AudioSourceInfo.channelsInGroup(sources, groupId: 99).isEmpty)

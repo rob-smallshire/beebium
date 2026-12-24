@@ -219,34 +219,9 @@ final class AudioMixerState: ObservableObject {
 
     // MARK: - Convenience Methods
 
-    /// Set volume for a specific channel by name
-    func setVolume(forChannel name: String, volume: Float) {
-        switch name.lowercased() {
-        case "tone0", "tone 0":
-            if channelVolumes.count > 0 { channelVolumes[0] = volume }
-        case "tone1", "tone 1":
-            if channelVolumes.count > 1 { channelVolumes[1] = volume }
-        case "tone2", "tone 2":
-            if channelVolumes.count > 2 { channelVolumes[2] = volume }
-        case "noise":
-            if channelVolumes.count > 3 { channelVolumes[3] = volume }
-        default:
-            break
-        }
-    }
-
     /// Get volume for a specific channel index
     func volume(forChannel index: Int) -> Float {
         guard index >= 0 && index < channelVolumes.count else { return 1.0 }
         return channelVolumes[index]
-    }
-
-    /// Channel names for display
-    static let channelNames = ["Tone 0", "Tone 1", "Tone 2", "Noise"]
-
-    /// Get channel name for display
-    func channelName(for index: Int) -> String {
-        guard index >= 0 && index < Self.channelNames.count else { return "Channel \(index)" }
-        return Self.channelNames[index]
     }
 }
