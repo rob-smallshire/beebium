@@ -291,7 +291,7 @@ public sealed partial class MachineWindow : Window
     {
         foreach (var mode in Enum.GetValues<SidebarMode>())
         {
-            var item = new SelectorBarItem { Icon = new FontIcon { Glyph = GlyphOf(mode), FontSize = 16 }, Tag = mode, IsSelected = mode == App.Current.Settings.Current.SidebarMode };
+            var item = new SelectorBarItem { Icon = ModeIcons.For(mode), Padding = new Thickness(8, 7, 8, 5), Tag = mode, IsSelected = mode == App.Current.Settings.Current.SidebarMode };
             AutomationProperties.SetName(item, mode.ToString());
             ToolTipService.SetToolTip(item, mode.ToString());
             Modes.Items.Add(item);
@@ -330,18 +330,6 @@ public sealed partial class MachineWindow : Window
             mode.IsShown = ModeContent.Content == mode && Sidebar.Visibility == Visibility.Visible;
         }
     }
-
-    private static string GlyphOf(SidebarMode mode) => mode switch
-    {
-        SidebarMode.Storage => "\uE74E",
-        SidebarMode.Memory => "\uE950",
-        SidebarMode.Peripherals => "\uE88E",
-        SidebarMode.Video => "\uE7F4",
-        SidebarMode.Sound => "\uE767",
-        SidebarMode.Keyboard => "\uE765",
-        SidebarMode.Processor => "\uEC4A",
-        _ => "\uE968",
-    };
 
     private void ToggleSidebar()
     {
