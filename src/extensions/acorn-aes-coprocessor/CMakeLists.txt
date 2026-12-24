@@ -71,6 +71,9 @@ if(BEEBIUM_BUILD_SERVICE AND BEEBIUM_BUILD_TESTS)
         # generator expression keeps a multi-config generator from adding a Release/ folder.
         LIBRARY_OUTPUT_DIRECTORY "$<1:${AES_LOG_DIR}>"
         RUNTIME_OUTPUT_DIRECTORY "$<1:${AES_LOG_DIR}>"
+        # A Windows DLL's import library is an ARCHIVE output. Left in the default folder it would
+        # be the same file as the plugin's own, which Ninja refuses.
+        ARCHIVE_OUTPUT_DIRECTORY "$<1:${AES_LOG_DIR}>"
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN YES
     )
