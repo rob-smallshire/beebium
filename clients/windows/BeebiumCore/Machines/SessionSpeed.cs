@@ -23,6 +23,7 @@ public sealed class SessionSpeed
     private readonly MachineSession _session;
     private readonly Action<string> _log;
     private readonly ShownWatch _watch;
+    private readonly AttainableSpeed _attainable = new();
     private bool _econetNeedsRealTime;
 
     public SessionSpeed(MachineSession session, Action<string> log)
@@ -42,6 +43,8 @@ public sealed class SessionSpeed
     /// <summary>Null until the server has measured it.</summary>
     public double? Achieved { get; private set; }
 
+    public SpeedScale Scale => SpeedScale.For(_attainable.Value);
+
     /// <summary>Whether the machine's Econet connection, to real hardware, is idle for want of real time.</summary>
     public bool IsEconetCutOff => _econetNeedsRealTime && (IsUnlimited || Multiplier != 1);
 
@@ -49,8 +52,9 @@ public sealed class SessionSpeed
 
     public Task SetUnlimited(bool isUnlimited) => Ask(isUnlimited ? 0 : Multiplier);
 
-    public static string Name(double multiplier) =>
-        multiplier.ToString(multiplier >= 10 ? "0" : multiplier >= 2 ? "0.#" : "0.##", CultureInfo.CurrentCulture) + "x";
+    public static string Name(double multiplier) => multiplier < 1 && 1 / multiplier % 1 == 0
+        ? $"1/{1 / multiplier}"
+        : multiplier.ToString(multiplier >= 10 ? "0" : multiplier >= 2 ? "0.#" : "0.##", CultureInfo.CurrentCulture) + "\u00D7";
 
     private async Task Ask(double multiplier)
     {
@@ -83,6 +87,7 @@ public sealed class SessionSpeed
         {
             Take(stats.SpeedMultiplier);
             Achieved = stats.AchievedSpeedMultiplier;
+            _attainable.Add(Math.Max(stats.EstimatedMaxSpeedMultiplier, stats.AchievedSpeedMultiplier));
             Changed?.Invoke();
             return Task.CompletedTask;
         }, _log);

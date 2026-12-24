@@ -65,7 +65,7 @@ internal sealed partial class ProcessorSection : SectionView
         var speed = Draft.Get(Pointer) is JsonValue value && value.TryGetValue<double>(out var number) ? number : 0;
         // The preset's own is offered whatever it is, to go back as it came.
         _offered = Usual.Concat(speed > 0 ? new[] { speed } : Array.Empty<double>()).Distinct().Order().ToList();
-        _speed.Show(_offered.Select(s => s == 1 ? "1x (real time)" : SessionSpeed.Name(s)).Append("Unlimited"),
+        _speed.Show(_offered.Select(s => s == 1 ? "1\u00D7 (real time)" : SessionSpeed.Name(s)).Append("Unlimited"),
             speed > 0 ? _offered.IndexOf(speed) : Draft.Text(Pointer) == Unlimited ? _offered.Count : _offered.IndexOf(1));
         _problems.Show(Configuration.Diagnostics.Where(d => d.IsAt(Pointer)));
     }

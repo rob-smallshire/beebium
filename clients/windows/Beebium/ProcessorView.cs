@@ -15,20 +15,15 @@ using Beebium.Client.Machines;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 
 namespace Beebium;
 
 /// <summary>The processor's sidebar: how fast the machine is to run, and how fast it does (client specification 5.6).</summary>
 internal sealed partial class ProcessorView : StackPanel, ISidebarMode
 {
-    // The slider goes by doublings, a quarter of one at a time.
-    private const double Slowest = -2, Fastest = 4;
     private readonly SessionSpeed _speed;
-    private readonly Slider _slider = new() { Header = "Emulation speed", Minimum = Slowest, Maximum = Fastest, StepFrequency = 0.25, TickFrequency = 1, TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.Outside, ThumbToolTipValueConverter = new SpeedName() };
-    private readonly TextBlock _asked = new(), _achieved = Controls.Note();
-    private readonly CheckBox _unlimited = new() { Content = "As fast as this computer can" };
-    private readonly UiButton _real = new() { Content = "Real Time" };
+    private readonly SpeedControl _control = new();
+    private readonly ToggleSwitch _unlimited = new() { OnContent = "", OffContent = "", MinWidth = 0 };
     private readonly InfoBar _warning = new()
     {
         Severity = InfoBarSeverity.Warning,
@@ -36,30 +31,30 @@ internal sealed partial class ProcessorView : StackPanel, ISidebarMode
         Title = "Econet is cut off",
         Message = "The Econet connection is to a real network, which needs the machine to run in real time.",
     };
-    private bool _isShowing, _isHeld;
+    private bool _isShowing;
 
     public ProcessorView(MachineSession session)
     {
         _speed = new(session, App.Current.Log);
         Spacing = 10;
         Padding = new Thickness(12);
-        AutomationProperties.SetName(_unlimited, "Unlimited speed");
-        foreach (var part in new UIElement[] { _slider, _asked, _achieved, _unlimited, _real, _warning })
+        AutomationProperties.SetName(_unlimited, "Unlimited");
+        ToolTipService.SetToolTip(_unlimited, "Run the machine as fast as this computer can");
+        var unlimited = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        unlimited.Children.Add(new TextBlock { Text = "Unlimited", VerticalAlignment = VerticalAlignment.Center });
+        unlimited.Children.Add(_unlimited);
+        foreach (var part in new UIElement[] { Controls.Heading("Emulation Speed"), _control, unlimited, _warning })
         {
             Children.Add(part);
         }
-        _slider.ValueChanged += (_, e) =>
+        _control.Chosen += multiplier => _ = _speed.Set(multiplier);
+        _unlimited.Toggled += (_, _) =>
         {
             if (!_isShowing)
             {
-                _ = _speed.Set(Math.Pow(2, e.NewValue));
+                _ = _speed.SetUnlimited(_unlimited.IsOn);
             }
         };
-        // The slider has dealt with these itself.
-        _slider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _isHeld = true), handledEventsToo: true);
-        _slider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => _isHeld = false), handledEventsToo: true);
-        _unlimited.Click += (_, _) => _ = _speed.SetUnlimited(_unlimited.IsChecked == true);
-        _real.Click += (_, _) => _ = _speed.Set(1);
         _speed.Changed += Update;
         Update();
     }
@@ -69,24 +64,9 @@ internal sealed partial class ProcessorView : StackPanel, ISidebarMode
     private void Update()
     {
         _isShowing = true;
-        // Under the user's hand it is theirs: the server's last word may be the one before.
-        if (!_isHeld)
-        {
-            _slider.Value = Math.Clamp(Math.Log2(_speed.Multiplier), Slowest, Fastest);
-        }
-        _slider.IsEnabled = !_speed.IsUnlimited;
-        _unlimited.IsChecked = _speed.IsUnlimited;
+        _unlimited.IsOn = _speed.IsUnlimited;
         _isShowing = false;
-        _asked.Text = _speed.IsUnlimited ? "Asked for: unlimited" : $"Asked for: {SessionSpeed.Name(_speed.Multiplier)}";
-        _achieved.Say(_speed.Achieved is { } achieved ? $"Achieved: {SessionSpeed.Name(achieved)}" : "");
-        _real.IsEnabled = _speed.IsUnlimited || _speed.Multiplier != 1;
+        _control.Show(_speed.Scale, _speed.Multiplier, _speed.IsUnlimited, _speed.Achieved);
         _warning.IsOpen = _speed.IsEconetCutOff;
-    }
-
-    private sealed partial class SpeedName : Microsoft.UI.Xaml.Data.IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, string language) => SessionSpeed.Name(Math.Pow(2, (double)value));
-
-        public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotSupportedException();
     }
 }

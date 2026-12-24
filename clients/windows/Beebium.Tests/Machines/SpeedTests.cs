@@ -56,9 +56,42 @@ public class SpeedTests
     });
 
     [Theory]
-    [InlineData(1, "1x")]
-    [InlineData(0.25, "0.25x")]
-    [InlineData(2.4049, "2.4x")]
-    [InlineData(12.6, "13x")]
+    [InlineData(1, "1\u00D7")]
+    [InlineData(0.25, "1/4")]
+    [InlineData(0.3, "0.3\u00D7")]
+    [InlineData(2.4049, "2.4\u00D7")]
+    [InlineData(12.6, "13\u00D7")]
     public void A_speed_is_named_as_briefly_as_it_can_be(double multiplier, string text) => Assert.Equal(text, SessionSpeed.Name(multiplier));
+
+    [Theory]
+    [InlineData(1, new[] { -3, -2, -1, 0, 1, 2, 3 })]
+    [InlineData(8, new[] { -3, -2, -1, 0, 1, 2, 3 })]
+    [InlineData(9, new[] { -4, -3, -2, -1, 0, 1, 2, 3, 4 })]
+    [InlineData(17, new[] { -6, -4, -2, 0, 2, 4, 6 })]
+    [InlineData(200, new[] { -8, -6, -4, -2, 0, 2, 4, 6, 8 })]
+    public void The_scale_has_real_time_in_the_middle_and_reaches_what_the_computer_can(double attainable, int[] marks) =>
+        Assert.Equal(marks, SpeedScale.For(attainable).Marks);
+
+    [Fact]
+    public void A_spike_does_not_widen_the_scale_and_a_speed_kept_up_does()
+    {
+        var reach = new AttainableSpeed();
+        for (var i = 0; i < 30; i++)
+        {
+            reach.Add(6);
+        }
+        reach.Add(400);
+        reach.Add(double.PositiveInfinity);
+        Assert.Equal(6, reach.Value);
+        for (var i = 0; i < 10; i++)
+        {
+            reach.Add(30);
+        }
+        Assert.Equal(30, reach.Value);
+        for (var i = 0; i < 60; i++)
+        {
+            reach.Add(0.5);
+        }
+        Assert.Equal(1, reach.Value);
+    }
 }
