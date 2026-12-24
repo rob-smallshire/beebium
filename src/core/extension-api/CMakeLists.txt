@@ -51,9 +51,10 @@ set(EXT_UI_PROTO_HDRS
 # piconet plugin, test binaries) hit LNK2019 on the
 # _<Type>_default_instance_ symbols.
 #
-# grpc_cpp_plugin in the vcpkg / Homebrew versions we build against
-# does not accept dllexport_decl, so gRPC service-stub symbols go
-# through WINDOWS_EXPORT_ALL_SYMBOLS on the library target below.
+# That is the library's only export route. With WINDOWS_EXPORT_ALL_SYMBOLS
+# as well, the linker is given the message classes' vtables twice and warns
+# (LNK4197). The gRPC service stubs, which cannot carry dllexport_decl, are
+# not in this library: see beebium_extension_ui_service below.
 add_custom_command(
     OUTPUT ${EXT_UI_PROTO_SRCS} ${EXT_UI_PROTO_HDRS}
     COMMAND ${PROTOC_EXECUTABLE}
@@ -125,9 +126,6 @@ set_target_properties(beebium_extension_ui_proto PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
     POSITION_INDEPENDENT_CODE ON
-    # Covers the gRPC service-stub function symbols (grpc_cpp_plugin
-    # does not accept dllexport_decl). No effect on POSIX.
-    WINDOWS_EXPORT_ALL_SYMBOLS TRUE
 )
 
 # On Windows, place the DLL next to the server executables so the
