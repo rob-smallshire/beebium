@@ -135,6 +135,14 @@ public sealed record BlankHardDisc
     public static IReadOnlyList<BlankHardDisc> Parse(string jsonLines) => ServerJson.ReadLines<BlankHardDisc>(jsonLines);
 }
 
+/// <summary>A serial port of this computer.</summary>
+public sealed record SerialPort
+{
+    [JsonRequired] public string Path { get; init; } = "";
+
+    public static IReadOnlyList<string> Parse(string jsonLines) => ServerJson.ReadLines<SerialPort>(jsonLines).Select(p => p.Path).ToList();
+}
+
 /// <summary>What the server makes of a ROM image.</summary>
 public sealed record RomDescription
 {
@@ -159,6 +167,9 @@ public sealed record PresetDiagnostic
     public string Message { get; init; } = "";
 
     public bool IsError => Severity == "error";
+
+    /// <summary>Whether it is about what the pointer names, or something within it.</summary>
+    public bool IsAt(string pointer) => Path == pointer || Path.StartsWith(pointer + "/", StringComparison.Ordinal);
 }
 
 /// <summary>A preset as resolve-preset completes it, and what is wrong with it (client specification 5.2).</summary>

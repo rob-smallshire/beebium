@@ -38,6 +38,9 @@ public sealed class MachineDraft
     /// <summary>The draft was changed.</summary>
     public event Action? Edited;
 
+    /// <summary>The draft as it is now, to try something on.</summary>
+    public MachineDraft Copy() => new(_document);
+
     /// <summary>What is at the pointer now. Not to be changed: <see cref="Set"/> does that.</summary>
     public JsonNode? Get(string pointer) => At(_document, pointer);
 
