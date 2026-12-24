@@ -545,6 +545,16 @@ final class SystemClient: ObservableObject, Disconnectable {
 
         switch event.status {
         case .serverStatusReady:
+            // READY carries the machine's identity as it stands at subscription.
+            // Applying it the same way IDENTITY_CHANGED does closes a race: a
+            // client that read GetSystemInfo and then subscribed could otherwise
+            // hold a stale name if a rename landed in between, and a rename made
+            // before anyone watched is no longer replayed to the first
+            // subscriber. Applying READY's identity makes the order of
+            // GetSystemInfo and the subscription no longer matter.
+            if event.hasIdentity {
+                updateIdentity(event.identity)
+            }
             // READY can repeat; publish only when it actually clears the flag,
             // for the same reason as above.
             if isServerShuttingDown { isServerShuttingDown = false }

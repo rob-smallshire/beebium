@@ -68,6 +68,51 @@ final class SystemClientIdentityTests: XCTestCase {
         XCTAssertEqual(client.machineDescription, "")
         XCTAssertEqual(client.machineDescriptionTemplate, "")
     }
+
+    func testReadyEventAppliesItsIdentitySoSubscriptionOrderDoesNotMatter() {
+        // READY now carries the machine's identity at subscription. A client
+        // that subscribes after a rename it never saw must adopt the name READY
+        // brings, exactly as an IDENTITY_CHANGED would, so the order of
+        // GetSystemInfo and the subscription no longer matters.
+        let client = SystemClient()
+
+        var identity = Beebium_MachineIdentity()
+        identity.uuid = "u"
+        identity.name = "Girton"
+        identity.description_p = "Station 84 (AUN, Model B)"
+        identity.descriptionTemplate = "Station {econet-station} (AUN, Model B)"
+        identity.modelType = "ModelB"
+        identity.modelName = "BBC Model B"
+
+        var event = Beebium_ServerStatusEvent()
+        event.status = .serverStatusReady
+        event.identity = identity
+
+        client.handleStatusEvent(event)
+
+        XCTAssertEqual(client.machineName, "Girton")
+        XCTAssertEqual(client.machineDescription, "Station 84 (AUN, Model B)")
+        XCTAssertEqual(client.machineDescriptionTemplate,
+                       "Station {econet-station} (AUN, Model B)")
+        XCTAssertEqual(client.machineUUID, "u")
+        XCTAssertEqual(client.machineDisplayName, "BBC Model B")
+    }
+
+    func testReadyEventWithoutIdentityLeavesTheNameUntouched() {
+        // A READY that carries no identity (an older server, or simply a repeat)
+        // must not wipe the name already shown.
+        let client = SystemClient()
+
+        var identity = Beebium_MachineIdentity()
+        identity.name = "Girton"
+        client.updateIdentity(identity)
+
+        var event = Beebium_ServerStatusEvent()
+        event.status = .serverStatusReady
+        client.handleStatusEvent(event)
+
+        XCTAssertEqual(client.machineName, "Girton")
+    }
 }
 
 /// Mapping a SetMachineName failure to a rename error: ALREADY_EXISTS names the
