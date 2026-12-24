@@ -8,9 +8,14 @@ Its home window makes a machine from a preset, as it stands or configured
 first, opens a saved one, and lists those running on this computer and the
 network. A machine's window shows its screen, plays its sound, sends it the
 keyboard, and follows its server through stops, restarts and lost connections.
-A sidebar holds its storage (the cassette deck, the floppy drives and the
-peripherals' discs), its sound mixer and its speed, and the status bar its
-LEDs. A machine can be saved, renamed and moved while it runs.
+A machine can be saved, renamed and moved while it runs, and the status bar
+shows its LEDs.
+
+A sidebar has eight modes: Storage (the cassette deck, the floppy drives and the
+peripherals' discs), Memory (the ROM and RAM sockets), Peripherals, Video, Sound,
+Keyboard, Processor and Network. Text can be selected on the screen and copied,
+and pasted as typing. The mouse works a machine's pointing device, and gamepads
+its joysticks.
 
 ## Projects
 
@@ -91,15 +96,24 @@ taken from the machine:
 | Alt+Q | Quit |
 | Alt+Enter | Full screen, and back |
 | Alt+B | Show or hide the sidebar |
+| Alt+V | Paste, as typing |
+| Alt+C | Copy the selected text |
+| Ctrl+Alt+C | Copy it as columns |
+| Alt+Shift+C | Copy it as text found anywhere, graphics included |
+| Alt+T | Select screen text with a plain drag, until Escape |
 
 They are the table in `BeebiumCore/Application/WindowShortcuts.cs`, whose
 rules the tests hold.
+
+Dragging over the screen with Alt selects rows of text, with Ctrl+Alt columns,
+and with Alt+Shift text anywhere, graphics included. After Alt+T a plain drag
+selects rows, Alt columns and Shift anywhere.
 
 ## Files
 
 | Where | What |
 |-------|------|
-| `%APPDATA%\Beebium\clients\gui\settings.json` | The mapping in use, the recent addresses, machines, discs and tapes, the server's folder if one was chosen, the mixer's volumes, the sidebar, and the folder each file dialog was last in |
+| `%APPDATA%\Beebium\clients\gui\settings.json` | The mapping in use, the recent addresses, machines, discs and tapes, the server's folder if one was chosen, the mixer's volumes, the video settings for new windows, the sidebar and status bar, how Mode 7 text is copied, when the host's pointer shows, and the folder each file dialog was last in |
 | `%APPDATA%\Beebium\clients\gui\keyboard-mappings\` | Your own mappings (`docs/keyboard-mapping-files.md`), read when the client starts |
 | `%LOCALAPPDATA%\Beebium\clients\gui\logs\` | A log of each of the last ten runs |
 
@@ -141,4 +155,14 @@ with the reason shown:
   saved: "ROM/RAM" is offered as "ROM-RAM" (5.4).
 - A question whose yes loses something is answered Cancel by Return (4.5, 5.1).
 - One renderer, `Beebium/ControlView.cs`, draws the server's parameter forms, and
-  is the one to draw extension views (12.2).
+  the views extensions supply (12.1, 12.2).
+- The mapping is chosen in the Keyboard mode, not from a menu. Its switches for
+  Escape, Break and Caps Lock synchronisation last until the window closes or
+  another mapping is chosen (7.4).
+- Rows are selected with Alt, since Windows keeps Win chords for itself (6.5).
+- A preset is not renamed, as the server has no such command: duplicate it under
+  the new name and delete the first (5.1).
+- Gamepads are those XInput knows, up to four. Which one works which stick is
+  not remembered, and the dead zone is fixed at a fifth of the travel (14).
+- The sidebar does not take the keyboard from the machine, except in a box that
+  is typed in (13.1).
