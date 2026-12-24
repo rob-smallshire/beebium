@@ -20,6 +20,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -121,7 +122,9 @@ TEST_CASE("MOS boot trace - detect infinite loop", "[boot][trace]") {
     [[maybe_unused]] uint64_t loop_start_cycle = 0;
 
     // For loop detection: use ProgramCounterHistogram
-    ProgramCounterHistogram pc_histogram;
+    // On the heap: a count for each of 65536 addresses is half of Windows' 1 MB stack.
+    const auto owned_pc_histogram = std::make_unique<ProgramCounterHistogram>();
+    ProgramCounterHistogram& pc_histogram = *owned_pc_histogram;
     pc_histogram.attach(machine);
     uint64_t loop_threshold = 50000;  // High threshold to get past legitimate boot loops (memory clearing, etc.)
 

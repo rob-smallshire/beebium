@@ -39,7 +39,9 @@ constexpr uint8_t NOP = 0xEA;
 // debugger service over it.
 template <typename Machine>
 struct Rig {
-    Machine machine;
+    // On the heap: a test with two rigs would need a large stack frame.
+    std::unique_ptr<Machine> owned_machine = std::make_unique<Machine>();
+    Machine& machine = *owned_machine;
     HostDebugTarget<Machine> target{machine};
     std::unique_ptr<DebuggerControlServiceImpl> debugger;
 

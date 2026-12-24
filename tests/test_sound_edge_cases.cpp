@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -89,12 +89,16 @@ bool has_channel_activity(const std::vector<AudioSample>& samples, size_t channe
 TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
     using MachineType = TestType;
 
+    // One machine for every section, since the body runs afresh for each. One in each section would
+    // all count towards this function's stack frame where the compiler does not overlap them, as
+    // MSVC does not on ARM64, and a few overflow Windows' 1 MB stack.
+    MachineType machine;
+
     SECTION("Writes blocked when sound write enable not toggled (Speech.dsd pattern)") {
         // Inspired by beebjit's Speech.dsd test
         // Some programs write to Port A without toggling the addressable latch
         // These writes should be ignored by the sound chip
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -131,7 +135,6 @@ TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
         // Very short period values (e.g., 4) used for sampled sound playback
         // Tests that the chip handles rapid frequency toggling correctly
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -173,7 +176,6 @@ TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
         // Change frequency while a tone is already playing
         // Should transition smoothly without glitches
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -217,7 +219,6 @@ TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
         // Update all 4 channels in rapid succession
         // Should handle interleaved writes correctly
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -272,7 +273,6 @@ TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
         // Frequency = 1 produces the highest frequency
         // f_out = 4 MHz / (32 × 1) = 125 kHz
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -298,7 +298,6 @@ TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
         // Frequency = 1023 produces the lowest non-zero frequency
         // f_out = 4 MHz / (32 × 1023) ≈ 122.18 Hz
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -317,7 +316,6 @@ TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
         // When noise rate=3, it's clocked by tone channel 2's output
         // This is used for special effects
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -364,7 +362,6 @@ TEMPLATE_TEST_CASE("SN76489 edge cases", "[sound][edge]", ModelB, ModelBPlus) {
         // Change volume while a tone is playing
         // Should take effect immediately
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);

@@ -26,6 +26,7 @@
 #include <beebium/ModelBWatfordRomRamHardware.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -133,8 +134,11 @@ TEST_CASE("A stock B+ has nothing at slots 12 and 13; the 128K has SRAM there",
         FAIL("no region " << name);
         return RegionFlags::None;
     };
-    ModelBPlusHardware b_plus;
-    ModelBPlus128KHardware b_plus_128k;
+    // On the heap: the two together would need a large stack frame.
+    const auto owned_b_plus = std::make_unique<ModelBPlusHardware>();
+    const auto owned_b_plus_128k = std::make_unique<ModelBPlus128KHardware>();
+    ModelBPlusHardware& b_plus = *owned_b_plus;
+    ModelBPlus128KHardware& b_plus_128k = *owned_b_plus_128k;
     apply_default_links(b_plus);
     apply_default_links(b_plus_128k);
     for (const auto* name : {"bank_12", "bank_13"}) {

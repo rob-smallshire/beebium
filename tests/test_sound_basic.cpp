@@ -142,9 +142,12 @@ float measure_frequency(const std::vector<int16_t>& samples, uint32_t sample_rat
 #ifdef BEEBIUM_ROM_DIR
 
 TEMPLATE_TEST_CASE("BBC BASIC SOUND commands", "[sound][basic]", ModelB, ModelBPlus) {
+    // One machine, booted to BASIC in MODE 7, for every section, since the body runs afresh for each.
+    // One in each section would all count towards this function's stack frame where the compiler does
+    // not overlap them, as MSVC does not on ARM64, and a few overflow Windows' 1 MB stack.
+    Mode7TestContext<TestType> ctx;
+
     SECTION("Simple tone on channel 1") {
-        // Create MODE 7 test context (boots to BASIC automatically)
-        Mode7TestContext<TestType> ctx;
         REQUIRE(ctx.booted);
 
         // Enable audio output
@@ -188,7 +191,6 @@ TEMPLATE_TEST_CASE("BBC BASIC SOUND commands", "[sound][basic]", ModelB, ModelBP
     }
 
     SECTION("All four channels simultaneously") {
-        Mode7TestContext<TestType> ctx;
         REQUIRE(ctx.booted);
 
         ctx.machine.memory().enable_audio_output();
@@ -245,7 +247,6 @@ TEMPLATE_TEST_CASE("BBC BASIC SOUND commands", "[sound][basic]", ModelB, ModelBP
     }
 
     SECTION("Volume levels") {
-        Mode7TestContext<TestType> ctx;
         REQUIRE(ctx.booted);
 
         ctx.machine.memory().enable_audio_output();
@@ -289,7 +290,6 @@ TEMPLATE_TEST_CASE("BBC BASIC SOUND commands", "[sound][basic]", ModelB, ModelBP
     }
 
     SECTION("Pitch accuracy") {
-        Mode7TestContext<TestType> ctx;
         REQUIRE(ctx.booted);
 
         ctx.machine.memory().enable_audio_output();
@@ -337,7 +337,6 @@ TEMPLATE_TEST_CASE("BBC BASIC SOUND commands", "[sound][basic]", ModelB, ModelBP
     }
 
     SECTION("Noise generation") {
-        Mode7TestContext<TestType> ctx;
         REQUIRE(ctx.booted);
 
         ctx.machine.memory().enable_audio_output();

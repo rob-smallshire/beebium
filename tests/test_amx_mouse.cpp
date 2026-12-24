@@ -46,6 +46,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -177,7 +178,9 @@ void load_machine_roms(Master128& machine) {
 // A machine running read_mouse under the AMX ROM, with the mouse attached.
 template<typename MachineType>
 struct RomRig {
-    MachineType machine;
+    // On the heap: a test with two rigs would need a large stack frame.
+    std::unique_ptr<MachineType> owned_machine = std::make_unique<MachineType>();
+    MachineType& machine = *owned_machine;
     AmxMouseExtension mouse;
 
     RomRig() {

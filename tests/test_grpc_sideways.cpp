@@ -30,6 +30,7 @@
 #include "test_temp_paths.hpp"
 
 #include <fstream>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -299,7 +300,9 @@ public:
     beebium::SidewaysService::Stub& sideways() { return *sideways_stub_; }
 
 private:
-    beebium::ModelBPlus machine_;
+    // On the heap: a test with a fixture in each section would need a large stack frame.
+    std::unique_ptr<beebium::ModelBPlus> owned_machine_ = std::make_unique<beebium::ModelBPlus>();
+    beebium::ModelBPlus& machine_ = *owned_machine_;
     std::unique_ptr<beebium::service::Server<beebium::ModelBPlus>> server_;
     std::shared_ptr<grpc::Channel> channel_;
     std::unique_ptr<beebium::SidewaysService::Stub> sideways_stub_;
@@ -1296,8 +1299,12 @@ TEST_CASE("B+ 128K load_sideways_rom routes slots 0/1/14/15 by S13",
         return data;
     };
 
+    // One machine for every section, since the body runs afresh for each. One in each section would
+    // all count towards this function's stack frame where the compiler does not overlap them, as
+    // MSVC does not on ARM64, and a few overflow Windows' 1 MB stack.
+    beebium::ModelBPlus128K machine;
+
     SECTION("S13=South: slots 0/1 are SRAM Y/Z, slots 14/15 are BASIC") {
-        beebium::ModelBPlus128K machine;
         machine.reset();
         machine.state().memory.apply_motherboard_links(Links{});  // South
 
@@ -1328,7 +1335,6 @@ TEST_CASE("B+ 128K load_sideways_rom routes slots 0/1/14/15 by S13",
     }
 
     SECTION("S13=North: slots 0/1 are BASIC, slots 14/15 are SRAM Y/Z") {
-        beebium::ModelBPlus128K machine;
         machine.reset();
         Links links;
         links.s13 = Links::S13Position::North;

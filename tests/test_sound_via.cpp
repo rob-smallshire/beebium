@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -103,8 +103,12 @@ bool has_channel_activity(const std::vector<AudioSample>& samples, size_t channe
 TEMPLATE_TEST_CASE("SN76489 via System VIA integration", "[sound][via]", ModelB, ModelBPlus) {
     using MachineType = TestType;
 
+    // One machine for every section, since the body runs afresh for each. One in each section would
+    // all count towards this function's stack frame where the compiler does not overlap them, as
+    // MSVC does not on ARM64, and a few overflow Windows' 1 MB stack.
+    MachineType machine;
+
     SECTION("Direct tone generation on channel 0") {
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         // Configure VIA ports as outputs
@@ -164,7 +168,6 @@ TEMPLATE_TEST_CASE("SN76489 via System VIA integration", "[sound][via]", ModelB,
     }
 
     SECTION("All four channels active") {
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -234,7 +237,6 @@ TEMPLATE_TEST_CASE("SN76489 via System VIA integration", "[sound][via]", ModelB,
     }
 
     SECTION("Addressable latch gating works") {
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -276,7 +278,6 @@ TEMPLATE_TEST_CASE("SN76489 via System VIA integration", "[sound][via]", ModelB,
     }
 
     SECTION("Volume affects sample amplitude") {
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);
@@ -328,7 +329,6 @@ TEMPLATE_TEST_CASE("SN76489 via System VIA integration", "[sound][via]", ModelB,
         // 3. Enable sound write (latch bit 0 = 0) - falling edge triggers write
         // 4. Disable sound write after >=8µs
 
-        MachineType machine;
         machine.memory().enable_audio_output();
 
         machine.write(VIA_DDRB, 0xFF);

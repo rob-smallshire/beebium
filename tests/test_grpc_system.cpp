@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -154,7 +154,9 @@ private:
     beebium::service::Provenance provenance_;
     beebium::service::MachineIdentity identity_;
     bool wire_pacing_clock_;
-    beebium::ModelB machine_;
+    // On the heap: a test with a fixture in each section would need a large stack frame.
+    std::unique_ptr<beebium::ModelB> owned_machine_ = std::make_unique<beebium::ModelB>();
+    beebium::ModelB& machine_ = *owned_machine_;
     std::unique_ptr<beebium::service::Server<beebium::ModelB>> server_;
     std::unique_ptr<beebium::PacingClock> pacing_clock_;
     std::shared_ptr<grpc::Channel> channel_;

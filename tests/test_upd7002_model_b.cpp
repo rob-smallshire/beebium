@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -70,7 +71,10 @@ void run_adc_clocks(Hardware& hardware, uint32_t clocks) {
 }
 
 template<typename Hardware>
-void check_mirror(Hardware& hardware) {
+void check_mirror() {
+    // On the heap: the policies of all the sections together would overflow a 1 MB stack.
+    const auto owned_hardware = std::make_unique<Hardware>();
+    Hardware& hardware = *owned_hardware;
     hardware.analogue_converter().set_input_level(1, 0x4560);
     // Start a 12-bit conversion on channel 1 through a mirror of offset 0.
     hardware.write(0xFED4, 0x09);
@@ -98,13 +102,13 @@ void check_mirror(Hardware& hardware) {
 
 TEST_CASE("uPD7002 registers repeat every four bytes from FEC0 to FEDF",
           "[upd7002][memory_map]") {
-    SECTION("Model B") { ModelBHardware hardware; check_mirror(hardware); }
-    SECTION("Model B+") { ModelBPlusHardware hardware; check_mirror(hardware); }
-    SECTION("Model B+ 128K") { ModelBPlus128KHardware hardware; check_mirror(hardware); }
-    SECTION("ROM/RAM board") { ModelBRomRamBoardHardware hardware; check_mirror(hardware); }
-    SECTION("ATPL Sidewise") { ModelBAtplSidewiseHardware hardware; check_mirror(hardware); }
-    SECTION("Watford ROM/RAM") { ModelBWatfordRomRamHardware hardware; check_mirror(hardware); }
-    SECTION("Integra-B") { ModelBIntegraBHardware hardware; check_mirror(hardware); }
+    SECTION("Model B") { check_mirror<ModelBHardware>(); }
+    SECTION("Model B+") { check_mirror<ModelBPlusHardware>(); }
+    SECTION("Model B+ 128K") { check_mirror<ModelBPlus128KHardware>(); }
+    SECTION("ROM/RAM board") { check_mirror<ModelBRomRamBoardHardware>(); }
+    SECTION("ATPL Sidewise") { check_mirror<ModelBAtplSidewiseHardware>(); }
+    SECTION("Watford ROM/RAM") { check_mirror<ModelBWatfordRomRamHardware>(); }
+    SECTION("Integra-B") { check_mirror<ModelBIntegraBHardware>(); }
 }
 
 TEST_CASE("uPD7002 peek through the machine leaves EOC and CB1 as they were",
