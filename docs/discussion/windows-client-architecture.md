@@ -382,5 +382,33 @@ Alt+Shift+O and Alt+O opens a saved machine; New, Open and Connect live only
 in the home window. Not registered with Windows yet: the `beebium://` link
 and the machine document's file type (milestone 4).
 
+Milestone 3b landed on 2026-12-24 (f4042911 to d4604c4b, eight commits; 479
+tests on the VM, 476 on the Mac with the three Windows-only cases skipped;
+both RIDs build with no warnings): the rest of the shell. All eight sidebar
+modes, each following its streams only while shown (13.1): Memory with the
+sockets' write-protect and hide switches, Peripherals as the server's tree
+with each extension's panel, Network with the station in force and pending,
+Keyboard with the mappings, their labelled keys and the clickable rows of
+#288, Video with pixel shape, margin and boxing colour per window and for new
+windows. Paste is Alt+V, ending when the server reports the text typed. Screen
+text selection is an Alt-drag (rows), Alt+Shift (anywhere), Ctrl+Alt
+(columns, which AltGr also satisfies, Ctrl+Alt being AltGr on Windows), with
+Copy, Copy Text from Graphics and Copy as Columns on the same chords with C and
+Select Screen Text on Alt+T; Mode 7 Copies As is one setting for every window.
+Pointing devices follow specification 15 under the AMX ROM, with View > Host
+Pointer's three states as one setting. Gamepads are read through XInput, up
+to four, assigned per group of controls from a menu in Peripherals, not
+remembered across runs, dead zone fixed at 0.2. Presets gain Duplicate and
+Show in Explorer; there is no rename, the server having no such command, and
+no Debug display style. The mapping is chosen in the Keyboard mode, not from
+a menu. Two WinUI facts the round established: a ComboBox in a sidebar that
+may not take focus cannot take a choice either, so pickers there are menus;
+and a closing menu or list hands the keyboard to the menu bar unless the
+display takes focus back explicitly. Alt+Shift is also Windows' input-language
+hotkey on a machine with more than one layout; whether the chord with C
+reaches us there is untried. Untried by hand: Copy (the VM shares the Mac's
+clipboard, so the developer stopped using it), a real gamepad, the
+real-time banner, a station collision, the Unattached section.
+
 Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2); file associations for an unpackaged app (4);
 x86-64 and Windows 10 verification cadence on the build machine (1 onward).

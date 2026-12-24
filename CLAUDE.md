@@ -352,6 +352,6 @@ Complete transcripts of BBC Micro documentation:
 
 ### Future Work
 
-- Windows frontend: milestone 1 (a machine window that runs) landed December 2026; sound and storage, the rest of the shell, and release follow (#384, `docs/discussion/windows-client-architecture.md`)
+- Windows frontend: milestones 1 to 3 (a machine window that runs, sound and storage, the whole shell) landed December 2026; release follows: packaging, the workflow, registering `beebium://` and the machine document with Windows (#384, `docs/discussion/windows-client-architecture.md`)
 - Linux client: Flatpak packaging
 - CRT shader pipeline
