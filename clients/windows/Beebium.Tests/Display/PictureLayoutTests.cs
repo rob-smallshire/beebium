@@ -36,14 +36,17 @@ public sealed class PictureLayoutTests
         Assert.Equal((900 - fit.Height) / 2, fit.Y, 0.51);
     }
 
-    [Theory]
-    [InlineData(512, 512)]
-    [InlineData(560, 512)]     // one pixel a line nearly fills it
-    [InlineData(1100, 1024)]
-    [InlineData(700, 700)]     // no whole multiple is near: fill the window
-    [InlineData(300, 300)]     // smaller than the picture
-    public void Lines_are_whole_pixels_where_the_window_allows(double window, double height) =>
-        Assert.Equal(height, PictureLayout.Fit(Bitmap(), 3000, window).Height, 3);
+    [Fact]
+    public void The_picture_and_its_margin_reach_the_windows_edges_at_every_size()
+    {
+        for (var side = 300; side < 1800; side++)
+        {
+            var wide = PictureLayout.Fit(Bitmap(), 3000, side);
+            Assert.Equal((0, side), (wide.Y, wide.Height));
+            var tall = PictureLayout.Fit(Bitmap(), side, 3000);
+            Assert.Equal((0, side), (tall.X, tall.Width));
+        }
+    }
 
     [Fact]
     public void Changing_mode_keeps_the_pictures_size()
@@ -90,19 +93,30 @@ public sealed class PictureLayoutTests
     public void Nothing_fits_in_no_window() => Assert.Equal(default, PictureLayout.Fit(Bitmap(), 0, 100));
 
     [Fact]
-    public void A_margin_is_the_same_share_of_each_edge_and_the_lines_stay_whole()
+    public void A_margin_is_the_same_share_of_each_edge()
     {
-        var picture = PictureLayout.Fit(Bitmap(), 3000, 512 / 0.96, margin: 0.02);
-        Assert.Equal(512, picture.Height, 3);
-        var area = PictureLayout.WithMargin(picture, 0.02);
-        Assert.Equal(512 / 0.96, area.Height, 3);
-        Assert.Equal(area.Width * 0.02, picture.X - area.X, 3);
-        Assert.Equal(area.Width / area.Height, picture.Width / picture.Height, 6);
+        var (area, picture) = (PictureLayout.Fit(Bitmap(), 3000, 1000), PictureLayout.Fit(Bitmap(), 3000, 1000, margin: 0.02));
+        Assert.Equal((20, 960), (picture.Y, picture.Height));
+        Assert.Equal(area.Width * 0.02, picture.X - area.X, 1.0);
+        Assert.Equal(area.Width * 0.96, picture.Width, 1.0);
+    }
+
+    [Fact]
+    public void Bands_meet_on_whole_pixels()
+    {
+        var frame = Bitmap();
+        frame.Regions.Add(new DisplayRegion { StartLine = 0, EndLine = 101, PixelWidth = 320 });
+        frame.Regions.Add(new DisplayRegion { StartLine = 101, EndLine = 256, PixelWidth = 640 });
+        var picture = PictureLayout.Fit(frame, 3000, 701);
+        var bands = PictureLayout.Bands(frame, picture);
+        Assert.Equal(Math.Round(bands[1].Target.Y), bands[1].Target.Y);
+        Assert.Equal(bands[1].Target.Y, bands[0].Target.Y + bands[0].Target.Height);
+        Assert.Equal(picture.Y + picture.Height, bands[1].Target.Y + bands[1].Target.Height);
     }
 
     [Fact]
     public void Square_pixels_are_about_4_per_cent_wider() =>
-        Assert.Equal(1 / 0.96, PictureLayout.Fit(Bitmap(), 3000, 512, pixelAspect: 1).Width / PictureLayout.Fit(Bitmap(), 3000, 512).Width, 6);
+        Assert.Equal(1 / 0.96, PictureLayout.Fit(Bitmap(), 3000, 512, pixelAspect: 1).Width / PictureLayout.Fit(Bitmap(), 3000, 512).Width, 0.005);
 
     [Theory]
     [InlineData("#102030", 0x10, 0x20, 0x30)]

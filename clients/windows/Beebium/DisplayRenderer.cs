@@ -172,7 +172,7 @@ internal sealed class DisplayRenderer : IDisposable
                     {
                         drawing.Units = CanvasUnits.Pixels;
                         var place = PictureLayout.Fit(shown, size.PixelWidth, size.PixelHeight, video.PixelAspect(), video.Margin());
-                        drawing.FillRectangle(RectOf(PictureLayout.WithMargin(place, video.Margin())), ColourOf(video.EdgeMargin()));
+                        drawing.FillRectangle(RectOf(PictureLayout.Fit(shown, size.PixelWidth, size.PixelHeight, video.PixelAspect())), ColourOf(video.EdgeMargin()));
                         foreach (var band in PictureLayout.Bands(shown, place))
                         {
                             drawing.DrawImage(picture, RectOf(band.Target), RectOf(band.Source), 1, CanvasImageInterpolation.NearestNeighbor);

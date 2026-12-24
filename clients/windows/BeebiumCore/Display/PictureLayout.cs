@@ -31,12 +31,6 @@ public static class PictureLayout
     public const int MaxBands = 8;
 
     /// <summary>
-    /// How much of the fitted height a whole multiple of the lines must fill
-    /// to be preferred to filling the window.
-    /// </summary>
-    private const double WholeMultipleFillsAtLeast = 0.9;
-
-    /// <summary>
     /// The picture's lines as the screen has them: a progressive frame is
     /// line-doubled, so that changing mode keeps the picture's size.
     /// </summary>
@@ -47,33 +41,22 @@ public static class PictureLayout
         DisplayWidth(frame) * pixelAspect / ScreenLines(frame);
 
     /// <summary>
-    /// The picture boxed in a drawable of this many device pixels, never
-    /// stretched. Each line is a whole number of pixels high when that
-    /// nearly fills the window, so all lines are alike; else it fits.
+    /// The picture as large as a drawable of this many device pixels allows,
+    /// never stretched and never held to a multiple of its lines, so that it
+    /// follows the window smoothly (6.3). Its edges are on whole pixels.
     /// </summary>
-    /// <param name="margin">The share of the boxed area kept clear at each edge.</param>
+    /// <param name="margin">The share of that area kept clear at each edge; without it, the area.</param>
     public static PixelRect Fit(Frame frame, double drawableWidth, double drawableHeight, double pixelAspect = AuthenticPixelAspect, double margin = 0)
     {
         if (frame.Width == 0 || frame.Height == 0 || drawableWidth <= 0 || drawableHeight <= 0)
         {
             return default;
         }
-        var (aspect, lines) = (Aspect(frame, pixelAspect), ScreenLines(frame));
+        var aspect = Aspect(frame, pixelAspect);
         var height = Math.Min(drawableHeight, drawableWidth / aspect) * (1 - (2 * margin));
-        var whole = Math.Floor(height / lines) * lines;
-        if (whole >= height * WholeMultipleFillsAtLeast)
-        {
-            height = whole;
-        }
         var width = height * aspect;
-        return new PixelRect(Math.Round((drawableWidth - width) / 2), Math.Round((drawableHeight - height) / 2), width, height);
-    }
-
-    /// <summary>The picture with its margin around it.</summary>
-    public static PixelRect WithMargin(PixelRect picture, double margin)
-    {
-        var (x, y) = (picture.Width * margin / (1 - (2 * margin)), picture.Height * margin / (1 - (2 * margin)));
-        return new(picture.X - x, picture.Y - y, picture.Width + (2 * x), picture.Height + (2 * y));
+        double left = Math.Round((drawableWidth - width) / 2), top = Math.Round((drawableHeight - height) / 2);
+        return new PixelRect(left, top, Math.Round((drawableWidth + width) / 2) - left, Math.Round((drawableHeight + height) / 2) - top);
     }
 
     /// <summary>The frame's bands over the fitted picture, each filling its width.</summary>
@@ -86,9 +69,10 @@ public static class PictureLayout
         return frame.Regions.Take(MaxBands).Where(r => r.EndLine > r.StartLine && r.EndLine <= frame.Height).Select(region =>
         {
             double first = region.StartLine, lines = region.EndLine - region.StartLine;
+            double Edge(double line) => Math.Round(picture.Y + (picture.Height * line / frame.Height));
             return new PictureBand(
                 new PixelRect(0, first, Math.Min(region.PixelWidth, frame.Width), lines),
-                new PixelRect(picture.X, picture.Y + (picture.Height * first / frame.Height), picture.Width, picture.Height * lines / frame.Height));
+                new PixelRect(picture.X, Edge(first), picture.Width, Edge(region.EndLine) - Edge(first)));
         }).ToList();
     }
 
