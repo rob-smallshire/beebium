@@ -26,10 +26,11 @@ public static class CloseDecision
 {
     /// <param name="isOurs">Whether this client started the server.</param>
     /// <param name="clientCount">Everyone connected to it, this window included.</param>
-    public static CloseAction OnClose(bool isOurs, int clientCount) =>
-        !isOurs ? CloseAction.Disconnect : clientCount > 1 ? CloseAction.Ask : CloseAction.ShutDown;
+    /// <param name="isUnlinked">Whether the user has asked for the machine to outlive the window.</param>
+    public static CloseAction OnClose(bool isOurs, int clientCount, bool isUnlinked = false) =>
+        !isOurs || isUnlinked ? CloseAction.Disconnect : clientCount > 1 ? CloseAction.Ask : CloseAction.ShutDown;
 
     /// <summary>When the client quits, a server that others use runs on.</summary>
-    public static CloseAction OnQuit(bool isOurs, int clientCount) =>
-        OnClose(isOurs, clientCount) is CloseAction.ShutDown ? CloseAction.ShutDown : CloseAction.Disconnect;
+    public static CloseAction OnQuit(bool isOurs, int clientCount, bool isUnlinked = false) =>
+        OnClose(isOurs, clientCount, isUnlinked) is CloseAction.ShutDown ? CloseAction.ShutDown : CloseAction.Disconnect;
 }

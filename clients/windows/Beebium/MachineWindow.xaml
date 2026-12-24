@@ -24,19 +24,19 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <MenuBar x:Name="Menus" Grid.ColumnSpan="2" GettingFocus="OnMenusGettingFocus" />
 
-        <ContentControl x:Name="Display" Grid.Row="1" IsTabStop="True" UseSystemFocusVisuals="False"
+        <ContentControl x:Name="Display" Grid.Row="1" Grid.Column="1" IsTabStop="True" UseSystemFocusVisuals="False"
                         AutomationProperties.Name="BBC Micro screen"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
             <!-- A swap-chain panel takes no pointer input itself; the background makes the area clickable. -->
             <local:DisplaySurface x:Name="Surface" Background="Black" PointerPressed="OnPointerPressed" />
         </ContentControl>
 
-        <Grid x:Name="Overlay" Grid.Row="1" Background="#6E000000" Visibility="Collapsed">
+        <Grid x:Name="Overlay" Grid.Row="1" Grid.Column="1" Background="#6E000000" Visibility="Collapsed">
             <Border HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" Padding="24" MaxWidth="560" CornerRadius="8"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                 <StackPanel Spacing="12">
@@ -55,8 +55,8 @@
         </Grid>
 
         <!-- A click in it leaves the keyboard the machine's. -->
-        <Border x:Name="Sidebar" Grid.Row="1" Grid.Column="1" Width="{x:Bind SidebarWidth}" AllowFocusOnInteraction="False"
-                Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0"
+        <Border x:Name="Sidebar" Grid.Row="1" Width="{x:Bind SidebarWidth}" AllowFocusOnInteraction="False"
+                Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0"
                 PointerPressed="OnSidebarPressed">
             <Grid>
                 <Grid.RowDefinitions>
@@ -75,20 +75,40 @@
             </Grid>
         </Border>
 
+        <!-- In the other clients' order: the LEDs at the left, and at the right what is going on and then the machine. -->
         <Grid x:Name="StatusBar" Grid.Row="2" Grid.ColumnSpan="2" Padding="12,4" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="MachineText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-            <StackPanel x:Name="Leds" Grid.Column="1" Orientation="Horizontal" Spacing="12" />
-            <TextBlock x:Name="KeysText" Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" />
-            <HyperlinkButton x:Name="CancelPaste" Grid.Column="3" Content="Cancel (Esc)" Padding="0" FontSize="12" Visibility="Collapsed"
-                             AllowFocusOnInteraction="False" Click="OnCancelPaste" />
-            <TextBlock x:Name="ConnectionText" Grid.Column="4" Style="{StaticResource CaptionTextBlockStyle}" />
+            <StackPanel x:Name="Leds" Orientation="Horizontal" Spacing="12" />
+            <TextBlock x:Name="KeysText" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource CaptionTextBlockStyle}"
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
+                <HyperlinkButton x:Name="CancelPaste" Content="Cancel (Esc)" Padding="0" FontSize="12" Visibility="Collapsed"
+                                 AllowFocusOnInteraction="False" Click="OnCancelPaste" />
+                <TextBlock x:Name="ConnectionText" Style="{StaticResource CaptionTextBlockStyle}" />
+                <Button x:Name="Link" Padding="4,0" MinWidth="0" MinHeight="0" Background="Transparent" BorderThickness="0" Visibility="Collapsed"
+                        AllowFocusOnInteraction="False" Click="OnLink">
+                    <!-- Two links of a chain at a slant, joined or pulled apart: the icon font has no broken link. -->
+                    <Canvas Width="16" Height="16">
+                        <Canvas.RenderTransform>
+                            <RotateTransform Angle="-45" CenterX="8" CenterY="8" />
+                        </Canvas.RenderTransform>
+                        <Rectangle x:Name="LeftLink" Canvas.Top="5.2" Width="8" Height="5.6" RadiusX="2.8" RadiusY="2.8" StrokeThickness="1.5"
+                                   Stroke="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <Rectangle x:Name="RightLink" Canvas.Top="5.2" Width="8" Height="5.6" RadiusX="2.8" RadiusY="2.8" StrokeThickness="1.5"
+                                   Stroke="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Canvas>
+                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="4" ToolTipService.ToolTip="The keyboard mapping in use">
+                    <FontIcon Glyph="&#xE765;" FontSize="12" />
+                    <TextBlock x:Name="MappingText" Style="{StaticResource CaptionTextBlockStyle}" />
+                </StackPanel>
+                <TextBlock x:Name="MachineText" MaxWidth="320" Style="{StaticResource CaptionTextBlockStyle}"
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>

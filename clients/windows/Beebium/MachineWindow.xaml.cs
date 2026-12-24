@@ -76,7 +76,7 @@ public sealed partial class MachineWindow : Window
     };
 
     private readonly MenuFlyoutItem _save, _saveAs, _rename, _move;
-    private bool _isClosing, _mayClose;
+    private bool _isClosing, _mayClose, _isUnlinked;
 
     /// <param name="launched">The server, when this client started it for this window.</param>
     public MachineWindow(Endpoint endpoint, LaunchedServer? launched)
@@ -204,6 +204,7 @@ public sealed partial class MachineWindow : Window
     {
         _keyboard.SetMapping(mapping);
         _keys.Update();
+        ShowState();
     }
 
     /// <summary>The largest whole multiple of a full picture that sits well on the screen.</summary>
@@ -456,11 +457,27 @@ public sealed partial class MachineWindow : Window
         SidebarBanner.ShowIf(!isAvailable);
         ModeContent.IsEnabled = isAvailable;
         ModeContent.Opacity = isAvailable ? 1 : 0.4;
+        MappingText.Text = _keyboard.Mapping.Name;
+        Link.ShowIf(Session.IsConnected && Machine.IsOurs);
+        var apart = _isUnlinked ? 4.2 : 2.2;
+        Canvas.SetLeft(LeftLink, 4 - apart);
+        Canvas.SetLeft(RightLink, 4 + apart);
+        AutomationProperties.SetName(Link, _isUnlinked ? "Unlinked" : "Linked");
+        ToolTipService.SetToolTip(Link, _isUnlinked
+            ? "Unlinked: the machine will keep running when this window closes. Click to re-link."
+            : "Linked: closing this window will shut down the machine. Click to unlink.");
         _paste.IsEnabled = isAvailable && !_typing.IsPasting;
         _copy.IsEnabled = _copyColumns.IsEnabled = _copyGraphics.IsEnabled = _selectText.IsEnabled = isAvailable;
         _selectText.IsChecked = _input.IsTextMode;
         CancelPaste.ShowIf(_typing.IsPasting);
         KeysText.Text = _typing.IsPasting ? "Pasting" : _input.IsTextMode ? "Selecting screen text (Esc to end)" : _isDisplayFocused && _keyboard.IsAttached ? "Keys go to the BBC Micro" : "Keys go to this window";
+    }
+
+    /// <summary>Whether the machine is to outlive the window. Nothing comes of it until the window closes.</summary>
+    private void OnLink(object sender, RoutedEventArgs e)
+    {
+        _isUnlinked = !_isUnlinked;
+        ShowState();
     }
 
     private void OnRetry(object sender, RoutedEventArgs e)
@@ -540,7 +557,7 @@ public sealed partial class MachineWindow : Window
             if (isRunning)
             {
                 var clients = Machine.IsOurs ? await Machine.CountClients() : 1;
-                action = isQuitting ? CloseDecision.OnQuit(Machine.IsOurs, clients) : CloseDecision.OnClose(Machine.IsOurs, clients);
+                action = isQuitting ? CloseDecision.OnQuit(Machine.IsOurs, clients, _isUnlinked) : CloseDecision.OnClose(Machine.IsOurs, clients, _isUnlinked);
             }
             if (action == CloseAction.Ask)
             {

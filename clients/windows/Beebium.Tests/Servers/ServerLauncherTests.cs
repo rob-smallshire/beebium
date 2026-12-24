@@ -108,4 +108,14 @@ public class ServerLauncherTests
         Assert.Equal(onClose, CloseDecision.OnClose(isOurs, clients));
         Assert.Equal(onQuit, CloseDecision.OnQuit(isOurs, clients));
     }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public void An_unlinked_machine_runs_on_and_nothing_is_asked(bool isOurs, int clients)
+    {
+        Assert.Equal(CloseAction.Disconnect, CloseDecision.OnClose(isOurs, clients, isUnlinked: true));
+        Assert.Equal(CloseAction.Disconnect, CloseDecision.OnQuit(isOurs, clients, isUnlinked: true));
+    }
 }

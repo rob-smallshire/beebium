@@ -9,7 +9,9 @@ first, opens a saved one, and lists those running on this computer and the
 network. A machine's window shows its screen, plays its sound, sends it the
 keyboard, and follows its server through stops, restarts and lost connections.
 A machine can be saved, renamed and moved while it runs, and the status bar
-shows its LEDs.
+shows its LEDs. The link in the status bar of a machine the client started says
+whether closing the window shuts the machine down; click it to leave the machine
+running instead.
 
 A sidebar has eight modes: Storage (the cassette deck, the floppy drives and the
 peripherals' discs), Memory (the ROM and RAM sockets), Peripherals, Video, Sound,
