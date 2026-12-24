@@ -17,6 +17,10 @@ using Grpc.Net.Client;
 
 namespace Beebium.Client.Connection;
 
+/// <summary>A connection, for the parts of a window that have calls and streams of their own.</summary>
+/// <param name="Ended">Cancelled when the connection is given up.</param>
+public sealed record SessionLink(GrpcChannel Channel, CancellationToken Ended);
+
 /// <summary>
 /// One window's connection to one server: the channel, the handshake and the
 /// streams. Used from the UI thread, whose synchronisation context brings
@@ -47,6 +51,9 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
     public event Action<bool>? GuestReadyReported;
 
     public FrameMailbox Frames { get; } = new();
+
+    /// <summary>The connection while there is one: set before <see cref="Connected"/> is raised.</summary>
+    public SessionLink? Link { get; private set; }
 
     public Endpoint? Endpoint { get; private set; }
     public bool IsConnected { get; private set; }
@@ -100,6 +107,7 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
     {
         IsConnected = false;
         IsServerLocal = false;
+        Link = null;
         KeyTable = BbcKeyTable.Empty;
         _connection?.Cancel();
         var (channel, keys) = (_channel, _keys);
@@ -138,6 +146,7 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
         KeyTable = BbcKeyTable.FromProto(catalogue);
         IsServerLocal = HostIdentity.IsSameHost(info.HostFingerprint, hostFingerprint);
         IsConnected = true;
+        Link = new SessionLink(channel, cancel);
         _keys = new KeySender(keyboard, log);
         log(IsServerLocal ? "the server is on this host" : "the server is on another host");
         Connected?.Invoke();

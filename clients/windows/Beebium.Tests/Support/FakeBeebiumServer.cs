@@ -32,7 +32,7 @@ namespace Beebium.Tests.Support;
 /// window uses, over real gRPC on a loopback port, with status and frame
 /// streams the test writes message by message.
 /// </summary>
-internal sealed class FakeBeebiumServer : IAsyncDisposable
+internal sealed partial class FakeBeebiumServer : IAsyncDisposable
 {
     private readonly WebApplication _app;
 
@@ -69,6 +69,7 @@ internal sealed class FakeBeebiumServer : IAsyncDisposable
         _app.MapGrpcService<FakeSystem>();
         _app.MapGrpcService<FakeVideo>();
         _app.MapGrpcService<FakeKeyboard>();
+        MapMedia(_app);
         _app.Start();
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         Endpoint = new Endpoint("127.0.0.1", new Uri(address).Port);
