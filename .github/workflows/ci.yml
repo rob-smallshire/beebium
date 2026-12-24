@@ -721,10 +721,14 @@ jobs:
             runner: windows-2022
             name: Build and Test Server (Windows)
             artifact: beebium-server-windows
+            generator: Visual Studio 17 2022
           - arch: arm64
             runner: windows-11-arm
             name: Build and Test Server (Windows ARM64)
             artifact: beebium-server-windows-arm64
+            # None named: CMake takes the newest Visual Studio, as vcpkg does.
+            # GitHub moves this runner's label from one version to the next.
+            generator: ""
     defaults:
       run:
         shell: pwsh
@@ -768,6 +772,8 @@ jobs:
       - name: Configure vcpkg NuGet binary cache
         run: |
           nuget sources add -Name "GitHub" -Source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" -Username "${{ github.actor }}" -Password "${{ secrets.GITHUB_TOKEN }}" -StorePasswordInClearText
+          # A push needs the key as well as the password.
+          nuget setapikey "${{ secrets.GITHUB_TOKEN }}" -Source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           echo "VCPKG_BINARY_SOURCES=clear;nuget,GitHub,readwrite" >> $env:GITHUB_ENV
 
       - name: Setup vcpkg and install dependencies
@@ -782,9 +788,10 @@ jobs:
       # tree and retry rather than failing the whole run on a transient blip.
       - name: Configure CMake
         run: |
+          $generator = if ('${{ matrix.generator }}') { @('-G', '${{ matrix.generator }}') } else { @() }
           foreach ($attempt in 1..3) {
             cmake -B build `
-              -G "Visual Studio 17 2022" `
+              @generator `
               -A ${{ matrix.arch }} `
               -DCMAKE_TOOLCHAIN_FILE="${env:VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" `
               -DVCPKG_INSTALLED_DIR="${env:VCPKG_INSTALLED_DIR}" `

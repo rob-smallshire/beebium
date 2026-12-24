@@ -428,11 +428,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/vcpkg-downloads
-          key: vcpkg-downloads-windows-77df67c
+          key: vcpkg-downloads-windows-x64-77df67c
 
       - name: Configure vcpkg NuGet binary cache
         run: |
           nuget sources add -Name "GitHub" -Source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" -Username "${{ github.actor }}" -Password "${{ secrets.GITHUB_TOKEN }}" -StorePasswordInClearText
+          # A push needs the key as well as the password.
+          nuget setapikey "${{ secrets.GITHUB_TOKEN }}" -Source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           echo "VCPKG_BINARY_SOURCES=clear;nuget,GitHub,readwrite" >> $env:GITHUB_ENV
 
       - name: Setup vcpkg and install dependencies

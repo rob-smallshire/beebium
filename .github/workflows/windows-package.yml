@@ -41,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The ARM64 runner has Visual Studio 2022 too.
-        include: ${{ fromJSON(inputs.arm64 && '[{"arch":"x64","runner":"windows-2022"},{"arch":"arm64","runner":"windows-11-arm"}]' || '[{"arch":"x64","runner":"windows-2022"}]') }}
+        # ARM64 names no generator: see server-windows in ci.yml.
+        include: ${{ fromJSON(inputs.arm64 && '[{"arch":"x64","runner":"windows-2022","generator":"Visual Studio 17 2022"},{"arch":"arm64","runner":"windows-11-arm","generator":""}]' || '[{"arch":"x64","runner":"windows-2022","generator":"Visual Studio 17 2022"}]') }}
     defaults:
       run:
         shell: pwsh
@@ -71,6 +71,8 @@ jobs:
       - name: Configure vcpkg NuGet binary cache
         run: |
           nuget sources add -Name "GitHub" -Source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" -Username "${{ github.actor }}" -Password "${{ secrets.GITHUB_TOKEN }}" -StorePasswordInClearText
+          # A push needs the key as well as the password.
+          nuget setapikey "${{ secrets.GITHUB_TOKEN }}" -Source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           echo "VCPKG_BINARY_SOURCES=clear;nuget,GitHub,readwrite" >> $env:GITHUB_ENV
 
       - name: Setup vcpkg and install static deps
@@ -90,9 +92,10 @@ jobs:
       # which intermittently 504s; clean and retry rather than fail the run.
       - name: Configure CMake (static-md, tests off)
         run: |
+          $generator = if ('${{ matrix.generator }}') { @('-G', '${{ matrix.generator }}') } else { @() }
           foreach ($attempt in 1..3) {
             cmake -B build-win-static `
-              -G "Visual Studio 17 2022" -A ${{ matrix.arch }} `
+              @generator -A ${{ matrix.arch }} `
               -DCMAKE_TOOLCHAIN_FILE="${env:VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" `
               -DVCPKG_INSTALLED_DIR="${env:VCPKG_INSTALLED_DIR}" `
               -DVCPKG_TARGET_TRIPLET=${{ matrix.arch }}-windows-static-md `
@@ -159,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.arm64 && '[{"arch":"x64","runner":"windows-2022"},{"arch":"arm64","runner":"windows-11-arm"}]' || '[{"arch":"x64","runner":"windows-2022"}]') }}
+        include: ${{ fromJSON(inputs.arm64 && '[{"arch":"x64","runner":"windows-2022","generator":"Visual Studio 17 2022"},{"arch":"arm64","runner":"windows-11-arm","generator":""}]' || '[{"arch":"x64","runner":"windows-2022","generator":"Visual Studio 17 2022"}]') }}
     defaults:
       run:
         shell: pwsh

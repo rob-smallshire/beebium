@@ -579,10 +579,13 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
   the run. `windows-package.yml` makes its ZIP when dispatched, but `release.yml`
   does not ask for it yet. To put it in a release: pass `arm64: true` there, add
   the ZIP to the list of expected assets, and add an `arm64` entry to the Scoop
-  manifest and `sync-bucket.sh`. Both runners have Visual Studio 2022; a
-  developer's computer with Visual Studio 2026 needs CMake 4.2 or later and the
-  generator "Visual Studio 18 2026", and a build that passes there does not prove
-  the older toolset.
+  manifest and `sync-bucket.sh`. The x64 jobs
+  pin `windows-2022` and Visual Studio 2022. GitHub moves `windows-11-arm` from
+  one Visual Studio to the next (2026 in December 2026, 2027 to follow), so the
+  ARM64 jobs name no generator and CMake takes the newest it knows. A new version
+  also needs a pinned vcpkg commit that knows it, and changes the compiler, so
+  every library is built again once. ARM64 code is therefore compiled by a newer
+  toolset than x64: a build that passes on one does not prove the other.
 - `packaging/scoop/beebium-server.json` — the canonical Scoop manifest. Its
   `bin` shims `bin\beebium-server.exe` once plainly and once per model as
   `[bin\beebium-server.exe, beebium-<model>, <model>]`, so Scoop's own shim
