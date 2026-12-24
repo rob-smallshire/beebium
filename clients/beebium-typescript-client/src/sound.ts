@@ -43,14 +43,15 @@ export interface SoundGeneratorState {
 // -- MOS channel mapping ------------------------------------------------------
 
 /**
- * MOS SOUND command channel mapping to SN76489 internal channels.
+ * MOS SOUND command channel mapping to SN76489 internal channels. The MOS
+ * numbers the tones in the opposite order to the chip.
  * MOS channel 0 = Noise (SN76489 index 3)
- * MOS channel 1 = Tone0 (SN76489 index 0)
+ * MOS channel 1 = Tone2 (SN76489 index 2)
  * MOS channel 2 = Tone1 (SN76489 index 1)
- * MOS channel 3 = Tone2 (SN76489 index 2)
+ * MOS channel 3 = Tone0 (SN76489 index 0)
  */
-export const MOS_TO_SN76489: Record<number, number> = { 0: 3, 1: 0, 2: 1, 3: 2 };
-export const SN76489_TO_MOS: Record<number, number> = { 0: 1, 1: 2, 2: 3, 3: 0 };
+export const MOS_TO_SN76489: Record<number, number> = { 0: 3, 1: 2, 2: 1, 3: 0 };
+export const SN76489_TO_MOS: Record<number, number> = { 0: 3, 1: 2, 2: 1, 3: 0 };
 
 // -- Convenience accessors ----------------------------------------------------
 

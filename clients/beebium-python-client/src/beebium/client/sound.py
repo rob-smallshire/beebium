@@ -19,12 +19,13 @@ from dataclasses import dataclass
 from beebium.client._proto import debugger_pb2, debugger_pb2_grpc
 from beebium.client._repr import facade_repr
 
-# MOS SOUND command channel mapping to SN76489 internal channels
+# MOS SOUND command channel mapping to SN76489 internal channels. The MOS numbers
+# the tones in the opposite order to the chip.
 # MOS channel 0 = Noise (SN76489 index 3)
-# MOS channel 1 = Tone0 (SN76489 index 0)
+# MOS channel 1 = Tone2 (SN76489 index 2)
 # MOS channel 2 = Tone1 (SN76489 index 1)
-# MOS channel 3 = Tone2 (SN76489 index 2)
-MOS_TO_SN76489 = {0: 3, 1: 0, 2: 1, 3: 2}
+# MOS channel 3 = Tone0 (SN76489 index 0)
+MOS_TO_SN76489 = {0: 3, 1: 2, 2: 1, 3: 0}
 SN76489_TO_MOS = {v: k for k, v in MOS_TO_SN76489.items()}
 
 
@@ -106,9 +107,9 @@ class SoundGeneratorState:
 
         MOS mapping:
             0 = Noise
-            1 = Tone0
+            1 = Tone2
             2 = Tone1
-            3 = Tone2
+            3 = Tone0
         """
         if not 0 <= mos_num <= 3:
             raise KeyError(f"MOS channel number must be 0-3, got {mos_num}")

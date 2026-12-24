@@ -18,6 +18,9 @@ The integration tests launch a real server and read the format and a chunk.
 
 from __future__ import annotations
 
+import struct
+import time
+
 import pytest
 
 from beebium.client._proto import audio_pb2
@@ -43,14 +46,14 @@ def test_audio_format_from_proto_maps_sources_and_encoding():
         source_index=0,
         source_name="SN76489",
         encoding=audio_pb2.ENCODING_2X16BIT_SIGNED,
-        channel_names=["1", "2"],
+        channel_names=["3", "2"],
         group_id=1,
     )
     proto.sources.add(
         source_index=1,
         source_name="SN76489",
         encoding=audio_pb2.ENCODING_2X16BIT_SIGNED,
-        channel_names=["3", "0"],
+        channel_names=["1", "0"],
         group_id=1,
     )
     fmt = _audio_format_from_proto(proto)
@@ -63,8 +66,8 @@ def test_audio_format_from_proto_maps_sources_and_encoding():
     assert isinstance(source, AudioSource)
     assert source.source_name == "SN76489"
     assert source.encoding is SourceEncoding.ENCODING_2X16BIT_SIGNED
-    assert source.channel_names == ("1", "2")
-    assert fmt.sources[1].channel_names == ("3", "0")
+    assert source.channel_names == ("3", "2")
+    assert fmt.sources[1].channel_names == ("1", "0")
     assert source.bipolar is False
 
 
@@ -115,8 +118,6 @@ def test_subscribe_yields_a_chunk(bbc):
 
 def test_chunk_unpacks_according_to_format(bbc):
     """Unpack a chunk using GetAudioFormat, exercising the wire contract."""
-    import struct
-
     fmt = bbc.audio.format
     # The SN76489 is delivered as two 2x16 signed fields.
     sn_sources = [s for s in fmt.sources if s.source_name == "SN76489"]
@@ -137,3 +138,45 @@ def test_chunk_unpacks_according_to_format(bbc):
             # Values are signed 16-bit; silence is 0.
             assert -32768 <= left <= 32767
             assert -32768 <= right <= 32767
+
+
+@pytest.mark.parametrize("mos_channel", [0, 1, 2, 3])
+def test_sound_n_is_heard_on_the_channel_named_n(bbc, mos_channel):
+    """The channel names, and Sound's MOS numbers, are those of the SOUND statement."""
+    def sounding() -> list[int]:
+        state = bbc.sound.state()
+        return [n for n in range(4) if not state.mos_channel(n).is_silent]
+
+    def wait_until_sounding(channels: list[int]) -> None:
+        deadline = time.monotonic() + 10.0
+        while (now := sounding()) != channels:
+            assert time.monotonic() < deadline, f"channels {now} sound, not {channels}"
+            time.sleep(0.05)
+
+    bbc.basic.wait_for_prompt()
+    wait_until_sounding([])  # the start-up beep, on channel 3, is over
+    # Pitch 4 is white noise on channel 0 and a low note on the others; a
+    # duration of -1 plays until something stops it.
+    bbc.basic.type_and_enter(f"SOUND {mos_channel},-15,4,-1")
+    wait_until_sounding([mos_channel])
+
+    fmt = bbc.audio.format
+    stride = fmt.source_count * 4
+    # The stream opens with what the server buffered before anyone listened, up
+    # to a second of it and older than the sound.
+    backlog = 60_000
+    heard = set()
+    received = 0
+    for chunk in bbc.audio.subscribe(chunk_size=1024):
+        received += chunk.sample_count
+        if received <= backlog:
+            continue
+        for base in range(0, chunk.sample_count * stride, stride):
+            for source in fmt.sources:
+                if source.source_name != "SN76489":
+                    continue
+                pair = struct.unpack_from("<2h", chunk.samples, base + source.source_index * 4)
+                heard.update(name for name, value in zip(source.channel_names, pair, strict=True) if value)
+        if received >= backlog + 9600:  # a fifth of a second
+            break
+    assert heard == {str(mos_channel)}

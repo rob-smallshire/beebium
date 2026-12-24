@@ -41,30 +41,30 @@ describe("MOS_TO_SN76489 mapping", () => {
         expect(MOS_TO_SN76489[0]).toBe(3);
     });
 
-    it("MOS channel 1 maps to SN76489 channel 0 (Tone0)", () => {
-        expect(MOS_TO_SN76489[1]).toBe(0);
+    it("MOS channel 1 maps to SN76489 channel 2 (Tone2)", () => {
+        expect(MOS_TO_SN76489[1]).toBe(2);
     });
 
     it("MOS channel 2 maps to SN76489 channel 1 (Tone1)", () => {
         expect(MOS_TO_SN76489[2]).toBe(1);
     });
 
-    it("MOS channel 3 maps to SN76489 channel 2 (Tone2)", () => {
-        expect(MOS_TO_SN76489[3]).toBe(2);
+    it("MOS channel 3 maps to SN76489 channel 0 (Tone0)", () => {
+        expect(MOS_TO_SN76489[3]).toBe(0);
     });
 });
 
 describe("SN76489_TO_MOS mapping", () => {
-    it("SN76489 channel 0 maps to MOS channel 1", () => {
-        expect(SN76489_TO_MOS[0]).toBe(1);
+    it("SN76489 channel 0 maps to MOS channel 3", () => {
+        expect(SN76489_TO_MOS[0]).toBe(3);
     });
 
     it("SN76489 channel 1 maps to MOS channel 2", () => {
         expect(SN76489_TO_MOS[1]).toBe(2);
     });
 
-    it("SN76489 channel 2 maps to MOS channel 3", () => {
-        expect(SN76489_TO_MOS[2]).toBe(3);
+    it("SN76489 channel 2 maps to MOS channel 1", () => {
+        expect(SN76489_TO_MOS[2]).toBe(1);
     });
 
     it("SN76489 channel 3 maps to MOS channel 0", () => {
@@ -121,10 +121,10 @@ describe("mosChannel()", () => {
         expect(ch.channelId).toBe(3);
     });
 
-    it("MOS 1 returns Tone0", () => {
+    it("MOS 1 returns Tone2", () => {
         const state = makeState();
         const ch = mosChannel(state, 1);
-        expect(ch.channelId).toBe(0);
+        expect(ch.channelId).toBe(2);
     });
 
     it("MOS 2 returns Tone1", () => {
@@ -133,10 +133,10 @@ describe("mosChannel()", () => {
         expect(ch.channelId).toBe(1);
     });
 
-    it("MOS 3 returns Tone2", () => {
+    it("MOS 3 returns Tone0", () => {
         const state = makeState();
         const ch = mosChannel(state, 3);
-        expect(ch.channelId).toBe(2);
+        expect(ch.channelId).toBe(0);
     });
 
     it("throws RangeError for MOS channel 4", () => {
