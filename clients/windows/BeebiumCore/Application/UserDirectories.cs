@@ -33,7 +33,9 @@ public sealed class UserDirectories(Func<string, string?> variable, string roami
     // BEEBIUM_USER_DIRPATH replaces the root, for client and server alike.
     private string? Override => variable("BEEBIUM_USER_DIRPATH") is { Length: > 0 } dirpath ? dirpath : null;
 
-    public string ConfigDirpath => Path.Combine(Override ?? Path.Combine(roaming, Suite), Client);
+    /// <summary>The suite's per-user root: the server's files and every client's.</summary>
+    public string RootDirpath => Override ?? Path.Combine(roaming, Suite);
+    public string ConfigDirpath => Path.Combine(RootDirpath, Client);
     public string KeyboardMappingsDirpath => Path.Combine(ConfigDirpath, "keyboard-mappings");
     public string SettingsFilepath => Path.Combine(ConfigDirpath, "settings.json");
     public string LogsDirpath => Path.Combine(Override ?? Path.Combine(local, Suite), Client, "logs");

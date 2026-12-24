@@ -12,6 +12,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Beebium.Client.Audio;
 using Beebium.Client.Connection;
 using Beebium.Client.Keyboard;
 
@@ -20,11 +21,12 @@ namespace Beebium.Client.Application;
 /// <summary>What the client remembers between launches, in settings.json.</summary>
 public sealed record ClientSettings
 {
-    private const int RecentsCap = 8;
+    private const int RecentsCap = 8, RecentFilesCap = 10;
     private static readonly JsonSerializerOptions Format = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     /// <summary>The places connected to, the latest first, as they are typed.</summary>
@@ -33,6 +35,19 @@ public sealed record ClientSettings
     /// <summary>The keyboard mapping in use, by its id.</summary>
     public string KeyboardMappingId { get; init; } = BuiltInMappings.Logical.Id;
 
+    /// <summary>The volumes and mutes, by <see cref="Audio.Mixer"/>'s names.</summary>
+    public IReadOnlyDictionary<string, MixerSetting> Mixer { get; init; } = new Dictionary<string, MixerSetting>();
+
+    /// <summary>The disc images inserted, the latest first; the user's own files only.</summary>
+    public IReadOnlyList<string> RecentDiscs { get; init; } = [];
+    public IReadOnlyList<string> RecentTapes { get; init; } = [];
+
+    /// <summary>Where each file dialog was last used, by <see cref="DialogLocations"/>'s keys.</summary>
+    public IReadOnlyDictionary<string, string> DialogDirpaths { get; init; } = new Dictionary<string, string>();
+
+    public bool IsSidebarShown { get; init; } = true;
+    public SidebarMode SidebarMode { get; init; }
+
     [JsonIgnore]
     public IReadOnlyList<Endpoint> Recents => RecentConnections.Select(Endpoint.Parse).OfType<Endpoint>().ToList();
 
@@ -40,6 +55,15 @@ public sealed record ClientSettings
     {
         RecentConnections = Endpoint.UpdatedRecents(Recents, endpoint, RecentsCap).Select(r => r.ToString()).ToList(),
     };
+
+    public ClientSettings WithMixer(string control, MixerSetting setting) => this with { Mixer = With(Mixer, control, setting) };
+    public ClientSettings WithDialogDirpath(string dialog, string dirpath) => this with { DialogDirpaths = With(DialogDirpaths, dialog, dirpath) };
+
+    /// <summary>A list of recent files with this one at its head, once.</summary>
+    public static IReadOnlyList<string> UpdatedRecents(IReadOnlyList<string> recents, string filepath) =>
+        recents.Where(r => !r.Equals(filepath, StringComparison.OrdinalIgnoreCase)).Prepend(filepath).Take(RecentFilesCap).ToList();
+
+    private static Dictionary<string, T> With<T>(IReadOnlyDictionary<string, T> all, string key, T value) => new(all) { [key] = value };
 
     /// <summary>The settings in the file; the defaults, with the reason logged, when there are none to read.</summary>
     public static ClientSettings Load(string filepath, Action<string> log)

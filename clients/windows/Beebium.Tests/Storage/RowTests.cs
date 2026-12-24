@@ -1,0 +1,205 @@
+// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+using Beebium.Client.Application;
+using Beebium.Client.Connection;
+using Beebium.Client.Storage;
+using Beebium.Tests.Support;
+using static Beebium.Tests.Support.UiThread;
+
+namespace Beebium.Tests.Storage;
+
+/// <summary>A drive's row and the deck's against an in-process server.</summary>
+public sealed class RowTests : IDisposable
+{
+    private readonly string _dirpath = Directory.CreateTempSubdirectory("beebium-tests-").FullName;
+
+    public void Dispose() => Directory.Delete(_dirpath, recursive: true);
+
+    /// <summary>A machine with an empty drive 1 and a deck, and what a window makes of it.</summary>
+    private async Task With(Func<FakeBeebiumServer, DriveRow, DeckRow, Task> body, bool isLocal = true)
+    {
+        await using var server = FakeBeebiumServer.Start();
+        server.Info.HostFingerprint = isLocal ? FakeBeebiumServer.HostFingerprint : "another";
+        server.Drives.HasDiscController = true;
+        server.Drives.Drives.Add(new DriveStatus { Drive = 1 });
+        server.Library.Items.Add(new LibraryItem { Id = "elite", Title = "Elite", Filename = "elite.ssd", Kind = LibraryItemKind.FloppyDisc, Usable = true, Writable = true });
+        server.Library.Items.Add(new LibraryItem { Id = "frak", Title = "Frak!", Filename = "frak.csw", Kind = LibraryItemKind.Tape, Usable = true });
+        server.Extensions.Extensions.Add(new ExtensionInfo { StorageDevices = { new StorageDevice { Name = "Hard Disc Drive 0" } } });
+        var session = new MachineSession(FakeBeebiumServer.HostFingerprint, FakeBeebiumServer.Fingerprint, _ => { });
+        var discs = new SessionDiscs(session, _ => { });
+        var deck = new SessionDeck(session, _ => { });
+        var hardDiscs = new SessionPeripheralStorage(session, _ => { });
+        var settings = new SettingsStore(Path.Combine(_dirpath, "settings.json"), _ => { });
+        var driveRow = new DriveRow(discs, 1, settings, () => session.IsServerLocal, TimeProvider.System);
+        discs.Changed += driveRow.Refresh;
+        var deckRow = new DeckRow(deck, settings, () => session.IsServerLocal, TimeProvider.System);
+        await session.Connect(server.Endpoint);
+        server.Push(new DeckStatus { HasCassetteInterface = true });
+        await Until(() => discs.IsLoaded && deckRow.Exists && discs.Library.Count > 0 && deck.Library.Count > 0 && hardDiscs.Devices.Count > 0, "the machine's storage");
+        await body(server, driveRow, deckRow);
+        session.Disconnect();
+    }
+
+    private static DiscEvent Event(DiscEventType type, string url = "", string name = "") =>
+        new() { Drive = 1, Type = type, DiscUrl = url, Disc = new DiscMetadata { Name = name, WriteProtected = true } };
+
+    private string File(string name)
+    {
+        var filepath = Path.Combine(_dirpath, name);
+        System.IO.File.WriteAllText(filepath, "");
+        return filepath;
+    }
+
+    [Fact]
+    public void A_disc_goes_in_by_its_URL_and_is_then_recent() => Run(() => With(async (server, drive, _) =>
+    {
+        Assert.Equal(("Floppy Disc Drive 1", "Empty - Drop disc image here"), (drive.Title, drive.Line));
+        var filepath = File("a disc.ssd");
+        await drive.Drop([filepath]);
+        Assert.Null(drive.Message);
+        Assert.Contains("a%20disc.ssd", server.Requests.Single(), StringComparison.Ordinal);
+        Assert.Equal([new RecentFile(filepath, "a disc.ssd", true)], drive.Recents);
+
+        server.Push(Event(DiscEventType.DiscEventInserted, FileUrl.FromPath(filepath), "a disc.ssd"));
+        await Until(() => !drive.IsEmpty, "the insert event");
+        Assert.Equal(("a disc.ssd", filepath, RowActions.File, true), (drive.Line, drive.Filepath, drive.Actions, drive.IsReadOnly));
+
+        await drive.Drop([filepath]);
+        Assert.Equal(RowMessage.Notice("Eject disc first"), drive.Message);
+        server.Push(Event(DiscEventType.DiscEventEjected));
+        await Until(() => drive.IsEmpty, "the eject event");
+        await drive.Drop([filepath, filepath]);
+        Assert.Equal(RowMessage.Notice("Drop a single disc image"), drive.Message);
+        Assert.Single(server.Requests);
+
+        System.IO.File.Delete(filepath);
+        Assert.False(drive.Recents.Single().Exists);
+        drive.ClearRecents();
+        Assert.Empty(drive.Recents);
+    }));
+
+    [Fact]
+    public void A_refused_disc_says_why_until_dismissed_and_is_not_recent() => Run(() => With(async (server, drive, _) =>
+    {
+        server.InsertDisc = new InsertDiscResponse { Kind = DiscErrorKind.Empty, Error = "file is empty: x.ssd" };
+        await drive.Insert(File("x.ssd"));
+        Assert.Equal("Empty disc image\nBeebium could not insert x.ssd in drive 1.\nfile is empty: x.ssd", drive.Message!.Text);
+        drive.ShowNotice("Something passing");
+        Assert.True(drive.Message.IsFailure);
+        Assert.Empty(drive.Recents);
+
+        server.InsertDisc = new InsertDiscResponse { Kind = (DiscErrorKind)99, Error = "of a kind yet unknown" };
+        await drive.Insert(File("x.ssd"));
+        Assert.Equal("Insert failed", drive.Message.Title);
+        Assert.EndsWith("of a kind yet unknown", drive.Message.Detail, StringComparison.Ordinal);
+        drive.DismissMessage();
+        Assert.Null(drive.Message);
+    }));
+
+    [Fact]
+    public void A_library_disc_is_lent_by_id_from_any_server_and_has_no_path() => Run(() => With(async (server, drive, _) =>
+    {
+        Assert.Equal("Empty - server is on another host", drive.Line);
+        Assert.Equal("Server is on another host", drive.DropRefusal);
+        await drive.Borrow(drive.OfferedLibrary.Single());
+        Assert.Contains("\"url\": \"elite\"", server.Requests.Single(), StringComparison.Ordinal);
+        Assert.Empty(drive.Recents);
+
+        server.Drives = new GetDriveStatusResponse
+        {
+            Drives = { new DriveStatus { Drive = 1, State = DiscDriveState.Loaded, DiscName = "elite.ssd", DiscUrl = "elite", LibraryId = "elite", LibraryTitle = "Elite" } },
+        };
+        server.Push(Event(DiscEventType.DiscEventInserted, "elite", "elite.ssd"));
+        await Until(() => drive.IsBorrowed, "the library's title");
+        Assert.Equal(("Elite", "", RowActions.Borrowed, "elite.ssd"), (drive.Line, drive.Filepath, drive.Actions, drive.CopyFilename));
+        await drive.SaveCopy(Path.Combine(_dirpath, "mine"));
+        Assert.Contains("mine.ssd", server.Requests.Last(), StringComparison.Ordinal);
+        Assert.DoesNotContain("overwrite", server.Requests.Last(), StringComparison.Ordinal);
+        Assert.Equal(RowMessage.Notice("Saved a copy as mine.ssd"), drive.Message);
+    }, isLocal: false));
+
+    [Fact]
+    public void An_eject_waits_can_be_cancelled_and_after_a_while_forced() => Run(() => With(async (server, drive, _) =>
+    {
+        server.Push(Event(DiscEventType.DiscEventInserted, "/a.ssd", "a.ssd"));
+        await Until(() => !drive.IsEmpty, "the disc");
+        await drive.Eject();
+        server.Push(Event(DiscEventType.DiscEventEjectRequested));
+        await Until(() => drive.IsEjecting, "the eject to begin");
+        Assert.Equal(("Ejecting a.ssd...", false), (drive.Line, drive.CanForce));
+        await Until(() => drive.CanForce, "force to be offered");
+        await drive.CancelEject();
+        server.Push(Event(DiscEventType.DiscEventEjectCancelled));
+        await Until(() => !drive.IsEjecting, "the cancel");
+        Assert.Equal(("a.ssd", false), (drive.Line, drive.CanForce));
+        await drive.Eject(isImmediate: true);
+        Assert.Equal(["EjectDiscRequest", "CancelEjectRequest", "EjectDiscRequest"], server.Requests.Select(r => r.Split(' ')[0]));
+        Assert.Contains("immediate", server.Requests.Last(), StringComparison.Ordinal);
+    }));
+
+    [Fact]
+    public void A_blank_disc_is_made_with_its_extension_and_put_in() => Run(() => With(async (server, drive, _) =>
+    {
+        var blank = drive.Blanks.Single();
+        Assert.Equal(("DFS 200K", ".ssd"), (blank.Label, blank.Extension));
+        await drive.InsertNewBlank(blank, Path.Combine(_dirpath, "new.SSD"));
+        await drive.InsertNewBlank(blank, Path.Combine(_dirpath, "bare"));
+        var requests = server.Requests.ToArray();
+        Assert.Contains("\"overwrite\": true", requests[0], StringComparison.Ordinal);   // the dialog asked
+        Assert.Contains("bare.ssd", requests[2], StringComparison.Ordinal);              // of this name it did not
+        Assert.DoesNotContain("overwrite", requests[2], StringComparison.Ordinal);
+        Assert.StartsWith("InsertDiscRequest", requests[3], StringComparison.Ordinal);
+        Assert.Equal(["bare.ssd", "new.SSD"], drive.Recents.Select(r => r.Label));
+    }));
+
+    [Fact]
+    public void The_deck_follows_its_status_and_fetches_each_signal_map_once() => Run(() => With(async (server, _, deck) =>
+    {
+        Assert.True(deck.IsEmpty);
+        server.SignalMap = new TapeSignalMap { Success = true, Ready = true, Levels = Google.Protobuf.ByteString.CopyFrom(1, 2) };
+        var status = new DeckStatus
+        {
+            HasCassetteInterface = true,
+            TapeInserted = true,
+            Tape = new TapeMetadata { Name = "a.uef", Url = "file:///a.uef" },
+            SignalMapReady = true,
+            SignalMapGeneration = 4,
+        };
+        server.Push(status);
+        server.Push(status);
+        await Until(() => deck.SignalMap.Length == 2, "the map");
+        Assert.Equal(("a.uef", RowActions.File), (deck.Line, deck.Actions));
+        server.Push(new DeckStatus(status) { SignalMapGeneration = 5, PositionSeconds = 9 });
+        await Until(() => server.Requests.Count == 2, "the new map");
+        Assert.All(server.Requests, r => Assert.StartsWith("GetTapeSignalMapRequest", r, StringComparison.Ordinal));
+        await deck.Seek(30);
+        Assert.Equal(30, deck.Status.PositionSeconds);
+        server.Push(new DeckStatus { HasCassetteInterface = true });
+        await Until(() => deck.IsEmpty, "the eject");
+        Assert.Equal(0, deck.SignalMap.Length);
+    }));
+
+    [Fact]
+    public void A_refusal_of_the_decks_is_the_servers_sentence_alone() => Run(() => With(async (server, _, deck) =>
+    {
+        server.InsertTape = new InsertTapeResponse { Kind = CassetteErrorKind.DeckOccupied, Error = "There is a tape in the deck." };
+        await deck.Insert(File("b.uef"));
+        Assert.Equal(new RowMessage("", "There is a tape in the deck.", OffersEject: true), deck.Message);
+        Assert.Empty(deck.Recents);
+        server.DeckAnswer = new CassetteResponse { Error = "The deck is empty." };
+        await deck.Press(DeckKey.Play);
+        Assert.Equal("The deck is empty.", deck.Message!.Text);
+        await deck.Borrow(deck.OfferedLibrary.Single());
+        Assert.Contains("\"url\": \"frak\"", server.Requests.Last(), StringComparison.Ordinal);
+    }));
+}

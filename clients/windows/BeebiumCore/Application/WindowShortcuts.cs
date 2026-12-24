@@ -19,6 +19,7 @@ public enum WindowCommand
     Connect,
     CloseWindow,
     FullScreen,
+    Sidebar,
 }
 
 /// <summary>
@@ -54,6 +55,7 @@ public static class WindowShortcuts
         new(WindowCommand.Connect, Alt, "O", "KeyO"),
         new(WindowCommand.CloseWindow, Alt, "W", "KeyW"),
         new(WindowCommand.FullScreen, Alt, "Enter", "Enter"),
+        new(WindowCommand.Sidebar, Alt, "B", "KeyB"),
     ];
 
     /// <summary>
