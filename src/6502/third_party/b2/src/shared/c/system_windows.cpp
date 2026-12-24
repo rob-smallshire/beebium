@@ -6,6 +6,7 @@
 #include <direct.h>
 #include <intrin.h>
 #include <vfw.h>
+#include <bitset>
 #include <vector>
 
 //////////////////////////////////////////////////////////////////////////
@@ -200,7 +201,8 @@ int GetHighestSetBitIndex32(uint32_t value) {
 int GetLowestSetBitIndex64(uint64_t value) {
     unsigned long index;
 
-#if CPU_X64
+// Beebium: upstream B2 tests CPU_X64; ARM64 has the 64-bit scans too.
+#ifdef _WIN64
     if (_BitScanForward64(&index, value)) {
         return (int)index;
     }
@@ -223,7 +225,8 @@ int GetLowestSetBitIndex64(uint64_t value) {
 int GetHighestSetBitIndex64(uint64_t value) {
     unsigned long index;
 
-#if CPU_X64
+// Beebium: upstream B2 tests CPU_X64; ARM64 has the 64-bit scans too.
+#ifdef _WIN64
     if (_BitScanReverse64(&index, value)) {
         return (int)index;
     }
@@ -244,18 +247,15 @@ int GetHighestSetBitIndex64(uint64_t value) {
 //////////////////////////////////////////////////////////////////////////
 
 size_t GetNumSetBits32(uint32_t value) {
-    return __popcnt(value);
+    // Beebium: upstream B2 uses __popcnt, which MSVC has only for x86 and x64.
+    return std::bitset<32>(value).count();
 }
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
 size_t GetNumSetBits64(uint64_t value) {
-#if CPU_X64
-    return __popcnt64(value);
-#else
-    return __popcnt((unsigned)value) + __popcnt((unsigned)(value >> 32));
-#endif
+    return std::bitset<64>(value).count();
 }
 
 //////////////////////////////////////////////////////////////////////////

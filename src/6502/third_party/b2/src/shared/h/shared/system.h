@@ -83,6 +83,9 @@ extern "C" void __nop(void);
 #define CPU_X86 1
 #elif (defined _M_X64)
 #define CPU_X64 1
+// Beebium: not in upstream B2, which has no Windows on ARM build.
+#elif (defined _M_ARM64) || (defined _M_ARM)
+#define CPU_ARM 1
 #else
 #error Unknown VC++ CPU
 #endif
