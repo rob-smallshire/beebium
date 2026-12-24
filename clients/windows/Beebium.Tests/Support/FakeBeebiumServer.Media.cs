@@ -52,9 +52,13 @@ internal sealed partial class FakeBeebiumServer
     public void Push(DeckStatus status) => _deck.Writer.TryWrite(status);
     public void Push(IndicatorUpdate update) => _indicators.Writer.TryWrite(update);
 
+    /// <summary>The same as <see cref="Requests"/>, as they came.</summary>
+    public ConcurrentQueue<IMessage> Asked { get; } = [];
+
     private Task<T> Answer<T>(IMessage request, T response)
     {
         Requests.Enqueue($"{request.Descriptor.Name} {request}");
+        Asked.Enqueue(request);
         return Task.FromResult(response);
     }
 

@@ -13,6 +13,8 @@
 using Beebium.Client.Connection;
 using Beebium.Client.Display;
 using Microsoft.Graphics.Canvas;
+using Beebium.Client.Selection;
+using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Windows.Foundation;
@@ -40,6 +42,7 @@ internal sealed class DisplayRenderer : IDisposable
     private readonly Lock _gate = new();
     private Size _wanted;
     private VideoSettings _video = VideoSettings.Default;
+    private SelectionOverlay? _selection;
     private volatile bool _isStopping;
 
     public DisplayRenderer(FrameMailbox frames, Action<string> log)
@@ -53,6 +56,25 @@ internal sealed class DisplayRenderer : IDisposable
     }
 
     public CanvasSwapChainPanel Panel { get; } = new();
+
+    /// <summary>Raised when the drawable's size has changed.</summary>
+    public event Action? Resized;
+
+    /// <summary>The drawable's size in device pixels.</summary>
+    public (double Width, double Height) Pixels => (_wanted.PixelWidth, _wanted.PixelHeight);
+
+    /// <summary>A selection of the picture's text, to be drawn over it.</summary>
+    public SelectionOverlay? Selection
+    {
+        set
+        {
+            lock (_gate)
+            {
+                _selection = value;
+            }
+            _wake.Set();
+        }
+    }
 
     /// <summary>How the picture is shown, from now on, though no frame should come.</summary>
     public VideoSettings Video
@@ -83,6 +105,7 @@ internal sealed class DisplayRenderer : IDisposable
             _wanted = new Size(Panel.ActualWidth, Panel.ActualHeight, 96 * Panel.CompositionScaleX);
         }
         _wake.Set();
+        Resized?.Invoke();
     }
 
     private void Run()
@@ -115,9 +138,10 @@ internal sealed class DisplayRenderer : IDisposable
             {
                 Size wanted;
                 VideoSettings video;
+                SelectionOverlay? selection;
                 lock (_gate)
                 {
-                    (wanted, video) = (_wanted, _video);
+                    (wanted, video, selection) = (_wanted, _video, _selection);
                 }
                 if (wanted.IsEmpty)
                 {
@@ -153,6 +177,10 @@ internal sealed class DisplayRenderer : IDisposable
                         {
                             drawing.DrawImage(picture, RectOf(band.Target), RectOf(band.Source), 1, CanvasImageInterpolation.NearestNeighbor);
                         }
+                        if (selection is not null)
+                        {
+                            Draw(drawing, selection, size);
+                        }
                     }
                 }
                 chain.Present();
@@ -173,6 +201,32 @@ internal sealed class DisplayRenderer : IDisposable
                 });
             }
         }
+    }
+
+    private static void Draw(CanvasDrawingSession drawing, SelectionOverlay selection, Size size)
+    {
+        var accent = new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent);
+        Windows.UI.Color Tint(double alpha) => Windows.UI.Color.FromArgb((byte)(255 * alpha), accent.R, accent.G, accent.B);
+        // Edges on whole pixels, that neighbours neither overlap nor part.
+        static Rect Whole(PixelRect r) => new(new Point(Math.Round(r.X), Math.Round(r.Y)), new Point(Math.Round(r.X + r.Width), Math.Round(r.Y + r.Height)));
+        foreach (var rect in selection.Range)
+        {
+            drawing.FillRectangle(Whole(rect), Tint(0.25));
+        }
+        foreach (var rect in selection.Text)
+        {
+            drawing.FillRectangle(Whole(rect), Tint(0.45));
+        }
+        if (selection.Marquee is { } marquee)
+        {
+            drawing.DrawRectangle(Whole(marquee), Tint(0.9), size.Dpi / 96);
+        }
+        using var format = new CanvasTextFormat { FontFamily = "Segoe UI Variable", FontSize = 12 * size.Dpi / 96, WordWrapping = CanvasWordWrapping.NoWrap };
+        using var label = new CanvasTextLayout(drawing, selection.Interpretation.ToString(), format, 0, 0);
+        double pad = size.Dpi / 16, width = Math.Ceiling(label.LayoutBounds.Width + (2 * pad)), height = Math.Ceiling(label.LayoutBounds.Height + (pad / 2));
+        var place = selection.LabelPlace(width, height, size.PixelWidth, size.PixelHeight, pad);
+        drawing.FillRoundedRectangle(RectOf(place), (float)pad / 2, (float)pad / 2, Tint(0.9));
+        drawing.DrawTextLayout(label, (float)(place.X + pad), (float)(place.Y + (pad / 4)), Colors.White);
     }
 
     private static void Upload(CanvasDevice device, ref CanvasBitmap? picture, VideoFrame frame)

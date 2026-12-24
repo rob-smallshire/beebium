@@ -26,6 +26,10 @@ public enum WindowCommand
     FullScreen,
     Sidebar,
     Paste,
+    Copy,
+    CopyColumns,
+    CopyGraphicsText,
+    SelectText,
 }
 
 /// <summary>
@@ -68,6 +72,11 @@ public static class WindowShortcuts
         new(WindowCommand.FullScreen, Alt, "Enter", "Enter"),
         new(WindowCommand.Sidebar, Alt, "B", "KeyB"),
         new(WindowCommand.Paste, Alt, "V", "KeyV"),
+        // Each with the modifiers of the drag that selects so (client specification 6.5).
+        new(WindowCommand.Copy, Alt, "C", "KeyC"),
+        new(WindowCommand.CopyColumns, Alt | Keyboard.HostModifiers.Control, "C", "KeyC"),
+        new(WindowCommand.CopyGraphicsText, Alt | Keyboard.HostModifiers.Shift, "C", "KeyC"),
+        new(WindowCommand.SelectText, Alt, "T", "KeyT"),
     ];
 
     /// <summary>

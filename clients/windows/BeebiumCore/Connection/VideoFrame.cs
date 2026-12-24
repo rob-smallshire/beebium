@@ -59,6 +59,15 @@ public sealed class VideoFrame(Frame header, byte[] pixels, FramePool pool) : ID
         }
     }
 
+    /// <summary>A frame that came within another message; null as for <see cref="Decode"/>.</summary>
+    public static VideoFrame? From(Frame frame)
+    {
+        var header = frame.Clone();
+        header.Pixels = ByteString.Empty;
+        return frame.Pixels.Length > 0 && frame.Pixels.Length == (long)frame.Width * frame.Height * 4
+            ? new VideoFrame(header, frame.Pixels.ToByteArray(), new FramePool()) : null;
+    }
+
     /// <summary>
     /// A frame from its wire bytes, the pixels copied straight into a pooled
     /// buffer and the rest parsed by the generated code. Null for a frame
@@ -152,13 +161,59 @@ internal static class VideoFrameStream
 /// </summary>
 public sealed class FrameMailbox
 {
-    private VideoFrame? _waiting;
+    private readonly Lock _gate = new();
+    private VideoFrame? _waiting, _behindStill;
+    private bool _isStill;
 
     /// <summary>Raised on the publishing thread when a frame is waiting.</summary>
     public event Action? FrameArrived;
 
+    /// <summary>The shape of the frame shown, or about to be; null before the first.</summary>
+    public Frame? Showing { get; private set; }
+
     public void Publish(VideoFrame frame)
     {
+        lock (_gate)
+        {
+            if (_isStill)
+            {
+                // Kept for when the still goes: a stopped machine sends no more.
+                _behindStill?.Dispose();
+                _behindStill = frame;
+                return;
+            }
+        }
+        Show(frame);
+    }
+
+    /// <summary>Shows no new frame until <see cref="Resume"/>.</summary>
+    public void Freeze()
+    {
+        lock (_gate)
+        {
+            _isStill = true;
+        }
+    }
+
+    /// <summary>Shows a frame in place of the one frozen.</summary>
+    public void ShowStill(VideoFrame still) => Show(still);
+
+    public void Resume()
+    {
+        VideoFrame? latest;
+        lock (_gate)
+        {
+            (_isStill, latest, _behindStill) = (false, _behindStill, null);
+        }
+        if (latest is not null)
+        {
+            Show(latest);
+        }
+    }
+
+    private void Show(VideoFrame frame)
+    {
+        Showing = frame.Header;
         Interlocked.Exchange(ref _waiting, frame)?.Dispose();
         FrameArrived?.Invoke();
     }

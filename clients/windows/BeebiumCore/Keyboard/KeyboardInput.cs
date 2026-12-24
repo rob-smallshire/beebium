@@ -69,6 +69,12 @@ public sealed class KeyboardInput(IHostKeyboard host, Action<Action> runAfterPos
 
     public bool IsAttached => _send is not null;
 
+    /// <summary>No key pressed is the machine's: the window selects text by the keyboard and the mouse.</summary>
+    public bool IsWithheld { get; set; }
+
+    /// <summary>No modifier pressed is the machine's, being a selection's; the other keys are.</summary>
+    public bool AreModifiersWithheld { get; set; }
+
     /// <summary>
     /// Connected: resolve against this server's catalogue, and send there.
     /// The status stream says when the guest is ready.
@@ -219,7 +225,7 @@ public sealed class KeyboardInput(IHostKeyboard host, Action<Action> runAfterPos
         {
             _hostModifiersDown[key.Id] = modifier;
         }
-        if (_send is null)
+        if (_send is null || IsWithheld || (AreModifiersWithheld && modifier != HostModifiers.None))
         {
             return false;
         }

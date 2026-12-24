@@ -14,6 +14,7 @@
 <Window
     x:Class="Beebium.MachineWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="using:Beebium"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Beebium">
     <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
@@ -32,7 +33,7 @@
                         AutomationProperties.Name="BBC Micro screen"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
             <!-- A swap-chain panel takes no pointer input itself; the background makes the area clickable. -->
-            <Grid x:Name="Surface" Background="Black" PointerPressed="OnPointerPressed" />
+            <local:DisplaySurface x:Name="Surface" Background="Black" PointerPressed="OnPointerPressed" />
         </ContentControl>
 
         <Grid x:Name="Overlay" Grid.Row="1" Background="#6E000000" Visibility="Collapsed">

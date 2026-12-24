@@ -346,4 +346,21 @@ public sealed class KeyboardInputTests
         var (key, isOff) = game.Switches.First();
         Assert.Equal(!isOff, game.WithKeySwitchedOff(key, !isOff).Switches[key]);
     }
+
+    [Fact]
+    public void While_text_is_selected_the_modifiers_or_every_key_are_the_windows()
+    {
+        _input.AreModifiersWithheld = true;
+        Assert.False(_input.KeyPress(ShiftLeft));
+        Assert.True(_input.KeyPress(KeyA));
+        _input.KeyRelease(KeyA);
+        _input.KeyRelease(ShiftLeft);
+        Assert.Equal(2, _sent.Count(e => e.IkNumber == A));
+
+        _input.IsWithheld = true;
+        _sent.Clear();
+        Assert.False(_input.KeyPress(KeyA));
+        Assert.False(_input.KeyRelease(KeyA));
+        Assert.Empty(_sent);
+    }
 }

@@ -36,6 +36,9 @@ internal sealed partial class FakeBeebiumServer
     public Status ViewsEnd { get; set; } = Status.DefaultSuccess;
     public Channel<SerialStatus> Serial { get; } = Channel.CreateUnbounded<SerialStatus>();
     public Channel<TypingStatus> Typing { get; } = Channel.CreateUnbounded<TypingStatus>();
+    public ScreenHold Held { get; set; } = new();
+    /// <summary>What the screen reads as; null when the hold it is read from has gone.</summary>
+    public ScreenText? ScreenText { get; set; } = new();
     public ListTransportsResponse Transports { get; } = new();
 
     private static void MapShell(WebApplication app)

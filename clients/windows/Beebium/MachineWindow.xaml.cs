@@ -19,6 +19,7 @@ using Beebium.Client.Indicators;
 using Beebium.Client.Keyboard;
 using Beebium.Client.Peripherals;
 using Beebium.Client.Machines;
+using Beebium.Client.Selection;
 using Beebium.Client.Servers;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -57,7 +58,11 @@ public sealed partial class MachineWindow : Window
     private readonly SessionTyping _typing;
     private readonly Dictionary<SidebarMode, RadioMenuFlyoutItem> _modeItems = [];
     private readonly ToggleMenuFlyoutItem _showStatusBar = new() { Text = "Status Bar" };
-    private readonly MenuFlyoutItem _paste;
+    private readonly MenuFlyoutItem _paste, _copy, _copyColumns, _copyGraphics;
+    private readonly ToggleMenuFlyoutItem _selectText = new() { Text = "Select Screen Text", KeyboardAcceleratorTextOverride = WindowShortcuts.For(WindowCommand.SelectText).Text };
+    private readonly RadioMenuFlyoutItem _mode7Codes = new() { Text = "Character Codes", GroupName = "Mode7" }, _mode7Displayed = new() { Text = "Displayed Characters", GroupName = "Mode7" };
+    private readonly ScreenSelection _selection;
+    private readonly DisplayInput _input;
     private readonly ToggleMenuFlyoutItem _showSidebar = new()
     {
         Text = "Sidebar",
@@ -103,6 +108,12 @@ public sealed partial class MachineWindow : Window
         _video = new VideoView(App.Current.Settings.Current.Video);
         _video.Changed += () => _renderer.Video = _video.Settings;
         _renderer.Video = _video.Settings;
+        _selection = new ScreenSelection(Session, () => App.Current.Settings.Current.CopiesMode7AsDisplayed, App.Current.Log);
+        _selection.Changed += () => _renderer.Selection = _selection.Overlay();
+        _renderer.Resized += PlaceSelection;
+        _video.Changed += PlaceSelection;
+        _input = new DisplayInput(Surface, _renderer.Panel, _selection, _keyboard);
+        _input.TextModeChanged += ShowState;
         var mixer = new Mixer(App.Current.Settings.Current.Mixer);
         mixer.Changed += (control, setting) => App.Current.Settings.UpdateOften(s => s.WithMixer(control, setting));
         _sound = new SoundView(Session, new SessionAudio(Session, mixer, r => new WasapiOutput(r, App.Current.Log), App.Current.Log));
@@ -113,6 +124,9 @@ public sealed partial class MachineWindow : Window
         _typing = new SessionTyping(Session, App.Current.Log);
         _typing.Changed += ShowState;
         _paste = CommandMenus.Item("Paste", () => _ = Paste(), WindowCommand.Paste);
+        _copy = CommandMenus.Item("Copy", () => _ = CopyScreen(Interpretation.Rows), WindowCommand.Copy);
+        _copyColumns = CommandMenus.Item("Copy as Columns", () => _ = CopyScreen(Interpretation.Columns), WindowCommand.CopyColumns);
+        _copyGraphics = CommandMenus.Item("Copy Text from Graphics", () => _ = CopyScreen(Interpretation.Anywhere), WindowCommand.CopyGraphicsText);
         BuildMenus();
         BuildSidebar();
         SizeForPicture();
@@ -209,7 +223,13 @@ public sealed partial class MachineWindow : Window
             CommandMenus.Item("Machines", () => App.Current.ShowHome(), WindowCommand.ShowMachines), new MenuFlyoutSeparator(),
             CommandMenus.Item("Close Window", () => _ = RequestClose(isQuitting: false), WindowCommand.CloseWindow),
             CommandMenus.Item("Quit", () => _ = App.Current.Quit(), WindowCommand.Quit)));
-        Menus.Items.Add(CommandMenus.Menu("Edit", _paste));
+        _selectText.Click += (_, _) => _input.IsTextMode = _selectText.IsChecked;
+        _mode7Codes.Click += (_, _) => App.Current.Settings.Update(s => s with { CopiesMode7AsDisplayed = false });
+        _mode7Displayed.Click += (_, _) => App.Current.Settings.Update(s => s with { CopiesMode7AsDisplayed = true });
+        var mode7 = new MenuFlyoutSubItem { Text = "Mode 7 Copies As", Items = { _mode7Codes, _mode7Displayed } };
+        // One setting for every window, so shown afresh.
+        mode7.Loaded += (_, _) => (App.Current.Settings.Current.CopiesMode7AsDisplayed ? _mode7Displayed : _mode7Codes).IsChecked = true;
+        Menus.Items.Add(CommandMenus.Menu("Edit", _copy, _copyColumns, _copyGraphics, _paste, new MenuFlyoutSeparator(), _selectText, mode7));
         Menus.Items.Add(CommandMenus.Menu("View", new MenuFlyoutItemBase[] { _showSidebar, _showStatusBar, _fullScreen, new MenuFlyoutSeparator() }.Concat(_modeItems.Values).ToArray()));
         Menus.Items.Add(CommandMenus.Help(this));
     }
@@ -329,6 +349,7 @@ public sealed partial class MachineWindow : Window
 
     private void OnConnected()
     {
+        _selection.Cancel();
         _failure = null;
         _keyboard.Attach(Session.KeyTable, Session.Send);
         _keys.Use(Session.KeyTable);
@@ -354,6 +375,12 @@ public sealed partial class MachineWindow : Window
         if (_recovery.Verdict is not (ConnectionVerdict.Live or ConnectionVerdict.Unreachable))
         {
             _keyboard.Detach();
+        }
+        if (_recovery.Verdict != ConnectionVerdict.Live)
+        {
+            // Its still may be gone, and the machine can say nothing of it.
+            _input.IsTextMode = false;
+            _selection.Cancel();
         }
         ShowState();
         App.Current.NoteMachinesChanged();
@@ -395,8 +422,10 @@ public sealed partial class MachineWindow : Window
         ModeContent.IsEnabled = isAvailable;
         ModeContent.Opacity = isAvailable ? 1 : 0.4;
         _paste.IsEnabled = isAvailable && !_typing.IsPasting;
+        _copy.IsEnabled = _copyColumns.IsEnabled = _copyGraphics.IsEnabled = _selectText.IsEnabled = isAvailable;
+        _selectText.IsChecked = _input.IsTextMode;
         CancelPaste.ShowIf(_typing.IsPasting);
-        KeysText.Text = _typing.IsPasting ? "Pasting" : _isDisplayFocused && _keyboard.IsAttached ? "Keys go to the BBC Micro" : "Keys go to this window";
+        KeysText.Text = _typing.IsPasting ? "Pasting" : _input.IsTextMode ? "Selecting screen text (Esc to end)" : _isDisplayFocused && _keyboard.IsAttached ? "Keys go to the BBC Micro" : "Keys go to this window";
     }
 
     private void OnRetry(object sender, RoutedEventArgs e)
@@ -532,9 +561,36 @@ public sealed partial class MachineWindow : Window
         App.Current.Power.DidWake -= _recovery.OnWake;
         _recovery.OnWindowClosing();
         _sound.Stop();
+        _selection.Cancel();
         _keyboard.Detach();
         Session.Disconnect();
         _renderer.Dispose();
+    }
+
+    // The screen's text
+
+    private void PlaceSelection()
+    {
+        var (width, height) = _renderer.Pixels;
+        _selection.SetView(width, height, _video.Settings);
+    }
+
+    /// <summary>Copies the selection, or with none the whole screen; a beep says that there is nothing to copy.</summary>
+    private async Task CopyScreen(Interpretation interpretation)
+    {
+        var copy = await _selection.Copy(interpretation);
+        if (copy.Problem is not null)
+        {
+            await MachineDialogs.Tell(this, "Copy", copy.Problem);
+        }
+        else if (copy.Text is null)
+        {
+            Native.Beep();
+        }
+        else
+        {
+            Controls.Copy(copy.Text.ReplaceLineEndings("\r\n"));
+        }
     }
 
     // The keyboard
@@ -608,6 +664,11 @@ public sealed partial class MachineWindow : Window
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (_isDisplayFocused && _input.KeyDown(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
         if (_isDisplayFocused && _typing.IsPasting && e.Key == Windows.System.VirtualKey.Escape)
         {
             // The one key that is not the machine's while it is typed for.
@@ -634,6 +695,18 @@ public sealed partial class MachineWindow : Window
                 case WindowCommand.Paste when _paste.IsEnabled:
                     _ = Paste();
                     return true;
+                case WindowCommand.Copy when _copy.IsEnabled:
+                    _ = CopyScreen(Interpretation.Rows);
+                    return true;
+                case WindowCommand.CopyColumns when _copy.IsEnabled:
+                    _ = CopyScreen(Interpretation.Columns);
+                    return true;
+                case WindowCommand.CopyGraphicsText when _copy.IsEnabled:
+                    _ = CopyScreen(Interpretation.Anywhere);
+                    return true;
+                case WindowCommand.SelectText when _selectText.IsEnabled:
+                    _input.IsTextMode = !_input.IsTextMode;
+                    return true;
                 case WindowCommand.Save when Machine.CanSave:
                     _ = Save();
                     return true;
@@ -648,9 +721,15 @@ public sealed partial class MachineWindow : Window
                     return false;
             }
         });
+        // Else a key kept from the machine would move the focus; Alt's are the desktop's.
+        e.Handled |= _isDisplayFocused && _input.IsTextMode && !CommandMenus.HeldNow().HasFlag(HostModifiers.Alt);
     }
 
-    private void OnKeyUp(object sender, KeyRoutedEventArgs e) => e.Handled = _isDisplayFocused && _keyboard.KeyRelease(KeyOf(e));
+    private void OnKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        _input.KeyUp();
+        e.Handled = _isDisplayFocused && _keyboard.KeyRelease(KeyOf(e));
+    }
 
     private static HostKeyEvent KeyOf(KeyRoutedEventArgs e) =>
         new(e.KeyStatus.ScanCode, e.KeyStatus.IsExtendedKey, (uint)e.Key, e.KeyStatus.WasKeyDown);

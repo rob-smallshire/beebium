@@ -137,6 +137,13 @@ internal sealed partial class FakeBeebiumServer : IAsyncDisposable
 
         public override Task SubscribeFrames(SubscribeFramesRequest request, IServerStreamWriter<Frame> responseStream, ServerCallContext context) =>
             Relay(server._frames.Reader, responseStream, context);
+
+        public override Task<ScreenHold> HoldScreen(HoldScreenRequest request, ServerCallContext context) => server.Answer(request, server.Held);
+
+        public override Task<ReleaseScreenResponse> ReleaseScreen(ReleaseScreenRequest request, ServerCallContext context) => server.Answer(request, new ReleaseScreenResponse());
+
+        public override Task<ScreenText> GetScreenText(GetScreenTextRequest request, ServerCallContext context) => server.ScreenText is { } text
+            ? server.Answer(request, text) : throw new RpcException(new Status(StatusCode.NotFound, "no such hold"));
     }
 
     private sealed class FakeKeyboard(FakeBeebiumServer server) : KeyboardService.KeyboardServiceBase

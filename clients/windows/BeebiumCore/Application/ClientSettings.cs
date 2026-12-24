@@ -56,6 +56,9 @@ public sealed record ClientSettings
     public SidebarMode SidebarMode { get; init; }
     public bool IsStatusBarShown { get; init; } = true;
 
+    /// <summary>Whether a Mode 7 copy has the characters displayed rather than those of the codes.</summary>
+    public bool CopiesMode7AsDisplayed { get; init; }
+
     /// <summary>How the picture is shown in a new window.</summary>
     public VideoSettings Video { get; init; } = new();
 
