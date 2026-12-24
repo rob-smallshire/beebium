@@ -16,9 +16,22 @@
 #include <bit>
 #include <cmath>
 
+// SoftFloat's float32_t and its like are structs. arm64_neon.h, which MSVC's standard headers include
+// on ARM64, has typedefs of the same names for float and double, and Clang's arm_neon.h has the 16-bit
+// ones too. SoftFloat's get other names here. They are renamed around this include alone, as a
+// definition for the whole file would rename both. The library itself is C, whose linkage has no type
+// names in it, so it keeps its own.
+#define float16_t softfloat_float16_t
+#define bfloat16_t softfloat_bfloat16_t
+#define float32_t softfloat_float32_t
+#define float64_t softfloat_float64_t
 extern "C" {
 #include "softfloat.h"
 }
+#undef float16_t
+#undef bfloat16_t
+#undef float32_t
+#undef float64_t
 
 namespace ns32k {
 
@@ -38,12 +51,14 @@ constexpr uint64_t fraction_mask(int size) { return size == 4 ? 0x7FFFFF : 0xFFF
 constexpr uint64_t exponent_mask(int size) { return size == 4 ? 0x7F800000 : 0x7FF0000000000000; }
 constexpr bool is_zero(uint64_t bits, int size) { return (bits & (sign_bit(size) - 1)) == 0; }
 
-float32_t single(uint64_t bits) { return {static_cast<uint32_t>(bits)}; }
-float64_t to_long(uint64_t bits, int size) { return size == 4 ? f32_to_f64(single(bits)) : float64_t{bits}; }
+softfloat_float32_t single(uint64_t bits) { return {static_cast<uint32_t>(bits)}; }
+softfloat_float64_t to_long(uint64_t bits, int size) {
+    return size == 4 ? f32_to_f64(single(bits)) : softfloat_float64_t{bits};
+}
 
 uint64_t arithmetic(Operation operation, uint64_t dest, uint64_t source, int size) {
     if (size == 4) {
-        const float32_t a = single(dest), b = single(source);
+        const softfloat_float32_t a = single(dest), b = single(source);
         switch (operation) {
             case Operation::ADDf: return f32_add(a, b).v;
             case Operation::SUBf: return f32_sub(a, b).v;
@@ -51,7 +66,7 @@ uint64_t arithmetic(Operation operation, uint64_t dest, uint64_t source, int siz
             default: return f32_div(a, b).v;
         }
     }
-    const float64_t a{dest}, b{source};
+    const softfloat_float64_t a{dest}, b{source};
     switch (operation) {
         case Operation::ADDf: return f64_add(a, b).v;
         case Operation::SUBf: return f64_sub(a, b).v;
@@ -148,7 +163,7 @@ FloatResult run_float(const FloatInstruction& in, uint32_t fsr, const CpuOptions
                 break;
             }
             case Operation::CMPf: {
-                const float64_t a = to_long(in.source, in.source_size), b = to_long(in.dest, in.dest_size);
+                const softfloat_float64_t a = to_long(in.source, in.source_size), b = to_long(in.dest, in.dest_size);
                 result.order = f64_eq(a, b) ? 0 : f64_lt(a, b) ? -1 : 1;
                 break;
             }
