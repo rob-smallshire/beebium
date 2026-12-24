@@ -438,5 +438,24 @@ reaches us there is untried. Untried by hand: Copy (the VM shares the Mac's
 clipboard, so the developer stopped using it), a real gamepad, the
 real-time banner, a station collision, the Unattached section.
 
+Milestone 4 landed on 2026-12-24 (b241172b, 7058bc82; 489 tests on the VM;
+both RIDs clean on .NET SDK 10 and 11 and on a CRLF checkout): the release.
+Section 9 records the packaging decisions: self-contained `.zip` packages per
+architecture with the .NET and Windows App runtimes inside, the HKCU
+registration of `beebium://` and `.beebium-machine` written at every start
+that does not already name the running copy, one client per user by a named
+pipe (added beyond the brief, since Windows starts a process per opened
+document and two would write one settings file), the Scoop manifest
+`beebium-gui`, and the package workflow called by `windows-client.yml` and
+`release.yml`, with the arm64 smoke on `windows-11-arm`. The release asset
+set now includes the two zips, so the client's workflow must be green on
+GitHub, where it has never run, before any release tag. Checked by hand on
+the VM: documents and links opening the client in every state, a real Scoop
+install from a local manifest with the published server as dependency, and
+the x64 package's first run under emulation. Left for Rob: code signing, the
+licence of bundling Microsoft's Windows App SDK runtime beside GPL code, and
+a server patch release carrying the #386 fix, without which 0.28.1 cannot
+advertise on a Windows machine without Bonjour.
+
 Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2);
 x86-64 and Windows 10 verification cadence on the build machine (1 onward).
