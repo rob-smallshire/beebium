@@ -40,7 +40,8 @@ public partial class App : Application
         UnhandledException += (_, e) => Log($"UNHANDLED: {e.Exception}");
         Log($"Beebium {AboutDialog.Version}, protocol {ProtocolFingerprint.Value}, {Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
         InitializeComponent();
-        Settings = ClientSettings.Load(_directories.SettingsFilepath, Log);
+        Settings = new SettingsStore(_directories.SettingsFilepath, Log);
+        Dialogs = new DialogLocations(Settings, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), _directories.RootDirpath);
         Mappings = MappingCatalogue.Load(_directories.KeyboardMappingsDirpath, Log);
         _browser = new DnsSdBrowser(Log);
     }
@@ -50,7 +51,8 @@ public partial class App : Application
     /// <summary>The machine list, the set of open windows or the recents changed.</summary>
     public event Action? MachinesChanged;
 
-    public ClientSettings Settings { get; private set; }
+    public SettingsStore Settings { get; }
+    public DialogLocations Dialogs { get; }
     public IReadOnlyList<MappingFile> Mappings { get; }
     public string HostFingerprint { get; } = HostIdentity.Fingerprint();
     public bool IsBrowsing { get; private set; }
@@ -117,11 +119,12 @@ public partial class App : Application
             window.Closed += (_, _) =>
             {
                 _machineWindows.Remove(window);
+                Settings.Flush();
                 MachinesChanged?.Invoke();
             };
             window.Session.Connected += () =>
             {
-                Save(Settings.WithRecent(endpoint));
+                Settings.Update(s => s.WithRecent(endpoint));
                 MachinesChanged?.Invoke();
             };
         }
@@ -134,7 +137,7 @@ public partial class App : Application
 
     public void UseMapping(MappingFile mapping)
     {
-        Save(Settings with { KeyboardMappingId = mapping.Id });
+        Settings.Update(s => s with { KeyboardMappingId = mapping.Id });
         foreach (var window in _machineWindows)
         {
             window.UseMapping(mapping);
@@ -142,7 +145,7 @@ public partial class App : Application
     }
 
     public MappingFile CurrentMapping =>
-        Mappings.FirstOrDefault(m => m.Id == Settings.KeyboardMappingId) ?? BuiltInMappings.Logical;
+        Mappings.FirstOrDefault(m => m.Id == Settings.Current.KeyboardMappingId) ?? BuiltInMappings.Logical;
 
     private void UpdateMachines(string key, DiscoveredMachine? machine)
     {
@@ -157,18 +160,5 @@ public partial class App : Application
             _machines.Sort(DiscoveredMachine.Compare);
         }
         MachinesChanged?.Invoke();
-    }
-
-    private void Save(ClientSettings settings)
-    {
-        Settings = settings;
-        try
-        {
-            settings.Save(_directories.SettingsFilepath);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log($"settings not saved: {e.Message}");
-        }
     }
 }

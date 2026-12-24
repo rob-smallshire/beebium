@@ -13,14 +13,15 @@
 using System.Runtime.InteropServices;
 using Beebium.Client;
 using Beebium.Client.Application;
+using Beebium.Client.Audio;
 using Beebium.Client.Connection;
+using Beebium.Client.Indicators;
 using Beebium.Client.Keyboard;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
 
 namespace Beebium;
@@ -40,13 +41,20 @@ public sealed partial class MachineWindow : Window
     // Why the first connection failed; recovery counts the failures after that.
     private ConnectionFailure? _failure;
     private bool _isDisplayFocused;
+    private readonly SessionIndicators _indicators;
+    private readonly Dictionary<string, LedView> _leds = [];
+    private readonly StorageView _storage;
+    private readonly SoundView _sound;
+    private readonly ToggleMenuFlyoutItem _showSidebar = new()
+    {
+        Text = "Sidebar",
+        KeyboardAcceleratorTextOverride = WindowShortcuts.For(WindowCommand.Sidebar).Text,
+    };
 
     public MachineWindow(Endpoint endpoint)
     {
         InitializeComponent();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "beebium.ico"));
-        SizeForPicture();
-
         Session = new MachineSession(App.Current.HostFingerprint, ProtocolFingerprint.Value, App.Current.Log);
         _recovery = new ConnectionRecovery(Session, TimeProvider.System);
         _keyboard = new KeyboardInput(new WindowsKeyboard(),
@@ -54,7 +62,16 @@ public sealed partial class MachineWindow : Window
         _keyboard.SetMapping(App.Current.CurrentMapping);
         _renderer = new DisplayRenderer(Session.Frames, App.Current.Log);
         Surface.Children.Add(_renderer.Panel);
+        _indicators = new SessionIndicators(Session, App.Current.Log);
+        _indicators.Listed += ShowLeds;
+        _indicators.ValueChanged += (name, value) => _leds.GetValueOrDefault(name)?.Show(value);
+        _storage = new StorageView(Session, _indicators);
+        var mixer = new Mixer(App.Current.Settings.Current.Mixer);
+        mixer.Changed += (control, setting) => App.Current.Settings.UpdateOften(s => s.WithMixer(control, setting));
+        _sound = new SoundView(Session, new SessionAudio(Session, mixer, r => new WasapiOutput(r, App.Current.Log), App.Current.Log));
         BuildMenus();
+        BuildSidebar();
+        SizeForPicture();
 
         Session.Connected += OnConnected;
         Session.ConnectionFailed += OnConnectionFailed;
@@ -76,6 +93,9 @@ public sealed partial class MachineWindow : Window
             }
         };
         Closed += OnClosed;
+        Root.AllowDrop = true;
+        Root.DragOver += (_, e) => _storage.OnWindowDragOver(e);
+        Root.Drop += (_, e) => _ = OnDrop(e);
 
         _ = Session.Connect(endpoint);
         ShowState();
@@ -115,7 +135,8 @@ public sealed partial class MachineWindow : Window
         var scale = Native.ScaleOf(this);
         var screen = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var times = Math.Max(1, Math.Floor(((screen.Height * 0.85) - (MenuAndStatus * scale)) / PictureHeight));
-        AppWindow.ResizeClient(new SizeInt32((int)(PictureWidth * times), (int)((PictureHeight * times) + (MenuAndStatus * scale))));
+        var sidebar = App.Current.Settings.Current.IsSidebarShown ? SidebarWidth * scale : 0;
+        AppWindow.ResizeClient(new SizeInt32((int)((PictureWidth * times) + sidebar), (int)((PictureHeight * times) + (MenuAndStatus * scale))));
     }
 
     private void BuildMenus()
@@ -135,7 +156,7 @@ public sealed partial class MachineWindow : Window
             mappings.Items.Add(item);
         }
         Menus.Items.Add(CommandMenus.File(this));
-        Menus.Items.Add(CommandMenus.Menu("View", _fullScreen, new MenuFlyoutSeparator(), mappings));
+        Menus.Items.Add(CommandMenus.Menu("View", _showSidebar, _fullScreen, new MenuFlyoutSeparator(), mappings));
         Menus.Items.Add(CommandMenus.Help(this));
     }
 
@@ -147,7 +168,72 @@ public sealed partial class MachineWindow : Window
     {
         var isFullScreen = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
         _fullScreen.IsChecked = isFullScreen;
-        Menus.Visibility = StatusBar.Visibility = isFullScreen ? Visibility.Collapsed : Visibility.Visible;
+        Menus.ShowIf(!isFullScreen);
+        StatusBar.ShowIf(!isFullScreen);
+        ShowSidebar();
+    }
+
+    // The sidebar
+
+    public double SidebarWidth => 320;
+
+    private void BuildSidebar()
+    {
+        foreach (var mode in Enum.GetValues<SidebarMode>())
+        {
+            Modes.Items.Add(new SelectorBarItem { Text = mode.ToString(), Tag = mode, IsSelected = mode == App.Current.Settings.Current.SidebarMode });
+        }
+        _showSidebar.Click += (_, _) => ToggleSidebar();
+        ShowSidebar();
+    }
+
+    private void OnModeSelected(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is SidebarMode mode)
+        {
+            ModeContent.Content = mode switch
+            {
+                SidebarMode.Sound => _sound,
+                _ => _storage,
+            };
+            App.Current.Settings.Update(s => s with { SidebarMode = mode });
+        }
+    }
+
+    private void ToggleSidebar()
+    {
+        App.Current.Settings.Update(s => s with { IsSidebarShown = !s.IsSidebarShown });
+        ShowSidebar();
+    }
+
+    private void ShowSidebar()
+    {
+        var isShown = App.Current.Settings.Current.IsSidebarShown;
+        _showSidebar.IsChecked = isShown;
+        Sidebar.ShowIf(isShown && AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen);
+    }
+
+    private async Task OnDrop(DragEventArgs e)
+    {
+        if (!e.Handled)
+        {
+            // What comes of it is said there.
+            Modes.SelectedItem = Modes.Items[(int)SidebarMode.Storage];
+            await _storage.OnWindowDrop(e);
+        }
+    }
+
+    // Else the click would take the focus to the window's root.
+    private void OnSidebarPressed(object sender, PointerRoutedEventArgs e) => e.Handled = true;
+
+    private void ShowLeds()
+    {
+        Leds.Children.Clear();
+        _leds.Clear();
+        foreach (var led in _indicators.Leds)
+        {
+            Leds.Children.Add(_leds[led.Name] = new LedView(led));
+        }
     }
 
     // The connection
@@ -203,6 +289,11 @@ public sealed partial class MachineWindow : Window
         ConnectionText.Text = _failure is not null ? "Not connected"
             : _recovery.Verdict != ConnectionVerdict.Live ? overlay!.Title
             : Session.IsConnected ? $"Connected to {Session.Endpoint}" : $"Connecting to {Session.Endpoint}";
+        var isAvailable = Session.IsConnected && _failure is null && _recovery.Verdict == ConnectionVerdict.Live;
+        SidebarBanner.Text = $"Not available: {ConnectionText.Text}";
+        SidebarBanner.ShowIf(!isAvailable);
+        ModeContent.IsEnabled = isAvailable;
+        ModeContent.Opacity = isAvailable ? 1 : 0.4;
         KeysText.Text = _isDisplayFocused && _keyboard.IsAttached ? "Keys go to the BBC Micro" : "Keys go to this window";
     }
 
@@ -220,16 +311,7 @@ public sealed partial class MachineWindow : Window
 
     private void OnCopy(object sender, RoutedEventArgs e)
     {
-        var data = new DataPackage();
-        data.SetText($"{OverlayTitle.Text}\n{OverlayDetail.Text}");
-        try
-        {
-            Clipboard.SetContent(data);
-        }
-        catch (COMException error)
-        {
-            App.Current.Log($"the clipboard refused the details: {error.Message}");
-        }
+        Controls.Copy($"{OverlayTitle.Text}\n{OverlayDetail.Text}");
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
@@ -237,6 +319,7 @@ public sealed partial class MachineWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _recovery.OnWindowClosing();
+        _sound.Stop();
         _keyboard.Detach();
         Session.Disconnect();
         _renderer.Dispose();
@@ -287,12 +370,17 @@ public sealed partial class MachineWindow : Window
         e.Handled = CommandMenus.RunShortcut(this, e, command =>
         {
             _keyboard.YieldToWindow();
-            if (command == WindowCommand.FullScreen)
+            switch (command)
             {
-                ToggleFullScreen();
-                return true;
+                case WindowCommand.FullScreen:
+                    ToggleFullScreen();
+                    return true;
+                case WindowCommand.Sidebar:
+                    ToggleSidebar();
+                    return true;
+                default:
+                    return false;
             }
-            return false;
         });
     }
 

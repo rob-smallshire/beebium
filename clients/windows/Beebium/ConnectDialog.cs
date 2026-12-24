@@ -21,7 +21,7 @@ internal static class ConnectDialog
 {
     public static async Task Show(Window window)
     {
-        var recents = App.Current.Settings.Recents.Select(r => r.ToString()).ToList();
+        var recents = App.Current.Settings.Current.Recents.Select(r => r.ToString()).ToList();
         var address = new AutoSuggestBox
         {
             Header = "Address",

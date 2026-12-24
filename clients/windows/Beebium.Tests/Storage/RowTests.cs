@@ -61,6 +61,18 @@ public sealed class RowTests : IDisposable
     }
 
     [Fact]
+    public void A_file_dropped_on_the_window_goes_to_the_deck_or_the_first_empty_drive() => Run(() => With(async (server, drive, deck) =>
+    {
+        Assert.Same(deck, WindowDrop.Target(File("a.UEF"), deck, [drive]));
+        Assert.Same(drive, WindowDrop.Target(File("a.ssd"), deck, [drive]));
+        Assert.Null(WindowDrop.Target(File("a.ssd"), deck, []));
+
+        server.Push(Event(DiscEventType.DiscEventInserted, FileUrl.FromPath(File("a.ssd")), "a.ssd"));
+        await Until(() => !drive.IsEmpty, "the insert event");
+        Assert.Same(drive, WindowDrop.Target(File("b.ssd"), deck, [drive]));
+    }));
+
+    [Fact]
     public void A_disc_goes_in_by_its_URL_and_is_then_recent() => Run(() => With(async (server, drive, _) =>
     {
         Assert.Equal(("Floppy Disc Drive 1", "Empty - Drop disc image here"), (drive.Title, drive.Line));
