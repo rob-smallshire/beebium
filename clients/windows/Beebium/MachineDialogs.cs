@@ -28,9 +28,11 @@ internal static class MachineDialogs
         No,
     }
 
-    public static Task<Answer> Ask(Window window, string title, string text, string yes, string? no) => Ask(window.Content.XamlRoot, title, text, yes, no);
+    public static Task<Answer> Ask(Window window, string title, string text, string yes, string? no, bool isDestructive = false) =>
+        Ask(window.Content.XamlRoot, title, text, yes, no, isDestructive);
 
-    public static async Task<Answer> Ask(XamlRoot root, string title, string text, string yes, string? no)
+    /// <param name="isDestructive">Whether a yes loses something, and so must be meant: Return is then a cancel.</param>
+    public static async Task<Answer> Ask(XamlRoot root, string title, string text, string yes, string? no, bool isDestructive = false)
     {
         var dialog = new ContentDialog
         {
@@ -39,7 +41,7 @@ internal static class MachineDialogs
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = yes,
             CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
+            DefaultButton = isDestructive ? ContentDialogButton.Close : ContentDialogButton.Primary,
         };
         if (no is not null)
         {
@@ -67,10 +69,11 @@ internal static class MachineDialogs
     /// A machine's name, and the folder to keep it in if one is asked for. A
     /// saved machine there already is replaced only by saying so.
     /// </summary>
+    /// <param name="isFolderName">Whether the name becomes a folder's, and so must be one Windows allows.</param>
     /// <returns>The name, or the machine's directory if a folder was asked for.</returns>
-    public static async Task<(string Chosen, bool MayReplace)?> Name(Window window, string title, string accept, string name, FileDialog? folder, bool canReplace)
+    public static async Task<(string Chosen, bool MayReplace)?> Name(Window window, string title, string accept, string name, FileDialog? folder, bool canReplace, bool isFolderName)
     {
-        var nameBox = new TextBox { Header = "Name", Text = name, IsSpellCheckEnabled = false };
+        var nameBox = new TextBox { Header = "Name", Text = isFolderName ? MachineNames.ForFolder(name) : name, IsSpellCheckEnabled = false };
         var problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Controls.ThemeBrush("SystemFillColorCriticalBrush") };
         var replace = new CheckBox { Content = "Replace the machine that is there" };
         var panel = new StackPanel { Spacing = 8, MinWidth = 420, Children = { nameBox } };
@@ -87,8 +90,9 @@ internal static class MachineDialogs
         string Chosen() => folder is null ? nameBox.Text.Trim() : MachineNames.DirpathFor(dirpath, nameBox.Text);
         void Check()
         {
-            var isTaken = folder is not null && MachineNames.Problem(nameBox.Text) is null && Directory.Exists(Chosen());
-            problem.Text = MachineNames.Problem(nameBox.Text) ?? (isTaken ? $"There is already something named \"{nameBox.Text.Trim()}\" there." : "");
+            var fault = isFolderName ? MachineNames.Problem(nameBox.Text) : nameBox.Text.Trim().Length == 0 ? "A name is needed." : null;
+            var isTaken = folder is not null && fault is null && Directory.Exists(Chosen());
+            problem.Text = fault ?? (isTaken ? $"There is already something named \"{nameBox.Text.Trim()}\" there." : "");
             problem.ShowIf(problem.Text.Length > 0);
             replace.ShowIf(isTaken && canReplace);
             dialog.IsPrimaryButtonEnabled = problem.Text.Length == 0 || (isTaken && canReplace && replace.IsChecked == true);

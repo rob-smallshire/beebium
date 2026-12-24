@@ -39,6 +39,7 @@ internal sealed partial class ConfiguratorPage : Grid
     private readonly TextBlock _state = Controls.Caption("Loading the preset.");
     private readonly Dictionary<SectionKind, SectionView> _views = [];
     private IReadOnlyList<DraftSection> _sections = [];
+    private string _saved = "";
     private bool _isUpdateDue;
 
     public ConfiguratorPage(HomeWindow window, PresetListing preset, ServerLocation servers)
@@ -142,7 +143,7 @@ internal sealed partial class ConfiguratorPage : Grid
             view.Update();
         }
         _description.Show(Draft.Text("/machine_description"));
-        _state.Text = Draft.IsChanged("") ? "Changed from the preset" : "";
+        _state.Text = !Draft.IsChanged("") ? "" : Draft.Serialise() == _saved ? "Saved as a preset" : "Changed from the preset";
         _create.IsEnabled = Configuration.CanCreate;
         _save.IsEnabled = true;
         _revert.IsEnabled = Draft.IsChanged("");
@@ -221,8 +222,8 @@ internal sealed partial class ConfiguratorPage : Grid
     private async Task Leave()
     {
         CommitBox.CommitFocused(XamlRoot);
-        if (Configuration.Draft?.IsChanged("") != true
-            || await MachineDialogs.Ask(XamlRoot, "Discard the changes?", $"The changes made to {_preset.Name} have not been used or saved.", "Discard", null) == MachineDialogs.Answer.Yes)
+        if (Configuration.Draft?.IsChanged("") != true || Draft.Serialise() == _saved
+            || await MachineDialogs.Ask(XamlRoot, "Discard the changes?", $"The changes made to {_preset.Name} have not been used or saved.", "Discard", null, isDestructive: true) == MachineDialogs.Answer.Yes)
         {
             _window.CloseConfigurator();
         }
@@ -259,7 +260,7 @@ internal sealed partial class ConfiguratorPage : Grid
     private async Task SavePreset()
     {
         CommitBox.CommitFocused(XamlRoot);
-        if (await MachineDialogs.Name(_window, "Save as Preset", "Save", $"{_preset.Name} Copy", null, canReplace: false) is not { } name)
+        if (await MachineDialogs.Name(_window, "Save as Preset", "Save", $"{_preset.Name} Copy", null, canReplace: false, isFolderName: false) is not { } name)
         {
             return;
         }
@@ -269,6 +270,7 @@ internal sealed partial class ConfiguratorPage : Grid
         }
         else
         {
+            _saved = Draft.Serialise();
             _state.Text = $"Saved as {name.Chosen}";
             _window.ReloadPresets();
         }

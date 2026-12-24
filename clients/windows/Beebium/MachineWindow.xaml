@@ -79,7 +79,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="MachineText" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="MachineText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
             <StackPanel x:Name="Leds" Grid.Column="1" Orientation="Horizontal" Spacing="12" />
             <TextBlock x:Name="KeysText" Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" />
             <TextBlock x:Name="ConnectionText" Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" />

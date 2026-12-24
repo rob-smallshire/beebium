@@ -218,15 +218,19 @@ internal sealed partial class MemorySection : SectionView
             var sideways = Sideways;
             var content = sideways.Content(Socket);
             _label.Text = Socket.Label;
-            var slots = string.Join(", ", Socket.Slots);
-            _caption.Say($"{(Socket.Slots.Count == 1 ? "Slot" : "Slots")} {slots}, priority {Socket.Priority}"
+            var slots = $"{(Socket.Slots.Count == 1 ? "Slot" : "Slots")} {string.Join(", ", Socket.Slots)}";
+            // On some boards the slot is all the name a socket has.
+            _caption.Say((slots == Socket.Label ? $"Priority {Socket.Priority}" : $"{slots}, priority {Socket.Priority}")
                 + (Socket.PointId.Length == 0 ? "" : Socket.IsUnfitted ? $"; a cartridge in the {Socket.PointName} provides this socket" : $"; {Socket.Provider} in the {Socket.PointName}"));
-            AutomationProperties.SetName(_more, $"Actions for {Socket.Label}");
-            AutomationProperties.SetName(_kind, $"What is in {Socket.Label}");
+            var name = slots == Socket.Label ? Socket.Label : $"{Socket.Label}, slot {Socket.Priority}";
+            AutomationProperties.SetName(_more, $"Actions for {name}");
+            AutomationProperties.SetName(_kind, $"What is in {name}");
             _fit.ShowIf(Socket.IsUnfitted);
-            _kind.ShowIf(!Socket.IsUnfitted);
-            _more.ShowIf(!Socket.IsUnfitted);
-            _lock.ShowIf(!Socket.IsUnfitted && content.Type == "ram" && Socket.Can("write_protect"));
+            // What goes with the MOS changes with the MOS alone (client specification 5.8).
+            var isEditable = !Socket.IsUnfitted && !content.IsFromMos;
+            _kind.ShowIf(isEditable);
+            _more.ShowIf(isEditable);
+            _lock.ShowIf(isEditable && content.Type == "ram" && Socket.Can("write_protect"));
             _lock.IsChecked = content.IsWriteProtected;
             _lock.Content = Controls.Icon(content.IsWriteProtected ? "\uE72E" : "\uE785");
             _offered = Kinds.Where(k => Socket.Can(k.Type) || k.Type == content.Type).ToList();
@@ -333,7 +337,7 @@ internal sealed partial class MemorySection : SectionView
 
         private void AddMove(MenuFlyout menu, string text, int step)
         {
-            var other = _index + step is var at && at >= 0 && at < _sockets.Count && !_sockets[at].IsUnfitted ? _sockets[at] : null;
+            var other = _index + step is var at && at >= 0 && at < _sockets.Count && !_sockets[at].IsUnfitted && !Sideways.Content(_sockets[at]).IsFromMos ? _sockets[at] : null;
             var socket = Socket;
             var item = CommandMenus.Item(text, () => Sideways.Swap(socket, other!));
             item.IsEnabled = other is not null && other.Can(Sideways.Content(socket).Type) && socket.Can(Sideways.Content(other).Type);

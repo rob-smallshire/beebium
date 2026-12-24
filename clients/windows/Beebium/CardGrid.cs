@@ -86,6 +86,8 @@ internal sealed partial class CardGrid : GridView
             card.Children.Add(line);
         }
         card.ContextFlyout = menu;
+        // A card trims what does not fit; pointing at it tells the whole.
+        ToolTipService.SetToolTip(card, string.Join("\n", details.Prepend(name).Where(d => d.Length > 0)));
         AutomationProperties.SetName(card, mark.Length > 0 ? $"{name}, {mark}" : name);
         ToolTipService.SetToolTip(card, string.Join('\n', details.Prepend(name)));
         Items.Add(card);

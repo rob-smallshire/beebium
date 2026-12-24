@@ -135,7 +135,7 @@ internal sealed partial class PresetsPage : Grid
 
     private async Task Delete(PresetListing preset)
     {
-        if (await MachineDialogs.Ask(XamlRoot, $"Delete {preset.Name}?", "The preset is deleted from this computer. Machines made from it are not.", "Delete", null) == MachineDialogs.Answer.Yes)
+        if (await MachineDialogs.Ask(XamlRoot, $"Delete {preset.Name}?", "The preset is deleted from this computer. Machines made from it are not.", "Delete", null, isDestructive: true) == MachineDialogs.Answer.Yes)
         {
             await Report("The preset could not be deleted.", App.Current.Presets.Delete(preset));
         }

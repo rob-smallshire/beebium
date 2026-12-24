@@ -33,8 +33,19 @@ public static class MachineNames
     {
         var trimmed = name.Trim();
         return trimmed.Trim('.', ' ').Length == 0 ? "A machine needs a name."
-            : trimmed.Any(c => Forbidden.Contains(c, StringComparison.Ordinal) || char.IsControl(c)) ? $"A name cannot hold any of {string.Join(' ', Forbidden.AsEnumerable())}"
+            : trimmed.Any(IsForbidden) ? $"A name cannot hold any of {string.Join(' ', Forbidden.AsEnumerable())}"
             : Devices.Contains(trimmed.Split('.')[0]) ? $"Windows keeps the name {trimmed} for itself."
             : null;
     }
+
+    /// <summary>The name, or the nearest to it that Windows could give a folder: a machine not yet saved may be called anything.</summary>
+    public static string ForFolder(string name)
+    {
+        var usable = string.Concat(name.Trim().Select(c => IsForbidden(c) ? '-' : c));
+        return Problem(usable) is null ? usable
+            : usable.Trim('.', ' ').Length == 0 ? "Machine"
+            : $"Machine {usable}";
+    }
+
+    private static bool IsForbidden(char c) => Forbidden.Contains(c, StringComparison.Ordinal) || char.IsControl(c);
 }

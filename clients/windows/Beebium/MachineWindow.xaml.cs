@@ -361,13 +361,13 @@ public sealed partial class MachineWindow : Window
     private async Task<bool> SaveAs()
     {
         var suggested = Machine.IsSaved ? $"{Session.DisplayName} Copy" : Session.DisplayName;
-        return await MachineDialogs.Name(this, "Save the machine", "Save", suggested, FileDialog.SaveMachine, canReplace: true) is { } chosen
+        return await MachineDialogs.Name(this, "Save the machine", "Save", suggested, FileDialog.SaveMachine, canReplace: true, isFolderName: true) is { } chosen
             && await Report(Machine.SaveTo(chosen.Chosen, chosen.MayReplace), "Save");
     }
 
     private async Task Rename()
     {
-        if (await MachineDialogs.Name(this, "Rename the machine", "Rename", Session.DisplayName, null, canReplace: false) is { } chosen)
+        if (await MachineDialogs.Name(this, "Rename the machine", "Rename", Session.DisplayName, null, canReplace: false, isFolderName: Machine.IsSaved) is { } chosen)
         {
             await Report(Machine.Rename(chosen.Chosen), "Rename");
         }
@@ -375,7 +375,7 @@ public sealed partial class MachineWindow : Window
 
     private async Task Move()
     {
-        if (await MachineDialogs.Name(this, "Move the machine", "Move", Session.DisplayName, FileDialog.MoveMachine, canReplace: false) is { } chosen)
+        if (await MachineDialogs.Name(this, "Move the machine", "Move", Session.DisplayName, FileDialog.MoveMachine, canReplace: false, isFolderName: true) is { } chosen)
         {
             await Report(Machine.MoveTo(chosen.Chosen), "Move");
         }
@@ -417,7 +417,7 @@ public sealed partial class MachineWindow : Window
             if (action == CloseAction.Ask)
             {
                 switch (await MachineDialogs.Ask(this, $"Shut down {Session.DisplayName}?",
-                    "Others are connected to this machine. Shutting it down ends it for them too.", "Shut Down", "Leave Running"))
+                    "Others are connected to this machine. Shutting it down ends it for them too.", "Shut Down", "Leave Running", isDestructive: true))
                 {
                     case MachineDialogs.Answer.Cancel:
                         return false;

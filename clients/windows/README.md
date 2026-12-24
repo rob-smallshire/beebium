@@ -4,20 +4,20 @@ The native Windows client: WinUI 3 in C#, on Windows 10 version 1809 or later,
 x64 and Arm64. It is one of the clients built to `docs/client-specification.md`;
 its design is `docs/discussion/windows-client-architecture.md`.
 
-It finds the machines running on this computer and the network, connects to
-one by choosing it or by address, shows its screen, plays its sound, sends it
-the keyboard, and follows its server through stops, restarts and lost
-connections. A sidebar holds its storage (the cassette deck, the floppy drives
-and the peripherals' discs) and its sound mixer, and the status bar its LEDs.
-It does not start machines yet: run a server (`beebium-model-b start --advertise`) here or
-on another computer.
+Its home window makes a machine from a preset, as it stands or configured
+first, opens a saved one, and lists those running on this computer and the
+network. A machine's window shows its screen, plays its sound, sends it the
+keyboard, and follows its server through stops, restarts and lost connections.
+A sidebar holds its storage (the cassette deck, the floppy drives and the
+peripherals' discs), its sound mixer and its speed, and the status bar its
+LEDs. A machine can be saved, renamed and moved while it runs.
 
 ## Projects
 
 | Project | What it is |
 |---------|------------|
 | `BeebiumProtocol` | The gRPC client and server stubs, generated at build time from `src/service/proto` |
-| `BeebiumCore` | Everything that is not a window: connection, liveness, keyboard, picture layout, discovery, settings, log |
+| `BeebiumCore` | Everything that is not a window: connection, liveness, keyboard, picture layout, discovery, presets and drafts, saved machines, settings, log |
 | `Beebium` | The application, `Beebium.exe`: its windows, menus and drawing |
 | `Beebium.Tests` | The tests (xUnit), against `BeebiumCore` and an in-process server |
 
@@ -50,7 +50,23 @@ Runtime 2.7, of its own architecture:
 Beebium\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\Beebium.exe
 ```
 
-`Beebium.exe "beebium://connect?host=HOST&port=PORT"` opens a machine at once.
+## Running
+
+Machines run in the Beebium server, which is installed separately
+(`docs/packaging.md`). The client uses the one on the `PATH`, Scoop's shim
+included; for one elsewhere, choose its folder with File, Servers...
+
+With no arguments the client opens its home window. Given one of these it opens
+that machine's window and nothing else:
+
+| Argument | Opens |
+|----------|-------|
+| `"beebium://connect?host=HOST&port=PORT"` | A running machine |
+| `"C:\path\to\Name.beebium-machine"` | A saved machine |
+| `model-b-disc` | A new machine, from the preset with that id |
+
+Windows is not told of the link or of saved machines yet, so neither opens the
+client from Explorer or a browser.
 
 `BeebiumProtocol`, `BeebiumCore` and `Beebium.Tests` also build and run on
 macOS and Linux, where the three tests that need Windows' own keyboard or a sound
@@ -65,9 +81,14 @@ taken from the machine:
 
 | Shortcut | Does |
 |----------|------|
-| Alt+H | Show the list of machines |
-| Alt+O | Connect by address |
+| Alt+H | Show the home window |
+| Alt+N | New machine (home window) |
+| Alt+O | Open a saved machine (home window) |
+| Alt+Shift+O | Connect by address (home window) |
+| Alt+S | Save the machine |
+| Alt+Shift+S | Save it as another |
 | Alt+W | Close the window |
+| Alt+Q | Quit |
 | Alt+Enter | Full screen, and back |
 | Alt+B | Show or hide the sidebar |
 
@@ -78,7 +99,7 @@ rules the tests hold.
 
 | Where | What |
 |-------|------|
-| `%APPDATA%\Beebium\clients\gui\settings.json` | The mapping in use, the recent addresses, discs and tapes, the mixer's volumes, the sidebar, and the folder each file dialog was last in |
+| `%APPDATA%\Beebium\clients\gui\settings.json` | The mapping in use, the recent addresses, machines, discs and tapes, the server's folder if one was chosen, the mixer's volumes, the sidebar, and the folder each file dialog was last in |
 | `%APPDATA%\Beebium\clients\gui\keyboard-mappings\` | Your own mappings (`docs/keyboard-mapping-files.md`), read when the client starts |
 | `%LOCALAPPDATA%\Beebium\clients\gui\logs\` | A log of each of the last ten runs |
 
@@ -101,6 +122,7 @@ with the reason shown:
 | A file dropped on a row or on the window | Restore Original: no path crosses |
 | Save a Copy | Eject, Cancel, Force Eject and the deck's keys |
 | Show in Folder, for a disc, a tape or a hard disc | |
+| Save, Save As and Move | Rename a machine not yet saved: it has no folder |
 
 **Choices the specification leaves open.**
 
@@ -113,3 +135,10 @@ with the reason shown:
   echo cancellation (9.0).
 - The tape's position is dragged with the pointer; it has no keyboard operation
   yet (9.0).
+- An unchanged draft is launched as its preset, by id; an edited one from a
+  temporary file, deleted once the machine has started (5.2).
+- A name that cannot be a folder's in Windows is adapted when a machine is first
+  saved: "ROM/RAM" is offered as "ROM-RAM" (5.4).
+- A question whose yes loses something is answered Cancel by Return (4.5, 5.1).
+- One renderer, `Beebium/ControlView.cs`, draws the server's parameter forms, and
+  is the one to draw extension views (12.2).
