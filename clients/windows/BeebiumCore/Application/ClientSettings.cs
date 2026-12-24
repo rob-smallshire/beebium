@@ -42,6 +42,12 @@ public sealed record ClientSettings
     public IReadOnlyList<string> RecentDiscs { get; init; } = [];
     public IReadOnlyList<string> RecentTapes { get; init; } = [];
 
+    /// <summary>The directories of the saved machines opened or saved, the latest first.</summary>
+    public IReadOnlyList<string> RecentMachines { get; init; } = [];
+
+    /// <summary>The folder of the servers to use; empty for those on the path.</summary>
+    public string ServersDirpath { get; init; } = "";
+
     /// <summary>Where each file dialog was last used, by <see cref="DialogLocations"/>'s keys.</summary>
     public IReadOnlyDictionary<string, string> DialogDirpaths { get; init; } = new Dictionary<string, string>();
 
@@ -56,6 +62,7 @@ public sealed record ClientSettings
         RecentConnections = Endpoint.UpdatedRecents(Recents, endpoint, RecentsCap).Select(r => r.ToString()).ToList(),
     };
 
+    public ClientSettings WithMachine(string machineDirpath) => this with { RecentMachines = UpdatedRecents(RecentMachines, machineDirpath) };
     public ClientSettings WithMixer(string control, MixerSetting setting) => this with { Mixer = With(Mixer, control, setting) };
     public ClientSettings WithDialogDirpath(string dialog, string dirpath) => this with { DialogDirpaths = With(DialogDirpaths, dialog, dirpath) };
 

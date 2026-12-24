@@ -51,6 +51,18 @@ internal static class FileDialogs
         return Remember(dialog, (await picker.PickSaveFileAsync())?.Path);
     }
 
+    public static async Task<string?> Folder(XamlRoot owner, FileDialog dialog)
+    {
+        var picker = new FolderPicker(owner.ContentIslandEnvironment.AppWindowId) { SuggestedFolder = App.Current.Dialogs.StartDirpath(dialog) };
+        var dirpath = (await picker.PickSingleFolderAsync())?.Path;
+        if (dirpath is not null)
+        {
+            // Remembered as the folder of something in it: it is the folder itself that was chosen.
+            App.Current.Dialogs.Remember(dialog, Path.Combine(dirpath, "chosen"));
+        }
+        return dirpath;
+    }
+
     /// <summary>Shows a file selected in its folder, in Explorer.</summary>
     public static void Reveal(string filepath)
     {

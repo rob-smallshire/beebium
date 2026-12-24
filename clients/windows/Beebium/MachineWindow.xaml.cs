@@ -17,6 +17,8 @@ using Beebium.Client.Audio;
 using Beebium.Client.Connection;
 using Beebium.Client.Indicators;
 using Beebium.Client.Keyboard;
+using Beebium.Client.Machines;
+using Beebium.Client.Servers;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -51,11 +53,29 @@ public sealed partial class MachineWindow : Window
         KeyboardAcceleratorTextOverride = WindowShortcuts.For(WindowCommand.Sidebar).Text,
     };
 
-    public MachineWindow(Endpoint endpoint)
+    private readonly MenuFlyoutItem _save, _saveAs, _rename, _move;
+    private bool _isClosing, _mayClose;
+
+    /// <param name="launched">The server, when this client started it for this window.</param>
+    public MachineWindow(Endpoint endpoint, LaunchedServer? launched)
     {
         InitializeComponent();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "beebium.ico"));
         Session = new MachineSession(App.Current.HostFingerprint, ProtocolFingerprint.Value, App.Current.Log);
+        Machine = new SessionMachine(Session, launched, App.Current.Log);
+        _save = CommandMenus.Item("Save", () => _ = Save(), WindowCommand.Save);
+        _saveAs = CommandMenus.Item("Save As...", () => _ = SaveAs(), WindowCommand.SaveAs);
+        _rename = CommandMenus.Item("Rename...", () => _ = Rename());
+        _move = CommandMenus.Item("Move...", () => _ = Move());
+        Machine.Changed += ShowState;
+        AppWindow.Closing += (sender, e) =>
+        {
+            if (!_mayClose)
+            {
+                e.Cancel = true;
+                _ = RequestClose(isQuitting: false);
+            }
+        };
         _recovery = new ConnectionRecovery(Session, TimeProvider.System);
         _keyboard = new KeyboardInput(new WindowsKeyboard(),
             action => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => action()));
@@ -102,6 +122,7 @@ public sealed partial class MachineWindow : Window
     }
 
     public MachineSession Session { get; }
+    public SessionMachine Machine { get; }
 
     /// <summary>Whether the connection is over: failed, stopped, or given up.</summary>
     public bool IsEnded => _failure is not null
@@ -155,7 +176,10 @@ public sealed partial class MachineWindow : Window
             _mappingItems.Add((mapping, item));
             mappings.Items.Add(item);
         }
-        Menus.Items.Add(CommandMenus.File(this));
+        Menus.Items.Add(CommandMenus.Menu("File", _save, _saveAs, _rename, _move, new MenuFlyoutSeparator(),
+            CommandMenus.Item("Machines", () => App.Current.ShowHome(), WindowCommand.ShowMachines), new MenuFlyoutSeparator(),
+            CommandMenus.Item("Close Window", () => _ = RequestClose(isQuitting: false), WindowCommand.CloseWindow),
+            CommandMenus.Item("Quit", () => _ = App.Current.Quit(), WindowCommand.Quit)));
         Menus.Items.Add(CommandMenus.Menu("View", _showSidebar, _fullScreen, new MenuFlyoutSeparator(), mappings));
         Menus.Items.Add(CommandMenus.Help(this));
     }
@@ -272,9 +296,18 @@ public sealed partial class MachineWindow : Window
     private void ShowState()
     {
         var machine = Session.DisplayName;
-        Title = machine;
+        // The name and nothing else; a mark of the platform's for what a close would lose (client specification 5.7, 5.3).
+        Title = Session.Identity.Name.Length == 0 ? "Beebium" : Machine.HasUnsavedChanges ? $"*{machine}" : machine;
         MachineText.Text = Session.Identity.Description.Length > 0
             ? $"{Session.Identity.ModelName}, {Session.Identity.Description}" : Session.Identity.ModelName;
+        // A machine not yet saved is no document, so its first save is Save.
+        _save.IsEnabled = Machine.CanSave;
+        _saveAs.IsEnabled = _move.IsEnabled = Machine.CanMove;
+        _rename.IsEnabled = Session.IsConnected;
+        var remote = Session.IsConnected && !Session.IsServerLocal ? "The machine is on another computer, so it cannot be saved from here." : null;
+        ToolTipService.SetToolTip(_save, remote);
+        ToolTipService.SetToolTip(_saveAs, remote);
+        ToolTipService.SetToolTip(_move, remote);
         var overlay = _failure is not null ? new OverlayContent(_failure.Sentence, _failure.Detail, CanRetry: true)
             : OverlayContent.For(_recovery.Verdict, machine, _recovery.Attempt);
         Overlay.Visibility = overlay is null ? Visibility.Collapsed : Visibility.Visible;
@@ -314,7 +347,115 @@ public sealed partial class MachineWindow : Window
         Controls.Copy($"{OverlayTitle.Text}\n{OverlayDetail.Text}");
     }
 
-    private void OnClose(object sender, RoutedEventArgs e) => Close();
+    private void OnClose(object sender, RoutedEventArgs e) => _ = RequestClose(isQuitting: false);
+
+    // The machine as a document
+
+    private async Task<bool> Save() => Machine.IsSaved ? await Report(Machine.Save(), "Save") : await SaveAs();
+
+    private async Task<bool> SaveAs()
+    {
+        var suggested = Machine.IsSaved ? $"{Session.DisplayName} Copy" : Session.DisplayName;
+        return await MachineDialogs.Name(this, "Save the machine", "Save", suggested, FileDialog.SaveMachine, canReplace: true) is { } chosen
+            && await Report(Machine.SaveTo(chosen.Chosen, chosen.MayReplace), "Save");
+    }
+
+    private async Task Rename()
+    {
+        if (await MachineDialogs.Name(this, "Rename the machine", "Rename", Session.DisplayName, null, canReplace: false) is { } chosen)
+        {
+            await Report(Machine.Rename(chosen.Chosen), "Rename");
+        }
+    }
+
+    private async Task Move()
+    {
+        if (await MachineDialogs.Name(this, "Move the machine", "Move", Session.DisplayName, FileDialog.MoveMachine, canReplace: false) is { } chosen)
+        {
+            await Report(Machine.MoveTo(chosen.Chosen), "Move");
+        }
+    }
+
+    private async Task<bool> Report(Task<string?> command, string title)
+    {
+        if (await command is not { } failure)
+        {
+            return true;
+        }
+        await MachineDialogs.Tell(this, title, failure);
+        return false;
+    }
+
+    // Closing
+
+    /// <summary>
+    /// Every way of closing the window (client specification 4.5): asks what
+    /// must be asked, ends the server when it is ours alone, and closes.
+    /// </summary>
+    /// <returns>False if the user would rather it stayed.</returns>
+    public async Task<bool> RequestClose(bool isQuitting)
+    {
+        if (_isClosing)
+        {
+            return false;
+        }
+        _isClosing = true;
+        try
+        {
+            var isRunning = Session.IsConnected && _recovery.Verdict == ConnectionVerdict.Live;
+            var action = CloseAction.Disconnect;
+            if (isRunning)
+            {
+                var clients = Machine.IsOurs ? await Machine.CountClients() : 1;
+                action = isQuitting ? CloseDecision.OnQuit(Machine.IsOurs, clients) : CloseDecision.OnClose(Machine.IsOurs, clients);
+            }
+            if (action == CloseAction.Ask)
+            {
+                switch (await MachineDialogs.Ask(this, $"Shut down {Session.DisplayName}?",
+                    "Others are connected to this machine. Shutting it down ends it for them too.", "Shut Down", "Leave Running"))
+                {
+                    case MachineDialogs.Answer.Cancel:
+                        return false;
+                    case MachineDialogs.Answer.Yes:
+                        action = CloseAction.ShutDown;
+                        break;
+                    default:
+                        action = CloseAction.Disconnect;
+                        break;
+                }
+            }
+            if (action == CloseAction.ShutDown && Machine is { IsSaved: false, HasUnsavedChanges: true })
+            {
+                switch (await MachineDialogs.Ask(this, $"Save {Session.DisplayName}?",
+                    "The machine has written to its discs, and what it wrote is lost if it is not saved.", "Save...", "Don't Save"))
+                {
+                    case MachineDialogs.Answer.Cancel:
+                        return false;
+                    case MachineDialogs.Answer.Yes when !await SaveAs():
+                        return false;
+                }
+            }
+            if (action == CloseAction.Disconnect && isRunning && Machine.IsOurs && !await Report(Machine.Release(), "Leave Running"))
+            {
+                return false;
+            }
+            _recovery.OnWindowClosing();
+            if (action == CloseAction.ShutDown)
+            {
+                // The window has done with the user; the server takes a moment.
+                AppWindow.Hide();
+                _sound.Stop();
+                await Machine.ShutDown();
+            }
+            _mayClose = true;
+            Close();
+            return true;
+        }
+        finally
+        {
+            _isClosing = false;
+        }
+    }
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
@@ -377,6 +518,16 @@ public sealed partial class MachineWindow : Window
                     return true;
                 case WindowCommand.Sidebar:
                     ToggleSidebar();
+                    return true;
+                case WindowCommand.Save when Machine.CanSave:
+                    _ = Save();
+                    return true;
+                case WindowCommand.SaveAs when Machine.CanMove:
+                    _ = SaveAs();
+                    return true;
+                case WindowCommand.CloseWindow:
+                    // After the key event, which the window must outlive.
+                    DispatcherQueue.TryEnqueue(() => _ = RequestClose(isQuitting: false));
                     return true;
                 default:
                     return false;

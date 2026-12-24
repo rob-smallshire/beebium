@@ -38,5 +38,7 @@ public sealed class UserDirectories(Func<string, string?> variable, string roami
     public string ConfigDirpath => Path.Combine(RootDirpath, Client);
     public string KeyboardMappingsDirpath => Path.Combine(ConfigDirpath, "keyboard-mappings");
     public string SettingsFilepath => Path.Combine(ConfigDirpath, "settings.json");
+    public string ThumbnailsDirpath => Path.Combine(Override ?? Path.Combine(local, Suite), Client, "thumbnails");
+    public string DraftsDirpath => Path.Combine(Override ?? Path.Combine(local, Suite), Client, "drafts");
     public string LogsDirpath => Path.Combine(Override ?? Path.Combine(local, Suite), Client, "logs");
 }

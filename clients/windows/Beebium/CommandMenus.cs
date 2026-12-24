@@ -39,13 +39,6 @@ internal static class CommandMenus
         return item;
     }
 
-    public static MenuBarItem File(Window window) => Menu("File",
-        new MenuFlyoutItem { Text = "New Machine...", IsEnabled = false },
-        Item("Machines", App.Current.ShowHome, WindowCommand.ShowMachines),
-        Item("Connect...", () => ShowConnect(window), WindowCommand.Connect),
-        new MenuFlyoutSeparator(),
-        Item("Close Window", window.Close, WindowCommand.CloseWindow));
-
     public static MenuBarItem Help(Window window) => Menu("Help",
         Item("About Beebium", () => _ = AboutDialog.Show(window)));
 
@@ -78,19 +71,14 @@ internal static class CommandMenus
             case WindowCommand.ShowMachines:
                 App.Current.ShowHome();
                 return true;
-            case WindowCommand.Connect:
-                ShowConnect(window);
-                return true;
-            case WindowCommand.CloseWindow:
+            case WindowCommand.Quit:
                 // After the key event, which the window must outlive.
-                window.DispatcherQueue.TryEnqueue(window.Close);
+                window.DispatcherQueue.TryEnqueue(() => _ = App.Current.Quit());
                 return true;
             default:
                 return false;
         }
     }
-
-    private static void ShowConnect(Window window) => _ = ConnectDialog.Show(window);
 
     private static HostModifiers HeldNow()
     {

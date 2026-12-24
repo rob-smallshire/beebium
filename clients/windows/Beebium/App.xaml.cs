@@ -15,6 +15,8 @@ using Beebium.Client.Application;
 using Beebium.Client.Connection;
 using Beebium.Client.Discovery;
 using Beebium.Client.Keyboard;
+using Beebium.Client.Machines;
+using Beebium.Client.Servers;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -32,7 +34,11 @@ public partial class App : Application
     private readonly DnsSdBrowser _browser;
     private readonly List<DiscoveredMachine> _machines = [];
     private readonly List<MachineWindow> _machineWindows = [];
+    private readonly ServerLauncher _launcher;
+    private readonly LaunchOrdinals _ordinals = new();
+    private ServerLocation? _servers;
     private HomeWindow? _home;
+    private bool _isLaunching, _isQuitting;
 
     public App()
     {
@@ -44,7 +50,13 @@ public partial class App : Application
         Dialogs = new DialogLocations(Settings, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), _directories.RootDirpath);
         Mappings = MappingCatalogue.Load(_directories.KeyboardMappingsDirpath, Log);
         _browser = new DnsSdBrowser(Log);
+        _launcher = new ServerLauncher(ServerProcess.Start, Log, TimeSpan.FromSeconds(30));
+        FindServers();
     }
+
+    /// <summary>The presets and saved machines, as the servers in use tell of them.</summary>
+    public PresetCatalogue Presets { get; private set; }
+    public SavedMachines Saved { get; private set; }
 
     public static new App Current => (App)Application.Current;
 
@@ -73,20 +85,149 @@ public partial class App : Application
         {
             Open(link);
         }
+        else if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault() is { } request)
+        {
+            _ = OpenRequested(request);
+        }
         else
         {
             ShowHome();
         }
     }
 
-    public void ShowHome()
+    /// <summary>Brings the home window forward, at a page if one is named, else where it was.</summary>
+    public HomeWindow ShowHome(HomePage? page = null)
     {
         if (_home is null)
         {
-            _home = new HomeWindow();
+            // A user with machines of their own finds them first (client specification 13.4).
+            _home = new HomeWindow(page ?? (Saved.HasAny ? HomePage.Saved : HomePage.Presets));
             _home.Closed += (_, _) => _home = null;
         }
+        else if (page is { } asked)
+        {
+            _home.Show(asked);
+        }
         _home.Activate();
+        return _home;
+    }
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Presets), nameof(Saved))]
+    private void FindServers()
+    {
+        _servers = ServerLocation.FindOnThisComputer(Settings.Current.ServersDirpath);
+        Log(_servers is null ? "servers: none found" : $"servers: {_servers.BinDirpath}, from {_servers.Source}");
+        Presets = new PresetCatalogue(_servers, ServerCommand.Run, _directories.ThumbnailsDirpath);
+        Saved = new SavedMachines(_servers, ServerCommand.Run, Settings);
+    }
+
+    public void UseServers(string dirpath)
+    {
+        Settings.Update(s => s with { ServersDirpath = dirpath });
+        FindServers();
+        _home?.Reload();
+    }
+
+    // Started with a machine's document, its folder, or a preset's id.
+    private async Task OpenRequested(string request)
+    {
+        if (Path.Exists(request))
+        {
+            await OpenSaved(request);
+            return;
+        }
+        await Presets.Load();
+        if (Presets.Presets.FirstOrDefault(p => p.Id == request) is { } preset)
+        {
+            await Launch(preset, null);
+        }
+        else
+        {
+            ShowHome().ShowFailure("Beebium could not open what it was given.", $"There is no machine or preset \"{request}\".");
+        }
+    }
+
+    /// <summary>A new machine from a preset, in a window of its own.</summary>
+    public Task Launch(PresetListing preset, HomeWindow? from) =>
+        Start(preset.Model, preset.Name, () => LaunchArguments.ForPreset(preset.Id, _ordinals.Next(preset.Id)), from);
+
+    /// <summary>A saved machine, by its directory or its document; its window, if it has one.</summary>
+    public async Task OpenSaved(string path)
+    {
+        var (machine, failure) = await Saved.Describe(path);
+        if (machine is null)
+        {
+            ShowHome().ShowFailure("Beebium could not read a saved machine.", failure);
+            return;
+        }
+        if (_machineWindows.FirstOrDefault(w => !w.IsEnded && w.Session.Identity.Uuid == machine.Uuid) is { } window)
+        {
+            window.Activate();
+        }
+        else if (!machine.IsRunning)
+        {
+            await Start(machine.Model, machine.Name, () => LaunchArguments.ForMachine(machine.MachineDirpath), _home);
+        }
+        else if (_machines.FirstOrDefault(m => m.IsOnThisHost && m.Uuid == machine.Uuid) is { } running)
+        {
+            Open(running);
+        }
+        else
+        {
+            ShowHome().ShowFailure($"{machine.Name} is already running.", "It was started by another program, and is not among the running machines found.");
+        }
+    }
+
+    private async Task Start(string model, string name, Func<IReadOnlyList<string>> arguments, HomeWindow? from)
+    {
+        if (_isLaunching)
+        {
+            return;
+        }
+        _isLaunching = true;
+        from?.ShowBusy($"Starting {name}.");
+        try
+        {
+            var outcome = _servers?.ExecutableFor(model) is { } executable
+                ? await _launcher.Launch(executable, arguments())
+                : new LaunchOutcome(null, "The Beebium server for this machine is not installed on this computer.");
+            if (outcome.Server is { } server)
+            {
+                AddWindow(new MachineWindow(server.Endpoint, server)).Activate();
+                from?.ShowDone();
+            }
+            else
+            {
+                ShowHome().ShowFailure($"{name} could not be started.", outcome.Failure);
+            }
+        }
+        finally
+        {
+            _isLaunching = false;
+        }
+    }
+
+    /// <summary>
+    /// Closes every window, each asking what it must. One that stays keeps
+    /// the client running.
+    /// </summary>
+    public async Task Quit()
+    {
+        if (_isQuitting)
+        {
+            return;
+        }
+        _isQuitting = true;
+        foreach (var window in _machineWindows.ToList())
+        {
+            if (!await window.RequestClose(isQuitting: true))
+            {
+                _isQuitting = false;
+                return;
+            }
+        }
+        _home?.Close();
+        _isQuitting = false;
     }
 
     /// <summary>What the home window says of a machine may have changed.</summary>
@@ -114,25 +255,36 @@ public partial class App : Application
         var window = _machineWindows.FirstOrDefault(w => w.Session.Endpoint is { } open && open.IsSameAs(endpoint));
         if (window is null)
         {
-            window = new MachineWindow(endpoint);
-            _machineWindows.Add(window);
-            window.Closed += (_, _) =>
-            {
-                _machineWindows.Remove(window);
-                Settings.Flush();
-                MachinesChanged?.Invoke();
-            };
-            window.Session.Connected += () =>
-            {
-                Settings.Update(s => s.WithRecent(endpoint));
-                MachinesChanged?.Invoke();
-            };
+            window = AddWindow(new MachineWindow(endpoint, null));
+            window.Session.Connected += () => Settings.Update(s => s.WithRecent(endpoint));
         }
         else
         {
             window.Reopen();
         }
         window.Activate();
+    }
+
+    private MachineWindow AddWindow(MachineWindow window)
+    {
+        _machineWindows.Add(window);
+        window.Closed += (_, _) =>
+        {
+            _machineWindows.Remove(window);
+            Settings.Flush();
+            MachinesChanged?.Invoke();
+        };
+        window.Session.Connected += () => MachinesChanged?.Invoke();
+        window.Machine.Changed += () =>
+        {
+            if (window.Machine is { IsSaved: true, CanSave: true, MachineDirpath: var dirpath }
+                && Settings.Current.RecentMachines.FirstOrDefault() != dirpath)
+            {
+                Settings.Update(s => s.WithMachine(dirpath));
+                MachinesChanged?.Invoke();
+            }
+        };
+        return window;
     }
 
     public void UseMapping(MappingFile mapping)

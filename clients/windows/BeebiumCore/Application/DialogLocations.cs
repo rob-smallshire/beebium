@@ -21,6 +21,10 @@ public enum FileDialog
     NewBlankTape,
     SaveDiscCopy,
     SaveTapeCopy,
+    OpenMachine,
+    SaveMachine,
+    MoveMachine,
+    ChooseServers,
 }
 
 /// <summary>
@@ -30,7 +34,7 @@ public enum FileDialog
 /// </summary>
 public sealed class DialogLocations(SettingsStore settings, string documentsDirpath, string userRootDirpath)
 {
-    public static bool IsSave(FileDialog dialog) => dialog is not (FileDialog.InsertDisc or FileDialog.InsertTape);
+    public static bool IsSave(FileDialog dialog) => dialog is not (FileDialog.InsertDisc or FileDialog.InsertTape or FileDialog.OpenMachine or FileDialog.ChooseServers);
 
     public string StartDirpath(FileDialog dialog) =>
         settings.Current.DialogDirpaths.TryGetValue(dialog.ToString(), out var dirpath)

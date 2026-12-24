@@ -10,56 +10,129 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
-using Beebium.Client.Discovery;
+using Beebium.Client.Application;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
 namespace Beebium;
 
-/// <summary>One line of the list of machines.</summary>
-public sealed class MachineRow
+/// <summary>The home window's pages, in their order.</summary>
+public enum HomePage
 {
-    public MachineRow(DiscoveredMachine machine, bool isOpen)
-    {
-        Machine = machine;
-        Name = machine.Name;
-        Detail = string.Join(", ", new[] { machine.ModelName, machine.IsOnThisHost ? "on this computer" : "on the network", machine.Endpoint.ToString() }
-            .Where(part => part.Length > 0));
-        State = isOpen ? "Connected" : "";
-    }
-
-    internal DiscoveredMachine Machine { get; }
-    public string Name { get; }
-    public string Detail { get; }
-    public string State { get; }
+    Presets,
+    Saved,
+    Running,
 }
 
-/// <summary>The client's own window: the machines running on this computer and the network.</summary>
+/// <summary>
+/// The client's own window, where machines are made, opened and connected to
+/// (client specification 13.4), with the commands that are the application's.
+/// </summary>
 public sealed partial class HomeWindow : Window
 {
-    public HomeWindow()
+    private readonly PresetsPage _presets;
+    private readonly SavedMachinesPage _saved;
+    private readonly RunningMachinesPage _running;
+
+    public HomeWindow(HomePage page)
     {
         InitializeComponent();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "beebium.ico"));
         var scale = Native.ScaleOf(this);
-        AppWindow.Resize(new SizeInt32((int)(520 * scale), (int)(560 * scale)));
-        Menus.Items.Add(CommandMenus.File(this));
+        AppWindow.Resize(new SizeInt32((int)(1040 * scale), (int)(720 * scale)));
+        _presets = new PresetsPage(this);
+        _saved = new SavedMachinesPage(this);
+        _running = new RunningMachinesPage(() => _ = ConnectDialog.Show(this));
+        Menus.Items.Add(CommandMenus.Menu("File",
+            CommandMenus.Item("New Machine", () => Show(HomePage.Presets), WindowCommand.NewMachine),
+            CommandMenus.Item("Open Saved Machine...", () => _ = OpenOther(), WindowCommand.OpenMachine),
+            CommandMenus.Item("Connect...", () => _ = ConnectDialog.Show(this), WindowCommand.Connect),
+            new MenuFlyoutSeparator(),
+            CommandMenus.Item("Servers...", () => _ = ServersDialog.Show(this)),
+            new MenuFlyoutSeparator(),
+            CommandMenus.Item("Close Window", Close, WindowCommand.CloseWindow),
+            CommandMenus.Item("Quit", () => _ = App.Current.Quit(), WindowCommand.Quit)));
         Menus.Items.Add(CommandMenus.Help(this));
-        Root.PreviewKeyDown += (_, e) => e.Handled = CommandMenus.RunShortcut(this, e, _ => false);
-        App.Current.MachinesChanged += Refresh;
-        Closed += (_, _) => App.Current.MachinesChanged -= Refresh;
-        Refresh();
+        Root.PreviewKeyDown += (_, e) => e.Handled = CommandMenus.RunShortcut(this, e, RunOwn);
+        App.Current.MachinesChanged += OnMachinesChanged;
+        Activated += (_, e) =>
+        {
+            // Machines may have been started or stopped by others meanwhile.
+            if (e.WindowActivationState != WindowActivationState.Deactivated)
+            {
+                _ = _saved.Refresh();
+            }
+        };
+        Closed += (_, _) => App.Current.MachinesChanged -= OnMachinesChanged;
+        Show(page);
     }
 
-    private void Refresh()
+    public void Show(HomePage page) => Pages.SelectedItem = Pages.Items[(int)page];
+
+    /// <summary>The servers in use changed: everything they told of is asked for again.</summary>
+    public void Reload()
     {
-        var machines = App.Current.Machines;
-        Summary.Text = !App.Current.IsBrowsing ? "This computer cannot look for machines on the network. Use Connect and give an address."
-            : machines.Count == 0 ? "Looking for machines on this computer and the network."
-            : "Choose a machine to connect to it.";
-        MachinesList.ItemsSource = machines.Select(m => new MachineRow(m, App.Current.WindowFor(m) is { IsEnded: false })).ToList();
+        _ = _presets.Load();
+        _ = _saved.Refresh();
     }
 
-    private void OnMachineClicked(object sender, ItemClickEventArgs e) => App.Current.Open(((MachineRow)e.ClickedItem).Machine);
+    /// <summary>Says what is being done, until it is done.</summary>
+    public void ShowBusy(string text)
+    {
+        (Notice.Severity, Notice.Title, Notice.Message) = (InfoBarSeverity.Informational, text, "");
+        (Notice.IsClosable, Notice.IsOpen) = (false, true);
+    }
+
+    public void ShowDone() => Notice.IsOpen = false;
+
+    public void ShowFailure(string title, string message)
+    {
+        (Notice.Severity, Notice.Title, Notice.Message) = (InfoBarSeverity.Error, title, message);
+        (Notice.IsClosable, Notice.IsOpen) = (true, true);
+    }
+
+    /// <summary>Asks for a saved machine by the document file in its folder.</summary>
+    public async Task OpenOther()
+    {
+        if (await FileDialogs.Open(Content.XamlRoot, FileDialog.OpenMachine, "Open a saved machine", "Beebium machines", new[] { Client.Machines.MachineNames.Suffix }) is { } filepath)
+        {
+            await App.Current.OpenSaved(filepath);
+        }
+    }
+
+    private bool RunOwn(WindowCommand command)
+    {
+        switch (command)
+        {
+            case WindowCommand.NewMachine:
+                Show(HomePage.Presets);
+                return true;
+            case WindowCommand.OpenMachine:
+                _ = OpenOther();
+                return true;
+            case WindowCommand.Connect:
+                _ = ConnectDialog.Show(this);
+                return true;
+            case WindowCommand.CloseWindow:
+                // After the key event, which the window must outlive.
+                DispatcherQueue.TryEnqueue(Close);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void OnMachinesChanged()
+    {
+        _running.Refresh();
+        _ = _saved.Refresh();
+    }
+
+    private void OnPageSelected(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => Page.Content = (HomePage)sender.Items.IndexOf(sender.SelectedItem) switch
+    {
+        HomePage.Saved => _saved,
+        HomePage.Running => _running,
+        _ => _presets,
+    };
 }

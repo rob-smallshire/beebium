@@ -16,8 +16,13 @@ namespace Beebium.Client.Application;
 public enum WindowCommand
 {
     ShowMachines,
+    NewMachine,
+    OpenMachine,
     Connect,
+    Save,
+    SaveAs,
     CloseWindow,
+    Quit,
     FullScreen,
     Sidebar,
 }
@@ -52,8 +57,13 @@ public static class WindowShortcuts
     public static readonly IReadOnlyList<WindowShortcut> All =
     [
         new(WindowCommand.ShowMachines, Alt, "H", "KeyH"),
-        new(WindowCommand.Connect, Alt, "O", "KeyO"),
+        new(WindowCommand.NewMachine, Alt, "N", "KeyN"),
+        new(WindowCommand.OpenMachine, Alt, "O", "KeyO"),
+        new(WindowCommand.Connect, Alt | Keyboard.HostModifiers.Shift, "O", "KeyO"),
+        new(WindowCommand.Save, Alt, "S", "KeyS"),
+        new(WindowCommand.SaveAs, Alt | Keyboard.HostModifiers.Shift, "S", "KeyS"),
         new(WindowCommand.CloseWindow, Alt, "W", "KeyW"),
+        new(WindowCommand.Quit, Alt, "Q", "KeyQ"),
         new(WindowCommand.FullScreen, Alt, "Enter", "Enter"),
         new(WindowCommand.Sidebar, Alt, "B", "KeyB"),
     ];
