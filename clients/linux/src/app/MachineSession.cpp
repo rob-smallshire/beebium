@@ -258,7 +258,12 @@ void MachineSession::on_status_event(unsigned generation,
         Q_EMIT unsaved_changes_changed(template_media_written_);
     }
 
-    if (event.status() == beebium::SERVER_STATUS_IDENTITY_CHANGED && event.has_identity()) {
+    // READY carries the identity as the stream begins, so a change between
+    // the info call and the subscription is not missed; IDENTITY_CHANGED
+    // carries each later one.
+    if ((event.status() == beebium::SERVER_STATUS_READY ||
+         event.status() == beebium::SERVER_STATUS_IDENTITY_CHANGED) &&
+        event.has_identity()) {
         machine_name_ = QString::fromStdString(event.identity().name());
         machine_uuid_ = QString::fromStdString(event.identity().uuid());
         machine_description_ = QString::fromStdString(event.identity().description());

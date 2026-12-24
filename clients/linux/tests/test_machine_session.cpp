@@ -100,6 +100,32 @@ TEST_CASE("Identity changes and resets arrive from the status stream", "[session
     CHECK(session.machine_name() == "Elite Server");
 }
 
+TEST_CASE("READY's identity is the machine's, however the info call and the stream are ordered",
+          "[session]") {
+    // A rename between GetSystemInfo and the subscription is not replayed as
+    // IDENTITY_CHANGED: READY carries the identity as the stream begins.
+    FakeServer server;
+    MachineSession session;
+    Observer observer(session);
+    session.connect_to(server.endpoint());
+    REQUIRE(wait_until([&] { return observer.connected == 1; }));
+    REQUIRE(session.machine_name() == "Model B #1");
+
+    auto ready = event(beebium::SERVER_STATUS_READY);
+    ready.mutable_identity()->set_name("Renamed Meanwhile");
+    ready.mutable_identity()->set_description("Station 1.2");
+    server.system.push(ready);
+    REQUIRE(wait_until([&] { return observer.name == "Renamed Meanwhile"; }));
+    CHECK(observer.description == "Station 1.2");
+    CHECK(session.machine_name() == "Renamed Meanwhile");
+
+    // A READY without one, from a server before it carried it, changes nothing.
+    server.system.push(event(beebium::SERVER_STATUS_READY));
+    server.system.push(event(beebium::SERVER_STATUS_MACHINE_RESET));
+    REQUIRE(wait_until([&] { return observer.resets == 1; }));
+    CHECK(session.machine_name() == "Renamed Meanwhile");
+}
+
 TEST_CASE("Guest readiness syncs once per rising edge, including already ready",
           "[session][caps-lock]") {
     FakeServer server;
