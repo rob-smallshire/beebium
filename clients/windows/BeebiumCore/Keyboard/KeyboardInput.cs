@@ -67,14 +67,15 @@ public sealed class KeyboardInput(IHostKeyboard host, Action<Action> runAfterPos
 
     public bool IsAttached => _send is not null;
 
-    /// <summary>Connected: resolve against this server's catalogue, and send there.</summary>
-    public void Attach(BbcKeyTable table, bool guestIsReady, Action<IReadOnlyList<WireEvent>> send)
+    /// <summary>
+    /// Connected: resolve against this server's catalogue, and send there.
+    /// The status stream says when the guest is ready.
+    /// </summary>
+    public void Attach(BbcKeyTable table, Action<IReadOnlyList<WireEvent>> send)
     {
         ReleaseAll();
         _table = table;
         _send = send;
-        _guestIsReady = guestIsReady;
-        SyncCapsLock();
     }
 
     /// <summary>Disconnected: release what is held, then send nothing more.</summary>

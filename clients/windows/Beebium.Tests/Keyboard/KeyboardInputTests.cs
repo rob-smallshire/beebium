@@ -53,7 +53,7 @@ public sealed class KeyboardInputTests
     public KeyboardInputTests()
     {
         _input = new KeyboardInput(_host, _afterPostedInput.Enqueue);
-        _input.Attach(Table, guestIsReady: false, _sent.AddRange);
+        _input.Attach(Table, _sent.AddRange);
     }
 
     private static readonly BbcKeyTable Table = new(
