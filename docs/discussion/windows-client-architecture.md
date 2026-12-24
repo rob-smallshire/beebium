@@ -355,5 +355,16 @@ asks for; choosing the machine again in the list reconnects in the same
 window. Not yet checked: the workflow (needs a push), the x86-64 build run,
 Windows 10, a physical PC, the mismatch refusal by hand.
 
+Milestone 2 landed on 2026-12-24 (519c64c3, 818c36d3, 3f3d443b, a18fc9c7,
+8a348599; 258 tests). Specification 8.1 to 8.3, 9.0 with recording, blank
+tapes and live input, 9.1 to 9.8 for floppies, and 10 are implemented and
+were exercised by hand against a remote server and a local released one.
+Left for milestone 3: blank hard discs (9.3) and the cassette row in the
+configurator (9.0), both needing New Machine; keyboard operation of the
+tape's position. Unverified: live input with a real signal (the VM's
+microphone gave silence upstream of the client), this build's mixer by ear,
+a change of the default output device, dark theme, x86-64 at run time,
+Windows 10, a physical PC, and the workflow.
+
 Open questions, to settle in the milestone they first bite: the rate-steering limit on a real device (2); file associations for an unpackaged app (4);
 x86-64 and Windows 10 verification cadence on the build machine (1 onward).
