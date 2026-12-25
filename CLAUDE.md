@@ -288,12 +288,14 @@ Two controllers for the Model B's FDC socket, chosen with `--fdc`:
 - `session-console.md` - Driving a machine from a Claude Code session, for writing programs with Acorn C under Panos: keyboard in, the serial copy (`*FX3,1` through `rpc-serial`) as the lossless output stream, files by floppy with oaknut, the screen as a check, a command-line tool on the Python client rather than an MCP server, and why not a Pi1MHz emulation
 - `library-design.md` - The library of shipped ROM, floppy disc and tape images (#321): the model (sidecar manifests, bare names as library references, server-decided usability, per-user working copies), the chevron Library menus and ROM pickers, LibraryService and the CLI, CI and curation; the schema is `docs/library-manifest.md`
 - `master-128-research.md` - The BBC Master 128 against the B and B+ (65SC12, ACCCON and the shadow rule, the SHEILA map, the 1770 latch, the MC146818 on the System VIA, the keypad, the internal and external Tube, cartridges, the modem connector), how B2, B-Em, BeebEm and beebjit model it, what Beebium adds, decisions, and what to measure on a real Master (#189)
+- `acw-32016-board.md` - The Acorn Cambridge Workstation's "Large 32016 Second Processor" board read from the ACW 443 service manual's circuit diagram (rejoined sheets in `acw/`): a different board from the co-processor, not a bigger one; 10 MHz from a 20 MHz crystal, one TCU wait state on every bus cycle, 128 x 41256 in eight 512 KB banks by A19 to A21 with nothing above 4 MB and no provision for more, devices in the top megabyte only with A19 undecoded, the ROM at every address while booting, eight configuration bits, the refresh interval link, the Tube decoded without ST3 so interrupt-acknowledge cycles read its register 1, the clock pause wired in, FPU fitted and an MMU designed for but not fitted; evidence and confidence per statement, what the manual lacks, and the recommendation of a separate extension over the shared core
 
 ### Reference Material (`docs/manuals_text/`)
 
 Complete transcripts of BBC Micro documentation:
 - BBC User Guide
 - Advanced User Guide (hardware details, OS calls)
+- ACW 443 Service Manual (the Acorn Cambridge Workstation, 1987: chapter 5 is the 4 MB 32016 board; its circuit diagrams are in `docs/discussion/acw/`)
 
 ## Reference Codebases
 

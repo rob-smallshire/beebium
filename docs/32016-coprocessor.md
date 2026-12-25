@@ -1,8 +1,8 @@
 # The Acorn 32016 Co-Processor
 
 The Acorn 32016 Second Processor (sold first as the 16032 Second Processor,
-and the board inside the Acorn Cambridge Co-Processor and the Cambridge
-Workstation) as built in Beebium: a National Semiconductor NS32016 at 6 MHz
+and the board inside the Acorn Cambridge Co-Processor; the Cambridge
+Workstation's 4 MB board is a different one, see below) as built in Beebium: a National Semiconductor NS32016 at 6 MHz
 with an NS32081 floating-point unit, up to 1 MB of dynamic RAM, and the
 Pandora ROM, connected to a BBC Micro through the Tube. This document is the
 user's and maintainer's view of what was built and how it is held to the
@@ -340,9 +340,11 @@ repeats through the bottom 8 MB) must make that probe stop at the right place
 for every configuration the link allows; `tests/board/` checks each of the
 four. Whether a 128 KB or 256 KB board was ever sold is not established: the
 circuit diagram is drawn with 4164s, and a photograph of a quarter-megabyte
-board is known of, nothing more. The Cambridge Workstation's 4 MB board decodes
-A20 to A22 and is a different board, outside this setting (see the design
-discussion, section 4.8).
+board is known of, nothing more. The Cambridge Workstation's 4 MB board is a
+different board, outside this setting: a 10 MHz part with one wait state,
+eight 512 KB banks chosen by A19 to A21 and nothing above 4 MB, as its service
+manual's circuit diagram shows (`docs/discussion/acw-32016-board.md`, with
+the sheets in `docs/discussion/acw/`).
 
 ### Compile-time switches
 
