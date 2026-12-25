@@ -211,10 +211,15 @@ labwc's own handful, and Ctrl+Alt first elsewhere, since KDE and
 GNOME take Meta+digit, Meta+V and Meta+W for themselves. Menus never show
 both; the modifier is named as Qt prints it ("Meta"), not "Raspberry" or
 "Win", because a Pi is as likely to have an ordinary keyboard. The display
-keeps for the window any non-modifier key pressed with Alt or Meta that the
-active mapping does not itself bind with Alt or Meta (Alt+F12 Break and
-Alt+F11 Shift Lock stay the machine's), releasing the CTRL or SHIFT the
-machine received on the way down. The home window has no machine, so it
+keeps for the window any non-modifier key pressed with the left Alt or Meta
+that the active mapping does not itself bind with Alt or Meta (Alt+F12 Break
+and Alt+F11 Shift Lock stay the machine's), releasing the CTRL or SHIFT the
+machine received on the way down. Only the left Alt and Meta make a window
+chord. The right Alt is AltGr, part of the character (#381): a key pressed
+under it is never the window's, and is typed by the text it carries as a
+plain key would be, so a layout's AltGr+Shift+4 types the pound sign; a
+mapping entry `with` Alt is satisfied by either Alt. The home window has no
+machine, so it
 keeps the desktop's Ctrl+N, Ctrl+O, Ctrl+Q with the Meta forms beside them.
 
 Mapping files. The macOS mapping JSON already keeps per-platform sections and
