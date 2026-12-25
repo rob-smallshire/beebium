@@ -25,6 +25,7 @@ system preset:
 | `model-b-disc-aes-copro` | Model B, ADFS 1.30 and 1770 DFS | ARM Evaluation System, ARM1 at 6.67 MHz, 4 MB | BASIC II |
 | `master-128-aes-copro` | Master 128, MOS 3.20 | ARM Evaluation System, external Tube | BASIC IV |
 | `model-b-plus-32016-copro` | Model B+ 64K, ADFS 1.40 (slot 11) above 1770 DFS 2.26 (slot 9) | Acorn 32016 Second Processor, NS32016 at 6 MHz, 1 MB, Pandora V2.00, with Panos 1.40 on a 30 MB hard disc | BASIC II |
+| `model-b-plus-large-32016-copro` | Model B+ 64K, ADFS 1.30 (slot 11) above 1770 DFS 2.26 (slot 9) | The Cambridge Workstation's Large 32016 Second Processor, NS32016 at 10 MHz, 4 MB, Pandora V2.00, with the same Panos disc | BASIC II |
 
 From the command line:
 
@@ -281,9 +282,11 @@ from are in the library, as `panos-1_40-disc-1-startup-and-utilities` to
 and type `*DISC` and then `*Panos`; any Break returns to ADFS and the hard
 disc. If `*Panos` answers `No!` after a plain Break, ADFS's current directory
 is still where Panos left it, `$.PanosLib._lib`, which holds the linker's
-library of the same name; type `*DIR` and try again, or use Ctrl-Break. Use ADFS 1.40, as the preset does, for any hard disc with the 32016: ADFS
-1.30 is too fast for it and loses data. ADFS 1.40 has no floppy disc support, so
-floppies go through DFS.
+library of the same name; type `*DIR` and try again, or use Ctrl-Break. Use ADFS 1.40, as the 6 MHz preset does, for any hard disc with the 32016
+co-processor: ADFS 1.30 is too fast for it and loses data. ADFS 1.40 has no
+floppy disc support, so floppies go through DFS. The large board at 8 or
+10 MHz keeps up with ADFS 1.30, which its preset fits, and there ADFS floppies
+work too.
 
 ### A first program
 

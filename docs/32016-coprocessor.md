@@ -286,10 +286,14 @@ know:
   turns it off, and no software is known to depend on it), and
   self-modifying code within the prefetch queue, executed as the emulated
   queue holds it.
-- **ADFS 1.30 corrupts hard-disc transfers**, as the research predicted
-  from its loop speeds against the board's limits, and under Beebium it
-  does too. ADFS 1.40 is the cure, verified with no byte wrong; there is no
-  forgiving-Tube option to hide the fault.
+- **ADFS 1.30 corrupts hard-disc transfers at 6 MHz**, as the research
+  predicted from its loop speeds against the board's limits, and under
+  Beebium it does too. ADFS 1.40 is the cure on the co-processor, verified
+  with no byte wrong; there is no forgiving-Tube option to hide the fault.
+  At 8 and 10 MHz the same ROM keeps up: on the Workstation's board it is
+  proven lossless on the hard disc and the floppy at both clocks
+  (`tests/ns32016/test_ns32016_acw_adfs_1_30.py`), which is why the large
+  board's preset fits it.
 
 ## Using it
 
@@ -415,8 +419,12 @@ either, which is why the byte reads FF. Pandora V2.00 never reads it.
 
 The preset `model-b-plus-large-32016-copro`, "Model B+, Large 32016 Copro
 (10 MHz)", is the co-processor preset with this board in place of the wedge:
-the same Model B+ 64K host, ADFS 1.40, DFS 2.26 and the 30 MB Panos disc, the
-board at 10 MHz with 4 MB. It is not an Acorn Cambridge Workstation: the 443
+the same Model B+ 64K host, DFS 2.26 and the 30 MB Panos disc, the board at
+10 MHz with 4 MB, and ADFS 1.30 in slot 11, the release the Workstation
+shipped: it has the floppy driver 1.40 lacks, and at 8 and 10 MHz it is
+proven lossless on hard disc and floppy (the proof is the test named under
+"Where fidelity stops"); at 6 MHz it loses data, so the co-processor preset
+keeps 1.40. It is not an Acorn Cambridge Workstation: the 443
 had its own OS, DFS, Terminal and DNFS ROMs, a 20 MB Winchester and a mouse
 board of its own, all recorded in the design note's "The machine around the
 board" for a later programme. The seven Panos library discs require a
