@@ -74,6 +74,7 @@ Section 3 states cross-cutting foundations that every later section assumes.
 | 3.5 | Client-only settings persist across sessions | Core |
 | 4.1 | Connecting and discovery | Core |
 | 4.2 | Protocol compatibility handshake | Core |
+| 4.2a | Server version notice | Core |
 | 4.3 | Connection liveness and the disconnect overlay | Core |
 | 4.4 | Sleep and wake | Core |
 | 4.5 | Window and server shutdown | Core |
@@ -454,6 +455,39 @@ Conformance:
 Scenario: connect to a server built from a different proto revision; the client
 reports the mismatch quoting both hashes and the server path. A logic-only
 server change leaves the fingerprint equal and connects clean.
+
+### 4.2a Server version notice
+
+Profile: Core.
+
+Behaviour. A server that passes the handshake may still be another version
+than the client: a trial or development build chosen in the client's
+settings, a package updated on one machine and not the other (#390). The
+client says so, in a sentence, wherever it chooses or shows a server: beside
+the chosen server folder in its settings, in the list of machines it can
+connect to, and in the machine window's status for the machine it is running
+or attached to. The sentence names both versions: "This server is Beebium
+0.28.1; this app is 0.29.0." It is a notice, not a refusal and not a dialog:
+the connection proceeds, and nothing asks the user to acknowledge it. The
+client's own version is its bundle or assembly version; a local server's is
+read from its command line (`--version`), a connected server's from
+`SystemInfo.server_version`. An empty server version (a server too old to
+report one) reads as "an older version" in the sentence.
+
+Rests on: `system.proto SystemService.GetSystemInfo`, field `server_version`;
+the server's `--version`.
+
+Conformance:
+
+- MANDATORY: compare the server's version with the client's own wherever a
+  server is chosen or a connection shown; on a difference show the sentence
+  naming both; proceed; never a dialog.
+- LATITUDE: the exact placement and styling of the notice.
+
+Scenario: point the client's settings at a server folder of another version;
+the settings show the sentence beside the folder, the Welcome window's presets
+still list, and a machine started from one runs with the sentence in its status.
+Point it back at the matching server; the sentence is gone.
 
 ### 4.3 Connection liveness and the disconnect overlay
 
