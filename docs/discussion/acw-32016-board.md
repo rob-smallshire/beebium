@@ -23,6 +23,10 @@ Confidence is **high** where the diagram and the text agree or the diagram is
 plain, **medium** where one source is clear and nothing confirms it, and
 **low** for an inference. Nothing here has been measured on a board.
 
+"The photograph" is a [picture of one real board](https://chrisacorns.computinghistory.org.uk/8bit_Upgrades/Acorn_Large320162ndprocA_HR.jpg)
+on Chris's Acorns, 1318 by 919 pixels, taken in 2006. It shows that board as
+it was then: links may have been moved or lost since it was made.
+
 Limits of the source: BOM sheet 3 (items 81 to 120) and the CPU end of the
 layout are missing. The text pages survive only as OCR output, so a figure
 that appears in the text alone could be misread.
@@ -42,8 +46,8 @@ that appears in the text alone could be misread.
 | ROM while booting | Where A19 is low | Every address | High |
 | Configuration bits driven | 2 | 8 | High |
 | ST3 in the Tube's decoding | Yes | No | High |
-| Refresh interval | 64 clocks | 64 clocks most likely, by link S12 | Medium |
-| FPU, MMU | FPU fitted, no MMU | The same | High for the FPU, medium for no MMU |
+| Refresh interval | 64 clocks | 64 clocks most likely, by link S12 | Medium; the photograph agrees |
+| FPU, MMU | FPU fitted, no MMU | The same | High |
 | Pandora | V2.00 | The same part numbers | High |
 
 ## a. The memory map
@@ -163,6 +167,10 @@ The drawing has been altered by hand in places: both EPROMs are changed from
 is in the same style as the drawing's other links and shows no sign of
 alteration, though at 150 dots per inch a neat one would not show.
 
+The photograph shows S12 with its positions marked A, B and C and one shunt
+fitted. C is clearly open. The shunt leans in the picture, but B fits its
+position better than A. That agrees with the text and the drawing.
+
 The 4 clocks are the co-processor's measured figure, not a measurement of this
 board; the chain looks the same length, but that is low confidence.
 
@@ -194,7 +202,9 @@ board had it.
 
 A bus cycle is then 5 clocks, 500 ns, against 4 clocks and 667 ns on the
 co-processor. The FPU's slave cycles do not start with ADS, so they should not
-be lengthened (low). The TCU's WAIT2, WAIT4 and WAIT8 are not driven by any
+be lengthened (low). The photograph shows a 20 MHz crystal and a shunt on MLW1,
+though not which position it is in; the manual wants no link at MLW1B, so MLW1A
+is the likely one. The TCU's WAIT2, WAIT4 and WAIT8 are not driven by any
 logic. No extra wait for the Tube is drawn.
 
 One point is open: the refresh signal that drives CWAIT also drives the TCU's
@@ -220,8 +230,7 @@ The ROM, Tube and links sit directly on the processor bus.
 - **MMU**: the board is designed for an NS32082. IC16 is drawn with full
   wiring, and links ML1 and ML2 bridge it when absent (p99). None is on the
   BOM sheets we have, and the manual's section on it reads "Not yet available"
-  (p102). Medium that none was fitted; it could only be on the missing sheet.
-  Whether an empty socket was fitted is not stated.
+  (p102). The photograph shows IC16 as an empty socket. High.
 
 ## e. Interrupts, the Tube and reset
 
@@ -275,11 +284,14 @@ and a fitted link 0. **A fitted link means the part is absent** (p99).
 | Link | Bit | Fitted (0) means | As built |
 |---|---|---|---|
 | S1 | AD0 | No FPU | Open: the FPU is on the BOM (item 46). Inferred, high |
-| S2 | AD1 | No MMU | Fitted: no MMU known. Inferred, medium |
-| S3 to S8 | AD2 to AD7 | Reserved | Not stated; open unless Acorn fitted them. Low |
+| S2 | AD1 | No MMU | By the manual's rule, fitted; in the photograph, apparently open |
+| S3 to S8 | AD2 to AD7 | Reserved | Not stated; apparently open in the photograph. Medium |
 
 The manual does not state a factory setting, and the visible BOM sheets do not
-list the links. The most likely byte is FD. The pairing of link and bit follows
+list the links. By the manual's rule the byte is FD. The photograph shows the
+S1 to S8 header with no shunt visible, which would read FF, claiming an MMU that
+is not there. Either is possible for a board as sold, and it should not matter
+to Pandora: V2.00 never reads the links (`ns32016-coprocessor-design.md`). The pairing of link and bit follows
 the order drawn. The high byte of a word is undriven.
 
 ## f. Other differences
@@ -300,11 +312,12 @@ the order drawn. The high byte of a word is undriven.
 1. The position of S12, the refresh interval, for certain.
 2. That MLW1A was fitted on every board.
 3. The refresh hold time, and the effect of the TCU's PER input.
-4. The setting of links S3 to S8 and of the RP1 and RP2 pull-up links.
+4. Whether S2 was fitted when sold, and the RP1 and RP2 pull-up links.
 5. The revisions of the CPU and FPU.
 
-A photograph of a board would settle 1, 2, 4 and probably 5. Loop timings from
-a working machine would settle 3.
+The photograph supports the likely answers to 1 and 2 but is too coarse to prove
+them, or to read 5. A sharper one would settle 1, 2 and probably 5. Loop
+timings from a working machine would settle 3.
 
 ## Recommendation
 
