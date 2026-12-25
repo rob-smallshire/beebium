@@ -3,7 +3,7 @@
 Status: draft, 18 December 2026, on the `ns32016` branch. The architect's
 specification for the fourth Tube coprocessor; the normative contract it is
 built against is `docs/tube-coprocessor-contract.md`, and the how-to is
-`docs/coprocessor-extension-guide.md`. The ns32k-research peer reviewed the
+`docs/coprocessor-extension-guide.md`. The research peer reviewed the
 first draft's questions on 18 December 2026; its answers are folded in
 below, each marked with its evidence as that project marks it: [M] measured
 on hardware, [R] read from the ROM, [T] traced on the circuit diagram, [D]
@@ -34,7 +34,7 @@ real board.
 
 ## 2. Sources of truth, in order
 
-1. **The ns32k-research peer session** is the authority on the NS32016,
+1. **The research peer session** is the authority on the NS32016,
    NS32081 and the Acorn board. It holds the measurements. Ask it before
    deciding anything the documents below leave open.
 2. **The NS32000 Guide**, `~/Code/ns32000-guide` (published at
@@ -46,12 +46,12 @@ real board.
    `emulation/open-behaviour.md`, `systems/acorn-32016.md`, `systems/tube.md`,
    `systems/pandora.md`, `timing/full-model.md` and `timing/boards.md` are
    required reading for both developers.
-3. **ns32k-research**, `~/Code/ns32k-research`. `docs/analysis/acorn-32016-coprocessor.md`
+3. **The timing research behind ns32k-probe.** Its analysis of Acorn's board
    is the board as an emulator needs it (address decoding, boot latch,
    refresh circuit, Tube connection, Pandora's NMI trick, transfer limits);
-   `docs/spec/test-vectors.tsv` holds 140 worked examples from National's
-   manuals with their bytes. Its `external/` directory is not ours to copy
-   from; the Pandora ROM there is Acorn's and enters Beebium only on Rob's
+   its test vectors hold 140 worked examples from National's manuals with
+   their bytes. The third-party material it keeps is not ours to copy from;
+   the Pandora ROM among it is Acorn's and enters Beebium only on Rob's
    explicit yes, per item.
 4. **ns32k-probe**, `~/Code/ns32k-probe` (MIT). `src/ns32k_probe/timing/`
    is the fitted timing model (`bus.py`, `chip.py`, `timings.py`,
@@ -174,7 +174,7 @@ board.
 
 ### 3.3 Memory and the board
 
-From `acorn-32016-coprocessor.md` section 2, as equations the code should
+From the research analysis of the board, section 2, as equations the code should
 read like:
 
 ```

@@ -13,7 +13,7 @@
 // The Acorn 32016 Co-Processor's board: address decoding, the boot latch, the ROM and RAM repeats,
 // the configuration links and the Tube window, as ns32k::Memory, the interface the NS32016 core
 // calls for every bus cycle. docs/discussion/ns32016-coprocessor-design.md section 3.3 and
-// ~/Code/ns32k-research/docs/analysis/acorn-32016-coprocessor.md section 2 are the specification;
+// the timing research behind ns32k-probe (its analysis of the board, section 2) are the specification;
 // each behaviour below names its source with that project's evidence labels ([M] measured,
 // [R] from the ROM, [T] traced on the circuit diagram, [D] documented, [I] inferred, [G] a guess).
 //

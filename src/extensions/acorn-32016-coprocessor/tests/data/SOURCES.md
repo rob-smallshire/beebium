@@ -8,7 +8,7 @@
 | `timing2.bin`, `timing3.bin`, `timing4.bin`, `timing7.bin`, `timing9.bin` | ns32k-probe 030e141 | The programs of `results/*/programN-HASH.zip` |
 | `timing-programs.tsv`, `timing-rows.tsv` | ns32k-probe 030e141 | Written by `tools/copy_timing_programs.py`, from the manifests and `kernelsN-HASH.json` |
 | `encodings.tsv` | panasm 0.1.0 | Written by `tools/generate_instructions.py`, as are those below |
-| `decoder-vectors.tsv` | ns32k-research b85f1a2; ns32000-guide e91a854 | `docs/spec/test-vectors.tsv`, less its `erratum` rows; `data/examples.json`; and random encodings, all decoded by panasm's table |
+| `decoder-vectors.tsv` | the timing research's test vectors, revision b85f1a2; ns32000-guide e91a854 | The test-vector file, less its `erratum` rows; `data/examples.json`; and random encodings, all decoded by panasm's table |
 | `semantics.tsv` | ns32000-guide e91a854 | `data/semantics.toml` |
 | `examples.tsv` | ns32000-guide e91a854 | The examples with `:values:` in `docs/**/*.md`, and `data/examples.json` |
 | `cases.tsv` | ours | `cases.txt`, assembled by panasm 0.1.0 with `tools/generate_cases.py` |

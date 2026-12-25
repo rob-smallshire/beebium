@@ -168,7 +168,7 @@ def build_entry_disc(tmp_dirpath, boot=False):
     if boot:
         # The program itself is $.!BOOT, loaded at H'1000 over the Tube during the DFS boot service
         # call with *OPT 4,2. That takes Pandora's fresh-stack entry, not the * prompt the typed
-        # path uses (ns32k-research, 18 Dec 2026); a *OPT 4,3 !BOOT that *RUNs the program would be
+        # path uses (the research peer, 18 Dec 2026); a *OPT 4,3 !BOOT that *RUNs the program would be
         # the prompt path instead.
         #
         # The .inf line needs all three fields -- name, load, exec AND length. oaknut-disc's

@@ -34,7 +34,7 @@ TEST_CASE("Decode selects each device at its documented address", "[decode]") {
     Board board(options, tube);
     clear_boot_latch(board);  // RAM is off while booting; the table below is the running machine.
 
-    // (address, read status, write status) -> device, from acorn-32016-coprocessor.md section 2.
+    // (address, read status, write status) -> device, from the research analysis of the board, section 2.
     CHECK(device_at(board, 0x000000) == Device::Ram);      // RAM from 0.
     CHECK(device_at(board, 0x0FFFFF) == Device::Ram);      // the top of 1 MB of RAM.
     CHECK(device_at(board, 0xF00000) == Device::Rom);      // ROM at F00000 (A23, not A19).

@@ -12,7 +12,7 @@
 
 """The stack pointer the NS32016 is entered with when Pandora runs a program loaded at H'1000.
 
-The research peer (ns32k-research) settled the two values from the ROM, and the hardware recorded
+The research peer settled the two values from the ROM, and the hardware recorded
 the first on a 1 MB board. The two launch paths reach Pandora's two distinct entries and give
 distinct stacks:
 

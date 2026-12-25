@@ -131,7 +131,7 @@ void Board::write(const ns32k::BusCycle& cycle, uint16_t value) {
     // ignore writes, so whether the clearing cycle is decoded before or after makes no difference
     // for it; a first write aimed at RAM is decoded while still booting, so it is not stored. The
     // real board never settled this -- whether a first write aimed at RAM is stored is listed as
-    // not known (acorn-32016-coprocessor.md section 11) -- and Pandora's first write goes to
+    // not known (the research analysis of the board, section 11) -- and Pandora's first write goes to
     // F90000, so nothing depends on it; the overlay-faithful choice is taken [UNKNOWN].
     const Decoded d = decode(cycle.address, cycle.status, true);
     switch (d.device) {

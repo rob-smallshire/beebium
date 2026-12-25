@@ -10,7 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
-// DRAM refresh. The counter and the hold rule of acorn-32016-coprocessor.md section 4 live in the
+// DRAM refresh. The counter and the hold rule of the research analysis of the board, section 4, live in the
 // core's ns32k::Bus, parameterised by BoardTiming (kAcorn32016Board = {64, 0}); the board only
 // names those parameters. The board constant is checked here now; the dynamic rule is tested
 // against ns32k::Bus once its implementation lands (phase 2, the core developer's), and is tagged

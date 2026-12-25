@@ -9,9 +9,9 @@
 # FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 # You should have received a copy of the GNU General Public License along with Beebium.
 # If not, see <https://www.gnu.org/licenses/>.
-"""Write the instruction data in tests/data, from panasm's table, the NS32000 Guide and ns32k-research.
+"""Write the instruction data in tests/data, from panasm's table, the NS32000 Guide and the timing research's test vectors.
 
-    cd ns32k-probe && uv run python .../tests/tools/generate_instructions.py GUIDE_DIRPATH RESEARCH_DIRPATH
+    cd ns32k-probe && uv run python .../tests/tools/generate_instructions.py GUIDE_DIRPATH VECTORS_FILEPATH
 
 Run it in the probe project's environment, which has panasm. Each file begins with its columns:
 
@@ -145,10 +145,10 @@ def random_encoding(ins: isa.Instruction, rng: random.Random) -> bytes:
     return word.to_bytes(ins.width // 8, "little") + bytes(indexes) + rng.randbytes(32)
 
 
-def vectors(guide_dirpath: Path, research_dirpath: Path) -> list[tuple]:
+def vectors(guide_dirpath: Path, vectors_filepath: Path) -> list[tuple]:
     rows, reassembled = [], 0
     sources = []
-    for line in (research_dirpath / "docs/spec/test-vectors.tsv").read_text().splitlines():
+    for line in vectors_filepath.read_text().splitlines():
         if line.startswith("#") or line.startswith("source\t"):
             continue
         cells = line.split("\t")
@@ -226,11 +226,11 @@ def write(filename: str, columns: str, rows: list[tuple]) -> None:
 
 
 def main() -> None:
-    guide_dirpath, research_dirpath = map(Path, sys.argv[1:])
+    guide_dirpath, vectors_filepath = map(Path, sys.argv[1:])
     write("encodings.tsv", "width mask value family size float_size",
           [(ins.width, f"{ins.mask:X}", f"{ins.value:X}", ins.family.mnemonic, size_of(ins, "i"), size_of(ins, "f"))
            for ins in INSTRUCTIONS])
-    write("decoder-vectors.tsv", "origin source hex decoded", vectors(guide_dirpath, research_dirpath))
+    write("decoder-vectors.tsv", "origin source hex decoded", vectors(guide_dirpath, vectors_filepath))
     write("semantics.tsv", "family flags traps", semantics(guide_dirpath))
     write("examples.tsv", "page source hex before after", examples_with_values(guide_dirpath))
 
