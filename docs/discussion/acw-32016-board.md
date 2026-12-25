@@ -42,7 +42,7 @@ that appears in the text alone could be misread.
 | ROM while booting | Where A19 is low | Every address | High |
 | Configuration bits driven | 2 | 8 | High |
 | ST3 in the Tube's decoding | Yes | No | High |
-| Refresh interval | 64 clocks | 64 or 128 clocks, by link S12 | High for the choice; which was fitted is unsettled |
+| Refresh interval | 64 clocks | 64 clocks most likely, by link S12 | Medium |
 | FPU, MMU | FPU fitted, no MMU | The same | High for the FPU, medium for no MMU |
 | Pandora | V2.00 | The same part numbers | High |
 
@@ -140,20 +140,28 @@ the TCU's CWAIT and gives RAS alone, and an eight-bit counter (IC45) supplies
 the row (sheet 1; p95). A memory cycle in progress finishes first: its TSO
 holds the chain clear. High.
 
-The interval is link S12, which picks one output of IC33. **Which position was
-used is unsettled:**
+The interval is link S12, which picks one output of IC33. **It is most likely
+64 clocks**, 6.4 us at 10 MHz:
 
-| S12 on | Clocks | At 10 MHz | At 8 MHz | Evidence |
-|---|---|---|---|---|
-| 2QB | 32 | 3.2 us | 4 us | None |
-| 2QC | 64 | 6.4 us | 8 us | The diagram is drawn with this pair linked |
-| 2QD | 128 | 12.8 us | 16 us | "every 16 us approximatly" (p95); "Link 'b' = 4mS (normal) at 8 Mhtz" (p99), which is 256 rows of 16 us |
+| S12 on | First goes high after | Nominal division | Evidence |
+|---|---|---|---|
+| 2QB | 32 clocks | 64 | None |
+| 2QC | 64 clocks | 128 | The diagram is drawn with this pair, the middle one, linked |
+| 2QD | 128 clocks | 256 | None |
 
-Two statements in the text fit 128 clocks, though both assume 8 MHz. The
-drawing is a default that may never have been updated: it also shows 2764
-EPROMs, altered by hand to 27128. Take 128, at medium confidence, and make it
-an option. On the co-processor's figure of 4 clocks a refresh, the choice is
-between about 6 % and 3 % of the bus.
+The text says a refresh comes "every 16 us approximatly" (p95) and gives "Link
+'b' = 4mS (normal) at 8 Mhtz" (p99), 256 rows of 16 us. That is 128 clocks at
+8 MHz, which is 2QC's nominal division, and "b" is naturally the middle of
+three. So text and drawing name the same link. But the end of each refresh
+resets both halves of IC33 (its RA and RB pins, from IC34), so 2QC goes high
+64 clocks later and never completes its division by 128: the text's figure is
+probably the divider's, not the circuit's. Medium: high for what each link
+does, medium that the middle one was fitted. Keep it an option.
+
+The drawing has been altered by hand in places: both EPROMs are changed from
+2764 to 27128, and a label at the join near the TCU is struck out. S12's link
+is in the same style as the drawing's other links and shows no sign of
+alteration, though at 150 dots per inch a neat one would not show.
 
 The 4 clocks are the co-processor's measured figure, not a measurement of this
 board; the chain looks the same length, but that is low confidence.
@@ -289,7 +297,7 @@ the order drawn. The high byte of a word is undriven.
 
 ## Still unknown
 
-1. The position of S12, the refresh interval.
+1. The position of S12, the refresh interval, for certain.
 2. That MLW1A was fitted on every board.
 3. The refresh hold time, and the effect of the TCU's PER input.
 4. The setting of links S3 to S8 and of the RP1 and RP2 pull-up links.
