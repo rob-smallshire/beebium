@@ -12,6 +12,7 @@
 
 #include "app/RunningMachinesPage.hpp"
 
+#include "app/ApplicationInfo.hpp"
 #include "app/DiscoveredMachines.hpp"
 
 #include <QComboBox>
@@ -41,7 +42,7 @@ RunningMachinesPage::RunningMachinesPage(DiscoveredMachines& machines, IsOpen is
 
     list_ = new QTreeWidget(this);
     list_->setObjectName(QStringLiteral("machines"));
-    list_->setHeaderLabels({tr("Machine"), tr("Model"), tr("Address")});
+    list_->setHeaderLabels({tr("Machine"), tr("Model"), tr("Address"), tr("Note")});
     list_->setRootIsDecorated(false);
     list_->header()->setStretchLastSection(true);
     layout->addWidget(list_, 1);
@@ -119,7 +120,11 @@ void RunningMachinesPage::rebuild() {
             name = tr("%1 (open)").arg(name);
         }
         const QString address = QString::fromStdString(machine.endpoint().to_string());
-        auto* item = new QTreeWidgetItem(list_, {name, machine.model_name, address});
+        // A server of another version, named; connecting proceeds (4.2a).
+        const QString notice = discovered_version_notice(
+            machine, QString::fromLatin1(client_version().data(),
+                                         static_cast<qsizetype>(client_version().size())));
+        auto* item = new QTreeWidgetItem(list_, {name, machine.model_name, address, notice});
         item->setData(0, ENDPOINT_ROLE, address);
         item->setData(0, UUID_ROLE, machine.uuid);
     }

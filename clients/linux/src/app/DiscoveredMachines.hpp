@@ -22,6 +22,7 @@
 #include <QStringList>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace beebium::linux_client {
@@ -37,6 +38,9 @@ struct DiscoveredMachine {
     QString model;
     QString model_name;
     QString role;
+    // The server's version, from the TXT key servers send since #390;
+    // nullopt from one that sends none.
+    std::optional<QString> version;
     bool on_this_host = false;
 
     // Where to dial: the IPv4 address when known (no mDNS lookup needed by
@@ -58,6 +62,10 @@ DiscoveredMachine machine_from_service(const beebium::discovery::DiscoveredServi
 // This host's machines first, then the network's, each by name as a
 // person reads it, the same in every locale.
 void sort_for_display(std::vector<DiscoveredMachine>& machines);
+
+// The list's sentence for a machine whose server is not `client_version`
+// (4.2a); empty when it is, or when the server did not say.
+QString discovered_version_notice(const DiscoveredMachine& machine, const QString& client_version);
 
 // The live list of discovered machines, browsed with the shared discovery
 // library (Avahi on Linux). Changes arrive on the GUI thread.

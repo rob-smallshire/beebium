@@ -12,6 +12,7 @@
 
 #include "app/DiscoveredMachines.hpp"
 
+#include "servers/ServerVersion.hpp"
 #include "text/NaturalOrder.hpp"
 
 #include <QHostAddress>
@@ -75,6 +76,10 @@ DiscoveredMachine machine_from_service(const beebium::discovery::DiscoveredServi
     machine.model = txt(service, "model");
     machine.model_name = txt(service, "model_name");
     machine.role = txt(service, "role");
+    if (const auto version = service.txt_records.find("version");
+        version != service.txt_records.end()) {
+        machine.version = QString::fromStdString(version->second);
+    }
     machine.on_this_host = (!host.hostname.isEmpty() &&
                             short_hostname(machine.hostname) == host.hostname) ||
                            (!machine.address.isEmpty() && host.addresses.contains(machine.address));
@@ -89,6 +94,10 @@ void sort_for_display(std::vector<DiscoveredMachine>& machines) {
                          }
                          return natural_compare(a.instance_name, b.instance_name) < 0;
                      });
+}
+
+QString discovered_version_notice(const DiscoveredMachine& machine, const QString& client_version) {
+    return machine.version ? server_version_notice(*machine.version, client_version) : QString();
 }
 
 DiscoveredMachines::DiscoveredMachines(QObject* parent)

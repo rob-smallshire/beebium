@@ -84,3 +84,20 @@ TEST_CASE("Machines whose names differ by a number list by its value", "[discove
     CHECK(machines[0].instance_name == "Model B 2");
     CHECK(machines[1].instance_name == "Model B 10");
 }
+
+TEST_CASE("A discovered machine of another version is named, and one that does not say is not",
+          "[discovery][issue390]") {
+    auto announced = service("Elite", "host-b.local.", "192.0.2.30", 48876);
+    // Released servers never sent a version: nothing is said of them.
+    const auto silent = machine_from_service(announced, HOST);
+    CHECK_FALSE(silent.version.has_value());
+    CHECK(discovered_version_notice(silent, QStringLiteral("0.29.0")).isEmpty());
+
+    announced.txt_records["version"] = "0.28.1";
+    const auto older = machine_from_service(announced, HOST);
+    REQUIRE(older.version.has_value());
+    CHECK(*older.version == QStringLiteral("0.28.1"));
+    CHECK(discovered_version_notice(older, QStringLiteral("0.29.0")) ==
+          QStringLiteral("This server is Beebium 0.28.1; this app is 0.29.0."));
+    CHECK(discovered_version_notice(older, QStringLiteral("0.28.1")).isEmpty());
+}
