@@ -72,24 +72,23 @@ static bool is_v3_opcode(uint8_t flipped_byte) {
     return (flipped_byte & k_v3_opcode_mask) == k_v3_opcode_mask;
 }
 
-// De-interleave HFE track data for one side.
-// HFE stores data in 512-byte blocks: first 256 bytes = side 0, last 256 = side 1.
-static std::vector<uint8_t> deinterleave_side(const uint8_t* track_data,
-                                                size_t track_byte_length,
-                                                int side) {
-    // Each side gets half the bytes
-    size_t side_len = track_byte_length / 2;
-    std::vector<uint8_t> result(side_len);
+// Where byte `index` of one side of a track is, from the track's start. A track
+// is stored in whole 512-byte blocks, 256 bytes of side 0 then 256 of side 1,
+// so side 1's end can lie past the length the track list gives: that length
+// counts both sides' bytes without the gap a part-filled last block leaves.
+static constexpr size_t side_byte_offset(size_t index, bool upper_side) {
+    return index / 256 * 512 + (upper_side ? 256 : 0) + index % 256;
+}
 
-    for (size_t i = 0; i < side_len; ++i) {
-        size_t block = i / 256;
-        size_t offset_in_block = i % 256;
-        size_t file_offset = block * 512 + (side == 1 ? 256 : 0) + offset_in_block;
-        if (file_offset < track_byte_length) {
-            result[i] = track_data[file_offset];
-        }
+// The data of one side of a track, from the image's bytes from the track's
+// start on. A byte past the end of the image is zero.
+static std::vector<uint8_t> deinterleave_side(std::span<const uint8_t> from_track_start,
+                                              size_t track_byte_length, bool upper_side) {
+    std::vector<uint8_t> result(track_byte_length / 2);
+    for (size_t i = 0; i < result.size(); ++i) {
+        const size_t offset = side_byte_offset(i, upper_side);
+        if (offset < from_track_start.size()) result[i] = from_track_start[offset];
     }
-
     return result;
 }
 
@@ -221,33 +220,28 @@ static std::vector<uint8_t> encode_pulses_to_hfe_v3(const DiscTrack& track) {
     return result;
 }
 
-// Interleave side data back into HFE track block format.
-static void interleave_and_write(std::fstream& file,
-                                   size_t track_file_offset,
-                                   size_t track_byte_length,
-                                   const std::vector<uint8_t>& side0_data,
-                                   const std::vector<uint8_t>& side1_data) {
-    size_t side_len = track_byte_length / 2;
-    std::vector<uint8_t> interleaved(track_byte_length, 0);
-
-    auto write_side = [&](const std::vector<uint8_t>& data, int side) {
-        size_t len = std::min(data.size(), side_len);
-        for (size_t i = 0; i < len; ++i) {
-            size_t block = i / 256;
-            size_t offset = i % 256;
-            size_t pos = block * 512 + (side == 1 ? 256 : 0) + offset;
-            if (pos < interleaved.size()) {
-                interleaved[pos] = data[i];
-            }
+// Encode pulse words into HFE v1 side data, which is the flux bits and nothing
+// else. It has no opcode for weak bits: they are written, as they are held and
+// loaded, as no flux.
+static std::vector<uint8_t> encode_pulses_to_hfe_v1(const DiscTrack& track) {
+    std::vector<uint8_t> result;
+    for (uint32_t i = 0; i < track.length(); ++i) {
+        const uint32_t pulse = track.read_pulses(i);
+        for (int shift = 24; shift >= 0; shift -= 8) {
+            result.push_back(byte_flip(static_cast<uint8_t>(pulse >> shift)));
         }
-    };
+    }
+    return result;
+}
 
-    write_side(side0_data, 0);
-    write_side(side1_data, 1);
-
-    file.seekp(static_cast<std::streamoff>(track_file_offset));
-    file.write(reinterpret_cast<const char*>(interleaved.data()),
-               static_cast<std::streamsize>(interleaved.size()));
+// Write one side of a track in place, leaving the other side's bytes alone.
+static void write_side(std::fstream& file, size_t track_file_offset, bool upper_side,
+                       const std::vector<uint8_t>& data) {
+    for (size_t i = 0; i < data.size(); i += 256) {
+        file.seekp(static_cast<std::streamoff>(track_file_offset + side_byte_offset(i, upper_side)));
+        file.write(reinterpret_cast<const char*>(data.data() + i),
+                   static_cast<std::streamsize>(std::min<size_t>(256, data.size() - i)));
+    }
 }
 
 // Write-back callback for HFE format.
@@ -269,24 +263,14 @@ static std::optional<std::string> hfe_write_track_callback(Disc& disc, bool uppe
 
     if (byte_length == 0) return no_room();
 
+    // In the image's own version: a v1 reader would take v3's opcodes for flux.
+    const DiscTrack& track = disc.track(upper_side, track_number);
+    auto side_data = metadata[k_metadata_version_offset] == 3 ? encode_pulses_to_hfe_v3(track)
+                                                              : encode_pulses_to_hfe_v1(track);
+    side_data.resize(byte_length / 2, 0);  // the room the track has
+
     return update_disc_image(disc.source_filepath(), [&](std::fstream& file) {
-        // Read existing track data from file to preserve the other side
-        std::vector<uint8_t> existing(byte_length);
-        file.seekg(static_cast<std::streamoff>(track_file_offset));
-        file.read(reinterpret_cast<char*>(existing.data()), byte_length);
-
-        // Deinterleave existing data for both sides
-        auto existing_side0 = deinterleave_side(existing.data(), byte_length, 0);
-        auto existing_side1 = deinterleave_side(existing.data(), byte_length, 1);
-
-        // Encode the modified side
-        auto new_data = encode_pulses_to_hfe_v3(disc.track(upper_side, track_number));
-
-        if (upper_side) {
-            interleave_and_write(file, track_file_offset, byte_length, existing_side0, new_data);
-        } else {
-            interleave_and_write(file, track_file_offset, byte_length, new_data, existing_side1);
-        }
+        write_side(file, track_file_offset, upper_side, side_data);
     });
 }
 
@@ -391,11 +375,11 @@ DiscLoadResult HfeFormatHandler::load(std::span<const uint8_t> file_data,
         if (track_file_offset + byte_length > file_data.size()) continue;
         if (byte_length == 0) continue;
 
-        const uint8_t* track_data = file_data.data() + track_file_offset;
+        const auto from_track_start = file_data.subspan(track_file_offset);
 
         for (uint8_t s = 0; s < num_sides; ++s) {
-            auto side_data = deinterleave_side(track_data, byte_length, s);
             bool upper_side = (s == 1);
+            auto side_data = deinterleave_side(from_track_start, byte_length, upper_side);
             decode_hfe_to_pulses(disc->track(upper_side, t), side_data, is_v3);
         }
     }

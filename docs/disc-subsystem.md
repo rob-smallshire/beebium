@@ -931,6 +931,11 @@ through a format `write_track_callback` (`SsdFormatHandler`/`AdfsFormatHandler`/
   emulation loop has stopped, as a backstop for quitting just after a write.
 - **Eject** -- `complete_eject` flushes all dirty tracks before the disc leaves.
 
+An HFE track is written back in the image's own version: version 1 is flux bits
+alone, version 3 adds opcodes, which a version 1 reader would take for flux.
+Weak bits, an opcode in version 3, are written to version 1 as no flux. Only the
+side written is touched.
+
 ### An image that cannot be written
 
 A write-back opens the image by its path each time, so a file or directory

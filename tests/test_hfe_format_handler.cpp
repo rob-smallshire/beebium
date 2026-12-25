@@ -17,8 +17,18 @@
 #include <beebium/disc/TrackBuilder.hpp>
 #include <beebium/disc/IbmDiscFormat.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
+#include "test_temp_paths.hpp"
+
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <vector>
 
 using namespace beebium;
 using namespace beebium::ibm_disc_format;
@@ -269,4 +279,116 @@ TEST_CASE("HFE beats SSD confidence for a valid HFE file", "[disc][hfe][registry
     // HFE handler should still detect by magic
     REQUIRE(result.success());
     CHECK(result.disc->format_name() == "HFE v1");
+}
+
+// =============================================================================
+// Write-back to a version 1 image
+//
+// Version 1 is the plain form: a track is nothing but flux bits, first bit in
+// bit 0 of each byte, with the sides in alternate 256-byte halves of 512-byte
+// blocks, and no opcodes. The image is made and read back here from those
+// rules, not with the handler.
+// =============================================================================
+
+namespace {
+
+constexpr size_t kV1Tracks = 2;
+constexpr size_t kV1SideBytes = 12500;               // one revolution at 250 kbit/s
+constexpr size_t kV1TrackBytes = 2 * kV1SideBytes;   // the length in the track list
+constexpr size_t kV1TrackBlocks = (kV1TrackBytes + 511) / 512;  // as the track is stored
+
+size_t v1_file_offset(size_t track, size_t side, size_t side_byte) {
+    return (2 + track * kV1TrackBlocks) * 512 + side_byte / 256 * 512 + side * 256 + side_byte % 256;
+}
+
+// Put one side of a track, as 32-bit pulse words, into a version 1 image.
+void put_v1_side(std::vector<uint8_t>& image, size_t track, size_t side, const DiscTrack& from) {
+    for (size_t bit = 0; bit < kV1SideBytes * 8; ++bit) {
+        if (from.read_pulses(static_cast<uint32_t>(bit / 32)) >> (31 - bit % 32) & 1) {
+            image[v1_file_offset(track, side, bit / 8)] |= static_cast<uint8_t>(1 << bit % 8);
+        }
+    }
+}
+
+std::vector<uint32_t> read_v1_side(const std::vector<uint8_t>& image, size_t track, size_t side) {
+    std::vector<uint32_t> pulses(kV1SideBytes / 4);
+    for (size_t bit = 0; bit < kV1SideBytes * 8; ++bit) {
+        const uint32_t flux = image.at(v1_file_offset(track, side, bit / 8)) >> bit % 8 & 1;
+        pulses[bit / 32] |= flux << (31 - bit % 32);
+    }
+    return pulses;
+}
+
+std::vector<uint32_t> pulses_of(const DiscTrack& track) {
+    std::vector<uint32_t> pulses;
+    for (uint32_t i = 0; i < kV1SideBytes / 4; ++i) pulses.push_back(track.read_pulses(i));
+    return pulses;
+}
+
+// The data of the first sector of an FM track: the 256 bytes after the first
+// data mark (FB with clock C7), each byte the data bits of one pulse word.
+std::vector<uint8_t> first_sector(const std::vector<uint32_t>& pulses) {
+    const auto mark = std::find(pulses.begin(), pulses.end(), fm_to_2us_pulses(0xC7, 0xFB));
+    std::vector<uint8_t> data;
+    if (std::distance(mark, pulses.end()) <= 256) return data;
+    for (int i = 1; i <= 256; ++i) {
+        uint8_t byte = 0;
+        for (int bit = 7; bit >= 0; --bit) byte = static_cast<uint8_t>(byte << 1 | (mark[i] >> (bit * 4) & 1));
+        data.push_back(byte);
+    }
+    return data;
+}
+
+// A DFS disc, every byte of whose sectors is `fill`.
+std::unique_ptr<Disc> formatted_disc(uint8_t fill) {
+    return SsdFormatHandler{}.load(std::vector<uint8_t>(409600, fill), "formatted.dsd").disc;
+}
+
+}  // namespace
+
+TEST_CASE("HFE v1 write-back writes the track in version 1's own form", "[disc][hfe][writeback]") {
+    const bool upper_side = GENERATE(false, true);
+    CAPTURE(upper_side);
+    const auto before = formatted_disc(0x11);
+    const auto after = formatted_disc(0x5A);
+
+    std::vector<uint8_t> image((2 + kV1Tracks * kV1TrackBlocks) * 512, 0);
+    std::memcpy(image.data(), "HXCPICFE", 8);
+    image[9] = kV1Tracks;
+    image[10] = 2;
+    write_le16(image.data() + 12, 250);
+    write_le16(image.data() + 18, 1);
+    for (size_t t = 0; t < kV1Tracks; ++t) {
+        write_le16(image.data() + 512 + t * 4, static_cast<uint16_t>(2 + t * kV1TrackBlocks));
+        write_le16(image.data() + 512 + t * 4 + 2, kV1TrackBytes);
+        for (size_t side : {0u, 1u}) {
+            put_v1_side(image, t, side, before->track(side == 1, static_cast<uint32_t>(t)));
+        }
+    }
+    beebium::test::ScopedTempDir dir("beebium-hfe-v1-");
+    const auto filepath = dir.path() / "v1.hfe";
+    std::ofstream(filepath, std::ios::binary)
+        .write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+
+    auto loaded = HfeFormatHandler{}.load(image, filepath);
+    REQUIRE(loaded.success());
+    CHECK(pulses_of(loaded.disc->track(upper_side, 1)) == pulses_of(before->track(upper_side, 1)));
+
+    for (uint32_t i = 0; i < kV1SideBytes / 4; ++i) {
+        loaded.disc->write_pulses(upper_side, 1, i, after->track(upper_side, 1).read_pulses(i));
+    }
+    loaded.disc->flush_dirty_tracks();
+    CHECK(loaded.disc->write_failure().empty());
+
+    std::ifstream in(filepath, std::ios::binary);
+    const std::vector<uint8_t> written{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto pulses = read_v1_side(written, 1, upper_side ? 1 : 0);
+    CHECK(first_sector(pulses) == std::vector<uint8_t>(256, 0x5A));
+    CHECK(pulses == pulses_of(after->track(upper_side, 1)));
+
+    // Nothing else in the file has changed.
+    auto expected = image;
+    for (size_t i = 0; i < kV1SideBytes; ++i) expected[v1_file_offset(1, upper_side, i)] = 0;
+    put_v1_side(expected, 1, upper_side ? 1 : 0, after->track(upper_side, 1));
+    CHECK((written == expected));
 }

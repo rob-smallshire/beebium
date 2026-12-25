@@ -177,16 +177,6 @@ TEST_CASE("A disc's write failure lasts until every track is written", "[disc][w
     CHECK(mounted.image_has_track(1));
 }
 
-TEST_CASE("A read that falls short of an HFE track is a write failure", "[disc][hfe][writeback]") {
-    MountedDisc mounted(".hfe");
-    std::filesystem::resize_file(mounted.image_filepath, 1024 + 100);
-    mounted.write_track(kTrack);
-    mounted.drive.flush_if_dirty();
-    CHECK(mounted.disc().write_failure() == "the file could not be read and written in full");
-    CHECK(mounted.disc().has_dirty_tracks());
-    CHECK(std::filesystem::file_size(mounted.image_filepath) == 1024 + 100);
-}
-
 TEST_CASE("An HFE image with no room for a track says so", "[disc][hfe][writeback]") {
     MountedDisc mounted(".hfe");
     mounted.disc().write_pulses(false, 40, 0, 0x12345678);
