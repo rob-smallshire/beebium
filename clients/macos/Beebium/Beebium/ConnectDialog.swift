@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -177,6 +177,15 @@ struct ConnectWindowContent: View {
 
                 if showHost {
                     Text(machine.displayHost)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+
+                // A notice when this server is a different version than the app
+                // (#390). Only when the server advertised a version; a released
+                // server sent none and is not reported as older.
+                if let notice = machine.versionNotice {
+                    Text(notice)
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

@@ -72,11 +72,28 @@ struct StatusBarView: View {
                 .foregroundColor(.secondary)
             }
 
-            // Machine name on right
+            // A notice when the connected server is a different version than
+            // this app (#390). A notice, never a dialog: the connection
+            // proceeds; nothing here asks to acknowledge it.
+            if let notice = systemClient.serverVersionNotice {
+                HStack(spacing: 3) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.yellow)
+                    Text(notice)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+                .help(notice)
+            }
+
+            // Machine name on right, with the server's version and build
+            // identity on hover -- where the machine's information appears (#334).
             if systemClient.isLoaded {
                 Text(systemClient.machineDisplayName)
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
+                    .help(systemClient.serverVersionAndBuild ?? systemClient.machineDisplayName)
             }
         }
         .frame(height: 22)

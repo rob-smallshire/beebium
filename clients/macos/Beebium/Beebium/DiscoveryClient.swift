@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -27,9 +27,20 @@ struct DiscoveredMachine: Identifiable, Hashable {
     let econetStation: Int?  // Econet station number (1-254), nil if not enabled
     let econetNet: Int?      // Econet network number, nil if not in AUN mode
     let econetAunPort: Int?  // AUN UDP port, nil if not in AUN mode
+    let version: String?     // Server version from the TXT record; nil when the
+                             // key is absent (released servers never sent one)
 
     var target: ConnectionTarget {
         ConnectionTarget(host: host, port: port)
+    }
+
+    /// A one-sentence notice when this discovered server is a different version
+    /// than this app (#390, spec 4.2a). nil when the TXT record carried no
+    /// version (a released server that never sent one) or when it matches, so a
+    /// row shows the notice only on a known difference.
+    var versionNotice: String? {
+        DiscoveryClient.versionNotice(discoveredVersion: version,
+                                      appVersion: PresetManager.appVersion())
     }
 
     /// Display hostname (cleaned up for UI)
@@ -57,6 +68,18 @@ class DiscoveryClient: ObservableObject {
 
     @Published private(set) var machines: [DiscoveredMachine] = []
     @Published private(set) var isDiscoveryAvailable: Bool = true
+
+    /// The Connect-to-Machine list's version notice for a discovered server
+    /// (#390, spec 4.2a): the sentence when the advertised version differs from
+    /// this app's, nil when it matches or -- crucially -- when none was
+    /// advertised, since a released server never sent a `version` TXT key and
+    /// must not be reported as older. Pure, so it is unit-tested without a
+    /// browser.
+    nonisolated static func versionNotice(discoveredVersion: String?, appVersion: String) -> String? {
+        guard let discoveredVersion else { return nil }
+        return PresetManager.serverVersionNotice(
+            serverVersion: discoveredVersion, appVersion: appVersion)
+    }
 
     /// Machines on the network other than the one with this UUID.
     ///
@@ -226,7 +249,8 @@ class DiscoveryClient: ObservableObject {
             role: txtDict["role"] ?? "host",
             econetStation: txtDict["econet_station"].flatMap(Int.init),
             econetNet: txtDict["econet_net"].flatMap(Int.init),
-            econetAunPort: txtDict["econet_aun_port"].flatMap(Int.init)
+            econetAunPort: txtDict["econet_aun_port"].flatMap(Int.init),
+            version: txtDict["version"]
         )
 
         // Update or add to machines list

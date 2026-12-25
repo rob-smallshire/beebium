@@ -83,6 +83,39 @@ final class SystemClient: ObservableObject, Disconnectable {
     /// work is never offered: withholding one briefly is the better failure.
     @Published private(set) var isServerLocal: Bool = false
 
+    /// The connected server's own version, from SystemInfo.server_version (e.g.
+    /// "0.29.0"). Empty until SystemInfo has been read, or for a server too old
+    /// to report one -- which reads as "an older version" in the notice (#390).
+    @Published private(set) var serverVersion: String = ""
+
+    /// Which build of the server this is, from SystemInfo.build_id (e.g.
+    /// "d0f1d9bf, 2026-12-05"); "unknown, <date>" for a build outside a checkout
+    /// (#334). Empty until SystemInfo has been read, or for a server too old to
+    /// report one. Shown beside the machine's information, not in the notice.
+    @Published private(set) var buildID: String = ""
+
+    /// A one-sentence notice, for the machine window, when the connected server
+    /// is a different version than this app (#390, spec 4.2a). nil before
+    /// SystemInfo has been read or when the versions match, so the window says
+    /// it only on a real difference, and never as a dialog. An empty server
+    /// version (a server too old to report one) reads as "an older version".
+    var serverVersionNotice: String? {
+        guard isLoaded else { return nil }
+        return PresetManager.serverVersionNotice(
+            serverVersion: serverVersion, appVersion: PresetManager.appVersion())
+    }
+
+    /// The connected server's version and build identity as one label for the
+    /// machine's information display (e.g. "Beebium 0.29.0 (d0f1d9bf,
+    /// 2026-12-05)"), or just the version when no build id was reported, or nil
+    /// before SystemInfo has been read or for a server too old to report either.
+    var serverVersionAndBuild: String? {
+        guard isLoaded, !serverVersion.isEmpty else { return nil }
+        return buildID.isEmpty
+            ? "Beebium \(serverVersion)"
+            : "Beebium \(serverVersion) (\(buildID))"
+    }
+
     /// Whether the server has signaled it is shutting down
     @Published private(set) var isServerShuttingDown: Bool = false
 
@@ -177,6 +210,8 @@ final class SystemClient: ObservableObject, Disconnectable {
         clientCount = 0
         isServerShuttingDown = false
         isServerLocal = false
+        serverVersion = ""
+        buildID = ""
         machineUUID = ""
         machineName = ""
         machineDescriptionTemplate = ""
@@ -628,6 +663,8 @@ final class SystemClient: ObservableObject, Disconnectable {
                                      executablePath: response.executablePath)
             updateIdentity(response.identity)
             isServerLocal = HostFingerprint.isThisHost(response.hostFingerprint)
+            serverVersion = response.serverVersion
+            buildID = response.buildID
             machineDirpath = response.machineDirpath
             machineSaved = response.machineSaved
             clientCount = Int(response.connections.clientCount)

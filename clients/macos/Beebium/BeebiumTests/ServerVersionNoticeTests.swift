@@ -56,4 +56,22 @@ final class ServerVersionNoticeTests: XCTestCase {
             PresetManager.serverVersionNotice(serverVersion: " 0.28.1 ", appVersion: " 0.29.0 "),
             "This server is Beebium 0.28.1; this app is 0.29.0.")
     }
+
+    // MARK: - Connect-to-Machine list (mDNS TXT `version` key)
+
+    func testConnectListShowsNoNoticeWhenNoVersionWasAdvertised() {
+        // A released server never sent a `version` TXT key; its absence must not
+        // be reported as an older server (#390).
+        XCTAssertNil(DiscoveryClient.versionNotice(discoveredVersion: nil, appVersion: "0.29.0"))
+    }
+
+    func testConnectListShowsNoNoticeWhenAdvertisedVersionMatches() {
+        XCTAssertNil(DiscoveryClient.versionNotice(discoveredVersion: "0.29.0", appVersion: "0.29.0"))
+    }
+
+    func testConnectListNamesBothWhenAdvertisedVersionDiffers() {
+        XCTAssertEqual(
+            DiscoveryClient.versionNotice(discoveredVersion: "0.28.1", appVersion: "0.29.0"),
+            "This server is Beebium 0.28.1; this app is 0.29.0.")
+    }
 }
