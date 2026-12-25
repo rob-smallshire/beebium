@@ -331,6 +331,111 @@ the order drawn. The high byte of a word is undriven.
   High that V2.00 is right, though the BOM omits the issue.
 - **Board-level I/O**: none beyond the Tube and the links.
 
+## The machine around the board
+
+What a Workstation preset has to reproduce. "Parts list" is A4/0133,400/P, the
+I/O processor board's, issue 3 of 28 July 1986 (p188). "Tried" means run in
+Beebium on 25 December 2026, which shows what the emulation does, not a real
+machine.
+
+### ROMs
+
+The parts list names a chip for every ROM socket but gives no versions. Those
+come from two owners' accounts in a
+[Stardot thread](https://stardot.org.uk/forums/viewtopic.php?t=10028): a former
+owner's set, believed original, and the `*HELP` of another, working machine,
+which had other ROMs in slots 7 and 3. MAME's `acw443` has the same set.
+
+| Socket | Slots | Parts list | Version | Confidence in the version |
+|---|---|---|---|---|
+| IC71 | OS | ACW OS, 0201,272 | OS 2.10, 16 KB | High; both machines |
+| IC68 | 10/11 | BASIC, 0201,628 | BASIC II | Medium; the former owner's was the B+'s 32 KB OS and BASIC ROM |
+| IC62 | 8/9 | ADFS, 0201,274 | **ADFS 1.30** | High; both machines |
+| IC57 | 6/7 | Terminal emulator, 0201,795 | ACW Terminal 2.0 | High; one machine, and the manual set has a guide to it |
+| IC44 | 4/5 | ACW DFS, 2201,204 | DFS 2.25, a Workstation build | High; both machines |
+| IC35 | 2/3 | DNFS, 0201,666 | DNFS 1.20 (NFS 3.60) | High; the number is that ROM's. Its 8271 DFS is idle here |
+
+The sockets are high confidence. The working machine listed its ROMs in slots
+10, 9, 7, 5 and 3. The manual's text puts BASIC in IC71 with the OS (p39, p44),
+as on a B+; the parts list and both machines say otherwise. One other
+machine's description, on
+[Chris's Acorns](https://chrisacorns.computinghistory.org.uk/Computers/ACW.html),
+gives OS 2.00.
+
+**ADFS is 1.30, not the 1.40 that the co-processor needs.** Tried, with a
+16,439-byte file saved from and loaded to the 32016's memory on a hard disc:
+
+| Board | ADFS 1.30 | ADFS 1.40 |
+|---|---|---|
+| Workstation, 10 MHz | No loss | No loss |
+| Workstation, 8 MHz | No loss | No loss |
+| Co-processor, 6 MHz | The save had not finished after 20 emulated seconds | No loss |
+
+So the faster board probably never needed the slower ROM. 1.30 also reads
+floppies, which 1.40 cannot, and the manual's procedures use ADFS floppies.
+
+OS 2.10, DFS 2.25 and the Terminal ROM are
+[archived by the former owner](http://www.firths.org/bbc/rom_dumps/); their
+SHA-1s, below, are those in MAME. They and DNFS 1.20 are not in `roms/`.
+
+- OS 2.10: `dcd01d8f5f6e0cd92ae626ca52a3db71abf5d282`
+- DFS 2.25: `bdfe44c79e18142d747436627e71a362a04cf746`
+- Terminal 2.0: `6618ed9158776b4b8aa030957bd19ba77e4a993c`
+
+Beebium's B+ insists on a ROM in slot 15, so BASIC has to stay there and not in
+slot 10.
+
+### Winchester
+
+- **Controller**: Adaptec ACB-4000 behind Acorn's host adapter at
+  &FC40-&FC43 (p107, p110, p117), which is what `acorn-scsi` models. High.
+- **Capacity**: 20 MB formatted, 33 sectors of 256 bytes a track (p110). High.
+- **Geometry**: 4 heads. The specification says 612 cylinders (p110), the
+  formatting instructions **615**, for an NEC 5126 (p131). 615 is what the
+  formatter was to be given, so prefer it: 81,180 sectors, 20,782,080 bytes.
+  Medium; either figure could be an OCR error.
+- **Other parameters** (p131): step rate code 2, reduced write current from
+  cylinder 128, landing zone 49. Write precompensation is not given. Medium.
+
+The `.dsc` would be, in hex, `00000008 00000000 00000100 01 0267 04 0080 0080 31
+02`, with the second `0080`, write precompensation, copied from our other discs.
+The 20 MB blank template has 592 cylinders, so it is not this drive. The files
+on the 30 MB Panos disc take about 2 MB and would fit.
+
+### Floppy
+
+One 5.25-inch, double-sided, 80-track drive on the WD1770 (p107, p129; the
+final assembly's parts list has one, p182). High. It holds 640 KB under ADFS,
+as drive 4, and 400 KB under DFS, as drives 0 and 2 (p129). The "700Kbyte" of
+the overview (p8) matches neither format; use 640 KB.
+
+### Starting up
+
+- ADFS is in the highest slot of the filing systems, so it is the one selected.
+  With the Tube on, the machine stops at Pandora's `*` prompt; `*PANOS` is a
+  command to type (p10). High. Tried, with OS 2.10: "Pandora 32000 V2.00
+  4096 KB", "Acorn ADFS", `*`. The manual describes no automatic start of Panos.
+- With the Tube off, tried: "Cambridge Workstation", "Acorn ADFS", BASIC's `>`.
+- **Shadow mode is on from the start** (p36). High. Tried: OS 2.10 gives HIMEM
+  &8000 in mode 7.
+- **Memory**: 64 KB, as a B+: 32 KB, 12 KB paged and 20 KB shadow (p39). High.
+- **Keyboard**: a separate unit with a numeric keypad, and a Tube switch on its
+  back (p9, p158). High.
+- **Mouse**: a dealer-fitted option, so not in a preset. It has three buttons,
+  and its adapter is a board on the 1 MHz bus (p154), not the AMX's user port
+  wiring. The manual does not give its registers.
+
+### Panos
+
+The manual names no version. Panos 1.40 is dated 1986 and the Workstation went
+on sale in 1985, so the first machines must have had an earlier one; by the
+manual's date, January 1987, 1.40 is likely. Medium. The machine on Chris's
+Acorns has 1.4. Tried: our Panos 1.40 hard disc starts, runs a compiled program
+and completes its installation check with OS 2.10 and ADFS 1.30, at both 10 and
+8 MHz.
+
+Not tried: DNFS 1.20 with the rest, and floppies on this set.
+
 ## Still unknown
 
 1. Whether every board had S12 at B, 64 clocks.

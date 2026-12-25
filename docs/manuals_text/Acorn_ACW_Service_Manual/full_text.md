@@ -5561,7 +5561,17 @@ Host Adapter PCB circuit diagram
 
 <!-- page 188 -->
 
-[Parts list A4/0133,400/P, sheet 5 of 6, items 161 to 200]
+[Parts list A4/0133,400/P, sheet 5 of 6, items 161 to 200. The ROMs and the disc controller are:]
+
+| Item | Part no | Description | Qty | Remarks |
+|---|---|---|---|---|
+| 174 | 0201,272 | IC ACW OS ROM | 1 | IC71 |
+| 175 | 0201,666 | IC DNFS ROM | 1 | IC35 |
+| 176 | 0201,274 | IC ADFS ROM | 1 | IC62 |
+| 177 | 0201,795 | IC TERM EMUL ROM | 1 | IC57 |
+| 178 | 2201,204 | IC ACW DFS ROM | 1 | IC44 |
+| 179 | 0201,628 | IC BASIC ROM | 1 | IC68 |
+| 184 | 0701,770 | IC WD1770 FDC 5.25" | 1 | IC16 |
 
 <!-- page 189 -->
 
