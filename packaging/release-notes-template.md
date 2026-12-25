@@ -41,18 +41,21 @@ sudo apt install ./beebium-client_@@V@@.ubuntu26.04_arm64.deb ./beebium-server_@
 
 ### Windows
 
-Download the installer and run it: [x64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-x64-setup.exe) · [Arm64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-arm64-setup.exe). It installs the app and the servers it runs machines in, for your account only, and needs no administrator.
+Download the installer and run it. It installs the app and the servers it runs machines in, for your account only, and needs no administrator.
 
-Or with [Scoop](https://scoop.sh):
+- **x64** (Intel and AMD PCs): [Beebium-@@V@@-windows-x64-setup.exe](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-x64-setup.exe)
+- **Arm64** (Snapdragon and other Arm PCs): [Beebium-@@V@@-windows-arm64-setup.exe](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-arm64-setup.exe)
+
+Or install with [Scoop](https://scoop.sh):
 
 ```
 scoop bucket add beebium https://github.com/rob-smallshire/scoop-beebium
 scoop install beebium-gui
 ```
 
-Or without installing: extract the app ([x64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-x64.zip) · [Arm64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-arm64.zip)) to a folder of its own, extract the servers ([x64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/beebium-server-@@V@@-windows-x64.zip) · [Arm64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/beebium-server-@@V@@-windows-arm64.zip)) to a folder named `server` in it, and run **Beebium.exe**.
-
 Neither the app nor its installer is signed, so Windows may warn before it first runs a downloaded copy: choose **More info**, then **Run anyway**. Requires Windows 10 version 1809 or newer; on Arm64, Windows 11.
+
+The app is also available as a plain zip, for a folder of your own with the servers' zip (below) extracted into a `server` folder inside it: [x64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-x64.zip) · [Arm64](https://github.com/rob-smallshire/beebium/releases/download/v@@V@@/Beebium-@@V@@-windows-arm64.zip).
 
 ---
 
