@@ -98,7 +98,7 @@ class _DiscErrorKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_DiscErr
     DISC_ERROR_KIND_WRONG_EXTENSION: _DiscErrorKind.ValueType  # 15
     """The destination ends in another extension than the disc's."""
     DISC_ERROR_KIND_WRITE_FAILED: _DiscErrorKind.ValueType  # 16
-    """The copy could not be read or written."""
+    """The copy could not be read or written, or the"""
 
 class DiscErrorKind(_DiscErrorKind, metaclass=_DiscErrorKindEnumTypeWrapper):
     """--- Error Classification ---
@@ -142,7 +142,7 @@ DISC_ERROR_KIND_DESTINATION_EXISTS: DiscErrorKind.ValueType  # 14
 DISC_ERROR_KIND_WRONG_EXTENSION: DiscErrorKind.ValueType  # 15
 """The destination ends in another extension than the disc's."""
 DISC_ERROR_KIND_WRITE_FAILED: DiscErrorKind.ValueType  # 16
-"""The copy could not be read or written."""
+"""The copy could not be read or written, or the"""
 Global___DiscErrorKind: _TypeAlias = DiscErrorKind  # noqa: Y015
 
 class _DiscEventType:
@@ -166,6 +166,8 @@ class _DiscEventTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_DiscEve
     """Motor started"""
     DISC_EVENT_MOTOR_OFF: _DiscEventType.ValueType  # 7
     """Motor stopped"""
+    DISC_EVENT_WRITE_FAILURE_CHANGED: _DiscEventType.ValueType  # 8
+    """write_failure changed: the image file can no longer be"""
 
 class DiscEventType(_DiscEventType, metaclass=_DiscEventTypeEnumTypeWrapper): ...
 
@@ -184,6 +186,8 @@ DISC_EVENT_MOTOR_ON: DiscEventType.ValueType  # 6
 """Motor started"""
 DISC_EVENT_MOTOR_OFF: DiscEventType.ValueType  # 7
 """Motor stopped"""
+DISC_EVENT_WRITE_FAILURE_CHANGED: DiscEventType.ValueType  # 8
+"""write_failure changed: the image file can no longer be"""
 Global___DiscEventType: _TypeAlias = DiscEventType  # noqa: Y015
 
 class _CreateDiscErrorKind:
@@ -321,22 +325,26 @@ class EjectDiscResponse(_message.Message):
     ACCEPTED_FIELD_NUMBER: _builtins.int
     ERROR_FIELD_NUMBER: _builtins.int
     KIND_FIELD_NUMBER: _builtins.int
+    WRITE_FAILURE_FIELD_NUMBER: _builtins.int
     accepted: _builtins.bool
     """Request accepted (transitions to Ejecting)"""
     error: _builtins.str
     """Error if !accepted (e.g., "drive empty")"""
     kind: Global___DiscErrorKind.ValueType
     """Failure classification if !accepted"""
+    write_failure: _builtins.str
+    """For an immediate eject, a sentence to show as it is when"""
     def __init__(
         self,
         *,
         accepted: _builtins.bool = ...,
         error: _builtins.str = ...,
         kind: Global___DiscErrorKind.ValueType = ...,
+        write_failure: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["accepted", b"accepted", "error", b"error", "kind", b"kind"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["accepted", b"accepted", "error", b"error", "kind", b"kind", "write_failure", b"write_failure"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -464,6 +472,7 @@ class DriveStatus(_message.Message):
     DISC_FIELD_NUMBER: _builtins.int
     LIBRARY_ID_FIELD_NUMBER: _builtins.int
     LIBRARY_TITLE_FIELD_NUMBER: _builtins.int
+    WRITE_FAILURE_FIELD_NUMBER: _builtins.int
     drive: _builtins.int
     """Drive number (0 or 1)"""
     state: Global___DiscDriveState.ValueType
@@ -484,6 +493,10 @@ class DriveStatus(_message.Message):
     """opened from the user's own file
     The library manifest's title of a borrowed disc; empty
     """
+    write_failure: _builtins.str
+    """otherwise. disc_name carries it too
+    A sentence to show as it is while the image file cannot
+    """
     @_builtins.property
     def disc(self) -> Global___DiscMetadata:
         """Full disc metadata (if loaded)"""
@@ -501,10 +514,11 @@ class DriveStatus(_message.Message):
         disc: Global___DiscMetadata | None = ...,
         library_id: _builtins.str = ...,
         library_title: _builtins.str = ...,
+        write_failure: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["disc", b"disc"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["current_track", b"current_track", "disc", b"disc", "disc_name", b"disc_name", "disc_url", b"disc_url", "drive", b"drive", "library_id", b"library_id", "library_title", b"library_title", "motor_on", b"motor_on", "state", b"state", "write_protected", b"write_protected"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["current_track", b"current_track", "disc", b"disc", "disc_name", b"disc_name", "disc_url", b"disc_url", "drive", b"drive", "library_id", b"library_id", "library_title", b"library_title", "motor_on", b"motor_on", "state", b"state", "write_failure", b"write_failure", "write_protected", b"write_protected"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -573,6 +587,7 @@ class DiscEvent(_message.Message):
     TIMESTAMP_CYCLES_FIELD_NUMBER: _builtins.int
     DISC_FIELD_NUMBER: _builtins.int
     DISC_URL_FIELD_NUMBER: _builtins.int
+    WRITE_FAILURE_FIELD_NUMBER: _builtins.int
     type: Global___DiscEventType.ValueType
     drive: _builtins.int
     """Which drive (0 or 1)"""
@@ -580,6 +595,8 @@ class DiscEvent(_message.Message):
     """Emulator cycle count"""
     disc_url: _builtins.str
     """Source URL of the disc (insert events)"""
+    write_failure: _builtins.str
+    """DriveStatus.write_failure as it now is"""
     @_builtins.property
     def disc(self) -> Global___DiscMetadata:
         """Disc info (for insert/eject events)"""
@@ -592,10 +609,11 @@ class DiscEvent(_message.Message):
         timestamp_cycles: _builtins.int = ...,
         disc: Global___DiscMetadata | None = ...,
         disc_url: _builtins.str = ...,
+        write_failure: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["disc", b"disc"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["disc", b"disc", "disc_url", b"disc_url", "drive", b"drive", "timestamp_cycles", b"timestamp_cycles", "type", b"type"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["disc", b"disc", "disc_url", b"disc_url", "drive", b"drive", "timestamp_cycles", b"timestamp_cycles", "type", b"type", "write_failure", b"write_failure"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

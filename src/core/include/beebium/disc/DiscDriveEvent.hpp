@@ -32,6 +32,7 @@ enum class DiscDriveEventType {
     ForceEjected,    // The disc was pulled out without waiting
     MotorOn,
     MotorOff,
+    WriteFailureChanged,  // The disc's image can no longer be written, or now can
 };
 
 // A drive event, carrying everything an observer needs to describe it.
@@ -46,9 +47,16 @@ struct DiscDriveEvent {
 
     DiscDriveEventType type;
 
-    // Populated for Inserted; empty otherwise.
+    // Populated for Inserted, WriteFailureChanged and EjectCancelled; empty
+    // otherwise.
     std::string source_url;
     std::string disc_name;
+
+    // For WriteFailureChanged and EjectCancelled: why the image could not be
+    // written, or empty while it can be.
+    std::string write_failure;
+
+    // Populated for Inserted.
     std::string format;
     uint32_t sides = 1;
     bool write_protected = false;

@@ -687,6 +687,21 @@ void flush_disc_drives(MachineType& machine) {
     }
 }
 
+// At shutdown, after the last flush: say which discs still hold changes their
+// image files would not take, which now go with the server.
+template<typename MachineType>
+void report_unwritten_discs(MachineType& machine) {
+    if constexpr (HasDiscDrives<typename MachineType::Memory>) {
+        for (int n : {0, 1}) {
+            const auto* drive = machine.state().memory.disc_drive(n);
+            if (!drive || !drive->disc() || drive->disc()->write_failure().empty()) continue;
+            std::cerr << "Error: the changes to " << drive->disc()->source_filepath().string()
+                      << " in drive " << n << " since the last successful write were not saved: "
+                      << drive->disc()->write_failure() << ".\n";
+        }
+    }
+}
+
 // Write a tape recorded on back to its file. The deck writes a recording back
 // when it ends; this is for Save, a move and shutdown, when a recording may
 // still be in progress. Called with the emulation stopped or paused.

@@ -459,7 +459,10 @@ TEST_CASE("WD1770 flushes dirty tracks after write inactivity",
 
     int flushes = 0;
     rig.drive.disc()->set_write_track_callback(
-        [&](Disc&, bool, uint32_t) { ++flushes; });
+        [&](Disc&, bool, uint32_t) -> std::optional<std::string> {
+            ++flushes;
+            return std::nullopt;
+        });
 
     // Write a sector to dirty the current track.
     rig.write_sector_reg(0);

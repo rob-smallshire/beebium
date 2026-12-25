@@ -254,7 +254,14 @@ public:
                 // the emulation loop, since completing the eject frees the
                 // disc the controller may be reading (see InsertDisc).
                 machine_.with_emulation_paused([&] {
-                    drive.eject_immediate();
+                    const std::string name = displayed_name(drive);
+                    const auto disc = drive.eject_immediate();
+                    if (disc && !disc->write_failure().empty()) {
+                        response->set_write_failure(
+                            "The disc image " + name + " could not be written: " +
+                            disc->write_failure() + ". The changes to " + name +
+                            " since the last successful write were not saved.");
+                    }
                 });
                 response->set_accepted(true);
             } else {
@@ -267,9 +274,24 @@ public:
                 }
 
                 bool accepted = false;
+                std::string write_failure;
                 machine_.with_emulation_paused([&] {
+                    // Changes the image would not take are tried once more,
+                    // and keep the disc in if it still will not. A first
+                    // failure while the eject waits cancels it instead.
+                    if (drive.disc() && !drive.disc()->write_failure().empty()) {
+                        drive.flush_if_dirty();
+                        write_failure = write_failure_sentence(drive);
+                        if (!write_failure.empty()) return;
+                    }
                     accepted = drive.request_eject(opts);
                 });
+                if (!write_failure.empty()) {
+                    response->set_accepted(false);
+                    response->set_error(write_failure);
+                    response->set_kind(beebium::DISC_ERROR_KIND_WRITE_FAILED);
+                    return grpc::Status::OK;
+                }
                 response->set_accepted(accepted);
                 if (!accepted) {
                     response->set_error("Eject already in progress");
@@ -577,8 +599,12 @@ public:
             // out with the emulation parked, since the controller writes
             // them from the emulation thread.
             beebium::CreateBlankDiscResult result;
+            std::string write_failure;
             machine_.with_emulation_paused([&] {
                 drive->flush_if_dirty();
+                write_failure = write_failure_sentence(*drive);
+                // A copy of the file would lack the changes it did not take.
+                if (!write_failure.empty()) return;
                 const auto& copy_filepath = drive->disc()->source_filepath();
                 std::error_code ec;
                 const auto size = std::filesystem::file_size(copy_filepath, ec);
@@ -586,6 +612,9 @@ public:
                     copy_filepath, ec ? 0 : size, std::filesystem::path(request->destination_path()),
                     request->overwrite(), "disc");
             });
+            if (!write_failure.empty()) {
+                return fail(beebium::DISC_ERROR_KIND_WRITE_FAILED, write_failure);
+            }
             if (!result) {
                 const auto kind =
                     result.kind == beebium::CreateBlankDiscErrorKind::DestinationExists
@@ -695,9 +724,36 @@ private:
     // The library disc a drive holds, by the id it records, or nullptr for a
     // disc opened from the user's own file.
     const library::Item* borrowed_disc(const DiscDrive& drive) const {
-        if (!floppy_library_ || drive.state() == DriveState::Empty) return nullptr;
-        if (!is_library_reference(drive.source_url())) return nullptr;
-        return floppy_library_->find(drive.source_url(), library::Kind::FloppyDisc);
+        if (drive.state() == DriveState::Empty) return nullptr;
+        return borrowed_disc(drive.source_url());
+    }
+
+    const library::Item* borrowed_disc(const std::string& source_url) const {
+        if (!floppy_library_ || !is_library_reference(source_url)) return nullptr;
+        return floppy_library_->find(source_url, library::Kind::FloppyDisc);
+    }
+
+    // The name a disc is shown by: a borrowed one's title, else its own.
+    std::string displayed_name(const std::string& source_url, const std::string& disc_name) const {
+        const auto* borrowed = borrowed_disc(source_url);
+        return borrowed ? borrowed->title : disc_name;
+    }
+
+    std::string displayed_name(const DiscDrive& drive) const {
+        return drive.disc() ? displayed_name(drive.source_url(), drive.disc()->name())
+                            : std::string();
+    }
+
+    // The sentence for an image that cannot be written, or empty for no reason.
+    static std::string write_failure_sentence(const std::string& name, const std::string& reason) {
+        if (reason.empty()) return {};
+        return "The disc image " + name + " could not be written: " + reason +
+               ". Changes since then are held in memory.";
+    }
+
+    std::string write_failure_sentence(const DiscDrive& drive) const {
+        if (!drive.disc()) return {};
+        return write_failure_sentence(displayed_name(drive), drive.disc()->write_failure());
     }
 
     void fill_disc_metadata(DiscMetadata* metadata, const Disc* disc) {
@@ -740,6 +796,7 @@ private:
         status->set_motor_on(drive.motor_on());
         status->set_current_track(drive.current_track());
         status->set_write_protected(drive.is_write_protected());
+        status->set_write_failure(write_failure_sentence(drive));
     }
 
     // Fan-out of drive events to the open SubscribeDiscEvents streams.
@@ -851,6 +908,8 @@ private:
             DiscEvent event;
             event.set_drive(drive_num);
             event.set_timestamp_cycles(machine_.cycle_count());
+            event.set_write_failure(write_failure_sentence(
+                displayed_name(change.source_url, change.disc_name), change.write_failure));
 
             switch (change.type) {
                 case DiscDriveEventType::Inserted:
@@ -878,6 +937,9 @@ private:
                     break;
                 case DiscDriveEventType::MotorOff:
                     event.set_type(DISC_EVENT_MOTOR_OFF);
+                    break;
+                case DiscDriveEventType::WriteFailureChanged:
+                    event.set_type(DISC_EVENT_WRITE_FAILURE_CHANGED);
                     break;
             }
 

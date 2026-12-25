@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "beebium/disc/formats/HfeFormatHandler.hpp"
+#include "beebium/disc/DiscImageFile.hpp"
 #include "beebium/disc/IbmDiscFormat.hpp"
 
 #include <algorithm>
@@ -18,7 +19,9 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -248,43 +251,43 @@ static void interleave_and_write(std::fstream& file,
 }
 
 // Write-back callback for HFE format.
-static void hfe_write_track_callback(Disc& disc, bool upper_side, uint32_t track_number) {
-    const auto& filepath = disc.source_filepath();
-    if (filepath.empty()) return;
-
+static std::optional<std::string> hfe_write_track_callback(Disc& disc, bool upper_side,
+                                                           uint32_t track_number) {
     auto metadata = disc.format_metadata();
-    if (metadata.size() < k_metadata_size) return;
+    if (metadata.size() < k_metadata_size) return "the image has no track list";
 
     // Look up track offset and length from LUT
+    const auto no_room = [&] {
+        return "the image has no room for track " + std::to_string(track_number);
+    };
     size_t lut_entry = track_number * 4;
-    if (lut_entry + 4 > 512) return;
+    if (lut_entry + 4 > 512) return no_room();
 
     uint16_t block_offset = read_le16(metadata.data() + lut_entry);
     uint16_t byte_length = read_le16(metadata.data() + lut_entry + 2);
     size_t track_file_offset = static_cast<size_t>(block_offset) * 512;
 
-    if (byte_length == 0) return;
+    if (byte_length == 0) return no_room();
 
-    // Read existing track data from file to preserve the other side
-    std::fstream file(filepath, std::ios::binary | std::ios::in | std::ios::out);
-    if (!file.is_open()) return;
+    return update_disc_image(disc.source_filepath(), [&](std::fstream& file) {
+        // Read existing track data from file to preserve the other side
+        std::vector<uint8_t> existing(byte_length);
+        file.seekg(static_cast<std::streamoff>(track_file_offset));
+        file.read(reinterpret_cast<char*>(existing.data()), byte_length);
 
-    std::vector<uint8_t> existing(byte_length);
-    file.seekg(static_cast<std::streamoff>(track_file_offset));
-    file.read(reinterpret_cast<char*>(existing.data()), byte_length);
+        // Deinterleave existing data for both sides
+        auto existing_side0 = deinterleave_side(existing.data(), byte_length, 0);
+        auto existing_side1 = deinterleave_side(existing.data(), byte_length, 1);
 
-    // Deinterleave existing data for both sides
-    auto existing_side0 = deinterleave_side(existing.data(), byte_length, 0);
-    auto existing_side1 = deinterleave_side(existing.data(), byte_length, 1);
+        // Encode the modified side
+        auto new_data = encode_pulses_to_hfe_v3(disc.track(upper_side, track_number));
 
-    // Encode the modified side
-    auto new_data = encode_pulses_to_hfe_v3(disc.track(upper_side, track_number));
-
-    if (upper_side) {
-        interleave_and_write(file, track_file_offset, byte_length, existing_side0, new_data);
-    } else {
-        interleave_and_write(file, track_file_offset, byte_length, new_data, existing_side1);
-    }
+        if (upper_side) {
+            interleave_and_write(file, track_file_offset, byte_length, existing_side0, new_data);
+        } else {
+            interleave_and_write(file, track_file_offset, byte_length, new_data, existing_side1);
+        }
+    });
 }
 
 std::string_view HfeFormatHandler::format_name() const {

@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "beebium/disc/formats/AdfsFormatHandler.hpp"
+#include "beebium/disc/DiscImageFile.hpp"
 #include "beebium/disc/IbmDiscFormat.hpp"
 #include "beebium/disc/TrackBuilder.hpp"
 #include "beebium/disc/TrackDecoder.hpp"
@@ -97,42 +98,39 @@ static void build_mfm_track(DiscTrack& track, uint8_t track_num,
 }
 
 // Write-back callback for ADFS format.
-static void adfs_write_track_callback(Disc& disc, bool upper_side, uint32_t track_number) {
-    const auto& filepath = disc.source_filepath();
-    if (filepath.empty()) return;
+static std::optional<std::string> adfs_write_track_callback(Disc& disc, bool upper_side,
+                                                            uint32_t track_number) {
+    return update_disc_image(disc.source_filepath(), [&](std::fstream& file) {
+        const DiscTrack& track = disc.track(upper_side, track_number);
+        TrackDecoder decoder(track);
+        auto sectors = decoder.find_sectors();
 
-    const DiscTrack& track = disc.track(upper_side, track_number);
-    TrackDecoder decoder(track);
-    auto sectors = decoder.find_sectors();
+        uint8_t side = upper_side ? 1 : 0;
 
-    std::fstream file(filepath, std::ios::binary | std::ios::in | std::ios::out);
-    if (!file.is_open()) return;
+        for (const auto& sec : sectors) {
+            if (sec.sector >= k_adfs_sectors_per_track) continue;
 
-    uint8_t side = upper_side ? 1 : 0;
+            // Persist a sector only if it decoded cleanly: a trustworthy ID, a
+            // present data field with a good CRC, and a complete sector's worth of
+            // bytes. A bad-CRC or short/incomplete sector must leave the host image's
+            // existing bytes untouched, never overwritten with corrupt data or
+            // zero-padding the guest did not write (#88).
+            if (sec.has_header_crc_error) continue;
+            if (!sec.has_data_field) continue;
+            if (sec.has_data_crc_error) continue;
 
-    for (const auto& sec : sectors) {
-        if (sec.sector >= k_adfs_sectors_per_track) continue;
+            std::array<uint8_t, k_adfs_sector_size> buffer{};
+            if (decoder.read_sector_data(sec, buffer) != k_adfs_sector_size) continue;
 
-        // Persist a sector only if it decoded cleanly: a trustworthy ID, a
-        // present data field with a good CRC, and a complete sector's worth of
-        // bytes. A bad-CRC or short/incomplete sector must leave the host image's
-        // existing bytes untouched, never overwritten with corrupt data or
-        // zero-padding the guest did not write (#88).
-        if (sec.has_header_crc_error) continue;
-        if (!sec.has_data_field) continue;
-        if (sec.has_data_crc_error) continue;
+            // ADL interleaved layout: track 0 side 0, track 0 side 1, track 1 side 0, ...
+            size_t offset = (static_cast<size_t>(track_number) * (disc.is_double_sided() ? 2 : 1) + side)
+                            * k_adfs_bytes_per_track
+                            + static_cast<size_t>(sec.sector) * k_adfs_sector_size;
 
-        std::array<uint8_t, k_adfs_sector_size> buffer{};
-        if (decoder.read_sector_data(sec, buffer) != k_adfs_sector_size) continue;
-
-        // ADL interleaved layout: track 0 side 0, track 0 side 1, track 1 side 0, ...
-        size_t offset = (static_cast<size_t>(track_number) * (disc.is_double_sided() ? 2 : 1) + side)
-                        * k_adfs_bytes_per_track
-                        + static_cast<size_t>(sec.sector) * k_adfs_sector_size;
-
-        file.seekp(static_cast<std::streamoff>(offset));
-        file.write(reinterpret_cast<const char*>(buffer.data()), k_adfs_sector_size);
-    }
+            file.seekp(static_cast<std::streamoff>(offset));
+            file.write(reinterpret_cast<const char*>(buffer.data()), k_adfs_sector_size);
+        }
+    });
 }
 
 // Classify extension to ADFS geometry.

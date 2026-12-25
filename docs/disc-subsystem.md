@@ -920,7 +920,7 @@ through a format `write_track_callback` (`SsdFormatHandler`/`AdfsFormatHandler`/
 
 - **Head steps off a track** -- `DiscDrive::flush_before_leaving_track` flushes
   the track being left, so sustained multi-track activity persists continuously.
-- **Write inactivity** -- the WD1770 flushes all dirty tracks after a short
+- **Write inactivity** -- the disc controller flushes all dirty tracks after a short
   idle period with no writes (`FLUSH_IDLE_TICKS`, ~250 ms at 1 MHz). This is the
   prompt path for the final track, and it is the one place that also calls
   `platform::sync_file_to_disk` (`fsync`), so a settled save is durable against
@@ -930,6 +930,35 @@ through a format `write_track_callback` (`SsdFormatHandler`/`AdfsFormatHandler`/
 - **Server shutdown** -- `flush_disc_drives` flushes both drives after the
   emulation loop has stopped, as a backstop for quitting just after a write.
 - **Eject** -- `complete_eject` flushes all dirty tracks before the disc leaves.
+
+### An image that cannot be written
+
+A write-back opens the image by its path each time, so a file or directory
+renamed or deleted, a volume unmounted or full, or permissions changed under the
+server make it fail (#375). A `write_track_callback` returns why, as text, or
+nothing when the track was wholly written; `update_disc_image`
+(`DiscImageFile.hpp`) opens the file, runs the update, closes it, and judges all
+three. When it fails:
+
+- The track **stays dirty**, so nothing the guest wrote is lost while the disc is
+  in the drive, and every later flush tries it again. `DiscWriteBack` also tries
+  again about every two emulated seconds (`RETRY_TICKS`), so putting the file back
+  is enough. A stopped machine does not retry.
+- `Disc::write_failure()` holds the reason until **every** dirty track has been
+  written. The server logs one line when the failure starts and one when it ends.
+- `DriveStatus.write_failure` is a sentence for the user, and a
+  `DISC_EVENT_WRITE_FAILURE_CHANGED` event carries it, empty when the failure
+  ends.
+- A safe eject is refused, or cancelled if it was already waiting, and an
+  immediate one proceeds and says what was not saved (see Ejecting).
+- Save a Copy is refused, since a copy of the file would lack the changes.
+- A Save As, or a move, of the machine writes the held tracks to the disc's new
+  image, if it has one.
+- At shutdown, after a last attempt, the server logs what was not saved.
+
+The guest is told nothing: the disc in the drive did take its write. A track that
+an HFE image has no room for, as when a guest formats 80 tracks on a 40-track
+image, can never be written, and is reported in the same way.
 
 ### Ejecting
 
@@ -954,11 +983,18 @@ drive stays busy. Giving up is the caller's decision: eject again with
 macOS sidebar offers both once an eject has been pending for about two seconds,
 so forcing is always something a person chose.
 
+**A safe eject never loses changes.** While the image cannot be written
+`EjectDisc` refuses, with `WRITE_FAILED` and the drive's `write_failure` sentence.
+If the last flush first fails when the drive has fallen quiet, `tick_eject`
+cancels the eject instead of completing it, and the `EJECT_CANCELLED` event
+carries `write_failure`. An `immediate` eject always takes the disc, and
+`EjectDiscResponse.write_failure` says that the changes were not saved.
+
 ### Reporting drive changes
 
 `DiscEvent`s are raised where the state changes -- `DiscDrive` notifies a
 `DiscDriveObserver` from `insert`, `request_eject`, `cancel_eject`,
-`complete_eject` and `set_motor` -- and the service fans them out to the open
+`complete_eject`, `set_motor` and `flush_disc` -- and the service fans them out to the open
 `SubscribeDiscEvents` streams. Nothing samples drive state on a timer.
 
 This is not merely tidier. A drive sampled periodically cannot show an

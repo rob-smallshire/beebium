@@ -431,6 +431,7 @@ public:
             // Emulation has stopped (the loop ran on this thread), so this
             // cannot race the in-emulation flush. Persist any remaining writes.
             flush_disc_drives(machine);
+            report_unwritten_discs(machine);
             flush_cassette_deck(machine);
 
             // A saved machine keeps what its battery-backed units hold, its

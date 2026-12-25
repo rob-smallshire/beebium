@@ -553,6 +553,141 @@ TEST_CASE("DiscService EjectDisc rejects invalid drive number", "[grpc][disc]") 
     CHECK(response.error().find("Invalid drive number") != std::string::npos);
 }
 
+// A Model B+ whose drive 0 holds a disc the guest has written to while its
+// image file is away, so that the changes are held in memory (#375).
+class UnwritableDiscFixture {
+public:
+    UnwritableDiscFixture() {
+        const std::vector<char> blank(204800, 0);
+        std::ofstream(image_filepath, std::ios::binary).write(blank.data(), 204800);
+        grpc::ClientContext context;
+        beebium::InsertDiscRequest request;
+        request.set_url(image_filepath.string());
+        beebium::InsertDiscResponse response;
+        REQUIRE(server.stub().InsertDisc(&context, request, &response).ok());
+        REQUIRE(response.success());
+        std::filesystem::rename(image_filepath, away_filepath);
+        write();
+    }
+
+    ~UnwritableDiscFixture() {
+        std::error_code ec;
+        std::filesystem::remove(image_filepath, ec);
+        std::filesystem::remove(away_filepath, ec);
+    }
+
+    beebium::DiscDrive& drive() { return *server.machine().state().memory.disc_drive(0); }
+
+    void write() {
+        drive().write_pulses(0x12345678);
+        drive().flush_if_dirty();
+    }
+
+    void bring_image_back() { std::filesystem::rename(away_filepath, image_filepath); }
+
+    beebium::DriveStatus status() {
+        grpc::ClientContext context;
+        beebium::GetDriveStatusResponse response;
+        REQUIRE(server.stub().GetDriveStatus(&context, {}, &response).ok());
+        return response.drives(0);
+    }
+
+    beebium::EjectDiscResponse eject(bool immediate) {
+        grpc::ClientContext context;
+        beebium::EjectDiscRequest request;
+        request.set_immediate(immediate);
+        beebium::EjectDiscResponse response;
+        REQUIRE(server.stub().EjectDisc(&context, request, &response).ok());
+        return response;
+    }
+
+    std::string name() const { return image_filepath.filename().string(); }
+
+    // The system words its reason in its own way, so only the rest is fixed.
+    void check_held(const std::string& sentence) const {
+        CHECK(sentence.starts_with("The disc image " + name() + " could not be written: "));
+        CHECK(sentence.ends_with(". Changes since then are held in memory."));
+    }
+
+    std::filesystem::path image_filepath = unique_tmp_path(".ssd");
+    std::filesystem::path away_filepath = unique_tmp_path(".away");
+    DiscTestFixtureBPlus server;
+};
+
+TEST_CASE("DiscService drive status says when the image cannot be written", "[grpc][disc][writeback]") {
+    UnwritableDiscFixture fixture;
+    fixture.check_held(fixture.status().write_failure());
+
+    fixture.bring_image_back();
+    fixture.drive().flush_if_dirty();
+    CHECK(fixture.status().write_failure().empty());
+}
+
+TEST_CASE("DiscService refuses a safe eject that would lose changes", "[grpc][disc][writeback]") {
+    UnwritableDiscFixture fixture;
+    const auto refused = fixture.eject(false);
+    CHECK_FALSE(refused.accepted());
+    CHECK(refused.kind() == beebium::DISC_ERROR_KIND_WRITE_FAILED);
+    fixture.check_held(refused.error());
+    CHECK(fixture.status().state() == beebium::DISC_DRIVE_STATE_LOADED);
+
+    // With the file back, asking again writes the changes and is accepted.
+    fixture.bring_image_back();
+    const auto accepted = fixture.eject(false);
+    CHECK(accepted.accepted());
+    CHECK(fixture.status().write_failure().empty());
+}
+
+TEST_CASE("DiscService immediate eject says what was lost", "[grpc][disc][writeback]") {
+    UnwritableDiscFixture fixture;
+    const auto ejected = fixture.eject(true);
+    CHECK(ejected.accepted());
+    CHECK(ejected.write_failure().starts_with("The disc image " + fixture.name() +
+                                              " could not be written: "));
+    CHECK(ejected.write_failure().ends_with(". The changes to " + fixture.name() +
+                                            " since the last successful write were not saved."));
+    CHECK(fixture.status().state() == beebium::DISC_DRIVE_STATE_EMPTY);
+    CHECK(fixture.status().write_failure().empty());
+}
+
+TEST_CASE("DiscService streams a write failure's start and end", "[grpc][disc][writeback]") {
+    UnwritableDiscFixture fixture;
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
+    auto reader = fixture.server.stub().SubscribeDiscEvents(&context, {});
+
+    // The stream has no first message, so a failure is made to start and end
+    // until one of its events shows that the subscription is in place.
+    std::atomic<bool> seen_end{false};
+    std::thread guest([&] {
+        std::error_code ec;
+        while (!seen_end && std::chrono::system_clock::now() < context.deadline()) {
+            std::filesystem::rename(fixture.away_filepath, fixture.image_filepath, ec);
+            fixture.server.machine().with_emulation_paused([&] { fixture.drive().flush_if_dirty(); });
+            std::filesystem::rename(fixture.image_filepath, fixture.away_filepath, ec);
+            fixture.server.machine().with_emulation_paused([&] { fixture.write(); });
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    });
+
+    std::string started;
+    bool ended = false;
+    beebium::DiscEvent event;
+    while (!(ended && !started.empty()) && reader->Read(&event)) {
+        if (event.type() != beebium::DISC_EVENT_WRITE_FAILURE_CHANGED) continue;
+        if (event.write_failure().empty()) ended = true;
+        else started = event.write_failure();
+    }
+    seen_end = true;
+    guest.join();
+    fixture.check_held(started);
+    CHECK(ended);
+    context.TryCancel();
+    while (reader->Read(&event)) {
+    }
+    (void)reader->Finish();
+}
+
 TEST_CASE("DiscService InsertDisc with write_protect_override", "[grpc][disc]") {
     auto disc_path = get_test_disc_path();
     if (!std::filesystem::exists(disc_path)) {

@@ -60,6 +60,11 @@ class DiscServiceStub:
     the server never gives up on its own. Giving up is the caller's
     decision, made by ejecting again with immediate set, or abandoned
     with CancelEject.
+    A safe eject never loses what the guest wrote. While the image file
+    cannot be written (DriveStatus.write_failure) it is refused, with
+    WRITE_FAILED, and one already pending is cancelled when the last write
+    fails (EJECT_CANCELLED, carrying write_failure). An immediate eject
+    always takes the disc, and says what was lost in its response.
     """
     CancelEject: _grpc.UnaryUnaryMultiCallable[_disc_pb2.CancelEjectRequest, _disc_pb2.CancelEjectResponse]
     """Abandon a pending safe eject, leaving the disc in the drive"""
@@ -123,6 +128,11 @@ class DiscServiceAsyncStub(DiscServiceStub):
     the server never gives up on its own. Giving up is the caller's
     decision, made by ejecting again with immediate set, or abandoned
     with CancelEject.
+    A safe eject never loses what the guest wrote. While the image file
+    cannot be written (DriveStatus.write_failure) it is refused, with
+    WRITE_FAILED, and one already pending is cancelled when the last write
+    fails (EJECT_CANCELLED, carrying write_failure). An immediate eject
+    always takes the disc, and says what was lost in its response.
     """
     CancelEject: _aio.UnaryUnaryMultiCallable[_disc_pb2.CancelEjectRequest, _disc_pb2.CancelEjectResponse]  # type: ignore[assignment]
     """Abandon a pending safe eject, leaving the disc in the drive"""
@@ -195,6 +205,11 @@ class DiscServiceServicer(metaclass=_abc_1.ABCMeta):
         the server never gives up on its own. Giving up is the caller's
         decision, made by ejecting again with immediate set, or abandoned
         with CancelEject.
+        A safe eject never loses what the guest wrote. While the image file
+        cannot be written (DriveStatus.write_failure) it is refused, with
+        WRITE_FAILED, and one already pending is cancelled when the last write
+        fails (EJECT_CANCELLED, carrying write_failure). An immediate eject
+        always takes the disc, and says what was lost in its response.
         """
 
     @_abc_1.abstractmethod

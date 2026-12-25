@@ -159,8 +159,10 @@ bool HardDiskImage::write_sector(const uint8_t* src, uint32_t lba) {
     // unlike the floppy path there is no in-memory dirty layer to lose, and
     // per-sector fsync would be costly given HDD write volume. See the
     // "Write-Back and Durability" section of docs/disc-subsystem.md.
-    std::fflush(dat_file_);
-    return written == scsi::ACORN_BLOCK_SIZE;
+    // A block smaller than the stream's buffer reaches the file only here, so
+    // a full volume is reported here and not by fwrite.
+    const bool flushed = std::fflush(dat_file_) == 0;
+    return written == scsi::ACORN_BLOCK_SIZE && flushed;
 }
 
 bool HardDiskImage::is_valid_lba(uint32_t lba) const {

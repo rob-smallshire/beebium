@@ -26,10 +26,17 @@ namespace beebium {
 // deliberately far shorter than a motor spin-down and independent of it: the
 // flush always completes on the emulation thread long before a safe eject,
 // which waits on the motor, could race it for the same disc.
+//
+// While an image cannot be written the flush is tried again at longer
+// intervals, so that restoring the file is enough: the guest need not touch
+// the disc for its changes to reach it.
 class DiscWriteBack {
 public:
     // About 250ms of 1MHz ticks.
     static constexpr int FLUSH_IDLE_TICKS = 250'000;
+
+    // About 2s of 1MHz ticks.
+    static constexpr int RETRY_TICKS = 2'000'000;
 
     // Record that a byte was just written to disc, restarting the settle time.
     void note_write() {
@@ -41,11 +48,14 @@ public:
     void tick(std::span<DiscDrive* const> drives) {
         if (!pending_) return;
         if (++idle_ticks_ >= FLUSH_IDLE_TICKS) {
+            bool failed = false;
             for (DiscDrive* drive : drives) {
-                if (drive) drive->flush_if_dirty(/*sync_to_disk=*/true);
+                if (!drive) continue;
+                drive->flush_if_dirty(/*sync_to_disk=*/true);
+                failed |= drive->disc() && !drive->disc()->write_failure().empty();
             }
-            pending_ = false;
-            idle_ticks_ = 0;
+            pending_ = failed;
+            idle_ticks_ = failed ? FLUSH_IDLE_TICKS - RETRY_TICKS : 0;
         }
     }
 

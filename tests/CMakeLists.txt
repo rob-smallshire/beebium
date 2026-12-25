@@ -505,6 +505,11 @@ add_executable(test_disc_drive test_disc_drive.cpp)
 target_link_libraries(test_disc_drive PRIVATE beebium_core Catch2::Catch2WithMain)
 catch_discover_tests(test_disc_drive)
 
+# Discs whose image files cannot be written (#375)
+add_executable(test_disc_write_failure test_disc_write_failure.cpp)
+target_link_libraries(test_disc_write_failure PRIVATE beebium_core Catch2::Catch2WithMain)
+catch_discover_tests(test_disc_write_failure)
+
 # Pulse WD1770 tests
 add_executable(test_wd1770 test_wd1770.cpp)
 target_link_libraries(test_wd1770 PRIVATE beebium_core Catch2::Catch2WithMain)

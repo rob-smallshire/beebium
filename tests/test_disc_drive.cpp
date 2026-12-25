@@ -33,6 +33,9 @@ static std::unique_ptr<Disc> make_test_disc() {
         data[i] = static_cast<uint8_t>(i);
     }
     auto result = handler.load(data, "/tmp/test.ssd");
+    // There is no such file: every track is taken as written.
+    result.disc->set_write_track_callback(
+        [](Disc&, bool, uint32_t) -> std::optional<std::string> { return std::nullopt; });
     return std::move(result.disc);
 }
 
@@ -302,8 +305,9 @@ TEST_CASE("DiscDrive flush_if_dirty writes back every dirty track",
 
     std::vector<uint32_t> flushed_tracks;
     disc_ptr->set_write_track_callback(
-        [&](Disc&, bool /*upper_side*/, uint32_t track_number) {
+        [&](Disc&, bool /*upper_side*/, uint32_t track_number) -> std::optional<std::string> {
             flushed_tracks.push_back(track_number);
+            return std::nullopt;
         });
 
     drive.insert(std::move(disc));
@@ -388,8 +392,9 @@ TEST_CASE("DiscDrive flushes a dirty track when the head steps away",
 
     std::vector<uint32_t> flushed_tracks;
     disc_ptr->set_write_track_callback(
-        [&](Disc&, bool, uint32_t track_number) {
+        [&](Disc&, bool, uint32_t track_number) -> std::optional<std::string> {
             flushed_tracks.push_back(track_number);
+            return std::nullopt;
         });
 
     drive.insert(std::move(disc));
@@ -656,7 +661,10 @@ TEST_CASE("DiscDrive reopen_at writes what it holds to the old image, later writ
     auto disc = make_test_disc();
     std::vector<std::filesystem::path> written_to;
     disc->set_write_track_callback(
-        [&](Disc& d, bool, uint32_t) { written_to.push_back(d.source_filepath()); });
+        [&](Disc& d, bool, uint32_t) -> std::optional<std::string> {
+            written_to.push_back(d.source_filepath());
+            return std::nullopt;
+        });
     disc->set_source_filepath("/tmp/test.ssd");
     drive.insert(std::move(disc), "file:///tmp/test.ssd");
     drive.set_motor(true);

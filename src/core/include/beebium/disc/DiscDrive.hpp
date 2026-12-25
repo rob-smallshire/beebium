@@ -140,9 +140,13 @@ public:
     // media move with it. Returns false when the drive is empty.
     bool reopen_at(const std::filesystem::path& filepath, const std::string& url) {
         if (!disc_) return false;
-        disc_->flush_dirty_tracks();
+        flush_disc([this] { disc_->flush_dirty_tracks(); });
         disc_->set_source_filepath(filepath);
         source_url_ = url;
+        // What the old image would not take goes to the new one.
+        if (!disc_->write_failure().empty()) {
+            flush_disc([this] { disc_->flush_dirty_tracks(); });
+        }
         return true;
     }
 
@@ -166,6 +170,8 @@ public:
     }
 
     // Advance a pending safe eject, completing it once the drive is quiet.
+    // If the disc then holds changes its image will not take, the eject is
+    // cancelled instead: a safe eject never loses them.
     //
     // Must be called periodically by whoever owns the machine's time -- the
     // emulation loop -- and not by an observer of the drive. An eject that
@@ -179,6 +185,11 @@ public:
         }
 
         if (is_quiescent(pending_eject_.quiescence_duration)) {
+            flush_if_dirty();
+            if (!disc_->write_failure().empty()) {
+                cancel_eject();
+                return nullptr;
+            }
             was_forced_eject_ = false;
             return complete_eject();
         }
@@ -193,11 +204,13 @@ public:
             return false;
         }
         state_ = DriveState::Loaded;
-        notify(DiscDriveEvent{DiscDriveEventType::EjectCancelled});
+        notify(describe_write_failure(DiscDriveEventType::EjectCancelled));
         return true;
     }
 
-    // Immediate eject - bypasses quiescence, ejects now.
+    // Immediate eject - bypasses quiescence, ejects now, whether or not the
+    // disc's image could be written: the write_failure() of the disc returned
+    // says if changes were left on it.
     // Transitions: Loaded/Ejecting -> Empty
     std::unique_ptr<Disc> eject_immediate() {
         if (state_ == DriveState::Empty) {
@@ -375,8 +388,8 @@ public:
     void flush_if_dirty(bool sync_to_disk = false) {
         if (!disc_) return;
         bool had_dirty = disc_->has_dirty_tracks();
-        disc_->flush_dirty_tracks();
-        if (sync_to_disk && had_dirty) {
+        flush_disc([this] { disc_->flush_dirty_tracks(); });
+        if (sync_to_disk && had_dirty && disc_->write_failure().empty()) {
             const auto& filepath = disc_->source_filepath();
             if (!filepath.empty()) platform::sync_file_to_disk(filepath);
         }
@@ -388,7 +401,7 @@ public:
     // of idle) or the disc to be ejected.
     void flush_before_leaving_track(uint8_t target_track) {
         if (disc_ && target_track != current_track_) {
-            disc_->flush_dirty_tracks();
+            flush_disc([this] { disc_->flush_dirty_tracks(); });
         }
     }
 
@@ -402,10 +415,28 @@ public:
     }
 
 private:
-    std::unique_ptr<Disc> complete_eject() {
+    // Run a flush of the disc, and tell the observer if it changed whether,
+    // or why, the image cannot be written.
+    template <typename Flush>
+    void flush_disc(Flush&& flush) {
+        const std::string before = disc_->write_failure();
+        flush();
+        if (disc_->write_failure() == before) return;
+        notify(describe_write_failure(DiscDriveEventType::WriteFailureChanged));
+    }
+
+    DiscDriveEvent describe_write_failure(DiscDriveEventType type) const {
+        DiscDriveEvent event{type};
         if (disc_) {
-            disc_->flush_dirty_tracks();
+            event.source_url = source_url_;
+            event.disc_name = disc_->name();
+            event.write_failure = disc_->write_failure();
         }
+        return event;
+    }
+
+    std::unique_ptr<Disc> complete_eject() {
+        flush_if_dirty();
         state_ = DriveState::Empty;
         source_url_.clear();
         head_position_ = 0;
@@ -441,7 +472,7 @@ private:
             head_position_ = 0;
             // Flush dirty tracks on wraparound (matching beebjit behaviour)
             if (disc_) {
-                disc_->flush_track(selected_side_ == 1, current_track_);
+                flush_disc([this] { disc_->flush_track(selected_side_ == 1, current_track_); });
             }
             return true;  // Index pulse
         }

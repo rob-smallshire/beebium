@@ -17,6 +17,11 @@ service DiscService {
     // the server never gives up on its own. Giving up is the caller's
     // decision, made by ejecting again with immediate set, or abandoned
     // with CancelEject.
+    // A safe eject never loses what the guest wrote. While the image file
+    // cannot be written (DriveStatus.write_failure) it is refused, with
+    // WRITE_FAILED, and one already pending is cancelled when the last write
+    // fails (EJECT_CANCELLED, carrying write_failure). An immediate eject
+    // always takes the disc, and says what was lost in its response.
     rpc EjectDisc(EjectDiscRequest) returns (EjectDiscResponse);
 
     // Abandon a pending safe eject, leaving the disc in the drive
@@ -101,7 +106,8 @@ enum DiscErrorKind {
     DISC_ERROR_KIND_READ_ONLY_ITEM = 13;       // The library item is read-only: it has no working copy.
     DISC_ERROR_KIND_DESTINATION_EXISTS = 14;   // The destination exists (or is a directory) and overwrite was not set.
     DISC_ERROR_KIND_WRONG_EXTENSION = 15;      // The destination ends in another extension than the disc's.
-    DISC_ERROR_KIND_WRITE_FAILED = 16;         // The copy could not be read or written.
+    DISC_ERROR_KIND_WRITE_FAILED = 16;         // The copy could not be read or written, or the
+                                               // drive's own image cannot be written.
 }
 
 // --- Insert ---
@@ -136,6 +142,9 @@ message EjectDiscResponse {
     bool accepted = 1;                 // Request accepted (transitions to Ejecting)
     string error = 2;                  // Error if !accepted (e.g., "drive empty")
     DiscErrorKind kind = 3;            // Failure classification if !accepted
+    string write_failure = 5;          // For an immediate eject, a sentence to show as it is when
+                                       // the image could not be written, saying that the changes
+                                       // were not saved. The disc has left the drive all the same
 }
 
 // --- Cancel Eject ---
@@ -177,6 +186,11 @@ message DriveStatus {
                                        // opened from the user's own file
     string library_title = 10;         // The library manifest's title of a borrowed disc; empty
                                        // otherwise. disc_name carries it too
+    string write_failure = 11;         // A sentence to show as it is while the image file cannot
+                                       // be written, and the disc's changes are held in memory
+                                       // only. Empty while the disc is being saved normally. The
+                                       // server keeps trying, and clears it once every change has
+                                       // been written
 }
 
 // --- Disc Metadata ---
@@ -203,6 +217,8 @@ enum DiscEventType {
     DISC_EVENT_EJECT_CANCELLED = 5;    // Eject cancelled (state -> Loaded)
     DISC_EVENT_MOTOR_ON = 6;           // Motor started
     DISC_EVENT_MOTOR_OFF = 7;          // Motor stopped
+    DISC_EVENT_WRITE_FAILURE_CHANGED = 8;  // write_failure changed: the image file can no longer be
+                                       // written, or now has been
 }
 
 message DiscEvent {
@@ -211,6 +227,8 @@ message DiscEvent {
     uint64 timestamp_cycles = 3;       // Emulator cycle count
     DiscMetadata disc = 4;             // Disc info (for insert/eject events)
     string disc_url = 5;               // Source URL of the disc (insert events)
+    string write_failure = 6;          // DriveStatus.write_failure as it now is
+                                       // (WRITE_FAILURE_CHANGED and EJECT_CANCELLED events)
 }
 
 // --- Spin-Up Delay Configuration ---

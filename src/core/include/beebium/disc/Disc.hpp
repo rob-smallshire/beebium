@@ -19,6 +19,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <iostream>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -33,14 +35,17 @@ namespace beebium {
 //
 // Write-back is handled by a callback set by the format handler that loaded the
 // disc. When dirty tracks are flushed, the callback extracts sector data from
-// pulse tracks and writes it back to the original file format.
+// pulse tracks and writes it back to the original file format. A track that
+// cannot be written stays dirty, so nothing the guest wrote is dropped: every
+// later flush tries it again, and write_failure() says why until all of them
+// have been written.
 class Disc {
 public:
     // Callback invoked for each dirty track during flush.
     // Parameters: disc reference, upper_side flag, track number.
-    using WriteTrackCallback = std::function<void(Disc& disc,
-                                                   bool upper_side,
-                                                   uint32_t track_number)>;
+    // Returns why the track could not be written, or nullopt when it was.
+    using WriteTrackCallback = std::function<std::optional<std::string>(
+        Disc& disc, bool upper_side, uint32_t track_number)>;
 
     Disc() = default;
 
@@ -109,32 +114,30 @@ public:
         return false;
     }
 
-    // Flush all dirty tracks via the write-back callback, then clear dirty flags.
+    // Flush all dirty tracks via the write-back callback, clearing the dirty
+    // flag of each one written.
     void flush_dirty_tracks() {
         if (!write_track_callback_) return;
 
         for (uint32_t i = 0; i < lower_side_.size(); ++i) {
-            if (lower_side_[i].is_dirty()) {
-                write_track_callback_(*this, false, i);
-                lower_side_[i].set_dirty(false);
-            }
+            write_back_track(false, i);
         }
         for (uint32_t i = 0; i < upper_side_.size(); ++i) {
-            if (upper_side_[i].is_dirty()) {
-                write_track_callback_(*this, true, i);
-                upper_side_[i].set_dirty(false);
-            }
+            write_back_track(true, i);
         }
+        note_if_all_written();
     }
 
     // Flush a single dirty track.
     void flush_track(bool upper_side, uint32_t track_number) {
-        auto& t = track(upper_side, track_number);
-        if (t.is_dirty() && write_track_callback_) {
-            write_track_callback_(*this, upper_side, track_number);
-            t.set_dirty(false);
-        }
+        if (!write_track_callback_) return;
+        write_back_track(upper_side, track_number);
+        note_if_all_written();
     }
+
+    // Why the image could not be written, as the last attempt found it. Empty
+    // unless a write-back has failed and a track it left is still dirty.
+    const std::string& write_failure() const { return write_failure_; }
 
     // =========================================================================
     // Format Metadata (opaque blob for format handlers)
@@ -145,6 +148,29 @@ public:
     void allocate_format_metadata(size_t num_bytes) { format_metadata_.resize(num_bytes, 0); }
 
 private:
+    void write_back_track(bool upper_side, uint32_t track_number) {
+        auto& t = track(upper_side, track_number);
+        if (!t.is_dirty()) return;
+        if (auto failure = write_track_callback_(*this, upper_side, track_number)) {
+            // Logged once, not at every retry.
+            if (write_failure_.empty()) {
+                std::cerr << "Error: the disc image " << source_filepath_.string()
+                          << " could not be written: " << *failure
+                          << ". Changes since then are held in memory.\n";
+            }
+            write_failure_ = std::move(*failure);
+            return;
+        }
+        t.set_dirty(false);
+    }
+
+    void note_if_all_written() {
+        if (write_failure_.empty() || has_dirty_tracks()) return;
+        write_failure_.clear();
+        std::cerr << "The disc image " << source_filepath_.string()
+                  << " has now been written, with the changes held in memory.\n";
+    }
+
     std::string name_;
     std::string format_name_;
     bool write_protected_ = false;
@@ -156,6 +182,7 @@ private:
     WriteTrackCallback write_track_callback_;
     std::vector<uint8_t> format_metadata_;
     std::filesystem::path source_filepath_;
+    std::string write_failure_;
 };
 
 } // namespace beebium
