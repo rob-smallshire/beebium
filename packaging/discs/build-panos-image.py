@@ -24,9 +24,9 @@ installer needs the next. From the checkout's root, with the server built:
 WORK_DIRPATH must not exist. The image, its .dsc and transcript.txt, everything that was on the
 screen, are left there; copy the image to discs/library/ when the transcript has been read.
 
-The options make the Cambridge Workstation's disc, discs/library/panos-1_40-winchester-20mb.dat,
-on its own board and drive (an Adaptec ACB-4000 with 615 cylinders, 4 heads and 33 sectors a track)
-with the ADFS it shipped with:
+The options make other discs. One for the Cambridge Workstation (ACW 443), which Beebium does not
+ship yet, would be made on its own board and drive (an Adaptec ACB-4000 with 615 cylinders, 4 heads
+and 33 sectors a track) with the ADFS it shipped with:
 
     ... build-panos-image.py WORK_DIRPATH --image-id panos-1_40-winchester-20mb \
         --geometry 615x4x33 --adfs acorn-adfs_1_30.rom --tube=--tube-acw-32016

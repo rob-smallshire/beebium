@@ -13,7 +13,7 @@
 """The Cambridge Workstation's 32016 board (plugin acorn-acw-32016-coprocessor) through Beebium's
 server: its settings, Pandora's banner with the RAM it finds, the clock against the host's, a hard
 disc file over the Tube without loss, Panos 1.40 from the co-processor preset's hard disc, and the
-Workstation's own preset, the ACW 443 as sold, with Panos on its 20 MB Winchester.
+Large 32016 preset, the co-processor preset with this board in place of the co-processor.
 
 The board is read from the ACW 443 service manual (docs/discussion/acw-32016-board.md); nothing on it
 has been measured, so these say what Beebium does with that reading, not what a board does. The host
@@ -156,24 +156,24 @@ def test_panos_runs_from_the_hard_disc_at_10_mhz(tmp_path):
         assert "Leaving Panos" in _panos_command(bbc, ".quit", prompt="*", emulated_seconds=30.0)
 
 
-ACW_PRESET = "model-b-plus-acw-32016"
+LARGE_PRESET = "model-b-plus-large-32016-copro"
 PANOS_DISC_1 = "panos-1_40-disc-1-startup-and-utilities"
 
 
-def _start_acw_preset(bbc):
-    """Runs the Workstation preset to Pandora's prompt and returns the screen."""
+def _start_large_preset(bbc):
+    """Runs the Large 32016 preset to Pandora's prompt and returns the screen."""
     assert bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
                                     emulated_seconds=BOOT_SECONDS)
     bbc.run_until_or_timeout(lambda: False, emulated_seconds=1.0)
     return _screen(bbc)
 
 
-def test_the_workstation_preset_starts_in_adfs_at_pandoras_prompt():
-    """The ACW 443 as sold: Pandora finds all 4 MB, ADFS is the filing system at power-on, and the
-    machine waits at Pandora's prompt without starting Panos."""
+def test_the_large_32016_preset_starts_in_adfs_at_pandoras_prompt():
+    """Pandora finds all 4 MB, ADFS is the filing system at power-on, and the machine waits at
+    Pandora's prompt without starting Panos."""
     _need_acw()
-    with host.launch([], preset=ACW_PRESET) as bbc:
-        start_up = _start_acw_preset(bbc)
+    with host.launch([], preset=LARGE_PRESET) as bbc:
+        start_up = _start_large_preset(bbc)
         assert "4096 KB" in " ".join(start_up), start_up
         assert any("Acorn ADFS" in line for line in start_up), start_up
         assert not any("DFS" in line and "ADFS" not in line for line in start_up), start_up
@@ -181,12 +181,12 @@ def test_the_workstation_preset_starts_in_adfs_at_pandoras_prompt():
 
 
 @pytest.mark.slow
-def test_panos_starts_from_the_workstation_presets_hard_disc():
+def test_panos_starts_from_the_large_32016_presets_hard_disc():
     """*Panos at the prompt the preset starts at, then a program the installation compiled, Panos's
     own check of its installation, and back to Pandora, where *DISC still reaches the floppies."""
     _need_acw()
-    with host.launch([], preset=ACW_PRESET) as bbc:
-        _start_acw_preset(bbc)
+    with host.launch([], preset=LARGE_PRESET) as bbc:
+        _start_large_preset(bbc)
         assert "Panos 1.4 (c) Acorn 1986" in _panos_command(bbc, "Panos", prompt="->", emulated_seconds=120.0)
         assert "Hello Fortran world" in _panos_command(
             bbc, "$.PanosTests.fworld", prompt="->", emulated_seconds=60.0)

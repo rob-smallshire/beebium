@@ -467,7 +467,7 @@ TEST_CASE("list-presets: every bundled preset's facets are derived from what it 
         {"model-b-plus-32016-copro",
          facets("Model B+", "32016", "1770", "None", {"Floppy", "Hard disc", "Cassette"},
                 {"SCSI adapter"})},
-        {"model-b-plus-acw-32016",
+        {"model-b-plus-large-32016-copro",
          facets("Model B+", "32016", "1770", "None", {"Floppy", "Hard disc", "Cassette"},
                 {"SCSI adapter"})},
         {"model-b-plus-128k-music-5000",
@@ -2144,15 +2144,13 @@ TEST_CASE("resolve-preset: the coprocessor presets fit their languages and filin
     }
 }
 
-TEST_CASE("resolve-preset: the Cambridge Workstation preset is the ACW 443 as sold",
+TEST_CASE("resolve-preset: the Large 32016 preset is the 32016 preset with the large board",
           "[integration][preset][resolve-preset][shipped][tube]") {
-    // The Workstation's ROMs in its own slot order (ADFS 8/9, DFS 4/5, with 6/7 and 2/3 left for
-    // its Terminal and DNFS), but BASIC in 15, where the B+ needs it. ADFS 1.30, which the
-    // Workstation shipped with, above DFS, so the machine starts in ADFS. The 32016 board at
-    // 10 MHz with 4 MB, and Panos on the 20 MB Winchester.
+    // The 32016 preset's ROMs in the same slots and its hard disc, with the Cambridge Workstation's
+    // 32016 board at 10 MHz with 4 MB in place of the co-processor.
     const auto executable = find_executable("beebium-model-b-plus");
     const auto preset_filepath =
-        executable.parent_path() / "presets" / "model-b-plus-acw-32016.beebium-preset";
+        executable.parent_path() / "presets" / "model-b-plus-large-32016-copro.beebium-preset";
     REQUIRE(std::filesystem::exists(preset_filepath));
     const auto out = resolve_json(executable.string(), preset_filepath.string());
 
@@ -2163,11 +2161,8 @@ TEST_CASE("resolve-preset: the Cambridge Workstation preset is the ACW 443 as so
         }
     }
     CHECK(images[15] == "bbc-basic_2.rom");
-    CHECK(images[9] == "acorn-adfs_1_30.rom");
-    CHECK(images[5] == "acorn-dfs_2_26.rom");
-    CHECK(images.count(11) == 0);
-    CHECK(images.count(7) == 0);
-    CHECK(images.count(3) == 0);
+    CHECK(images[11] == "acorn-adfs_1_40.rom");
+    CHECK(images[9] == "acorn-dfs_2_26.rom");
 
     std::map<std::string, nlohmann::json> configs;
     for (const auto& e : out.at("preset").at("extensions")) {
@@ -2178,7 +2173,7 @@ TEST_CASE("resolve-preset: the Cambridge Workstation preset is the ACW 443 as so
     CHECK(configs["acorn-acw-32016-coprocessor"].at("ram") == "4096");
     CHECK(configs["acorn-acw-32016-coprocessor"].at("wait") == "auto");
     REQUIRE(configs.count("scsi-hard-disc") == 1);
-    CHECK(configs["scsi-hard-disc"].at("image") == "panos-1_40-winchester-20mb.dat");
+    CHECK(configs["scsi-hard-disc"].at("image") == "panos-1_40-winchester-30mb.dat");
     CHECK(configs.count("acorn-32016-coprocessor") == 0);
 }
 
