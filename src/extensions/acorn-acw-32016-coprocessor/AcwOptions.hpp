@@ -15,8 +15,8 @@
 // docs/discussion/acw-32016-board.md, cited below by its sections (a to f); it reads the ACW 443
 // service manual (Acorn 0420,001, January 1987) and its circuit diagram. Nothing on this board has
 // been measured. Evidence labels as OptionTable.hpp gives them: [T] traced on the circuit diagram,
-// [D] documented by the manual, [I] inferred, [G] a guess; and [P] seen in the photograph of one
-// real board that the specification cites.
+// [D] documented by the manual, [I] inferred, [G] a guess; and [P] seen in the photographs of real
+// boards that the specification cites.
 //
 // Beebium offers five of these as settings in manifest.json: rom, ram, clock, refresh and wait.
 // The rest, and the chips' switches (ChipOptions, shared with the co-processor), change by editing
@@ -60,14 +60,13 @@ struct AcwOptions : ChipOptions {
     Wait wait = Wait::Auto;
 
     // The configuration byte at F90000, links S1 to S8 on AD0 to AD7, an open link reading 1 and a
-    // fitted link meaning the part is absent (p99). FD: S1 open, the FPU fitted (on the bill of
-    // materials) [I, high]; S2 fitted, no MMU known [I, medium]; S3 to S8 open, reserved, the
-    // factory setting not stated [G]. The photograph disagrees: no shunt is visible on S1 to S8,
-    // which would read FF and claim an MMU that is not there [P]. FD is kept because it is the
-    // manual's rule for a board without an MMU, shunts may have been lost since, and Pandora V2.00
-    // never reads the links (see "The configuration links"). The high byte of a word is undriven.
-    // The core's FPU follows S1.
-    uint8_t links = 0xFD;
+    // fitted link meaning the part is absent (p99). FF: no shunt on S1 to S8 on either photographed
+    // board, the loose board and a complete working machine [P]. The manual's rule gives FD for a
+    // board as built (S1 open, the FPU fitted, on the bill of materials [I, high]; S2 fitted, no
+    // MMU [I, medium]; S3 to S8 open, reserved [G]), so FF claims an MMU that is not there. No
+    // software is known to ask: Pandora V2.00 never reads the links (see "The configuration
+    // links"). The high byte of a word is undriven. The core's FPU follows S1.
+    uint8_t links = 0xFF;
 
     // What a read of an empty RAM bank below 4 MB gives, in each byte: the memory side of the data
     // bus has 3.3 kilohm packs RP1 and RP2, each linked to +5V or 0V, so all ones or all zeros [T];

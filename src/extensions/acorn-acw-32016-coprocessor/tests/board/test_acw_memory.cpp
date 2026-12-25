@@ -100,20 +100,20 @@ TEST_CASE("A size probe finds every fitted size from 512 KB to 4 MB", "[acw][ram
     CHECK(found == static_cast<uint32_t>(kbytes) * 1024u);
 }
 
-TEST_CASE("The configuration links read FD, the high byte undriven", "[acw][links]") {
+TEST_CASE("The configuration links read FF, the high byte undriven", "[acw][links]") {
     FakeTube tube;
     AcwOptions options;
     options.undriven_byte = 0xA5;
     AcwBoard board(options, tube);
     clear_boot_latch(board);
-    CHECK(board.config_byte() == 0xFD);  // S1 open, FPU; S2 fitted, no MMU; S3 to S8 open.
-    CHECK(board.read(read_cycle(0xF90000)) == 0xFD);
-    CHECK(board.read(read_cycle(0xF10000)) == 0xFD);  // A19 not decoded.
-    CHECK(board.read(read_cycle(0xF90000, 2)) == 0xA5FD);
+    CHECK(board.config_byte() == 0xFF);  // No shunt on S1 to S8, as both photographed boards.
+    CHECK(board.read(read_cycle(0xF90000)) == 0xFF);
+    CHECK(board.read(read_cycle(0xF10000)) == 0xFF);  // A19 not decoded.
+    CHECK(board.read(read_cycle(0xF90000, 2)) == 0xA5FF);
     CHECK(board.profile().cpu.has_fpu);
     SECTION("the FPU follows link S1") {
         AcwOptions no_fpu = options;
-        no_fpu.links = 0xFC;
+        no_fpu.links = 0xFE;
         AcwBoard plain(no_fpu, tube);
         CHECK_FALSE(plain.profile().cpu.has_fpu);
     }
