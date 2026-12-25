@@ -20,6 +20,7 @@
 #include "app/configuration/SectionWidgets.hpp"
 #include "preset/SidewaysDraft.hpp"
 
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -92,6 +93,12 @@ NewMachineDialog::NewMachineDialog(NewMachineHost host, ClientSettings* settings
     auto* form = new QFormLayout;
     picker_ = new QComboBox(this);
     picker_->setObjectName(QStringLiteral("presetPicker"));
+    // As wide as its longest name, and its list never elided, so presets
+    // that differ only at the end can be told apart (#382). The names
+    // arrive after the dialog is shown, so the width follows the contents
+    // rather than being fixed at the first show, when there were none.
+    picker_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    picker_->view()->setTextElideMode(Qt::ElideNone);
     form->addRow(tr("Machine &Preset:"), picker_);
     preset_description_ = secondary(this);
     form->addRow(QString(), preset_description_);
@@ -271,6 +278,9 @@ void NewMachineDialog::reload() {
                 break;
             }
         }
+        // The list as wide as the picker sized to its widest name, whatever
+        // the style makes of the popup's width.
+        guard->picker_->view()->setMinimumWidth(guard->picker_->sizeHint().width());
         if (chosen >= 0) {
             guard->picker_->setCurrentIndex(chosen);
             guard->choose_preset(chosen);
