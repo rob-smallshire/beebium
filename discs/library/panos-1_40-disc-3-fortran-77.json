@@ -24,7 +24,7 @@
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",
-    "extension": "acorn-32016-coprocessor"
+    "coprocessor_family": "ns32016"
   },
   "notes": "The installation's own check compiles, links and runs fWorld, which printed \"Hello Fortran world\"."
 }

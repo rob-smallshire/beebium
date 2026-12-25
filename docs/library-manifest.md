@@ -115,7 +115,7 @@ Save a Copy and Restore Original only for a writable item.
 | `extension` | a plugin's manifest `name`, or a list of them | The item needs that extension attached: the Music 5000 system disc and the AMPLE ROM both need `hybrid-music-5000`. Fails with "needs the Hybrid Music 5000 fitted", using the plugin's display name. |
 | `rom` | a library ROM id, or a list of them | The item needs that ROM fitted, in any sideways slot or the MOS socket as its own `socket` says: the Music 5000 system disc needs `hybrid-ample_1_00`. Matched by the ROM's SHA-1, so a renamed image still counts. Fails with "needs the Hybrid AMPLE 1.00 ROM", using the ROM's title. A client may offer to fit it. |
 | `econet` | `true` | The item needs the Econet interface enabled, with whichever transport is attached: the Econet utilities disc, the L3FS discs. Fails with "needs Econet enabled". The interface is built in and only the transport is a plugin, so this is a machine key, not an `extension`. |
-| `coprocessor_family` | a CPU family as the coprocessor's `CpuDescriptor` names it: `6502`, `arm1` | The item needs a Tube coprocessor of that CPU family attached, whichever plugin provides it: Hi-BASIC needs `6502`, which the 65C02 and the 65C102 coprocessors both are. Fails with "needs a 6502 second processor fitted". This is the "any one of" case for coprocessors: the family is what the software needs, not a list of plugins. |
+| `coprocessor_family` | a CPU family as the coprocessor's `CpuDescriptor` names it: `6502`, `arm1`, `ns32016` | The item needs a Tube coprocessor of that CPU family attached, whichever plugin provides it: Hi-BASIC needs `6502`, which the 65C02 and the 65C102 coprocessors both are. Fails with "needs a 6502 second processor fitted". This is the "any one of" case for coprocessors: the family is what the software needs, not a list of plugins. |
 
 A list means all of them. There is no way to say "any one of these"; a disc
 that works with any DFS says `filing_system`, below, not a list of DFS ids,
@@ -124,13 +124,14 @@ new "any of" case appears, the answer is a new key naming what the item
 actually needs, in the machine's vocabulary.
 
 Coprocessor software is the plain `extension` case: the ARM Evaluation
-System discs require `acorn-aes-coprocessor`, and the Panos discs
-`acorn-32016-coprocessor`. Offering them on a
+System discs require `acorn-aes-coprocessor`. Offering them on a
 machine without the coprocessor would be pointless, so they are hidden
 there. Software that runs in any coprocessor of one CPU family, as
 Hi-BASIC runs in the 65C02 and the 65C102 alike, says
 `coprocessor_family` instead, since two plugins in `extension` would mean
-both.
+both. The Panos discs say `ns32016`: they run on the 32016 Co-Processor and
+the Cambridge Workstation's board alike, and fail with "needs a 32016
+second processor fitted".
 
 ### `requires` for a ROM
 

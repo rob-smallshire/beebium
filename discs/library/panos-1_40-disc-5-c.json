@@ -23,7 +23,7 @@
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",
-    "extension": "acorn-32016-coprocessor"
+    "coprocessor_family": "ns32016"
   },
   "notes": "The compiler says \"cc version 1.6\". The installation's own check compiles, links and runs cWorld, which printed \"hello c world\". LLbe and the Pascal library are the same files as on disc 4, so after disc 4 the installer reports that they already exist, and carries on."
 }

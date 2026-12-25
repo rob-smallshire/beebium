@@ -312,6 +312,11 @@ TEST_CASE("A library item needing a coprocessor family takes any coprocessor of 
     facts.coprocessor_family.clear();
     CHECK(evaluate(floppy_item(R"({"coprocessor_family": "arm1"})"), facts).reason ==
           "Needs an ARM1 second processor fitted.");
+    // Panos runs on either Acorn 32016 board, the co-processor and the Cambridge Workstation's.
+    CHECK(evaluate(floppy_item(R"({"coprocessor_family": "ns32016"})"), facts).reason ==
+          "Needs a 32016 second processor fitted.");
+    facts.coprocessor_family = "ns32016";
+    CHECK(evaluate(floppy_item(R"({"coprocessor_family": "ns32016"})"), facts).usable);
 }
 
 TEST_CASE("A library disc needing a ROM is usable once a ROM with its SHA-1 is fitted",

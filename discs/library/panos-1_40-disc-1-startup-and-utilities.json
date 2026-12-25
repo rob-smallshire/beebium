@@ -22,7 +22,7 @@
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",
-    "extension": "acorn-32016-coprocessor"
+    "coprocessor_family": "ns32016"
   },
   "notes": "Boot option 3: the disc's !Boot selects :0.$ and runs Panos. Started by *DISC then *Panos. Its !Panos, a set-up for installation only, sets a one-drive configuration."
 }

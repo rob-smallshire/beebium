@@ -84,7 +84,7 @@ ENUMERATED_VALUES = {
     "socket": {"mos", "sideways", "phrom", "cartridge"},
     "fdc_chip": {"8271", "WD1770"},
     # The CPU families the coprocessor plugins' descriptors name.
-    "coprocessor_family": {"6502", "arm1"},
+    "coprocessor_family": {"6502", "arm1", "ns32016"},
 }
 POINTER_KEYS = {"x", "y", "gain", "units", "ranges", "address_space", "notes", "program"}
 POINTER_UNITS = {"graphics", "pixels"}

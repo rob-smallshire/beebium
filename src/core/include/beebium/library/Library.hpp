@@ -71,7 +71,7 @@ struct Requires {
     std::vector<std::string> roms;        // library ROM ids, all needed
     bool econet = false;
     // The CPU family of the Tube coprocessor, as its CpuDescriptor names it
-    // ("6502", "arm1"), for software that runs in any coprocessor of it.
+    // ("6502", "arm1", "ns32016"), for software that runs in any coprocessor of it.
     std::string coprocessor_family;
     // A floppy disc's.
     std::string recording;      // "fm" or "mfm"
@@ -177,7 +177,7 @@ struct MachineFacts {
     std::map<std::string, std::string> extension_display_names;  // name -> display name
     std::map<std::string, KnownRom> known_roms;  // library ROM id -> its SHA-1 and title
     bool econet_enabled = false;
-    // The CPU family of the attached Tube coprocessor ("6502", "arm1"), or
+    // The CPU family of the attached Tube coprocessor ("6502", "arm1", "ns32016"), or
     // empty when none is attached.
     std::string coprocessor_family;
     // The sideways sockets that can take a ROM and hold nothing, or nullopt
@@ -198,8 +198,10 @@ struct Verdict {
 
 namespace detail {
 // A coprocessor family as a sentence names it, with its article: "a 6502",
-// "an ARM1".
+// "an ARM1", "a 32016". The NS32016's family is named for National's part,
+// which Acorn sold as the 32016 Second Processor, so a sentence says that.
 inline std::string coprocessor_family_article_name(std::string_view family) {
+    if (family == "ns32016") return "a 32016";
     std::string name(family);
     for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     const bool vowel = !name.empty() && std::string_view("AEIOU").find(name[0]) != std::string_view::npos;

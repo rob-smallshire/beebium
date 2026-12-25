@@ -22,7 +22,7 @@
   "requires": {
     "recording": "fm",
     "filing_system": "dfs",
-    "extension": "acorn-32016-coprocessor"
+    "coprocessor_family": "ns32016"
   },
   "notes": "Installed on the 32016 preset's hard disc in $.PanosDemos."
 }
