@@ -295,7 +295,7 @@ Two controllers for the Model B's FDC socket, chosen with `--fdc`:
 Complete transcripts of BBC Micro documentation:
 - BBC User Guide
 - Advanced User Guide (hardware details, OS calls)
-- ACW 443 Service Manual (the Acorn Cambridge Workstation, 1987: chapter 5 is the 4 MB 32016 board; its circuit diagrams are in `docs/discussion/acw/`)
+- ACW 443 Service Manual (the Acorn Cambridge Workstation, 1987: chapter 5 is the 4 MB 32016 board; its circuit diagrams are in `docs/discussion/acw/`, with the I/O processor's sheet, which is in effect the Model B+ circuit diagram)
 
 ## Reference Codebases
 
