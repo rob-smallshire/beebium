@@ -790,7 +790,10 @@ endif()
 
 # The Large 32016 Second Processor preset: a Model B+ 64K with the Cambridge Workstation's 32016 board
 # on the Tube, at 10 MHz with 4 MB (wait auto gives its wait state), and otherwise the 32016 preset
-# above: the same ROMs in the same slots and the same 30 MB hard disc with Panos 1.40. It is not an
+# above: the same slots and the same 30 MB hard disc with Panos 1.40, but ADFS 1.30, the release the
+# Workstation shipped, which has the floppy driver that 1.40 lacks. 1.40 was slowed for the 6 MHz
+# co-processor; 1.30 is reliable on this board at 8 and 10 MHz with hard and floppy discs, as
+# clients/beebium-python-client/tests/ns32016/test_ns32016_acw_adfs_1_30.py shows. It is not an
 # ACW 443, whose ROMs, mouse and the rest are a later programme.
 if(TARGET beebium_ext_acw32016_plugin
    AND TARGET beebium_ext_acorn_scsi_plugin
@@ -798,11 +801,11 @@ if(TARGET beebium_ext_acw32016_plugin
     add_plugin_preset(model-b-plus beebium_ext_acw32016_plugin
         "model-b-plus-large-32016-copro"
         "Model B+, Large 32016 Copro (10 MHz)" "1985"
-        DESCRIPTION "Model B+ 64K, ADFS 1.40 (slot 11) and DFS (slot 9), Large 32016 Second Processor: NS32016 copro (10 MHz, 4 MB) with Pandora, and a 30 MB hard disc with Panos 1.40 (*Panos starts it, *DISC selects DFS)"
+        DESCRIPTION "Model B+ 64K, ADFS 1.30 (slot 11), the release the Workstation shipped, and DFS (slot 9), Large 32016 Second Processor: NS32016 copro (10 MHz, 4 MB) with Pandora, and a 30 MB hard disc with Panos 1.40 (*Panos starts it, *DISC selects DFS)"
         THUMBNAIL_DELAY 6
         --machine-description "Model B+, Large {coprocessor-cpu} Copro ({coprocessor-clock})"
         --sideways slot=9:type=rom:image=acorn-dfs_2_26.rom
-        --sideways slot=11:type=rom:image=acorn-adfs_1_40.rom
+        --sideways slot=11:type=rom:image=acorn-adfs_1_30.rom
         --acorn-scsi
         --scsi-hdd scsi-id=0:image=panos-1_40-winchester-30mb.dat:id=disc
         --tube-acw-32016 clock=10:ram=4096:wait=auto

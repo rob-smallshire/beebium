@@ -2146,8 +2146,9 @@ TEST_CASE("resolve-preset: the coprocessor presets fit their languages and filin
 
 TEST_CASE("resolve-preset: the Large 32016 preset is the 32016 preset with the large board",
           "[integration][preset][resolve-preset][shipped][tube]") {
-    // The 32016 preset's ROMs in the same slots and its hard disc, with the Cambridge Workstation's
-    // 32016 board at 10 MHz with 4 MB in place of the co-processor.
+    // The 32016 preset's slots and its hard disc, with the Cambridge Workstation's 32016 board at
+    // 10 MHz with 4 MB in place of the co-processor, and ADFS 1.30, the release the Workstation
+    // shipped, in place of 1.40 (test_ns32016_acw_adfs_1_30.py is the proof that it is reliable).
     const auto executable = find_executable("beebium-model-b-plus");
     const auto preset_filepath =
         executable.parent_path() / "presets" / "model-b-plus-large-32016-copro.beebium-preset";
@@ -2161,7 +2162,7 @@ TEST_CASE("resolve-preset: the Large 32016 preset is the 32016 preset with the l
         }
     }
     CHECK(images[15] == "bbc-basic_2.rom");
-    CHECK(images[11] == "acorn-adfs_1_40.rom");
+    CHECK(images[11] == "acorn-adfs_1_30.rom");
     CHECK(images[9] == "acorn-dfs_2_26.rom");
 
     std::map<std::string, nlohmann::json> configs;

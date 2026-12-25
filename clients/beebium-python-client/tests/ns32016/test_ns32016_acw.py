@@ -169,13 +169,13 @@ def _start_large_preset(bbc):
 
 
 def test_the_large_32016_preset_starts_in_adfs_at_pandoras_prompt():
-    """Pandora finds all 4 MB, ADFS is the filing system at power-on, and the machine waits at
-    Pandora's prompt without starting Panos."""
+    """Pandora finds all 4 MB, ADFS 1.30 is the filing system at power-on (1.40 calls itself
+    ADFS-32), and the machine waits at Pandora's prompt without starting Panos."""
     _need_acw()
     with host.launch([], preset=LARGE_PRESET) as bbc:
         start_up = _start_large_preset(bbc)
         assert "4096 KB" in " ".join(start_up), start_up
-        assert any("Acorn ADFS" in line for line in start_up), start_up
+        assert "Acorn ADFS" in start_up, start_up
         assert not any("DFS" in line and "ADFS" not in line for line in start_up), start_up
         assert start_up[-1] == "*", start_up
 
