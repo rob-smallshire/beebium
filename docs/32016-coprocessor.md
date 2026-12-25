@@ -413,21 +413,14 @@ plugin's clocks were built; all 128 DRAMs, an empty MMU socket, the refresh
 link at the 64-clock position, and no link on the configuration pins on
 either, which is why the byte reads FF. Pandora V2.00 never reads it.
 
-The preset `model-b-plus-acw-32016`, "Acorn Cambridge Workstation (ACW 443)",
-is the machine as sold, from the service manual's parts list and two owners'
-machines (the design note's "The machine around the board"): a Model B+ 64K
-host with the board at 10 MHz and 4 MB, ADFS 1.30 (the release the
-Workstation shipped, with the floppy driver 1.40 lacks; 1.40 stays on the
-co-processor preset, where 1.30 is slow at 6 MHz) in slot 9 and DFS 2.26 in
-slot 5, and the 20 MB Winchester, an Adaptec ACB-4000 with a drive of 615
-cylinders, 4 heads and 33 sectors, as `panos-1_40-winchester-20mb` with Panos
-1.40 installed by the same builder as the 30 MB disc (`packaging/discs/panos/
-PROVENANCE.md`). It starts, as the real machine did, at Pandora's `*` prompt
-under ADFS with no automatic `*Panos`. The Workstation's own ROMs beyond
-ADFS 1.30 (ACW OS 2.10, its DFS 2.25, Terminal 2.0, DNFS 1.20) are not
-shipped; slots 7 and 3 are left free for them and the MOS is the B+'s. The
-dealer-fitted mouse board is not modelled. The seven Panos library discs
-require a 32016-family coprocessor, so they are usable with either board.
+The preset `model-b-plus-large-32016-copro`, "Model B+, Large 32016 Copro
+(10 MHz)", is the co-processor preset with this board in place of the wedge:
+the same Model B+ 64K host, ADFS 1.40, DFS 2.26 and the 30 MB Panos disc, the
+board at 10 MHz with 4 MB. It is not an Acorn Cambridge Workstation: the 443
+had its own OS, DFS, Terminal and DNFS ROMs, a 20 MB Winchester and a mouse
+board of its own, all recorded in the design note's "The machine around the
+board" for a later programme. The seven Panos library discs require a
+32016-family coprocessor, so they are usable with either board.
 
 ## Firmware
 

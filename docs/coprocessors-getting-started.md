@@ -186,10 +186,10 @@ model, or take `--tube-aes` out of your own configuration.
 
 Two 32016 boards are available: the co-processor below (`--tube-32016`, 6 MHz
 and up to 1 MB, with `clock=8` or `10` for the faster builds) and the Cambridge
-Workstation's board (`--tube-acw-32016`, 10 MHz and 4 MB; the preset
-"Acorn Cambridge Workstation (ACW 443)" is that machine as sold, with Panos on
-its 20 MB disc). Everything in this section works the same on either; Panos
-has four times the room on the Workstation's, which is what Acorn built it on.
+Workstation's board (`--tube-acw-32016`, 10 MHz and 4 MB; the preset "Model
+B+, Large 32016 Copro (10 MHz)" is the same machine as below with this board).
+Everything in this section works the same on either; Panos has four times the
+room on the Workstation's, which is what Acorn built it on.
 
 ### The Pandora prompt
 
