@@ -94,6 +94,9 @@ public:
     void show_notice(const QString& text);
     void clear_message();
     const DriveMessage& message() const { return message_; }
+    // A safe eject was refused because the image cannot be written: Force
+    // Eject is offered while that lasts and the disc is in (#375).
+    void offer_force_eject();
 
     // For tests and the window: what the row shows.
     QString state_text() const;
@@ -101,6 +104,9 @@ public:
     const QLabel* state_label() const;
     // The line under it, when shown: read-only, or the disc being ejected.
     QString detail_text() const;
+    // The server's sentence while the disc's image cannot be written, when
+    // shown; empty otherwise.
+    QString write_failure_text() const;
     bool eject_stalled() const { return eject_stalled_; }
     QToolButton* browse_button() const { return browse_; }
     QToolButton* eject_button() const { return eject_; }
@@ -178,6 +184,8 @@ private:
     ElidedLabel* state_;
     QLabel* badge_;
     ElidedLabel* detail_line_;
+    QWidget* write_failure_line_;
+    QLabel* write_failure_label_;
     QWidget* message_line_;
     ElidedLabel* message_marker_;
     QPushButton* details_;
@@ -193,6 +201,7 @@ private:
     DriveMessage message_;
     DriveInfo::State shown_state_ = DriveInfo::State::empty;
     bool eject_stalled_ = false;
+    bool force_offered_ = false;
     bool highlighted_ = false;
     bool empty_ = true;
 };

@@ -14,6 +14,7 @@
 // events, and inserts, ejects and blank discs with classified outcomes.
 
 #include "app/ClientSettings.hpp"
+#include "app/ErrorPresentation.hpp"
 #include "app/LibraryListing.hpp"
 #include "app/SessionDiscs.hpp"
 #include "app/SessionIndicators.hpp"
@@ -153,6 +154,34 @@ TEST_CASE("A safe eject waits on a busy drive until cancelled or forced", "[stor
     REQUIRE(wait_until([&] { return c.state(0) == DriveInfo::State::empty; }));
     std::lock_guard lock(c.server.disc.calls_mutex);
     CHECK(c.server.disc.immediate_ejects == 1);
+}
+
+TEST_CASE("A write failure comes by the status and by events, and clears", "[storage][write-failure]") {
+    const std::string sentence =
+        "The disc image a.ssd could not be written: it is gone. Changes since then are held in "
+        "memory.";
+    Connected c;
+    c.discs.insert(0, QStringLiteral("/tmp/a.ssd"));
+    REQUIRE(wait_until([&] { return c.state(0) == DriveInfo::State::loaded; }));
+    CHECK(c.discs.drive(0)->write_failure.isEmpty());
+    c.server.disc.set_write_failure(0, sentence);
+    REQUIRE(wait_until([&] { return !c.discs.drive(0)->write_failure.isEmpty(); }));
+    CHECK(c.discs.drive(0)->write_failure == QString::fromStdString(sentence));
+    // A window connecting now has it from the first status.
+    c.discs.stop();
+    c.discs.start(channel_to(c.server));
+    REQUIRE(wait_until([&] { return c.discs.loaded() && c.discs.drive(0); }));
+    CHECK(c.discs.drive(0)->write_failure == QString::fromStdString(sentence));
+    c.server.disc.set_write_failure(0, {});
+    REQUIRE(wait_until([&] { return c.discs.drive(0)->write_failure.isEmpty(); }));
+    // A safe eject whose last write failed is cancelled, carrying the failure.
+    beebium::DiscEvent cancelled;
+    cancelled.set_type(beebium::DISC_EVENT_EJECT_CANCELLED);
+    cancelled.set_drive(0);
+    cancelled.set_write_failure(sentence);
+    c.server.disc.push(cancelled);
+    REQUIRE(wait_until([&] { return !c.discs.drive(0)->write_failure.isEmpty(); }));
+    CHECK(c.state(0) == DriveInfo::State::loaded);
 }
 
 TEST_CASE("A safe eject of a quiet drive completes by itself", "[storage][eject]") {
@@ -873,6 +902,67 @@ TEST_CASE("A busy eject offers Force Eject after two seconds, and Cancel through
     CHECK(s.row(0)->force_button()->isVisibleTo(s.row(0)));
     s.row(0)->force_button()->click();
     REQUIRE(wait_until([&] { return s.row(0)->state_text() == QStringLiteral("Empty - Drop disc image here"); }));
+}
+
+TEST_CASE("A drive whose image cannot be written warns on its row until it can",
+          "[storage][sidebar][write-failure]") {
+    const std::string sentence =
+        "The disc image a.ssd could not be written: it is gone. Changes since then are held in "
+        "memory.";
+    Shown s;
+    s.c.discs.insert(0, s.touch(QStringLiteral("a.ssd")));
+    REQUIRE(wait_until([&] { return s.row(0)->eject_button()->isEnabled(); }));
+    CHECK(s.row(0)->write_failure_text().isEmpty());
+    s.c.server.disc.set_write_failure(0, sentence);
+    REQUIRE(wait_until([&] { return !s.row(0)->write_failure_text().isEmpty(); }));
+    CHECK(s.row(0)->write_failure_text() == QString::fromStdString(sentence));
+    // A condition of the drive, not an event: nothing to dismiss, and the
+    // disc's name still shown.
+    CHECK(s.row(0)->message().kind == DriveMessage::Kind::none);
+    CHECK(s.row(0)->state_text() == QStringLiteral("a.ssd"));
+    s.c.server.disc.set_write_failure(0, {});
+    REQUIRE(wait_until([&] { return s.row(0)->write_failure_text().isEmpty(); }));
+}
+
+TEST_CASE("A safe eject refused while the image cannot be written offers Force Eject, which "
+          "tells what was lost",
+          "[storage][sidebar][eject][write-failure]") {
+    const std::string sentence =
+        "The disc image a.ssd could not be written: it is gone. Changes since then are held in "
+        "memory.";
+    Shown s;
+    s.c.discs.insert(0, s.touch(QStringLiteral("a.ssd")));
+    REQUIRE(wait_until([&] { return s.row(0)->eject_button()->isEnabled(); }));
+    s.c.server.disc.set_write_failure(0, sentence);
+    REQUIRE(wait_until([&] { return !s.row(0)->write_failure_text().isEmpty(); }));
+    CHECK_FALSE(s.row(0)->force_button()->isVisibleTo(s.row(0)));
+    s.row(0)->eject_button()->click();
+    REQUIRE(wait_until([&] { return s.row(0)->message().kind == DriveMessage::Kind::failure; }));
+    CHECK(s.row(0)->message().marker == QStringLiteral("Couldn't write disc"));
+    CHECK(s.row(0)->message().detail == QString::fromStdString(sentence));
+    CHECK(s.c.state(0) == DriveInfo::State::loaded);
+    CHECK(s.row(0)->force_button()->isVisibleTo(s.row(0)));
+    s.row(0)->force_button()->click();
+    REQUIRE(wait_until([&] {
+        return s.row(0)->state_text() == QStringLiteral("Empty - Drop disc image here");
+    }));
+    // The loss is told once, in the server's words, with only a Close.
+    ServerMessageDialog* told = nullptr;
+    REQUIRE(wait_until([&] {
+        for (QWidget* widget : QApplication::topLevelWidgets()) {
+            if (auto* dialog = qobject_cast<ServerMessageDialog*>(widget); dialog && dialog->isVisible()) {
+                told = dialog;
+            }
+        }
+        return told != nullptr;
+    }));
+    const auto labels = told->findChildren<QLabel*>();
+    CHECK(std::any_of(labels.begin(), labels.end(), [](const QLabel* label) {
+        return label->text() == QStringLiteral("The changes to a.ssd were not saved.");
+    }));
+    CHECK(told->server_message().isEmpty());
+    told->close();
+    CHECK_FALSE(s.row(0)->force_button()->isVisibleTo(s.row(0)));
 }
 
 TEST_CASE("A drop is refused for a remote server, then an occupied drive, then many files",

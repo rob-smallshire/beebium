@@ -50,6 +50,10 @@ struct DriveInfo {
     // both empty for the user's own file.
     QString library_id;
     QString library_title;
+    // The server's sentence while the image file cannot be written and the
+    // disc's changes are held in memory only (#375); empty while it is
+    // written normally. A condition of the drive, shown as it is.
+    QString write_failure;
     bool borrowed() const { return !library_id.isEmpty(); }
 };
 
@@ -59,6 +63,8 @@ struct DiscOutcome {
     int kind = 0;     // DiscErrorKind or CreateDiscErrorKind
     QString message;  // verbatim, lower case, for the details
     QString created_path;
+    // A Force Eject that lost changes: the server's sentence saying so.
+    QString write_failure;
 };
 
 // The URL a local path is sent as: a percent-encoded file:// URL, which the

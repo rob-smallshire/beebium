@@ -50,7 +50,7 @@ void take_metadata(DriveInfo& drive, const beebium::DiscMetadata& disc) {
 }
 
 DiscOutcome failed_call(const grpc::Status& status) {
-    return {false, 0, QString::fromStdString(status.error_message()), {}};
+    return {false, 0, QString::fromStdString(status.error_message()), {}, {}};
 }
 
 }  // namespace
@@ -203,6 +203,7 @@ void SessionDiscs::on_status(unsigned generation, const beebium::GetDriveStatusR
         drive.write_protected = reported.write_protected();
         drive.library_id = QString::fromStdString(reported.library_id());
         drive.library_title = QString::fromStdString(reported.library_title());
+        drive.write_failure = QString::fromStdString(reported.write_failure());
         if (reported.has_disc()) {
             take_metadata(drive, reported.disc());
         }
@@ -228,10 +229,11 @@ void SessionDiscs::on_event(unsigned generation, const beebium::DiscEvent& event
     }
     static const char* const names[] = {"unknown",       "inserted",        "ejected",
                                         "force-ejected", "eject requested", "eject cancelled",
-                                        "motor on",      "motor off"};
+                                        "motor on",      "motor off",
+                                        "write failure changed"};
     const int type = static_cast<int>(event.type());
     std::fprintf(stderr, "beebium: drive %d %s%s%s\n", drive->number,
-                 type >= 0 && type < 8 ? names[type] : "?",
+                 type >= 0 && type < 9 ? names[type] : "?",
                  event.type() == beebium::DISC_EVENT_INSERTED ? ": " : "",
                  event.type() == beebium::DISC_EVENT_INSERTED ? event.disc().name().c_str() : "");
     switch (event.type()) {
@@ -241,6 +243,7 @@ void SessionDiscs::on_event(unsigned generation, const beebium::DiscEvent& event
         drive->write_protected = false;
         drive->library_id.clear();
         drive->library_title.clear();
+        drive->write_failure.clear();
         take_metadata(*drive, event.disc());
         read_library_fields();
         break;
@@ -256,6 +259,13 @@ void SessionDiscs::on_event(unsigned generation, const beebium::DiscEvent& event
         break;
     case beebium::DISC_EVENT_EJECT_CANCELLED:
         drive->state = DriveInfo::State::loaded;
+        // Cancelled by a last write that failed: the failure stands.
+        if (!event.write_failure().empty()) {
+            drive->write_failure = QString::fromStdString(event.write_failure());
+        }
+        break;
+    case beebium::DISC_EVENT_WRITE_FAILURE_CHANGED:
+        drive->write_failure = QString::fromStdString(event.write_failure());
         break;
     case beebium::DISC_EVENT_MOTOR_ON:
         drive->motor_on = true;
@@ -320,7 +330,7 @@ void SessionDiscs::insert(int drive, const QString& path) {
                 return failed_call(status);
             }
             return DiscOutcome{response.success(), static_cast<int>(response.kind()),
-                               QString::fromStdString(response.error()), {}};
+                               QString::fromStdString(response.error()), {}, {}};
         },
         [this, drive, path](const DiscOutcome& outcome) { Q_EMIT insert_finished(drive, path, outcome); });
 }
@@ -338,7 +348,7 @@ void SessionDiscs::insert_from_library(int drive, const QString& id, const QStri
                 return failed_call(status);
             }
             return DiscOutcome{response.success(), static_cast<int>(response.kind()),
-                               QString::fromStdString(response.error()), {}};
+                               QString::fromStdString(response.error()), {}, {}};
         },
         [this, drive, title](const DiscOutcome& outcome) {
             Q_EMIT library_insert_finished(drive, title, outcome);
@@ -360,7 +370,7 @@ void SessionDiscs::save_disc_copy(int drive, const QString& title, const QString
             }
             return DiscOutcome{response.success(), static_cast<int>(response.kind()),
                                QString::fromStdString(response.error()),
-                               QString::fromStdString(response.created_path())};
+                               QString::fromStdString(response.created_path()), {}};
         },
         [this, drive, title](const DiscOutcome& outcome) {
             Q_EMIT save_copy_finished(drive, title, outcome);
@@ -378,7 +388,7 @@ void SessionDiscs::restore_original(int drive, const QString& title) {
                 return failed_call(status);
             }
             return DiscOutcome{response.success(), static_cast<int>(response.kind()),
-                               QString::fromStdString(response.error()), {}};
+                               QString::fromStdString(response.error()), {}, {}};
         },
         [this, drive, title](const DiscOutcome& outcome) {
             Q_EMIT restore_finished(drive, title, outcome);
@@ -397,7 +407,8 @@ void SessionDiscs::eject(int drive, bool immediate) {
                 return failed_call(status);
             }
             return DiscOutcome{response.accepted(), static_cast<int>(response.kind()),
-                               QString::fromStdString(response.error()), {}};
+                               QString::fromStdString(response.error()), {},
+                               QString::fromStdString(response.write_failure())};
         },
         [this, drive](const DiscOutcome& outcome) { Q_EMIT eject_finished(drive, outcome); });
 }
@@ -413,7 +424,7 @@ void SessionDiscs::cancel_eject(int drive) {
                 return failed_call(status);
             }
             return DiscOutcome{response.cancelled(), static_cast<int>(response.kind()),
-                               QString::fromStdString(response.error()), {}};
+                               QString::fromStdString(response.error()), {}, {}};
         },
         [this, drive](const DiscOutcome& outcome) { Q_EMIT cancel_finished(drive, outcome); });
 }
@@ -434,7 +445,7 @@ void SessionDiscs::create_disc(const QString& label, const QString& path) {
             }
             return DiscOutcome{response.success(), static_cast<int>(response.kind()),
                                QString::fromStdString(response.error()),
-                               QString::fromStdString(response.created_path())};
+                               QString::fromStdString(response.created_path()), {}};
         },
         [this, label](const DiscOutcome& outcome) { Q_EMIT create_finished(label, outcome); });
 }

@@ -188,6 +188,23 @@ DriveRow::DriveRow(SessionDiscs& discs, int number, ClientSettings* settings, Sh
     state_line->addWidget(badge_, 0, Qt::AlignVCenter);
     layout->addLayout(state_line);
     layout->addWidget(detail_line_);
+    // While the image cannot be written: the server's sentence, whole and
+    // wrapped, under a warning sign. A condition of the drive, like
+    // write-protect, so there is nothing to dismiss; it goes when the
+    // server has written every change (#375).
+    write_failure_line_ = new QWidget(this);
+    write_failure_line_->setObjectName(QStringLiteral("writeFailure"));
+    auto* failure_layout = new QHBoxLayout(write_failure_line_);
+    failure_layout->setContentsMargins(0, 0, 0, 0);
+    auto* failure_sign = new QLabel(write_failure_line_);
+    failure_sign->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(14, 14));
+    failure_sign->setAlignment(Qt::AlignTop);
+    write_failure_label_ = new QLabel(write_failure_line_);
+    write_failure_label_->setWordWrap(true);
+    failure_layout->addWidget(failure_sign, 0, Qt::AlignTop);
+    failure_layout->addWidget(write_failure_label_, 1);
+    layout->addWidget(write_failure_line_);
+    write_failure_line_->hide();
     message_line_ = new QWidget(this);
     auto* message_layout = new QHBoxLayout(message_line_);
     message_layout->setContentsMargins(0, 0, 0, 0);
@@ -290,6 +307,7 @@ void DriveRow::refresh() {
             stall_timer_.stop();
             eject_stalled_ = false;
         }
+        force_offered_ = false;
         // An eject ends what a failure on the old disc said.
         if (state == DriveInfo::State::empty && message_.kind == DriveMessage::Kind::failure &&
             shown_state_ != DriveInfo::State::empty) {
@@ -297,6 +315,15 @@ void DriveRow::refresh() {
         }
         shown_state_ = state;
     }
+    present();
+}
+
+QString DriveRow::write_failure_text() const {
+    return write_failure_line_->isVisibleTo(this) ? write_failure_label_->text() : QString();
+}
+
+void DriveRow::offer_force_eject() {
+    force_offered_ = true;
     present();
 }
 
@@ -385,8 +412,15 @@ void DriveRow::present() {
                                    "the arrow offers its library discs"));
     eject_->setVisible(state != DriveInfo::State::ejecting);
     eject_->setEnabled(state == DriveInfo::State::loaded);
+    const bool unwritable = info && !info->write_failure.isEmpty();
+    write_failure_line_->setVisible(state != DriveInfo::State::empty && unwritable);
+    write_failure_label_->setText(unwritable ? info->write_failure : QString());
     cancel_->setVisible(state == DriveInfo::State::ejecting);
-    force_->setVisible(state == DriveInfo::State::ejecting && eject_stalled_);
+    const bool refused = state == DriveInfo::State::loaded && force_offered_ && unwritable;
+    force_->setVisible((state == DriveInfo::State::ejecting && eject_stalled_) || refused);
+    force_->setToolTip(refused ? tr("Remove the disc now, losing the changes that could not be "
+                                    "written")
+                               : tr("Remove the disc now, without waiting for the drive to stop"));
 }
 
 void DriveRow::show_failure(const QString& marker, const QString& sentence,
@@ -895,11 +929,27 @@ StorageSidebar::StorageSidebar(SessionDiscs& discs, ClientSettings* settings,
             });
     connect(&discs_, &SessionDiscs::eject_finished, this,
             [this](int drive, const DiscOutcome& outcome) {
-                if (DriveRow* target = row(drive); target && !outcome.ok) {
-                    const QString marker = disc_error_marker(outcome.kind);
-                    target->show_failure(marker.isEmpty() ? tr("Eject failed") : marker,
-                                         tr("The disc in drive %1 could not be ejected.").arg(drive),
-                                         outcome.message);
+                DriveRow* target = row(drive);
+                if (!target) {
+                    return;
+                }
+                if (outcome.ok) {
+                    // A Force Eject that lost changes: the user must be told,
+                    // once, in the server's words.
+                    if (!outcome.write_failure.isEmpty()) {
+                        show_server_message(window(), tr("Disc Changes Lost"),
+                                            outcome.write_failure, {});
+                    }
+                    return;
+                }
+                const QString marker = disc_error_marker(outcome.kind);
+                target->show_failure(marker.isEmpty() ? tr("Eject failed") : marker,
+                                     tr("The disc in drive %1 could not be ejected.").arg(drive),
+                                     outcome.message);
+                // Refused because the changes cannot be written: Force Eject
+                // takes the disc all the same, now rather than after a wait.
+                if (outcome.kind == beebium::DISC_ERROR_KIND_WRITE_FAILED) {
+                    target->offer_force_eject();
                 }
             });
     connect(&discs_, &SessionDiscs::cancel_finished, this,

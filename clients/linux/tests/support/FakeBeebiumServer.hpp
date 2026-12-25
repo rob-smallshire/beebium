@@ -432,6 +432,8 @@ public:
         bool write_protected = false;
         std::string library_id;  // a borrowed disc's; its url is the id too
         std::string library_title;
+        // The server's sentence while the image cannot be written back.
+        std::string write_failure;
     };
 
     std::mutex calls_mutex;
@@ -476,6 +478,20 @@ public:
         push(event);
     }
 
+    // The image of `drive` can no longer be written, or now can again
+    // (empty): kept in the status and announced, as the server does.
+    void set_write_failure(std::uint32_t drive, const std::string& sentence) {
+        {
+            std::lock_guard lock(calls_mutex);
+            drives[drive].write_failure = sentence;
+        }
+        beebium::DiscEvent event;
+        event.set_type(beebium::DISC_EVENT_WRITE_FAILURE_CHANGED);
+        event.set_drive(drive);
+        event.set_write_failure(sentence);
+        push(event);
+    }
+
     grpc::Status GetDriveStatus(grpc::ServerContext*, const beebium::GetDriveStatusRequest*,
                                 beebium::GetDriveStatusResponse* response) override {
         std::lock_guard lock(calls_mutex);
@@ -494,6 +510,7 @@ public:
             status->set_write_protected(drives[i].write_protected);
             status->set_library_id(drives[i].library_id);
             status->set_library_title(drives[i].library_title);
+            status->set_write_failure(drives[i].write_failure);
             if (!drives[i].name.empty()) {
                 status->mutable_disc()->set_name(drives[i].name);
                 status->mutable_disc()->set_format("SSD");
@@ -565,6 +582,18 @@ public:
                 drives[request->drive()].state == beebium::DISC_DRIVE_STATE_EMPTY) {
                 response->set_error("drive empty");
                 return grpc::Status::OK;
+            }
+            // A safe eject never loses what the guest wrote; a forced one
+            // says what it lost.
+            const std::string& failure = drives[request->drive()].write_failure;
+            if (!failure.empty() && !request->immediate()) {
+                response->set_kind(beebium::DISC_ERROR_KIND_WRITE_FAILED);
+                response->set_error(failure);
+                return grpc::Status::OK;
+            }
+            if (!failure.empty()) {
+                response->set_write_failure("The changes to " + drives[request->drive()].name +
+                                            " were not saved.");
             }
             response->set_accepted(true);
             if (request->immediate()) {
