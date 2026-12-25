@@ -171,9 +171,12 @@ internal sealed class DisplayRenderer : IDisposable
                     if (picture is not null && shown is not null)
                     {
                         drawing.Units = CanvasUnits.Pixels;
-                        var place = PictureLayout.Fit(shown, size.PixelWidth, size.PixelHeight, video.PixelAspect(), video.Margin());
-                        drawing.FillRectangle(RectOf(PictureLayout.Fit(shown, size.PixelWidth, size.PixelHeight, video.PixelAspect())), ColourOf(video.EdgeMargin()));
-                        foreach (var band in PictureLayout.Bands(shown, place))
+                        var plan = video.Style().Plan(shown, size.PixelWidth, size.PixelHeight, video);
+                        foreach (var (area, colour) in plan.Surround)
+                        {
+                            drawing.FillRectangle(RectOf(area), ColourOf(colour));
+                        }
+                        foreach (var band in PictureLayout.Bands(shown, plan.Picture))
                         {
                             drawing.DrawImage(picture, RectOf(band.Target), RectOf(band.Source), 1, CanvasImageInterpolation.NearestNeighbor);
                         }

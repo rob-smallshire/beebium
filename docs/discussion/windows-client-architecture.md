@@ -96,6 +96,13 @@ adds to it.
   the same path as the Linux client. Pixel
   shape, borders and boxing colour are the display style's data feeding one
   renderer, copied from the Linux `Presentation` module.
+- **Display styles** are objects (`BeebiumCore/Display/DisplayStyle.cs`), kept
+  in the settings by id: Standard and Debug. Each gives one plan for a frame,
+  where the picture goes and what is painted about it, and the renderer, the
+  selection and the pointer all follow it. A style that needs a shader, a CRT's
+  say, would add how the picture is drawn: a Win2D `PixelShaderEffect` where
+  `DisplayRenderer` draws the bands. Settings naming a style the client does
+  not have read as Standard.
 - **Frame rate** is the server's: 50 a second in the bitmap modes, 25 in
   MODE 7 (one teletext frame per two fields). The client never paces.
 - **Immersive mode** (specification 6.4) is the AppWindow's full-screen

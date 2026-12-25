@@ -52,7 +52,27 @@ public static class PictureLayout
         {
             return default;
         }
-        var aspect = Aspect(frame, pixelAspect);
+        return Fit(Aspect(frame, pixelAspect), drawableWidth, drawableHeight, margin);
+    }
+
+    /// <summary>The same of the picture with the CRTC's borders about it: the whole, and the picture in it.</summary>
+    public static (PixelRect All, PixelRect Picture) FitWithBorders(Frame frame, double drawableWidth, double drawableHeight, double pixelAspect)
+    {
+        if (frame.Width == 0 || frame.Height == 0 || drawableWidth <= 0 || drawableHeight <= 0)
+        {
+            return default;
+        }
+        double width = (double)frame.LeftBorder + DisplayWidth(frame) + frame.RightBorder, height = (double)frame.TopBorder + DisplayHeight(frame) + frame.BottomBorder;
+        // The borders are in the picture's own pixels and lines, so the shape changes as the numbers of those do.
+        var all = Fit(Aspect(frame, pixelAspect) * (width / DisplayWidth(frame)) / (height / DisplayHeight(frame)), drawableWidth, drawableHeight, 0);
+        double Across(double pixels) => Math.Round(all.X + (all.Width * pixels / width));
+        double Down(double lines) => Math.Round(all.Y + (all.Height * lines / height));
+        double left = Across(frame.LeftBorder), top = Down(frame.TopBorder);
+        return (all, new PixelRect(left, top, Across(width - frame.RightBorder) - left, Down(height - frame.BottomBorder) - top));
+    }
+
+    private static PixelRect Fit(double aspect, double drawableWidth, double drawableHeight, double margin)
+    {
         var height = Math.Min(drawableHeight, drawableWidth / aspect) * (1 - (2 * margin));
         var width = height * aspect;
         double left = Math.Round((drawableWidth - width) / 2), top = Math.Round((drawableHeight - height) / 2);

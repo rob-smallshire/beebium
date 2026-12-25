@@ -17,7 +17,7 @@ public readonly record struct FramePoint(double X, double Y);
 
 /// <summary>
 /// Between a frame's pixels and the drawable they are drawn on: the exact
-/// inverse of <see cref="PictureLayout"/>, each band by its own width.
+/// inverse of the <see cref="DisplayStyle"/>'s plan, each band by its own width.
 /// </summary>
 public sealed class PictureMapping
 {
@@ -27,7 +27,7 @@ public sealed class PictureMapping
     /// <param name="width">The drawable's, in device pixels.</param>
     public PictureMapping(Frame frame, double width, double height, VideoSettings video)
     {
-        _place = PictureLayout.Fit(frame, width, height, video.PixelAspect(), video.Margin());
+        _place = video.Style().Plan(frame, width, height, video).Picture;
         _bands = PictureLayout.Bands(frame, _place);
         FrameWidth = frame.Width;
     }

@@ -212,7 +212,7 @@ public sealed partial class MachineWindow : Window
     private void SizeForPicture()
     {
         var video = _video.Settings;
-        var margins = 1 - (2 * video.Margin());
+        var margins = video.Style().HasEdgeMargin ? 1 - (2 * video.Margin()) : 1;
         double pictureWidth = 640 * video.PixelAspect() / margins, pictureHeight = 512 / margins;
         const double MenuAndStatus = 40 + 26;
         var scale = Native.ScaleOf(this);

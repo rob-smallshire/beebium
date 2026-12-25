@@ -28,6 +28,8 @@ namespace Beebium;
 internal sealed partial class VideoView : StackPanel
 {
     private readonly RadioButton _authentic = new() { Content = "Authentic" }, _crisp = new() { Content = "Crisp" };
+    private readonly Dictionary<string, RadioButton> _styles = [];
+    private readonly StackPanel _edgeMargin;
     private readonly NumberBox _margin = new()
     {
         Maximum = VideoSettings.MaxEdgeMarginPercent,
@@ -52,12 +54,24 @@ internal sealed partial class VideoView : StackPanel
         _marginReset = Reset("edge margin size", s => s with { EdgeMarginPercent = VideoSettings.Default.EdgeMarginPercent });
         _marginColourReset = Reset("edge margin colour", s => s with { EdgeMarginColour = VideoSettings.Default.EdgeMarginColour });
         _boxingReset = Reset("boxing colour", s => s with { BoxingColour = VideoSettings.Default.BoxingColour });
+        foreach (var style in DisplayStyle.All)
+        {
+            var choice = _styles[style.Id] = new RadioButton { Content = style.Name };
+            ToolTipService.SetToolTip(choice, style.Description);
+            choice.Click += (_, _) => Set(Settings with { StyleId = style.Id });
+        }
+        _edgeMargin = new StackPanel
+        {
+            Spacing = 8,
+            Children = { Controls.Caption("Edge margin"), Row("Size", _margin, _marginReset), Row("Colour", _marginColour, _marginColourReset), Controls.Divider() },
+        };
         foreach (var part in new UIElement[]
         {
             Controls.Caption("Pixels"), Controls.Columns(8, (_authentic, true), (_crisp, true)),
             Controls.Divider(),
-            Controls.Caption("Edge margin"), Row("Size", _margin, _marginReset), Row("Colour", _marginColour, _marginColourReset),
+            Controls.Caption("Display Style"), Controls.Columns(8, _styles.Values.Select(choice => ((UIElement)choice, true)).ToArray()),
             Controls.Divider(),
+            _edgeMargin,
             Row("Boxing Colour", _boxing, _boxingReset),
         })
         {
@@ -118,6 +132,11 @@ internal sealed partial class VideoView : StackPanel
     {
         _isShowing = true;
         (_authentic.IsChecked, _crisp.IsChecked) = (Settings.Pixels == PixelShape.Authentic, Settings.Pixels == PixelShape.Crisp);
+        foreach (var (id, choice) in _styles)
+        {
+            choice.IsChecked = id == Settings.Style().Id;
+        }
+        _edgeMargin.ShowIf(Settings.Style().HasEdgeMargin);
         _margin.Value = Settings.EdgeMarginPercent;
         _marginColour.Show(Settings.EdgeMargin());
         _boxing.Show(Settings.Boxing());

@@ -35,6 +35,9 @@ public sealed record VideoSettings
 
     public PixelShape Pixels { get; init; }
 
+    /// <summary>The <see cref="DisplayStyle"/>, by its id.</summary>
+    public string StyleId { get; init; } = DisplayStyle.Standard.Id;
+
     /// <summary>What surrounds the picture where the window has another shape.</summary>
     public string BoxingColour { get; init; } = "#0F0F0F";
 
@@ -44,6 +47,7 @@ public sealed record VideoSettings
 
     internal static string Text(Rgb colour) => $"#{colour.R:X2}{colour.G:X2}{colour.B:X2}";
 
+    public DisplayStyle Style() => DisplayStyle.Of(StyleId);
     public Rgb Boxing() => Colour(BoxingColour) ?? Colour(Default.BoxingColour)!.Value;
     public Rgb EdgeMargin() => Colour(EdgeMarginColour) ?? Colour(Default.EdgeMarginColour)!.Value;
     public VideoSettings WithBoxing(Rgb colour) => this with { BoxingColour = Text(colour) };
