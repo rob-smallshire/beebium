@@ -404,7 +404,12 @@ to disable it. Pandora's banner reads `4096 KB`, as the manual shows, and
 Panos 1.40 runs from the co-processor preset's 30 MB hard disc at 10 MHz with
 the wait state. Nothing on this board has been measured: the instruction
 timings are the core's, the board figures are the diagram's and the
-co-processor's, each labelled in the plugin's `Options.hpp`. There is no
+co-processor's, each labelled in the plugin's `Options.hpp`. A photograph of
+one real board (cited in the analysis) confirms the 20 MHz crystal, all 128
+DRAMs and an empty MMU socket, and its refresh link sits where 64 clocks
+reads; no link is visible on its configuration pins, which would read FF
+where the plugin's FD follows the manual's rule, a difference Pandora V2.00
+never reads. There is no
 Workstation preset yet; the machine as sold (a Model B+ host, a 20 MB SCSI
 hard disc and an 80-track floppy) is a later step. The seven Panos library
 discs require a 32016-family coprocessor, so they are usable with either
