@@ -10,7 +10,9 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using Beebium.Client.Application;
 using Beebium.Client.Connection;
+using Beebium.Client.Servers;
 
 namespace Beebium.Client.Discovery;
 
@@ -23,6 +25,9 @@ public sealed record DiscoveredMachine(
 {
     /// <summary>The machine's model as its advertisement names it; empty from a server that does not say.</summary>
     public string ModelName => Txt.GetValueOrDefault("model_name") ?? Txt.GetValueOrDefault("model") ?? "";
+
+    /// <summary>What to say of its version (client specification 4.2a): nothing of one that does not advertise it.</summary>
+    public string VersionNotice => Txt.TryGetValue("version", out var version) ? ServerVersion.Notice(version, AppVersion.Number) : "";
 
     public string Uuid => Txt.GetValueOrDefault("uuid") ?? "";
 

@@ -11,6 +11,8 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using Beebium.Client.Application;
+using Beebium.Client.Connection;
+using Beebium.Client.Discovery;
 using Beebium.Client.Servers;
 
 namespace Beebium.Tests.Servers;
@@ -53,5 +55,16 @@ public class ServerVersionTests
         Assert.Equal(version, answer);
         Assert.Equal(Path.Combine("bin", "beebium-server.exe"), asked!.Value.Filepath);
         Assert.Equal(["--version"], asked.Value.Arguments);
+    }
+
+    [Theory]
+    [InlineData("0.28.1", true)]
+    [InlineData(null, false)]
+    public void A_machine_found_is_named_by_what_it_advertises_if_it_does(string? version, bool isNamed)
+    {
+        var txt = version is null ? new Dictionary<string, string>() : new() { ["version"] = version };
+        var machine = new DiscoveredMachine("key", "Model B #1", new Endpoint("box.local"), IsOnThisHost: false, txt);
+        Assert.Equal(isNamed ? ServerVersion.Notice(version!, AppVersion.Number) : "", machine.VersionNotice);
+        Assert.Equal("", (machine with { Txt = new Dictionary<string, string> { ["version"] = AppVersion.Number } }).VersionNotice);
     }
 }

@@ -20,15 +20,24 @@
        (cmake/BeebiumBuildIdentity.cmake): the commit, "-dirty" if tracked
        files differ from it, and the day. The commit is "unknown" for a tree
        that is not itself a checkout, or without git, unless BeebiumBuildCommit
-       gives it. -->
+       gives it. This runs in every build, so git must not take the index's
+       lock from someone committing, as describe does when asked for the dirt. -->
   <Target Name="SetBuildId" BeforeTargets="GetAssemblyAttributes">
-    <Exec Command="git describe --always --dirty --abbrev=8 --exclude=*" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(BeebiumBuildCommit)' == '' And Exists('$(BeebiumRepositoryDirpath).git')"
+    <PropertyGroup>
+      <_AsksGit Condition="'$(BeebiumBuildCommit)' == '' And Exists('$(BeebiumRepositoryDirpath).git')">true</_AsksGit>
+    </PropertyGroup>
+    <Exec Command="git --no-optional-locks describe --always --abbrev=8 --exclude=*" WorkingDirectory="$(BeebiumRepositoryDirpath)" Condition="'$(_AsksGit)' == 'true'"
           ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" PropertyName="_DescribedCommit" />
       <Output TaskParameter="ExitCode" PropertyName="_DescribeExitCode" />
     </Exec>
+    <Exec Command="git --no-optional-locks status --porcelain --untracked-files=no" WorkingDirectory="$(BeebiumRepositoryDirpath)" Condition="'$(_DescribeExitCode)' == '0'"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_ChangedFiles" />
+    </Exec>
     <PropertyGroup>
       <BeebiumBuildCommit Condition="'$(_DescribeExitCode)' == '0'">$(_DescribedCommit)</BeebiumBuildCommit>
+      <BeebiumBuildCommit Condition="'$(_ChangedFiles)' != ''">$(BeebiumBuildCommit)-dirty</BeebiumBuildCommit>
       <BeebiumBuildCommit Condition="'$(BeebiumBuildCommit)' == ''">unknown</BeebiumBuildCommit>
     </PropertyGroup>
     <ItemGroup>

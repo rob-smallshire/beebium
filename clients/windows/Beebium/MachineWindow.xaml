@@ -88,6 +88,8 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
                 <HyperlinkButton x:Name="CancelPaste" Content="Cancel (Esc)" Padding="0" FontSize="12" Visibility="Collapsed"
                                  AllowFocusOnInteraction="False" Click="OnCancelPaste" />
+                <TextBlock x:Name="VersionText" MaxWidth="320" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
+                           TextTrimming="CharacterEllipsis" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed" />
                 <TextBlock x:Name="ConnectionText" Style="{StaticResource CaptionTextBlockStyle}" />
                 <Button x:Name="Link" Padding="4,0" MinWidth="0" MinHeight="0" Background="Transparent" BorderThickness="0" Visibility="Collapsed"
                         AllowFocusOnInteraction="False" Click="OnLink">

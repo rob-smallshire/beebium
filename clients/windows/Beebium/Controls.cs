@@ -161,6 +161,14 @@ internal static class Controls
         return note;
     }
 
+    /// <summary>A note of what may matter, though nothing is wrong yet.</summary>
+    public static TextBlock Caution(string text = "")
+    {
+        var note = Note(text);
+        note.Foreground = ThemeBrush("SystemFillColorCautionBrush");
+        return note;
+    }
+
     public static void Say(this TextBlock note, string text)
     {
         note.Text = text;

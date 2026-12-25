@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using Beebium.Client.Application;
 using Beebium.Client.Connection;
 using Beebium.Client.Keyboard;
 using Beebium.Tests.Support;
@@ -55,6 +56,25 @@ public sealed class MachineSessionTests
         await session.Connect(server.Endpoint);
         Assert.True(session.IsConnected);
         Assert.False(session.IsServerLocal);
+        session.Disconnect();
+    });
+
+    [Fact]
+    public void A_server_of_another_version_is_used_and_named() => Run(async () =>
+    {
+        await using var server = FakeBeebiumServer.Start();
+        server.Info.ServerVersion = "0.28.1";
+        var session = MakeSession();
+        Assert.Equal("", session.VersionNotice);
+        await session.Connect(server.Endpoint);
+        Assert.True(session.IsConnected);
+        Assert.StartsWith("This server is Beebium 0.28.1; ", session.VersionNotice, StringComparison.Ordinal);
+        session.Disconnect();
+        Assert.Equal("", session.VersionNotice);
+
+        server.Info.ServerVersion = AppVersion.Number;
+        await session.Connect(server.Endpoint);
+        Assert.Equal("", session.VersionNotice);
         session.Disconnect();
     });
 

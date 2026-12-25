@@ -18,7 +18,10 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Beebium;
 
-/// <summary>The processor's sidebar: how fast the machine is to run, and how fast it does (client specification 5.6).</summary>
+/// <summary>
+/// The processor's sidebar: how fast the machine is to run, and how fast it
+/// does (client specification 5.6), and which server runs it (4.2a).
+/// </summary>
 internal sealed partial class ProcessorView : StackPanel, ISidebarMode
 {
     private readonly SessionSpeed _speed;
@@ -31,10 +34,13 @@ internal sealed partial class ProcessorView : StackPanel, ISidebarMode
         Title = "Econet is cut off",
         Message = "The Econet connection is to a real network, which needs the machine to run in real time.",
     };
+    private readonly MachineSession _session;
+    private readonly TextBlock _version = Controls.Note(), _build = Controls.Note(), _otherVersion = Controls.Caution();
     private bool _isShowing;
 
     public ProcessorView(MachineSession session)
     {
+        _session = session;
         _speed = new(session, App.Current.Log);
         Spacing = 10;
         Padding = new Thickness(12);
@@ -43,7 +49,10 @@ internal sealed partial class ProcessorView : StackPanel, ISidebarMode
         var unlimited = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         unlimited.Children.Add(new TextBlock { Text = "Unlimited", VerticalAlignment = VerticalAlignment.Center });
         unlimited.Children.Add(_unlimited);
-        foreach (var part in new UIElement[] { Controls.Heading("Emulation Speed"), _control, unlimited, _warning })
+        // For a bug report to quote.
+        _version.IsTextSelectionEnabled = _build.IsTextSelectionEnabled = true;
+        var server = new StackPanel { Spacing = 2, Children = { _version, _build, _otherVersion } };
+        foreach (var part in new UIElement[] { Controls.Heading("Emulation Speed"), _control, unlimited, _warning, Controls.Heading("Server"), server })
         {
             Children.Add(part);
         }
@@ -57,6 +66,16 @@ internal sealed partial class ProcessorView : StackPanel, ISidebarMode
         };
         _speed.Changed += Update;
         Update();
+        session.Connected += ShowServer;
+        ShowServer();
+    }
+
+    private void ShowServer()
+    {
+        var (version, build) = (_session.Info.ServerVersion, _session.Info.BuildId);
+        _version.Say(version.Length > 0 ? $"Beebium {version}" : "");
+        _build.Say(build.Length > 0 ? $"Build {build}" : "");
+        _otherVersion.Say(_session.VersionNotice);
     }
 
     public bool IsShown { set => _speed.IsShown = value; }

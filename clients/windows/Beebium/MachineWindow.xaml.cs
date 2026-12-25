@@ -449,6 +449,8 @@ public sealed partial class MachineWindow : Window
             : _recovery.Verdict != ConnectionVerdict.Live ? overlay!.Title
             : Session.IsConnected ? "Connected" : "Connecting";
         ToolTipService.SetToolTip(ConnectionText, Session.Endpoint?.ToString());
+        VersionText.Say(Session.VersionNotice);
+        ToolTipService.SetToolTip(VersionText, Session.VersionNotice);
         var isAvailable = Session.IsConnected && _failure is null && _recovery.Verdict == ConnectionVerdict.Live;
         SidebarBanner.Text = $"Not available: {ConnectionText.Text}";
         SidebarBanner.ShowIf(!isAvailable);

@@ -282,7 +282,7 @@ internal sealed partial class RunningMachinesPage : Grid
     /// <summary>A machine as a list has it: its name over what more there is to say, and whether it has a window.</summary>
     internal static Grid RowFor(DiscoveredMachine machine, params string[] details)
     {
-        var row = Controls.Columns(8, (new StackPanel { Children = { Controls.Heading(machine.Name), Controls.Caption(string.Join(", ", details.Where(d => d.Length > 0))) } }, true),
+        var row = Controls.Columns(8, (new StackPanel { Children = { Controls.Heading(machine.Name), Controls.Caption(string.Join(", ", details.Where(d => d.Length > 0))), Controls.Caution(machine.VersionNotice) } }, true),
             (Controls.Caption(App.Current.WindowFor(machine) is { IsEnded: false } ? "Connected" : ""), false));
         (row.Tag, row.Padding) = (machine, new Thickness(0, 8, 0, 8));
         ToolTipService.SetToolTip(row, machine.Endpoint.ToString());

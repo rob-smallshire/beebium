@@ -24,12 +24,11 @@ namespace Beebium;
 internal sealed partial class SettingsPage : UserControl
 {
     private readonly TextBlock _servers = Controls.Note("-");
-    private readonly TextBlock _otherVersion = Controls.Note();
+    private readonly TextBlock _otherVersion = Controls.Caution();
     private readonly UiButton _useDefault = new() { Content = "Use the Default" };
 
     public SettingsPage()
     {
-        _otherVersion.Foreground = Controls.ThemeBrush("SystemFillColorCautionBrush");
         var browse = new UiButton { Content = "Browse..." };
         browse.Click += (_, _) => _ = ChooseServers();
         ToolTipService.SetToolTip(_useDefault, "Use the Beebium server installed with this application, or else the one on the path");

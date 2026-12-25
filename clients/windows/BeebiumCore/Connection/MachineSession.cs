@@ -11,7 +11,9 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using System.Diagnostics;
+using Beebium.Client.Application;
 using Beebium.Client.Keyboard;
+using Beebium.Client.Servers;
 using Grpc.Core;
 using Grpc.Net.Client;
 
@@ -63,6 +65,8 @@ public sealed class MachineSession(string hostFingerprint, string protocolFinger
     public Liveness Liveness => _liveness.State;
     /// <summary>What the server said of itself on connecting.</summary>
     public SystemInfo Info { get; private set; } = new();
+    /// <summary>What to say of the server's version (client specification 4.2a), while connected to one of another than this app's.</summary>
+    public string VersionNotice => IsConnected ? ServerVersion.Notice(Info.ServerVersion, AppVersion.Number) : "";
     public MachineIdentity Identity { get; private set; } = new();
     public BbcKeyTable KeyTable { get; private set; } = BbcKeyTable.Empty;
 
