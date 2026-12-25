@@ -24,6 +24,13 @@ $ErrorActionPreference = "Stop"
 Remove-Item -Recurse -Force $StageDir -ErrorAction SilentlyContinue
 cmake --install $BuildDir --config Release --prefix $StageDir
 
+# The Visual C++ runtime, which the libraries are not linked with, goes beside
+# the server, so that nothing has to be installed first. The developer shell
+# says where Visual Studio keeps the copies that may be given away.
+$runtime = Get-ChildItem (Join-Path $env:VCToolsRedistDir "$Arch\Microsoft.VC*.CRT") -Directory | Select-Object -First 1
+if (-not $runtime) { throw "no $Arch Visual C++ runtime under '$env:VCToolsRedistDir': run this from a developer shell" }
+Copy-Item (Join-Path $runtime.FullName "*.dll") (Join-Path $StageDir "bin")
+
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $zip = Join-Path $OutDir "beebium-server-$Version-windows-$Arch.zip"
 Remove-Item -Force $zip -ErrorAction SilentlyContinue

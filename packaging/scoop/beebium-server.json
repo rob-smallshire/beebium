@@ -7,6 +7,10 @@
     "64bit": {
       "url": "https://github.com/rob-smallshire/beebium/releases/download/v0.1.0/beebium-server-0.1.0-windows-x64.zip",
       "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "arm64": {
+      "url": "https://github.com/rob-smallshire/beebium/releases/download/v0.1.0/beebium-server-0.1.0-windows-arm64.zip",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   },
   "bin": [
@@ -25,6 +29,9 @@
     "architecture": {
       "64bit": {
         "url": "https://github.com/rob-smallshire/beebium/releases/download/v$version/beebium-server-$version-windows-x64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/rob-smallshire/beebium/releases/download/v$version/beebium-server-$version-windows-arm64.zip"
       }
     }
   }

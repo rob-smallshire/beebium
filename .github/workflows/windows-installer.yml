@@ -1,0 +1,86 @@
+# Make the Windows installers, one per architecture
+# (Beebium-<version>-windows-<arch>-setup.exe), each the client with the server
+# it runs machines in, and install, run and uninstall each on a clean runner of
+# its architecture.
+#
+# They are made from the ZIPs of windows-client-package.yml and
+# windows-package.yml, which the calling run has built already: release.yml, or
+# windows-packages.yml by hand.
+#
+# The installers are NOT signed: see docs/packaging.md, "Code signing".
+
+name: Windows installer
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: make installer (${{ matrix.arch }})
+    # An x64 host, which has Inno Setup, makes both architectures'.
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: packaging/windows
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-client-${{ matrix.arch }}
+          path: dl
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: bundle-windows-${{ matrix.arch }}
+          path: dl
+
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          $client = (Get-ChildItem dl\Beebium-*.zip)[0].FullName
+          $server = (Get-ChildItem dl\beebium-server-*.zip)[0].FullName
+          pwsh -File packaging/windows/make-installer.ps1 -ClientZip $client -ServerZip $server -OutDir _artifacts
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer-${{ matrix.arch }}
+          path: _artifacts/*-setup.exe
+          if-no-files-found: error
+
+  smoke:
+    name: smoke installer (${{ matrix.arch }})
+    needs: installer
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: packaging/windows
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer-${{ matrix.arch }}
+          path: dl
+
+      - name: Install it, run a machine and uninstall it
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dl\*-setup.exe)[0].FullName
+          pwsh -File packaging/windows/smoke-installer.ps1 -Setup $setup
+          if ($LASTEXITCODE -ne 0) { exit 1 }

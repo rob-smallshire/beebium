@@ -117,6 +117,9 @@ beebium/
 │   ├── windows/make-zip.ps1       # assemble the Windows .zip from the install tree
 │   ├── windows/make-client-zip.ps1   # publish and zip the Windows app
 │   ├── windows/smoke-client-zip.ps1  # open the Windows app from its .zip and check it
+│   ├── windows/beebium.iss           # the installer, for Inno Setup
+│   ├── windows/make-installer.ps1    # make it from the app's and the server's .zips
+│   ├── windows/smoke-installer.ps1   # install, run, replace and uninstall it
 │   ├── scoop/
 │   │   ├── beebium-server.json    # CANONICAL Scoop manifest (synced into the bucket)
 │   │   ├── beebium-gui.json       # CANONICAL Scoop manifest of the Windows app
@@ -461,8 +464,9 @@ The Windows server is shipped as a **self-contained `x64-windows-static-md`
 ZIP**, built, smoke-tested and attached to the release **in CI**
 (`windows-package.yml`), and installed via a **Scoop bucket**. The approach
 mirrors the Linux/macOS strategy — a self-contained artifact plus a
-package-manager front end. What remains is the external Scoop bucket (and WinGet,
-signing); the `.zip` itself is done end-to-end.
+package-manager front end. For people who just want the app there is an
+**installer**, `Beebium-<version>-windows-<arch>-setup.exe`, with the app and the
+server in it. What remains is WinGet and signing.
 
 Note the two distinct Windows builds: the **normal CI** (`ci.yml`) still links
 the vcpkg `x64-windows` libraries *dynamically* (copying the gRPC/protobuf/abseil
@@ -479,8 +483,8 @@ Self-containment uses a **static vcpkg triplet**, just like Linux/macOS, instead
 of shipping a pile of DLLs:
 
 - `x64-windows-static-md` — folds gRPC/protobuf/abseil into the executables and
-  plugin DLLs but keeps the **dynamic CRT** (users need the near-universal Visual
-  C++ Redistributable). The usual sweet spot.
+  plugin DLLs but keeps the **dynamic CRT**, whose DLLs `make-zip.ps1` puts
+  beside the server, so nothing has to be installed first.
 - `x64-windows-static` — folds the CRT in as well: zero external dependency,
   larger binaries.
 
@@ -507,15 +511,19 @@ linux/osx triplets.
 Unlike Linux, unsigned Windows executables trip SmartScreen/Defender on download —
 the counterpart to macOS notarization. Since OV certificates without hardware
 tokens were withdrawn in 2023, the current route is **Azure Trusted Signing**
-(Microsoft's managed service, GA 2024): inexpensive, no hardware token,
-SmartScreen-reputable, with a GitHub Actions integration. Eligibility currently
-requires either a verified organisation or roughly three years of individual
-identity history. Signing matters more for the GUI (end users download it) than
+(Microsoft's managed service, now called Azure Artifact Signing): about $10 a
+month, no hardware token, with a GitHub Actions integration. It is open to
+verified organisations in the UK, the EU, the US, Canada and some other
+countries, and to individuals in the US and Canada only (December 2026). A
+signature does not silence SmartScreen at once: the publisher earns a reputation
+with downloads. Signing matters more for the GUI (end users download it) than
 the server (devs/CI tolerate a warning), but is worth doing for both.
 
-Neither is signed yet: the certificate is a decision to be made. For the app the
+Nothing is signed yet: the certificate is a decision to be made. For the app the
 step belongs in `make-client-zip.ps1`, between the publish and the zip, on
-`Beebium.exe` and the project's own DLLs.
+`Beebium.exe` and the project's own DLLs; for the server in `make-zip.ps1`; for
+the installer in `make-installer.ps1`, on the installer and, through Inno Setup's
+`SignTool`, its uninstaller.
 
 ### The Windows desktop client (`beebium-gui`)
 
@@ -524,7 +532,8 @@ The Windows app (`clients/windows`, WinUI 3) ships as
 
 - **Self-contained and unpackaged:** the .NET and Windows App runtimes are in the
   `.zip`, with the app at its root. It needs no redistributable. The servers are
-  not in it: the app runs those on the `PATH`, or in a folder chosen in the app.
+  not in it: the app runs those in a folder chosen in the app, else in a folder
+  `server` beside it (the installer's), else on the `PATH`.
   The two runtimes are Microsoft's, under their own licences (.NET MIT, the
   Windows App SDK runtime under Microsoft's terms); Beebium's GPL covers
   Beebium alone and claims nothing over them. The `.zip` carries their
@@ -550,6 +559,33 @@ The Windows app (`clients/windows`, WinUI 3) ships as
   `sync-gui-bucket.sh` pins it to a published release, and does nothing for a
   release without the app.
 
+### The Windows installer
+
+`Beebium-<version>-windows-<arch>-setup.exe`, for x64 and ARM64, is made with
+[Inno Setup](https://jrsoftware.org/isinfo.php) 6 (6.6 or later) from the client
+and server `.zip` files, so it holds exactly what they do: the app in
+`%LOCALAPPDATA%\Programs\Beebium` and the server in `server\` there.
+
+- **For the current user only**, so it asks for no administrator. It makes the
+  Start menu shortcut and, if asked, a desktop one, registers the app for
+  `beebium://` links and saved machines, and Windows lists it under Installed
+  apps. Uninstalling undoes all that and leaves the user's own files, in the
+  per-user folder, alone.
+- **A newer version replaces an older one in place**, found by the `AppId` in
+  `packaging/windows/beebium.iss`, which must never change. The old `server\` is
+  removed first, as a plugin or ROM left over would be found among the new ones.
+- **A copy in use is never touched.** While the app or a server from it runs,
+  setup and the uninstaller ask the user to close it, and a silent one fails.
+- **`packaging/windows/make-installer.ps1`** makes one from its two `.zip` files,
+  on a host of either architecture; **`packaging/windows/smoke-installer.ps1`**
+  installs one, runs a machine with no other server or runtime on the `PATH`,
+  and checks all of the above.
+- **`.github/workflows/windows-installer.yml`** does both, on the `windows-2022`
+  image, which has Inno Setup, and on a clean runner of each architecture.
+  `release.yml` calls it, and `windows-packages.yml` makes everything for Windows
+  by hand.
+- Inno Setup is free to use; its authors ask commercial users to buy a licence.
+
 An **MSIX** package, the modern Windows app
 format, with clean install/uninstall, sandboxing and auto-update, may follow,
 distributed through the **Microsoft Store** (which handles signing, trust and
@@ -560,7 +596,7 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
 
 - `triplets/{x64,arm64}-windows-static-md.cmake` — static gRPC/protobuf/abseil, dynamic
   CRT. `dumpbin /dependents` (asserted in CI) confirms only system DLLs + the
-  VC++ runtime + our own ABI DLLs, no gRPC/protobuf/abseil DLLs.
+  VC++ runtime (shipped in `bin/`) + our own ABI DLLs, no gRPC/protobuf/abseil DLLs.
 - `cmake --install` produces the right tree on Windows with no fixups: `bin/`
   (exes + ABI DLLs + `extensions/<name>/`), `share/beebium/{roms,presets}`.
 - `packaging/windows/make-zip.ps1` installs to a staging prefix and zips `bin/` +
@@ -576,9 +612,9 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
 - **ARM64** is built natively on `windows-11-arm`, never cross-compiled, so the
   tests and the smoke run what was built. `ci.yml` builds and tests it on every
   push, and a failure fails the run as on x64. `windows-package.yml` makes its
-  ZIP when dispatched, but `release.yml` does not ask for it yet. To put it in a release: pass `arm64: true` there, add
-  the ZIP to the list of expected assets, and add an `arm64` entry to the Scoop
-  manifest and `sync-bucket.sh`. The x64 jobs
+  ZIP when asked with `arm64: true`, as `release.yml` does. `sync-bucket.sh`
+  leaves `arm64` out of the Scoop manifest for v0.28.1 and earlier, which have
+  no such ZIP. The x64 jobs
   pin `windows-2022` and Visual Studio 2022. GitHub moves `windows-11-arm` from
   one Visual Studio to the next (2026 in December 2026, 2027 to follow), so the
   ARM64 jobs name no generator and CMake takes the newest it knows. A new version
@@ -597,7 +633,7 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
   extracted ZIP. It has `checkver`/`autoupdate`; `url`/`hash` are placeholders
   pinned at release time, like the Homebrew `sha256`.
 - `packaging/scoop/sync-bucket.sh <version> <bucket-checkout>` — downloads the
-  published release `.zip` asset, computes its `sha256`, and writes the pinned
+  published release `.zip` assets, computes their `sha256`s, and writes the pinned
   manifest into the bucket's `bucket/`. Run by `sync-channels.yml` on release
   publish (see [Releasing](#releasing-tag-to-published-channels)); the release
   must be published, not a draft, or the asset URL 404s.
@@ -608,12 +644,12 @@ The `scoop-beebium` bucket (the Scoop analogue of the Homebrew tap) is **live an
 pinned to `v0.1.0`** (`packaging/scoop/sync-bucket.sh`), so `scoop install
 beebium-server` works. What remains:
 
-1. A WinGet manifest.
+1. A WinGet manifest, which can name the installer.
 2. Azure Trusted Signing (decide whether to sign from the next release or later).
-3. The arm64 server in a release (above), and later the GUI MSIX + Store path.
+3. Later, the GUI MSIX + Store path.
 
 The `static-md` vs full `static` decision is settled in favour of `static-md`
-(dynamic CRT, only the VC++ Redistributable needed). The sign-now vs
+(dynamic CRT, its DLLs shipped beside the server). The sign-now vs
 ship-unsigned-first decision is still open.
 
 ## Install layout
@@ -1032,8 +1068,8 @@ tag).
   (needs the vcpkg-static build path).
 
 **Remaining (Windows):**
-- WinGet manifest; Authenticode signing (Azure Trusted Signing); later arm64
-  Windows and the GUI MSIX + Store path.
+- WinGet manifest; Authenticode signing (Azure Trusted Signing); later the GUI
+  MSIX + Store path.
 
 **Remaining (other):**
 - Cut the next tagged release so the Linux `.rpm`s attach to a published Release,

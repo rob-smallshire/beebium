@@ -26,6 +26,11 @@ the Beebium server, which runs its machines. It carries the .NET and Windows App
 runtimes, so neither has to be installed. Their licences, and those of the other
 libraries it uses, are in `THIRD-PARTY-NOTICES.txt` beside `Beebium.exe`.
 
+The simplest is the release's installer, `Beebium-<version>-windows-x64-setup.exe`,
+or `-arm64-setup.exe`. It holds the client and the server, installs them for your
+account only, and needs no administrator. To remove them, use Installed apps in
+Windows' Settings; your machines and settings stay.
+
 With [Scoop](https://scoop.sh), which installs the server too:
 
 ```powershell
@@ -37,14 +42,12 @@ From the release's `.zip` files:
 
 1. Extract `Beebium-<version>-windows-x64.zip`, or `-arm64.zip`, to a folder of
    its own, and run `Beebium.exe` there.
-2. Extract `beebium-server-<version>-windows-x64.zip` to another folder. It is
-   for x64 only, and runs on Arm64 under Windows 11's emulation. It needs the
-   Microsoft Visual C++ Redistributable.
-3. In the client choose that folder with File, Settings..., unless its `bin` is
-   on the `PATH`.
+2. Extract `beebium-server-<version>-windows-x64.zip`, or `-arm64.zip`, to a
+   folder named `server` in that one. Or put it elsewhere, and choose that folder
+   in the client with File, Settings..., or have its `bin` on the `PATH`.
 
-The client is not signed, so Windows may warn before it first runs a downloaded
-copy: choose More info, then Run anyway. Scoop's copies give no warning.
+Neither the client nor the installer is signed, so Windows may warn before it
+first runs a downloaded copy: choose More info, then Run anyway. Scoop's copies give no warning.
 
 A machine is listed on the network, by this client and others, only if its server
 can advertise it. On a Windows computer without Apple's Bonjour that needs the
@@ -108,6 +111,7 @@ on each, which opens the client's window for a few seconds:
 ```powershell
 .\packaging\windows\make-client-zip.ps1 -Arch x64 -OutDir _artifacts
 .\packaging\windows\smoke-client-zip.ps1 -Zip _artifacts\Beebium-<version>-windows-x64.zip
+.\packaging\windows\make-installer.ps1 -ClientZip _artifacts\Beebium-<version>-windows-x64.zip -ServerZip _artifacts\beebium-server-<version>-windows-x64.zip -OutDir _artifacts
 ```
 
 ## Running

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Mirror the canonical beebium-server Scoop manifest into the bucket, pinning it
-# to a published release's Windows .zip asset.
+# to a published release's Windows .zip assets.
 #
 # Usage:
 #   packaging/scoop/sync-bucket.sh <version> [bucket-checkout-dirpath]
@@ -9,7 +9,7 @@
 # Example:
 #   packaging/scoop/sync-bucket.sh 0.1.0 ~/Code/scoop-beebium
 #
-# It downloads the released .zip for v<version>, computes its sha256, writes the
+# It downloads the released .zips for v<version>, computes their sha256s, writes the
 # manifest with the real url + hash into the bucket's bucket/ directory, and
 # leaves it staged for the maintainer to commit and push.
 #
@@ -29,22 +29,42 @@ if [[ -z "${version}" ]]; then
   exit 2
 fi
 
-url="https://github.com/rob-smallshire/beebium/releases/download/v${version}/beebium-server-${version}-windows-x64.zip"
+base_url="https://github.com/rob-smallshire/beebium/releases/download/v${version}"
+tmp_dirpath="$(mktemp -d -t beebium-server.XXXXXX)"
+trap 'rm -rf "${tmp_dirpath}"' EXIT
 
-echo "Fetching ${url} to compute sha256..."
-tmp_zip_filepath="$(mktemp -t beebium-${version}.XXXXXX.zip)"
-trap 'rm -f "${tmp_zip_filepath}"' EXIT
-curl -fsSL "${url}" -o "${tmp_zip_filepath}"
-sha256="$(shasum -a 256 "${tmp_zip_filepath}" | awk '{print $1}')"
-echo "sha256 = ${sha256}"
+# Only a 404 is an absent asset; any other failure fails the sync.
+fetch_sha256() {
+  local url="$1" zip_filepath="${tmp_dirpath}/server.zip" status
+  status="$(curl -sSL --retry 3 -o "${zip_filepath}" -w '%{http_code}' "${url}")"
+  case "${status}" in
+    200) shasum -a 256 "${zip_filepath}" | awk '{print $1}' ;;
+    404) echo "" ;;
+    *) echo "fetching ${url} gave HTTP ${status}" >&2; return 1 ;;
+  esac
+}
 
-# Pin version + the concrete 64bit url/hash. The autoupdate block keeps its
-# literal $version template (Scoop expands it on future releases), so leave it.
+x64_url="${base_url}/beebium-server-${version}-windows-x64.zip"
+arm64_url="${base_url}/beebium-server-${version}-windows-arm64.zip"
+x64_sha256="$(fetch_sha256 "${x64_url}")"
+arm64_sha256="$(fetch_sha256 "${arm64_url}")"
+if [[ -z "${x64_sha256}" ]]; then
+  echo "v${version} has no Windows x64 server .zip" >&2
+  exit 1
+fi
+echo "x64 sha256 = ${x64_sha256}, arm64 sha256 = ${arm64_sha256:-none}" >&2
+
+# Releases up to v0.28.1 have no arm64 .zip: Scoop then installs the x64 one on
+# Arm64, provided the manifest does not name the other. The autoupdate block
+# keeps its literal $version template, as Scoop expands it.
 pinned="$(
-  jq --arg v "${version}" --arg url "${url}" --arg hash "${sha256}" '
+  jq --arg v "${version}" \
+     --arg x64_url "${x64_url}" --arg x64_hash "${x64_sha256}" \
+     --arg arm64_url "${arm64_url}" --arg arm64_hash "${arm64_sha256}" '
     .version = $v
-    | .architecture["64bit"].url = $url
-    | .architecture["64bit"].hash = $hash
+    | .architecture["64bit"] = {url: $x64_url, hash: $x64_hash}
+    | if $arm64_hash == "" then del(.architecture.arm64, .autoupdate.architecture.arm64)
+      else .architecture.arm64 = {url: $arm64_url, hash: $arm64_hash} end
   ' "${manifest_filepath}"
 )"
 

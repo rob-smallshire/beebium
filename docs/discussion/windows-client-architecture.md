@@ -307,6 +307,10 @@ Decided in milestone 4, and never a build-time dependency:
   The whole SDK brings its AI libraries, 45 MB of them, into the output.
 - **`EnableMsixTooling` is on although there is no MSIX**: without it a publish
   leaves out `Beebium.pri`, which holds the compiled XAML.
+- **An installer per architecture**, made with Inno Setup from the client's and
+  the server's `.zip`, for the current user only (`docs/packaging.md`, "The
+  Windows installer"). The client finds the server in the folder `server` beside
+  it, after one chosen in the settings and before the `PATH`.
 - **Scoop**: `beebium-gui`, named as the Homebrew cask is, in the server's
   bucket. It depends on `beebium-server`, makes a Start menu shortcut, and runs
   the client with `--register` after installing and `--unregister` before

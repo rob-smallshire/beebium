@@ -6,13 +6,12 @@
 # push. The vcpkg NuGet binary cache makes reruns cheap after the first build.
 #
 # The result is beebium-server-<version>-windows-<arch>.zip: bin/ (every server
-# + ABI DLLs + extensions) and share/beebium (ROMs/presets), self-contained
-# except for the Visual C++ Redistributable.
+# + ABI DLLs + extensions + the Visual C++ runtime) and share/beebium
+# (ROMs/presets), self-contained.
 
 name: Windows package
 
-# ARM64 is built natively, on GitHub's ARM64 runner. It is not in a release yet:
-# release.yml calls this without it, and has the list of what a release holds.
+# ARM64 is built natively, on GitHub's ARM64 runner.
 
 on:
   workflow_dispatch:

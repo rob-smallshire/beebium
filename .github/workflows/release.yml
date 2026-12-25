@@ -6,8 +6,8 @@
 #
 #   1. builds the self-contained Linux .deb + .tar.gz (both arches),
 #   2. builds, tests and audits the macOS Homebrew formula (both arches),
-#   3. builds the self-contained Windows server .zip (x64) and the Windows
-#      client .zips (x64, arm64),
+#   3. builds the self-contained Windows server and client .zips and, from
+#      those, the installers (all x64 and arm64),
 #   4. assembles a DRAFT GitHub Release with the Linux and Windows artifacts,
 #   5. publishes the Python client to PyPI (publish-python.yml) as soon as its
 #      own gates pass, in parallel with the server builds -- it needs nothing
@@ -136,11 +136,18 @@ jobs:
 
   windows:
     uses: ./.github/workflows/windows-package.yml
+    with:
+      arm64: true
 
   # The Windows client's self-contained .zips (x64 and arm64), each opened from
   # its ZIP on a clean runner. Unsigned (docs/packaging.md, "Code signing").
   windows-client:
     uses: ./.github/workflows/windows-client-package.yml
+
+  # Made from the .zips of the two above.
+  windows-installer:
+    needs: [windows, windows-client]
+    uses: ./.github/workflows/windows-installer.yml
 
   # Repackage the Linux release bundles into beebium-server platform wheels (no
   # compile: the server bytes are the tarball's). This is the one Python job that
@@ -432,7 +439,7 @@ jobs:
 
   release:
     name: draft GitHub Release
-    needs: [linux, linux-client, macos-formula, macos-bundle, macos-app, verify-dmgs, windows, windows-client]
+    needs: [linux, linux-client, macos-formula, macos-bundle, macos-app, verify-dmgs, windows, windows-client, windows-installer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -465,6 +472,12 @@ jobs:
           path: _artifacts
           merge-multiple: true
 
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: windows-installer-*
+          path: _artifacts
+          merge-multiple: true
+
       - name: List collected artifacts
         run: ls -l _artifacts
 
@@ -488,6 +501,7 @@ jobs:
             "beebium-server-${V}-macos-arm64.tar.gz" \
             "beebium-server-${V}-macos-x86_64.tar.gz" \
             "beebium-server-${V}-windows-x64.zip" \
+            "beebium-server-${V}-windows-arm64.zip" \
             "beebium-server_${V}_amd64.deb" \
             "beebium-server_${V}_arm64.deb" \
             "beebium-server-${V}-1.x86_64.rpm" \
@@ -499,7 +513,9 @@ jobs:
             "Beebium-${V}-macos-arm64.dmg" \
             "Beebium-${V}-macos-x86_64.dmg" \
             "Beebium-${V}-windows-x64.zip" \
-            "Beebium-${V}-windows-arm64.zip" | sort)"
+            "Beebium-${V}-windows-arm64.zip" \
+            "Beebium-${V}-windows-x64-setup.exe" \
+            "Beebium-${V}-windows-arm64-setup.exe" | sort)"
           actual="$(ls -1 | sort)"
           if [ "${expected}" != "${actual}" ]; then
             echo "::error::published asset set mismatch"

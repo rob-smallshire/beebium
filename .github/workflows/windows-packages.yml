@@ -1,0 +1,24 @@
+# Everything a release holds for Windows, by hand: the server and client ZIPs and
+# the installers made from them, for x64 and ARM64, each tried on a clean runner.
+
+name: Windows packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  server:
+    uses: ./.github/workflows/windows-package.yml
+    with:
+      arm64: true
+
+  client:
+    uses: ./.github/workflows/windows-client-package.yml
+
+  installer:
+    needs: [server, client]
+    uses: ./.github/workflows/windows-installer.yml
