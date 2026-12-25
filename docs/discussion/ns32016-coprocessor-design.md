@@ -15,9 +15,11 @@ The Acorn 32016 Second Processor, also sold as the Acorn Cambridge
 Co-Processor and announced as the 16032 Second Processor: a National
 Semiconductor NS32016 at 6 MHz with an NS32081 floating-point unit, up to
 1 MB of dynamic RAM, the 4 KB Pandora ROM, and the Tube as its only
-peripheral and only source of interrupts. Later, as a preset over the same
-plugin, the Acorn Cambridge Workstation: a Model B+ host with an 8 MHz
-NS32016 and 4 MB in one case.
+peripheral and only source of interrupts. The Acorn Cambridge Workstation's
+32016 board, once thought the same board with more memory, turned out a
+different one when its service manual was read: 10 MHz with a wait state,
+4 MB in eight banks, its own decoding. It is a second plugin over this one's
+shared code (section 4.8).
 
 Out of scope, by decision: the NS32082 MMU (its socket was empty on every
 board Acorn sold; the memory-management instructions trap as undefined
@@ -205,8 +207,9 @@ TUBE   = A23 and A19 and A18 and ST3
   decodes A1 to A3 only, so its 16 bytes repeat through 256 KB.
 - RAM sizes: 128 KB, 256 KB, 512 KB, 1 MB (LK1 and bank count); Pandora's
   size probe (writes patterns in 128 KB steps from 20000) must find the
-  right answer for each. The Workstation's 4 MB must decode A20 and A21,
-  so its decoding is not this board's (section 4.8).
+  right answer for each. The Workstation's 4 MB is chosen by A19 to A21
+  and decoded with nothing above it, so its decoding is not this board's
+  (section 4.8).
 - The ROM sockets are 32 KB. Pandora V2.00's 32 KB image has our 4 KB in
   its first 4 KB and zeros above [R]; whether the real chips held zeros is
   unknown. The ROM is the 32 KB image, repeated through the ROM area; the
@@ -354,8 +357,9 @@ and V2.00 (81460fc6...). V2.00's first 4 KB are byte-identical to the 4 KB
 image the ROM analysis was made from, and the other 28 KB are zeros. V0.61
 is nearly full and holds Panos-like procedure names; V1.00 holds two copies
 of similar code 16 KB apart; both start with a `JUMP` rather than
-`SETCFG [F]`, and neither has been analysed. The Workstation's version is
-unknown. All are Acorn copyright. **Rob decided on 18 December 2026 that
+`SETCFG [F]`, and neither has been analysed. The Workstation's board takes
+V2.00 too: its bill of materials lists the same part numbers. All are Acorn
+copyright. **Rob decided on 18 December 2026 that
 all three ship** as the plugin's declared ROMs, V2.00 (the measured
 machine's) the default of the `rom` parameter, V0.61 and V1.00 selectable
 by name.
@@ -483,11 +487,19 @@ Pass criteria:
 
 ### 4.8 The Cambridge Workstation
 
-Known: 8 MHz (Martin 1987) and up to 4 MB (New Advanced User Guide). No
-circuit diagram, no measurements, so RAM decoding (which must take A20 and
-A21), LK7's position, the ROM version and wait states are unknown; a hint
-only, LK7 at A gives a 17 us refresh at 8 MHz, near the manual's "16 us"
-[I]. The preset waits for a service manual; Rob is asked for one.
+The ACW 443 service manual and its circuit diagram were read in December
+2026; `acw-32016-board.md` is the analysis, with evidence and confidence for
+each statement. The board is a different one: 10 MHz from a 20 MHz crystal
+(the 8 MHz of Martin 1987 is a build the manual's link notes also mention),
+one wait state on every bus cycle, eight 512 KB banks by A19 to A21 with
+nothing above 4 MB, devices in the top megabyte only with A19 undecoded, the
+ROM at every address while booting, eight configuration bits, the refresh
+interval on link S12 (most likely 64 clocks), and the Tube decoded without
+ST3, so the acknowledge cycles read its register 1. It is the plugin
+`acorn-acw-32016-coprocessor`, sharing this one's core, Tube side, debugger
+and extension through `Ns32016Board`; only its board, options and extension
+are its own. Its preset, with the Workstation's 20 MB disc and 80-track
+floppy, is a separate step. Nothing on it has been measured.
 
 ### 4.9 Licences and credits
 
@@ -683,8 +695,8 @@ differences from the real board's RESULTS.
 `Debug32016` with the descriptor; Python debugger tests through
 `connect_coprocessor()`; the shipped preset, by Rob's decision of 18 December
 2026: a Model B+ 64K host with the 32016 Co-Processor, 1 MB and Pandora
-V2.00; the Cambridge Workstation preset waits for its service manual
-(4.8); `docs/`
+V2.00; the Cambridge Workstation became a plugin of its own once its
+service manual was read (4.8); `docs/`
 pages: a `32016-coprocessor.md` as built, an entry in
 `coprocessors-getting-started.md`, and this document's open points closed.
 
