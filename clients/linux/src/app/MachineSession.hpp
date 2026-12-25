@@ -23,6 +23,7 @@
 #include "app/SessionPeripherals.hpp"
 #include "app/SessionPointers.hpp"
 #include "app/SessionScreenText.hpp"
+#include "servers/ServerVersion.hpp"
 #include "app/SessionSideways.hpp"
 #include "app/SessionSpeed.hpp"
 #include "app/SessionTyping.hpp"
@@ -102,6 +103,8 @@ public:
     QString machine_description() const { return machine_description_; }
     // The machine's model as the server names it, such as "BBC Model B".
     QString model_name() const { return model_name_; }
+    // Which server this is, as SystemInfo said on connecting (4.2a).
+    const ServerBuild& server_build() const { return server_build_; }
 
     // Whether the server can open paths this client exchanges with it (3.2):
     // the fingerprints matched for this connection; false when disconnected.
@@ -252,6 +255,7 @@ private:
     QString machine_name_;
     QString machine_description_;
     QString model_name_;
+    ServerBuild server_build_;
     QString machine_uuid_;
     bool server_shares_filesystem_ = false;
     bool template_media_written_ = false;

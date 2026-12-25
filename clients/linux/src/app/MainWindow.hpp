@@ -209,6 +209,7 @@ private:
     QLabel* mapping_label_ = nullptr;
     QLabel* selecting_text_label_ = nullptr;
     QLabel* model_label_ = nullptr;
+    QLabel* server_version_label_ = nullptr;
     ClientSettings* settings_ = nullptr;
     DisplayFrame* frame_ = nullptr;
     ImmersiveExit* immersive_exit_ = nullptr;

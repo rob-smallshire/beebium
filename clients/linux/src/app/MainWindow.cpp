@@ -12,6 +12,7 @@
 
 #include "app/MainWindow.hpp"
 
+#include "app/ApplicationInfo.hpp"
 #include "app/ClientSettings.hpp"
 #include "app/DialogLocations.hpp"
 #include "app/CloseDecision.hpp"
@@ -199,8 +200,10 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
                 }
             });
     sidebar_->add_mode(SidebarMode::keyboard, keyboard_mode);
-    sidebar_->add_mode(SidebarMode::processor,
-                       new ProcessorSidebar(session_->speed(), sidebar_));
+    auto* processor_mode = new ProcessorSidebar(session_->speed(), sidebar_);
+    connect(session_, &MachineSession::connected_to_server, processor_mode,
+            [this, processor_mode] { processor_mode->set_server(session_->server_build()); });
+    sidebar_->add_mode(SidebarMode::processor, processor_mode);
     // Break pressed as the LEDs press their keys; its host key is the
     // active mapping's, where the mapping labels it.
     sidebar_->add_mode(
@@ -453,9 +456,23 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
     mapping_group->addWidget(mapping_label_);
     strip_layout->addLayout(mapping_group);
     strip_layout->addWidget(model_label_);
+    // A server of another version than this app, named in a sentence; a
+    // notice only, the machine runs (4.2a).
+    server_version_label_ = new QLabel(status_strip_);
+    server_version_label_->setObjectName(QStringLiteral("serverVersionNotice"));
+    server_version_label_->hide();
+    strip_layout->addWidget(server_version_label_);
     mapping_label_->setText(QString::fromStdString(display_->keyboard().mapping().name));
     connect(session_, &MachineSession::connected_to_server, this,
-            [this] { model_label_->setText(session_->model_name()); });
+            [this] {
+                model_label_->setText(session_->model_name());
+                const QString notice = server_version_notice(
+                    session_->server_build().version,
+                    QString::fromLatin1(client_version().data(),
+                                        static_cast<qsizetype>(client_version().size())));
+                server_version_label_->setText(notice);
+                server_version_label_->setVisible(!notice.isEmpty());
+            });
     // The title is the machine's name, exactly (5.7).
     // The description is the sidebar's subtitle, not the title's (5.7).
     connect(session_, &MachineSession::identity_changed, this,

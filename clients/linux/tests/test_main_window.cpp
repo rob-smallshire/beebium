@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+#include "app/ApplicationInfo.hpp"
 #include "app/DisplayWidget.hpp"
 #include "app/ErrorPresentation.hpp"
 #include "app/KeyboardInput.hpp"
@@ -75,6 +76,10 @@ TEST_CASE("The status bar holds the LEDs, then the keyboard mapping and the mach
     REQUIRE(leds);
     CHECK(leds->x() < mapping->x());
     CHECK(mapping->x() < model->x());
+    // The server is the app's own version: nothing said of it.
+    auto* notice = window.findChild<QLabel*>(QStringLiteral("serverVersionNotice"));
+    REQUIRE(notice);
+    CHECK(notice->isHidden());
     // Nothing the macOS bar does not show.
     for (const char* gone : {"breakButton", "keysLabel", "unsavedLabel", "descriptionLabel"}) {
         CHECK(window.findChild<QWidget*>(QString::fromLatin1(gone)) == nullptr);
@@ -287,4 +292,31 @@ TEST_CASE("A machine that could not run says so without holding the event loop",
     CHECK(dialog->isVisible());
     CHECK(dialog->server_message() == QStringLiteral("no ROM in slot 15"));
     CHECK(dialog->testAttribute(Qt::WA_DeleteOnClose));
+}
+
+TEST_CASE("A server of another version is named in the window's status, and the machine runs",
+          "[app][window][status][issue390]") {
+    FakeServer server;
+    server.system.server_version = "0.0.1";
+    MainWindow window(QRhiWidget::Api::OpenGL);
+    window.show();
+    window.connect_to(server.endpoint());
+    REQUIRE(wait_until([&] { return window.session().connected(); }));
+    auto* notice = window.findChild<QLabel*>(QStringLiteral("serverVersionNotice"));
+    REQUIRE(notice);
+    const QString app = QString::fromLatin1(beebium::linux_client::client_version().data(),
+                                            static_cast<qsizetype>(beebium::linux_client::client_version().size()));
+    REQUIRE(wait_until([&] {
+        return notice->text() == QStringLiteral("This server is Beebium 0.0.1; this app is %1.").arg(app);
+    }));
+    CHECK(!notice->isHidden());
+    // The Processor mode names the server and its build.
+    auto* version = window.findChild<QLabel*>(QStringLiteral("serverVersion"));
+    auto* build = window.findChild<QLabel*>(QStringLiteral("serverBuild"));
+    REQUIRE(version);
+    REQUIRE(build);
+    CHECK(version->text() == QStringLiteral("Beebium 0.0.1"));
+    CHECK(build->text() == QStringLiteral("Build d0f1d9bf, 2026-12-05"));
+    window.set_quitting(true);
+    window.close();
 }

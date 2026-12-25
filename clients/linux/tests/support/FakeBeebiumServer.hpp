@@ -68,6 +68,9 @@ class ScriptedSystemService final : public beebium::SystemService::Service {
 public:
     std::string protocol_fingerprint{client_protocol_fingerprint()};
     std::string host_fingerprint = beebium::host_identity::host_fingerprint();
+    // Which server this is (4.2a): the app's own version unless a test says.
+    std::string server_version{client_version()};
+    std::string build_id = "d0f1d9bf, 2026-12-05";
 
     // What the machine-control calls saw, and how they answer.
     std::mutex calls_mutex;
@@ -117,6 +120,8 @@ public:
                                beebium::SystemInfo* info) override {
         info->set_protocol_fingerprint(protocol_fingerprint);
         info->set_host_fingerprint(host_fingerprint);
+        info->set_server_version(server_version);
+        info->set_build_id(build_id);
         info->mutable_identity()->set_name("Model B #1");
         info->mutable_identity()->set_description("Station 1.254");
         info->mutable_identity()->set_model_name("BBC Model B");

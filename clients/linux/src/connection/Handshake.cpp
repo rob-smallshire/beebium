@@ -66,6 +66,8 @@ HandshakeResult perform_handshake(const std::shared_ptr<grpc::Channel>& channel,
     result.machine_name = info.identity().name();
     result.machine_description = info.identity().description();
     result.model_name = info.identity().model_name();
+    result.server_version = info.server_version();
+    result.server_build_id = info.build_id();
     result.client_count = info.connections().client_count();
     result.machine_saved = info.machine_saved();
     result.machine_dirpath = info.machine_dirpath();

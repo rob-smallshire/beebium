@@ -43,6 +43,10 @@ struct HandshakeResult {
     std::string machine_description;
     std::string model_name;
     std::int32_t client_count = 0;
+    // Which server this is (4.2a): its version and build identity, empty
+    // from a server too old to say.
+    std::string server_version;
+    std::string server_build_id;
     // Saved or transient, and where (5.3).
     bool machine_saved = false;
     std::string machine_dirpath;
