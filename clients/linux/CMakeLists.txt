@@ -35,6 +35,7 @@ get_filename_component(BEEBIUM_REPO_DIRPATH "${CMAKE_CURRENT_SOURCE_DIR}/../.." 
 
 # gRPC, Protobuf, OpenSSL and the code generators, found as the servers find them.
 include(${BEEBIUM_REPO_DIRPATH}/cmake/BeebiumGrpc.cmake)
+include(${BEEBIUM_REPO_DIRPATH}/cmake/BeebiumBuildIdentity.cmake)
 
 find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Widgets DBus Network ShaderTools)
 # QRhi's headers come through Qt6::GuiPrivate (see the display library). Qt 6.9
@@ -387,6 +388,16 @@ if(TARGET Qt6::Multimedia)
 else()
     target_compile_definitions(beebium_linux_app PRIVATE BEEBIUM_HAVE_QT_MULTIMEDIA=0)
 endif()
+# Which build this is (#334), asked of git at every build: one small library
+# holds the one file that reads the generated header.
+set(BEEBIUM_LINUX_BUILD_IDENTITY_DIRPATH ${CMAKE_CURRENT_BINARY_DIR}/build-identity)
+add_library(beebium_linux_build_identity STATIC src/app/BuildIdentity.cpp)
+beebium_add_build_identity(beebium_linux_build_identity
+    ${BEEBIUM_LINUX_BUILD_IDENTITY_DIRPATH}/beebium_build_identity.h)
+target_include_directories(beebium_linux_build_identity
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${BEEBIUM_LINUX_BUILD_IDENTITY_DIRPATH})
+target_link_libraries(beebium_linux_build_identity PRIVATE Qt6::Gui)
+
 target_link_libraries(beebium_linux_app
     PUBLIC
         Qt6::Widgets
@@ -396,6 +407,8 @@ target_link_libraries(beebium_linux_app
         beebium_linux_preset
         beebium_linux_servers
         beebium_discovery
+    PRIVATE
+        beebium_linux_build_identity
 )
 
 # Reading the host's Caps Lock (src/app/HostLockState.cpp): xcb on X11,

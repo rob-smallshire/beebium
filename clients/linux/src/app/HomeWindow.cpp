@@ -53,11 +53,14 @@ HomePage initial_home_page(bool has_recent_machines) {
     return has_recent_machines ? HomePage::saved_machines : HomePage::presets;
 }
 
+QString about_beebium_text() {
+    return QObject::tr("<p><b>Beebium</b> %1 (%2)</p><p>A BBC Micro emulator.</p>"
+                       "<p>Protocol %3</p>")
+        .arg(text(client_version()), text(client_build_id()), text(client_protocol_fingerprint()));
+}
+
 void show_about_beebium(QWidget* parent) {
-    QMessageBox::about(parent, QObject::tr("About Beebium"),
-                       QObject::tr("<p><b>Beebium</b> %1</p><p>A BBC Micro emulator.</p>"
-                                   "<p>Protocol %2</p>")
-                           .arg(text(client_version()), text(client_protocol_fingerprint())));
+    QMessageBox::about(parent, QObject::tr("About Beebium"), about_beebium_text());
 }
 
 HomeWindow::HomeWindow(QString thumbnail_cache_dirpath, SavedMachines& saved_machines,

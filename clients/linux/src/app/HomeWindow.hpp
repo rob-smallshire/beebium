@@ -35,6 +35,9 @@ enum class HomePage { presets, saved_machines, running_machines };
 HomePage initial_home_page(bool has_recent_machines);
 
 // The About box, from the home window or a machine window.
+// The About panel's text: the app's version and build identity (4.2a, #334)
+// and its protocol fingerprint.
+QString about_beebium_text();
 void show_about_beebium(QWidget* parent);
 
 // The client's own window, on a platform without an application menu bar

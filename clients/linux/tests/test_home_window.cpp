@@ -15,6 +15,7 @@
 // and the client ends only as 13.4 says.
 
 #include "app/Application.hpp"
+#include "app/ApplicationInfo.hpp"
 #include "app/CardGrid.hpp"
 #include "app/HomeWindow.hpp"
 #include "app/MachineSession.hpp"
@@ -39,6 +40,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSet>
 #include <QTemporaryDir>
 
@@ -813,4 +815,18 @@ TEST_CASE("Opening a preset file launches it as the presets page would", "[home]
     }));
     window->close();
     REQUIRE(wait_until([&] { return client.windows().empty(); }, 15000ms));
+}
+
+TEST_CASE("About names the app's version and which build it is", "[home][about][issue334]") {
+    const QString build = QString::fromLatin1(client_build_id().data(),
+                                              static_cast<qsizetype>(client_build_id().size()));
+    // The commit, or "unknown" outside a checkout, then the build's date.
+    CHECK(QRegularExpression(QStringLiteral(R"(^\S+, \d{4}-\d{2}-\d{2}$)")).match(build).hasMatch());
+    const QString about = about_beebium_text();
+    CHECK(about.contains(QStringLiteral("<b>Beebium</b> %1 (%2)")
+                             .arg(QString::fromLatin1(client_version().data(),
+                                                      static_cast<qsizetype>(client_version().size())),
+                                  build)));
+    CHECK(about.contains(QString::fromLatin1(client_protocol_fingerprint().data(),
+                                             static_cast<qsizetype>(client_protocol_fingerprint().size()))));
 }
