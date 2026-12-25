@@ -24,6 +24,7 @@
 		054AD7E408934C75069853A5 /* ScsiDiscEditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B03CB6D61C32284DED1F50E /* ScsiDiscEditorTests.swift */; };
 		BEEB330000000000000000B4 /* BlankHardDiscTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000B3 /* BlankHardDiscTests.swift */; };
 		BEEB330000000000000000E4 /* KeyboardReferenceTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000E3 /* KeyboardReferenceTapTests.swift */; };
+		BEEB330000000000000000F4 /* DiscWriteFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000F3 /* DiscWriteFailureTests.swift */; };
 		BEEB330000000000000000D4 /* BeebiumUserTreeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000D3 /* BeebiumUserTreeTests.swift */; };
 		BEEB330000000000000000C4 /* FloppyActivityIndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB330000000000000000C3 /* FloppyActivityIndicatorTests.swift */; };
 		05BAF4FD571874D18C6F215D /* MachinePackageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D659BB72716A3C416153CE4 /* MachinePackageTests.swift */; };
@@ -537,6 +538,7 @@
 		7B03CB6D61C32284DED1F50E /* ScsiDiscEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScsiDiscEditorTests.swift; sourceTree = "<group>"; };
 		BEEB330000000000000000B3 /* BlankHardDiscTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlankHardDiscTests.swift; sourceTree = "<group>"; };
 		BEEB330000000000000000E3 /* KeyboardReferenceTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardReferenceTapTests.swift; sourceTree = "<group>"; };
+		BEEB330000000000000000F3 /* DiscWriteFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscWriteFailureTests.swift; sourceTree = "<group>"; };
 		BEEB330000000000000000D3 /* BeebiumUserTreeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeebiumUserTreeTests.swift; sourceTree = "<group>"; };
 		BEEB330000000000000000C3 /* FloppyActivityIndicatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloppyActivityIndicatorTests.swift; sourceTree = "<group>"; };
 		7BB655B9391362AB6D1F5101 /* KeyboardMappingFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMappingFileTests.swift; sourceTree = "<group>"; };
@@ -1232,6 +1234,7 @@
 				58D505651495B05B9E0A01F5 /* ScreenSelectionGeometryTests.swift */,
 				BEEB330000000000000000B3 /* BlankHardDiscTests.swift */,
 				BEEB330000000000000000E3 /* KeyboardReferenceTapTests.swift */,
+				BEEB330000000000000000F3 /* DiscWriteFailureTests.swift */,
 				BEEB330000000000000000D3 /* BeebiumUserTreeTests.swift */,
 				BEEB330000000000000000C3 /* FloppyActivityIndicatorTests.swift */,
 				7B03CB6D61C32284DED1F50E /* ScsiDiscEditorTests.swift */,
@@ -1488,6 +1491,7 @@
 				054AD7E408934C75069853A5 /* ScsiDiscEditorTests.swift in Sources */,
 				BEEB330000000000000000B4 /* BlankHardDiscTests.swift in Sources */,
 				BEEB330000000000000000E4 /* KeyboardReferenceTapTests.swift in Sources */,
+				BEEB330000000000000000F4 /* DiscWriteFailureTests.swift in Sources */,
 				BEEB330000000000000000D4 /* BeebiumUserTreeTests.swift in Sources */,
 				BEEB330000000000000000C4 /* FloppyActivityIndicatorTests.swift in Sources */,
 				54C94C4200C162B935D5C4AB /* SelectionCoordinatorTests.swift in Sources */,

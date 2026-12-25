@@ -121,7 +121,7 @@ enum Beebium_DiscErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   /// The destination ends in another extension than the disc's.
   case wrongExtension // = 15
 
-  /// The copy could not be read or written.
+  /// The copy could not be read or written, or the
   case writeFailed // = 16
   case UNRECOGNIZED(Int)
 
@@ -222,6 +222,9 @@ enum Beebium_DiscEventType: SwiftProtobuf.Enum, Swift.CaseIterable {
 
   /// Motor stopped
   case discEventMotorOff // = 7
+
+  /// write_failure changed: the image file can no longer be
+  case discEventWriteFailureChanged // = 8
   case UNRECOGNIZED(Int)
 
   init() {
@@ -238,6 +241,7 @@ enum Beebium_DiscEventType: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 5: self = .discEventEjectCancelled
     case 6: self = .discEventMotorOn
     case 7: self = .discEventMotorOff
+    case 8: self = .discEventWriteFailureChanged
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -252,6 +256,7 @@ enum Beebium_DiscEventType: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .discEventEjectCancelled: return 5
     case .discEventMotorOn: return 6
     case .discEventMotorOff: return 7
+    case .discEventWriteFailureChanged: return 8
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -266,6 +271,7 @@ enum Beebium_DiscEventType: SwiftProtobuf.Enum, Swift.CaseIterable {
     .discEventEjectCancelled,
     .discEventMotorOn,
     .discEventMotorOff,
+    .discEventWriteFailureChanged,
   ]
 
 }
@@ -410,6 +416,9 @@ struct Beebium_EjectDiscResponse: Sendable {
   /// Failure classification if !accepted
   var kind: Beebium_DiscErrorKind = .unspecified
 
+  /// For an immediate eject, a sentence to show as it is when
+  var writeFailure: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -525,6 +534,9 @@ struct Beebium_DriveStatus: Sendable {
   /// opened from the user's own file
   var libraryTitle: String = String()
 
+  /// otherwise. disc_name carries it too
+  var writeFailure: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -590,6 +602,9 @@ struct Beebium_DiscEvent: Sendable {
 
   /// Source URL of the disc (insert events)
   var discURL: String = String()
+
+  /// DriveStatus.write_failure as it now is
+  var writeFailure: String = String()
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -914,7 +929,7 @@ extension Beebium_DiscErrorKind: SwiftProtobuf._ProtoNameProviding {
 }
 
 extension Beebium_DiscEventType: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISC_EVENT_UNKNOWN\0\u{1}DISC_EVENT_INSERTED\0\u{1}DISC_EVENT_EJECTED\0\u{1}DISC_EVENT_FORCE_EJECTED\0\u{1}DISC_EVENT_EJECT_REQUESTED\0\u{1}DISC_EVENT_EJECT_CANCELLED\0\u{1}DISC_EVENT_MOTOR_ON\0\u{1}DISC_EVENT_MOTOR_OFF\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DISC_EVENT_UNKNOWN\0\u{1}DISC_EVENT_INSERTED\0\u{1}DISC_EVENT_EJECTED\0\u{1}DISC_EVENT_FORCE_EJECTED\0\u{1}DISC_EVENT_EJECT_REQUESTED\0\u{1}DISC_EVENT_EJECT_CANCELLED\0\u{1}DISC_EVENT_MOTOR_ON\0\u{1}DISC_EVENT_MOTOR_OFF\0\u{1}DISC_EVENT_WRITE_FAILURE_CHANGED\0")
 }
 
 extension Beebium_CreateDiscErrorKind: SwiftProtobuf._ProtoNameProviding {
@@ -1052,7 +1067,7 @@ extension Beebium_EjectDiscRequest: SwiftProtobuf.Message, SwiftProtobuf._Messag
 
 extension Beebium_EjectDiscResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".EjectDiscResponse"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}accepted\0\u{1}error\0\u{1}kind\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}accepted\0\u{1}error\0\u{1}kind\0\u{4}\u{2}write_failure\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1063,6 +1078,7 @@ extension Beebium_EjectDiscResponse: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 1: try { try decoder.decodeSingularBoolField(value: &self.accepted) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.writeFailure) }()
       default: break
       }
     }
@@ -1078,6 +1094,9 @@ extension Beebium_EjectDiscResponse: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if self.kind != .unspecified {
       try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 3)
     }
+    if !self.writeFailure.isEmpty {
+      try visitor.visitSingularStringField(value: self.writeFailure, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1085,6 +1104,7 @@ extension Beebium_EjectDiscResponse: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.accepted != rhs.accepted {return false}
     if lhs.error != rhs.error {return false}
     if lhs.kind != rhs.kind {return false}
+    if lhs.writeFailure != rhs.writeFailure {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1231,7 +1251,7 @@ extension Beebium_GetDriveStatusResponse: SwiftProtobuf.Message, SwiftProtobuf._
 
 extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DriveStatus"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}drive\0\u{1}state\0\u{3}disc_name\0\u{3}disc_url\0\u{3}motor_on\0\u{3}current_track\0\u{3}write_protected\0\u{1}disc\0\u{3}library_id\0\u{3}library_title\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}drive\0\u{1}state\0\u{3}disc_name\0\u{3}disc_url\0\u{3}motor_on\0\u{3}current_track\0\u{3}write_protected\0\u{1}disc\0\u{3}library_id\0\u{3}library_title\0\u{3}write_failure\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1249,6 +1269,7 @@ extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       case 8: try { try decoder.decodeSingularMessageField(value: &self._disc) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.libraryID) }()
       case 10: try { try decoder.decodeSingularStringField(value: &self.libraryTitle) }()
+      case 11: try { try decoder.decodeSingularStringField(value: &self.writeFailure) }()
       default: break
       }
     }
@@ -1289,6 +1310,9 @@ extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if !self.libraryTitle.isEmpty {
       try visitor.visitSingularStringField(value: self.libraryTitle, fieldNumber: 10)
     }
+    if !self.writeFailure.isEmpty {
+      try visitor.visitSingularStringField(value: self.writeFailure, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1303,6 +1327,7 @@ extension Beebium_DriveStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if lhs._disc != rhs._disc {return false}
     if lhs.libraryID != rhs.libraryID {return false}
     if lhs.libraryTitle != rhs.libraryTitle {return false}
+    if lhs.writeFailure != rhs.writeFailure {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1374,7 +1399,7 @@ extension Beebium_SubscribeDiscEventsRequest: SwiftProtobuf.Message, SwiftProtob
 
 extension Beebium_DiscEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".DiscEvent"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}type\0\u{1}drive\0\u{3}timestamp_cycles\0\u{1}disc\0\u{3}disc_url\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}type\0\u{1}drive\0\u{3}timestamp_cycles\0\u{1}disc\0\u{3}disc_url\0\u{3}write_failure\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1387,6 +1412,7 @@ extension Beebium_DiscEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
       case 3: try { try decoder.decodeSingularUInt64Field(value: &self.timestampCycles) }()
       case 4: try { try decoder.decodeSingularMessageField(value: &self._disc) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.discURL) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.writeFailure) }()
       default: break
       }
     }
@@ -1412,6 +1438,9 @@ extension Beebium_DiscEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     if !self.discURL.isEmpty {
       try visitor.visitSingularStringField(value: self.discURL, fieldNumber: 5)
     }
+    if !self.writeFailure.isEmpty {
+      try visitor.visitSingularStringField(value: self.writeFailure, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1421,6 +1450,7 @@ extension Beebium_DiscEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     if lhs.timestampCycles != rhs.timestampCycles {return false}
     if lhs._disc != rhs._disc {return false}
     if lhs.discURL != rhs.discURL {return false}
+    if lhs.writeFailure != rhs.writeFailure {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -282,12 +282,34 @@ private struct StorageDeviceRowView: View {
     }
 }
 
+/// Whether a refused eject should offer Force Eject, as a pure rule so the
+/// decision is tested without a view (#375). A safe eject the server refuses
+/// because the disc's changes cannot be written (DISC_ERROR_KIND_WRITE_FAILED)
+/// is the one refusal on which Force Eject is offered up front: the disc would
+/// otherwise be stuck until the file is restored. Every other refusal keeps the
+/// existing behaviour, where Force Eject appears only once a safe eject has been
+/// waiting on a busy drive.
+enum EjectForceOffer {
+    static func shouldOfferAfterRefusal(kind: Beebium_DiscErrorKind) -> Bool {
+        kind == .writeFailed
+    }
+}
+
 extension Beebium_DriveStatus {
     /// Whether this drive holds a disc borrowed from the library, as opposed to
     /// one opened from the user's own file. The server marks a borrowed disc
     /// with a library id.
     var isBorrowedFromLibrary: Bool {
         !libraryID.isEmpty
+    }
+
+    /// Whether the disc's image file cannot currently be written, so its changes
+    /// are held in memory only (#375). The server sets a sentence while the
+    /// condition holds and clears it once every change has been written; the row
+    /// shows the sentence as a persistent warning, like write-protect, while this
+    /// is true.
+    var hasWriteFailure: Bool {
+        !writeFailure.isEmpty
     }
 
     /// The title to show for a borrowed disc: the manifest title, falling back
@@ -323,6 +345,11 @@ private struct DriveRowView: View {
     @State private var ejectIsStalled = false
     /// Counts the wait so the offer appears at a steady delay.
     @State private var ejectWaitTask: Task<Void, Never>?
+    /// True when a safe eject was refused because the disc's changes cannot be
+    /// written (#375): Force Eject is offered up front, since the disc would
+    /// otherwise be stuck until the file is restored. Reset once the disc leaves
+    /// the drive or the write failure clears.
+    @State private var offerForceEjectAfterWriteFailure = false
 
     private var isEmpty: Bool {
         drive.state == .empty
@@ -382,6 +409,10 @@ private struct DriveRowView: View {
                     if ejectIsStalled {
                         forceEjectButton
                     }
+                } else if offerForceEjectAfterWriteFailure {
+                    // A safe eject was refused because the changes cannot be
+                    // written; the disc is still in, so offer to force it out.
+                    forceEjectButton
                 }
                 ejectButton
             }
@@ -394,7 +425,17 @@ private struct DriveRowView: View {
             ejectWaitTask?.cancel()
             ejectWaitTask = nil
         }
-        .onChange(of: drive.state) { _ in trackEjectProgress() }
+        .onChange(of: drive.state) { newState in
+            trackEjectProgress()
+            // Once the disc is no longer simply sitting loaded -- it is ejecting,
+            // or gone -- the up-front Force Eject offer has done its job.
+            if newState != .loaded { offerForceEjectAfterWriteFailure = false }
+        }
+        // If the file is restored and the server clears the failure, a safe eject
+        // would now work, so the up-front Force Eject offer is no longer needed.
+        .onChange(of: drive.writeFailure) { failure in
+            if failure.isEmpty { offerForceEjectAfterWriteFailure = false }
+        }
         // A fresh, acceptable drag makes any lingering error beside the point:
         // shed it as the drag arrives so retrying reads cleanly.
         .onChange(of: isDropTargeted) { targeted in
@@ -476,6 +517,22 @@ private struct DriveRowView: View {
                 }
                 .foregroundColor(.secondary)
                 .help("Disc is write-protected")
+            }
+
+            // Write-back failure (#375): a persistent condition of the drive,
+            // like write-protect -- not an event, so no dialog or banner. The
+            // server's sentence is shown as it is, with a warning triangle, and
+            // disappears the moment the server reports it has written the changes.
+            if drive.hasWriteFailure {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                    Text(drive.writeFailure)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundColor(.yellow)
+                .help(drive.writeFailure)
             }
         }
     }
@@ -912,6 +969,7 @@ private struct DriveRowView: View {
         guard isLoaded else { return }
 
         driveError.clear()
+        offerForceEjectAfterWriteFailure = false
         isProcessing = true
         Task {
             let result = await discClient.ejectDisc(drive: Int(drive.drive), immediate: false)
@@ -921,6 +979,12 @@ private struct DriveRowView: View {
                     NSLog("[StorageModeView] Eject failed: \(error.localizedDescription)")
                     driveError.showFailure(error.kind.markerLabel ?? "Eject failed",
                                            detail: error.localizedDescription)
+                    // A write-back failure is the one refusal we offer Force Eject
+                    // on up front: the disc is otherwise stuck until the file is
+                    // restored.
+                    if EjectForceOffer.shouldOfferAfterRefusal(kind: error.kind) {
+                        offerForceEjectAfterWriteFailure = true
+                    }
                 }
             }
         }
@@ -933,7 +997,17 @@ private struct DriveRowView: View {
             let result = await discClient.ejectDisc(drive: Int(drive.drive), immediate: true)
             await MainActor.run {
                 isProcessing = false
-                if case .failure(let error) = result {
+                offerForceEjectAfterWriteFailure = false
+                switch result {
+                case .success(let writeFailure):
+                    // The disc has left the drive. If its final changes could not
+                    // be written they are now lost; the user has to be told, so
+                    // show the server's sentence once (same inline presentation as
+                    // a refusal, but with nothing to act on -- the disc is gone).
+                    if !writeFailure.isEmpty {
+                        driveError.showFailure("Changes not saved", detail: writeFailure)
+                    }
+                case .failure(let error):
                     NSLog("[StorageModeView] Force eject failed: \(error.localizedDescription)")
                     driveError.showFailure(error.kind.markerLabel ?? "Eject failed",
                                            detail: error.localizedDescription)

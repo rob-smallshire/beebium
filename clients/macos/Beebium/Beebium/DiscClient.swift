@@ -219,8 +219,13 @@ final class DiscClient: ObservableObject, Disconnectable {
     /// - Parameters:
     ///   - drive: Drive number (0 or 1)
     ///   - immediate: If true, eject now, whatever the drive is doing
-    /// - Returns: Result indicating success or error
-    func ejectDisc(drive: Int, immediate: Bool = false) async -> Result<Void, DiscError> {
+    /// - Returns: Result whose success value is the server's `write_failure`
+    ///   sentence: non-empty only when a forced eject took the disc out with
+    ///   unsaved changes it could not write (the data is lost and the caller
+    ///   must say so); empty for an ordinary accepted eject. A safe eject
+    ///   refused because the changes cannot be written fails with
+    ///   `.writeFailed`, the disc staying in.
+    func ejectDisc(drive: Int, immediate: Bool = false) async -> Result<String, DiscError> {
         guard let client = client else {
             return .failure(.notConnected)
         }
@@ -232,7 +237,7 @@ final class DiscClient: ObservableObject, Disconnectable {
         do {
             let response = try await client.ejectDisc(request).response.get()
             if response.accepted {
-                return .success(())
+                return .success(response.writeFailure)
             } else {
                 return .failure(.operationFailed(response.error, kind: response.kind))
             }
@@ -421,8 +426,21 @@ final class DiscClient: ObservableObject, Disconnectable {
         }
     }
 
+    /// The drives array after a write-failure change for `driveIndex`: the
+    /// server's sentence is stored on that drive (an empty sentence clears it),
+    /// so the row shows the warning while the image cannot be written and drops
+    /// it once it can. Pure, and an out-of-range index is a no-op, so the show
+    /// and the clear are unit-tested without a server.
+    nonisolated static func applyingWriteFailure(_ sentence: String, toDrive driveIndex: Int,
+                                                 in drives: [Beebium_DriveStatus]) -> [Beebium_DriveStatus] {
+        guard drives.indices.contains(driveIndex) else { return drives }
+        var updated = drives
+        updated[driveIndex].writeFailure = sentence
+        return updated
+    }
+
     /// Handle incoming disc events
-    private func handleEvent(_ event: Beebium_DiscEvent) {
+    func handleEvent(_ event: Beebium_DiscEvent) {
         let driveIndex = Int(event.drive)
 
         switch event.type {
@@ -431,6 +449,8 @@ final class DiscClient: ObservableObject, Disconnectable {
             if driveIndex < drives.count {
                 drives[driveIndex].state = .loaded
                 drives[driveIndex].discURL = event.discURL
+                // A freshly inserted disc carries no pending write failure.
+                drives[driveIndex].writeFailure = ""
                 if event.hasDisc {
                     drives[driveIndex].disc = event.disc
                     drives[driveIndex].discName = event.disc.name
@@ -447,6 +467,10 @@ final class DiscClient: ObservableObject, Disconnectable {
                 drives[driveIndex].writeProtected = false
                 drives[driveIndex].libraryID = ""
                 drives[driveIndex].libraryTitle = ""
+                // The disc has left the drive: whatever failure it carried is no
+                // longer the drive's condition. The lost-data sentence a forced
+                // eject returns is shown from the eject response, not the row.
+                drives[driveIndex].writeFailure = ""
                 drives[driveIndex].clearDisc()
             }
 
@@ -457,10 +481,20 @@ final class DiscClient: ObservableObject, Disconnectable {
             }
 
         case .discEventEjectCancelled:
-            // Revert to loaded state (eject was cancelled)
+            // Revert to loaded state (eject was cancelled). A safe eject already
+            // accepted whose final write then failed arrives this way, carrying
+            // the sentence, so apply it to the row.
             if driveIndex < drives.count {
                 drives[driveIndex].state = .loaded
             }
+            drives = Self.applyingWriteFailure(
+                event.writeFailure, toDrive: driveIndex, in: drives)
+
+        case .discEventWriteFailureChanged:
+            // The image file can no longer be written, or now can again: show or
+            // clear the sentence on the drive's row.
+            drives = Self.applyingWriteFailure(
+                event.writeFailure, toDrive: driveIndex, in: drives)
 
         case .discEventMotorOn:
             if driveIndex < drives.count {
