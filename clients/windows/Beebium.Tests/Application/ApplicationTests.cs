@@ -124,6 +124,14 @@ public sealed class ApplicationTests : IDisposable
     }
 
     [Fact]
+    public void Alt_and_a_digit_is_the_sidebar_mode_in_that_place()
+    {
+        Assert.All(Enum.GetValues<SidebarMode>(), mode => Assert.Equal(mode, WindowShortcuts.SidebarModeOf(WindowShortcuts.Match(HostModifiers.Alt, $"Number{(int)mode + 1}")!.Value)));
+        Assert.Null(WindowShortcuts.SidebarModeOf(WindowCommand.SwitchMapping));
+        Assert.Equal("Alt+4", WindowShortcuts.For(SidebarMode.Video).Text);
+    }
+
+    [Fact]
     public void A_repeated_announcement_is_told_from_a_changed_one()
     {
         static DiscoveredMachine Machine(ushort port, string uuid) =>

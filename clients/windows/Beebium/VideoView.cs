@@ -15,53 +15,94 @@ using Beebium.Client.Indicators;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.Globalization.NumberFormatting;
+using Windows.System;
 
 namespace Beebium;
 
-/// <summary>How this window shows the picture, and how new ones will (client specification 6.3, 6.6).</summary>
+/// <summary>
+/// How a picture is shown (client specification 6.3, 6.6): a window's own in
+/// its sidebar, a new window's in the settings.
+/// </summary>
 internal sealed partial class VideoView : StackPanel
 {
-    private readonly RadioButton _authentic = new() { Content = "Authentic", GroupName = "Pixels" }, _crisp = new() { Content = "Crisp", GroupName = "Pixels" };
-    private readonly Slider _margin = new() { Header = "Edge margin", Maximum = VideoSettings.MaxEdgeMarginPercent, StepFrequency = 1 };
+    private readonly RadioButton _authentic = new() { Content = "Authentic" }, _crisp = new() { Content = "Crisp" };
+    private readonly NumberBox _margin = new()
+    {
+        Maximum = VideoSettings.MaxEdgeMarginPercent,
+        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+        NumberFormatter = new Percent(),
+        // A number is typed in it, though little else of the sidebar takes the keyboard.
+        AllowFocusOnInteraction = true,
+    };
     private readonly ColourButton _marginColour = new("Edge margin colour"), _boxing = new("Boxing colour");
-    private readonly UiButton _reset = new() { Content = "Restore Defaults" }, _keep = new() { Content = "Use for New Windows" };
+    private readonly UiButton _marginReset, _marginColourReset, _boxingReset;
     private bool _isShowing;
 
-    public VideoView(VideoSettings settings)
+    /// <param name="leave">Gives the keyboard back when a number has been typed.</param>
+    public VideoView(VideoSettings settings, Action? leave = null)
     {
         Settings = settings;
-        Spacing = 10;
+        Spacing = 8;
         Padding = new Thickness(12);
         ToolTipService.SetToolTip(_authentic, "The slightly narrow pixels of a television.");
         ToolTipService.SetToolTip(_crisp, "Square pixels.");
-        ToolTipService.SetToolTip(_keep, "Windows already open stay as they are.");
+        AutomationProperties.SetName(_margin, "Edge margin size");
+        _marginReset = Reset("edge margin size", s => s with { EdgeMarginPercent = VideoSettings.Default.EdgeMarginPercent });
+        _marginColourReset = Reset("edge margin colour", s => s with { EdgeMarginColour = VideoSettings.Default.EdgeMarginColour });
+        _boxingReset = Reset("boxing colour", s => s with { BoxingColour = VideoSettings.Default.BoxingColour });
         foreach (var part in new UIElement[]
         {
-            Controls.Heading("Pixels"), _authentic, _crisp, _margin,
-            Controls.Columns(8, (new TextBlock { Text = "Edge margin colour", VerticalAlignment = VerticalAlignment.Center }, true), (_marginColour, false)),
-            Controls.Columns(8, (new TextBlock { Text = "Boxing colour", VerticalAlignment = VerticalAlignment.Center }, true), (_boxing, false)),
-            Controls.Columns(8, (_reset, false), (_keep, false)),
+            Controls.Caption("Pixels"), Controls.Columns(8, (_authentic, true), (_crisp, true)),
+            Controls.Divider(),
+            Controls.Caption("Edge margin"), Row("Size", _margin, _marginReset), Row("Colour", _marginColour, _marginColourReset),
+            Controls.Divider(),
+            Row("Boxing Colour", _boxing, _boxingReset),
         })
         {
             Children.Add(part);
         }
         _authentic.Click += (_, _) => Set(Settings with { Pixels = PixelShape.Authentic });
         _crisp.Click += (_, _) => Set(Settings with { Pixels = PixelShape.Crisp });
-        _margin.ValueChanged += (_, e) => Set(Settings with { EdgeMarginPercent = (int)e.NewValue });
+        _margin.ValueChanged += (_, e) =>
+        {
+            if (double.IsNaN(e.NewValue))
+            {
+                Update();  // emptied: what it was
+            }
+            else
+            {
+                Set(Settings with { EdgeMarginPercent = (int)Math.Round(e.NewValue) });
+            }
+        };
+        // The box itself has dealt with the key by then.
+        _margin.AddHandler(KeyUpEvent, new KeyEventHandler((_, e) =>
+        {
+            if (e.Key is VirtualKey.Enter or VirtualKey.Escape)
+            {
+                leave?.Invoke();
+            }
+        }), handledEventsToo: true);
         _marginColour.Chosen += colour => Set(Settings.WithEdgeMargin(colour));
         _boxing.Chosen += colour => Set(Settings.WithBoxing(colour));
-        _reset.Click += (_, _) => Set(VideoSettings.Default);
-        _keep.Click += (_, _) =>
-        {
-            App.Current.Settings.Update(s => s with { Video = Settings });
-            Update();
-        };
         Update();
     }
 
     public event Action? Changed;
 
     public VideoSettings Settings { get; private set; }
+
+    private static Grid Row(string name, UIElement control, UiButton reset) =>
+        Controls.Columns(4, (new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }, true), (control, false), (reset, false));
+
+    private UiButton Reset(string what, Func<VideoSettings, VideoSettings> change)
+    {
+        var button = Controls.IconButton("\uE7A7", $"Restore the default {what}");
+        ToolTipService.SetToolTip(button, "Restore the default");
+        button.Click += (_, _) => Set(change(Settings));
+        return button;
+    }
 
     private void Set(VideoSettings settings)
     {
@@ -80,9 +121,21 @@ internal sealed partial class VideoView : StackPanel
         _margin.Value = Settings.EdgeMarginPercent;
         _marginColour.Show(Settings.EdgeMargin());
         _boxing.Show(Settings.Boxing());
-        _reset.IsEnabled = Settings != VideoSettings.Default;
-        _keep.IsEnabled = Settings != App.Current.Settings.Current.Video;
+        _marginReset.IsEnabled = Settings.EdgeMarginPercent != VideoSettings.Default.EdgeMarginPercent;
+        _marginColourReset.IsEnabled = Settings.EdgeMargin() != VideoSettings.Default.EdgeMargin();
+        _boxingReset.IsEnabled = Settings.Boxing() != VideoSettings.Default.Boxing();
         _isShowing = false;
+    }
+
+    /// <summary>Whole hundredths, shown and typed with or without their sign.</summary>
+    private sealed partial class Percent : INumberFormatter2, INumberParser
+    {
+        public string FormatInt(long value) => $"{value}%";
+        public string FormatUInt(ulong value) => $"{value}%";
+        public string FormatDouble(double value) => $"{Math.Round(value)}%";
+        public long? ParseInt(string text) => (long?)ParseDouble(text);
+        public ulong? ParseUInt(string text) => ParseDouble(text) is >= 0 and { } value ? (ulong)value : null;
+        public double? ParseDouble(string text) => double.TryParse(text.Replace("%", "", StringComparison.Ordinal), out var value) ? Math.Round(value) : null;
     }
 
     /// <summary>A colour, and a picker for another.</summary>

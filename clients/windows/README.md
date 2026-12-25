@@ -40,7 +40,7 @@ From the release's `.zip` files:
 2. Extract `beebium-server-<version>-windows-x64.zip` to another folder. It is
    for x64 only, and runs on Arm64 under Windows 11's emulation. It needs the
    Microsoft Visual C++ Redistributable.
-3. In the client choose that folder with File, Servers..., unless its `bin` is
+3. In the client choose that folder with File, Settings..., unless its `bin` is
    on the `PATH`.
 
 The client is not signed, so Windows may warn before it first runs a downloaded
@@ -114,7 +114,7 @@ on each, which opens the client's window for a few seconds:
 
 Machines run in the Beebium server, which is installed separately
 (see Installing). The client uses the one on the `PATH`, Scoop's shim
-included; for one elsewhere, choose its folder with File, Servers...
+included; for one elsewhere, choose its folder with File, Settings...
 
 With no arguments the client opens its home window. Given one of these it opens
 that machine's window and nothing else:
@@ -151,11 +151,13 @@ taken from the machine:
 | Alt+Q | Quit |
 | Alt+Enter | Full screen, and back |
 | Alt+B | Show or hide the sidebar |
+| Alt+1 to Alt+8 | Show the sidebar in that mode, or hide it if it is showing it |
 | Alt+V | Paste, as typing |
 | Alt+C | Copy the selected text |
 | Ctrl+Alt+C | Copy it as columns |
 | Alt+Shift+C | Copy it as text found anywhere, graphics included |
 | Alt+T | Select screen text with a plain drag, until Escape |
+| Alt+K | Switch between the Logical keyboard mapping and the one used before it |
 
 They are the table in `BeebiumCore/Application/WindowShortcuts.cs`, whose
 rules the tests hold.

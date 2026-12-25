@@ -21,8 +21,9 @@ namespace Beebium;
 /// <summary>
 /// The keyboard mappings, and the keys the one in use says something of,
 /// each a way to press that key with the mouse (client specification 7.4).
+/// The mappings are at the top and the keys at the foot.
 /// </summary>
-internal sealed partial class KeyboardView : StackPanel, ISidebarMode
+internal sealed partial class KeyboardView : Grid, ISidebarMode
 {
     private readonly KeyboardInput _keyboard;
     private readonly Action<string, bool, bool> _tap;
@@ -35,17 +36,16 @@ internal sealed partial class KeyboardView : StackPanel, ISidebarMode
     public KeyboardView(KeyboardInput keyboard, Action<string, bool, bool> tap)
     {
         (_keyboard, _tap) = (keyboard, tap);
-        Spacing = 8;
         Padding = new Thickness(12);
-        var folder = new UiButton { Content = "Open Mappings Folder" };
-        ToolTipService.SetToolTip(folder, "A mapping file put there is offered here when this mode is next shown.");
-        folder.Click += (_, _) => App.Current.RevealMappings();
+        RowSpacing = 8;
+        RowDefinitions.Add(new RowDefinition());
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         ToolTipService.SetToolTip(_capsLock, "Keeps the machine's Caps Lock as this computer's is.");
         _capsLock.Click += (_, _) => Change(_keyboard.Mapping with { SynchronizeCapsLock = _capsLock.IsChecked == true });
-        foreach (var part in new UIElement[] { Controls.Heading("Mapping"), _mappings, _problems, folder, _keysHeading, _rows, _switches, _capsLock })
-        {
-            Children.Add(part);
-        }
+        var keys = new StackPanel { Spacing = 8, Children = { Controls.Divider(), _keysHeading, _rows, _switches, _capsLock } };
+        SetRow(keys, 1);
+        Children.Add(new StackPanel { Spacing = 8, Children = { Controls.Heading("Mapping"), _mappings, _problems } });
+        Children.Add(keys);
         Update();
     }
 

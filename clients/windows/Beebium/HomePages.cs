@@ -70,7 +70,7 @@ internal sealed partial class PresetsPage : Grid
         Choose(null);
         AddGroup("Built In", found.Where(p => p.IsBuiltIn));
         AddGroup("Your Presets", found.Where(p => !p.IsBuiltIn));
-        Say(catalogue.Failure.Length > 0 ? $"{catalogue.Failure}\nUse File, Servers to say where it is."
+        Say(catalogue.Failure.Length > 0 ? $"{catalogue.Failure}\nSettings has where to look for it."
             : !catalogue.IsLoaded ? "Loading the presets."
             : found.Count == 0 ? "No preset matches the search." : "");
     }

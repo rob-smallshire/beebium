@@ -70,7 +70,7 @@
                 <TextBlock x:Name="SidebarBanner" Grid.Row="2" Margin="12,4" TextWrapping="Wrap" Visibility="Collapsed"
                            Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                 <ScrollViewer Grid.Row="3" IsTabStop="False">
-                    <ContentControl x:Name="ModeContent" IsTabStop="False" HorizontalContentAlignment="Stretch" />
+                    <ContentControl x:Name="ModeContent" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                 </ScrollViewer>
             </Grid>
         </Border>

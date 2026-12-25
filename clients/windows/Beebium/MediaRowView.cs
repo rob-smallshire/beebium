@@ -49,11 +49,10 @@ internal abstract partial class MediaRowView : StackPanel
     private readonly InfoBar _message = new();
     private readonly UiButton _copyMessage = new() { Content = "Copy" };
     private readonly UiButton _ejectOffer = new() { Content = "Eject" };
-    private readonly UiButton _browse = new() { Content = "Browse..." };
+    private readonly UiButton _browse = Controls.IconButton("\uE8B7", "Browse"), _insert = Controls.IconButton("\uE70D", ""), _more = Controls.IconButton("\uE712", "");
     private readonly Border _browseHint;
-    private readonly DropDownButton _insert = new() { Content = "Insert" };
-    private readonly DropDownButton _more = new() { Content = Controls.Icon("\uE712") };
-    private readonly MenuFlyout _insertMenu = new(), _actionsMenu = new();
+    private readonly MenuFlyout _insertMenu = new() { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+    private readonly MenuFlyout _actionsMenu = new() { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
 
     protected MediaRowView(MediaRow row)
     {
@@ -69,14 +68,17 @@ internal abstract partial class MediaRowView : StackPanel
         _browseHint = Controls.Hinted(_browse, "");
 
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Controls.Heading(row.Title), _activity } });
-        var line = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } } };
-        Grid.SetColumn(_badge, 1);
-        line.Children.Add(_line);
-        line.Children.Add(_badge);
+        _line.VerticalAlignment = VerticalAlignment.Center;
+        var line = Controls.Columns(8, (_line, true), (_badge, false), (_more, false));
+        line.MinHeight = 32;  // the menu's, so that nothing moves as it comes
         Children.Add(line);
         _message.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 12), Children = { _copyMessage, _ejectOffer } };
         Children.Add(_message);
-        Entry = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _browseHint, _insert } };
+        // One control in two parts: the folder opens a file, its arrow has the other ways.
+        ((FontIcon)_insert.Content).FontSize = 10;
+        _insert.Padding = new Thickness(4, 6, 4, 6);
+        _insert.VerticalAlignment = VerticalAlignment.Stretch;
+        Entry = new StackPanel { Orientation = Orientation.Horizontal, Margin = Controls.IconAtEdge, Children = { _browseHint, _insert } };
 
         _copyMessage.Click += (_, _) => Controls.Copy(row.Message?.Text ?? "");
         _ejectOffer.Click += (_, _) => Eject();
@@ -100,8 +102,6 @@ internal abstract partial class MediaRowView : StackPanel
 
     /// <summary>The ways to fill an empty row, for a subclass to place.</summary>
     protected StackPanel Entry { get; }
-    /// <summary>The loaded row's one menu, for a subclass to place.</summary>
-    protected DropDownButton More => _more;
 
     protected abstract void Eject();
     protected abstract string ImageKind { get; }
@@ -121,9 +121,9 @@ internal abstract partial class MediaRowView : StackPanel
         _line.Foreground = Controls.ThemeBrush(isEmpty ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
         ToolTipService.SetToolTip(_line, _row.Filepath.Length > 0 ? _row.Filepath : _row.Line);
         _badge.ShowIf(!isEmpty && _row.IsBorrowed);
-        Entry.ShowIf(isEmpty);
-        _browse.IsEnabled = _row.IsServerLocal;
-        Controls.SetHint(_browseHint, _browse, _row.IsServerLocal ? $"Choose a {_row.Medium} image to insert" : MediaRow.RemoteReason);
+        _insert.IsEnabled = isEmpty;
+        _browse.IsEnabled = isEmpty && _row.IsServerLocal;
+        Controls.SetHint(_browseHint, _browse, !_row.IsServerLocal ? MediaRow.RemoteReason : isEmpty ? $"Choose a {_row.Medium} image to insert" : $"Eject the {_row.Medium} first");
         _more.ShowIf(_row.Actions != RowActions.None);
 
         var message = _row.Message;
@@ -149,6 +149,9 @@ internal abstract partial class MediaRowView : StackPanel
         {
             _insertMenu.Items.Add(Controls.Greyed(MediaRow.RemoteReason));
         }
+        var browse = CommandMenus.Item("Browse...", () => _ = Browse());
+        browse.IsEnabled = isLocal;
+        _insertMenu.Items.Add(browse);
         var recent = new MenuFlyoutSubItem { Text = "Recent" };
         var recents = _row.Recents;
         foreach (var file in recents)
@@ -323,20 +326,18 @@ internal sealed partial class DriveRowView : MediaRowView
 {
     private readonly DriveRow _drive;
     private readonly TextBlock _readOnly = Controls.Caption("Read-only");
-    private readonly UiButton _eject = new() { Content = "Eject" };
+    private readonly UiButton _eject = Controls.KeyButton("\uF847", "Eject");
     private readonly UiButton _cancel = new() { Content = "Cancel" };
     private readonly UiButton _force = new() { Content = "Force Eject" };
-    private readonly StackPanel _loaded;
 
     public DriveRowView(DriveRow drive) : base(drive)
     {
         _drive = drive;
         ToolTipService.SetToolTip(_cancel, "Stop ejecting and keep the disc in the drive");
         ToolTipService.SetToolTip(_force, "Remove the disc now, without waiting for the drive to stop");
-        _loaded = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _eject, _cancel, _force, More } };
+        ToolTipService.SetToolTip(_eject, "Eject");
         Children.Add(_readOnly);
-        Children.Add(Entry);
-        Children.Add(_loaded);
+        Children.Add(Controls.Columns(8, (Entry, true), (_cancel, false), (_force, false), (_eject, false)));
         _eject.Click += (_, _) => Eject();
         _cancel.Click += (_, _) => _ = drive.CancelEject();
         _force.Click += (_, _) => _ = drive.Eject(isImmediate: true);
@@ -356,7 +357,7 @@ internal sealed partial class DriveRowView : MediaRowView
     {
         base.Present();
         _readOnly.ShowIf(_drive.IsReadOnly);
-        _loaded.ShowIf(!_drive.IsEmpty);
+        _eject.IsEnabled = !_drive.IsEmpty;
         _eject.ShowIf(!_drive.IsEjecting);
         _cancel.ShowIf(_drive.IsEjecting);
         _force.ShowIf(_drive.IsEjecting && _drive.CanForce);
@@ -409,7 +410,7 @@ internal sealed partial class DeckRowView : MediaRowView
         var keys = new Grid { Children = { transport } };
         foreach (var (key, glyph) in Glyphs)
         {
-            var button = Controls.IconButton(glyph, DeckPanel.Name(key));
+            var button = Controls.KeyButton(glyph, DeckPanel.Name(key));
             button.Click += (_, _) => _ = deck.Press(key);
             var hinted = Controls.Hinted(button, DeckPanel.Name(key));
             _keys[key] = (button, hinted);
@@ -423,9 +424,7 @@ internal sealed partial class DeckRowView : MediaRowView
                 transport.Children.Add(hinted);
             }
         }
-        var about = new Grid { ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } }, Children = { _state, More } };
-        Grid.SetColumn(More, 1);
-        foreach (var part in new UIElement[] { _description, about, position, _meter, keys })
+        foreach (var part in new UIElement[] { _description, _state, position, _meter, keys })
         {
             _loaded.Children.Add(part);
         }
@@ -462,6 +461,7 @@ internal sealed partial class DeckRowView : MediaRowView
     {
         base.Present();
         _loaded.ShowIf(!_deck.IsEmpty);
+        Entry.ShowIf(_deck.IsEmpty);
         _meter.SetRunning(!_deck.IsEmpty && _deck.Live.IsCapturing);
         if (_deck.IsEmpty)
         {

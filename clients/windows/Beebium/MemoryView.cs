@@ -112,7 +112,7 @@ internal sealed partial class MemoryView : StackPanel, ISidebarMode
 
     private MenuFlyout Menu(SocketRow socket)
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         void AddSwitch(string text, SidewaysProtectionGroup? group, SidewaysProtectionKind kind, bool isEngaged)
         {
             if (group is not null)

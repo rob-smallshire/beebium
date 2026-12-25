@@ -127,6 +127,7 @@ internal sealed partial class MixerRow : Grid
         var label = isHeading ? Controls.Heading(name) : Controls.Caption(name);
         SetColumnSpan(label, 3);
         _mute = Controls.IconButton(Speaker, "");
+        _mute.Margin = Controls.IconAtEdge;
         _mute.Click += (_, _) => mixer[control] = mixer[control] with { IsMuted = !mixer[control].IsMuted };
         _slider = new Slider
         {

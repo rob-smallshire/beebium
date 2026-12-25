@@ -34,6 +34,7 @@ public sealed partial class HomeWindow : Window
     private readonly PresetsPage _presets;
     private readonly SavedMachinesPage _saved;
     private readonly RunningMachinesPage _running;
+    private readonly SettingsPage _settings = new();
     private ConfiguratorPage? _configurator;
 
     public HomeWindow(HomePage page)
@@ -50,7 +51,7 @@ public sealed partial class HomeWindow : Window
             CommandMenus.Item("Open Saved Machine...", () => _ = OpenOther(), WindowCommand.OpenMachine),
             CommandMenus.Item("Connect...", () => _ = ConnectDialog.Show(this), WindowCommand.Connect),
             new MenuFlyoutSeparator(),
-            CommandMenus.Item("Servers...", () => _ = ServersDialog.Show(this)),
+            CommandMenus.Item("Settings...", ShowSettings),
             new MenuFlyoutSeparator(),
             CommandMenus.Item("Close Window", Close, WindowCommand.CloseWindow),
             CommandMenus.Item("Quit", () => _ = App.Current.Quit(), WindowCommand.Quit)));
@@ -70,6 +71,15 @@ public sealed partial class HomeWindow : Window
     }
 
     public void Show(HomePage page) => Pages.SelectedItem = Pages.Items[(int)page];
+
+    /// <summary>The application's settings, which are no page of machines: none of those is then selected.</summary>
+    public void ShowSettings()
+    {
+        Pages.SelectedItem = null;
+        ShowPage();
+    }
+
+    private void OnSettings(object sender, RoutedEventArgs e) => ShowSettings();
 
     /// <summary>The servers in use changed: everything they told of is asked for again.</summary>
     public void Reload()
@@ -152,10 +162,11 @@ public sealed partial class HomeWindow : Window
 
     private void OnPageSelected(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => ShowPage();
 
-    private void ShowPage() => Page.Content = (HomePage)Pages.Items.IndexOf(Pages.SelectedItem) switch
-    {
-        HomePage.Saved => _saved,
-        HomePage.Running => _running,
-        _ => _configurator is not null ? _configurator : _presets,
-    };
+    private void ShowPage() => Page.Content = Pages.SelectedItem is not { } selected ? _settings
+        : (HomePage)Pages.Items.IndexOf(selected) switch
+        {
+            HomePage.Saved => _saved,
+            HomePage.Running => _running,
+            _ => _configurator is not null ? _configurator : _presets,
+        };
 }

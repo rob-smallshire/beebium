@@ -29,6 +29,10 @@
             <SelectorBarItem Text="Saved Machines" />
             <SelectorBarItem Text="Running Machines" />
         </SelectorBar>
+        <Button Grid.Row="1" Margin="8,0" Padding="8,6" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource SubtleButtonStyle}"
+                AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings" Click="OnSettings">
+            <FontIcon Glyph="&#xE713;" FontSize="16" />
+        </Button>
         <InfoBar x:Name="Notice" Grid.Row="2" Margin="12,4" IsOpen="False" />
         <ContentControl x:Name="Page" Grid.Row="3" Margin="12,4,12,12" IsTabStop="False"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />

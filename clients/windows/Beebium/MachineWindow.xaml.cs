@@ -60,7 +60,7 @@ public sealed partial class MachineWindow : Window
     private readonly SessionTyping _typing;
     private readonly Dictionary<SidebarMode, RadioMenuFlyoutItem> _modeItems = [];
     private readonly ToggleMenuFlyoutItem _showStatusBar = new() { Text = "Status Bar" };
-    private readonly MenuFlyoutItem _paste, _copy, _copyColumns, _copyGraphics;
+    private readonly MenuFlyoutItem _paste, _copy, _copyColumns, _copyGraphics, _switchMapping;
     private readonly ToggleMenuFlyoutItem _selectText = new() { Text = "Select Screen Text", KeyboardAcceleratorTextOverride = WindowShortcuts.For(WindowCommand.SelectText).Text };
     private readonly RadioMenuFlyoutItem _mode7Codes = new() { Text = "Character Codes", GroupName = "Mode7" }, _mode7Displayed = new() { Text = "Displayed Characters", GroupName = "Mode7" };
     private readonly ScreenSelection _selection;
@@ -126,7 +126,7 @@ public sealed partial class MachineWindow : Window
         _storage = new StorageView(Session, _indicators, peripherals);
         _memory = new MemoryView(Session);
         _peripherals = new PeripheralsView(Session, peripherals, _pointers, _controllers);
-        _video = new VideoView(App.Current.Settings.Current.Video);
+        _video = new VideoView(App.Current.Settings.Current.Video, FocusMachine);
         _video.Changed += () => _renderer.Video = _video.Settings;
         _renderer.Video = _video.Settings;
         _selection = new ScreenSelection(Session, () => App.Current.Settings.Current.CopiesMode7AsDisplayed, App.Current.Log);
@@ -148,6 +148,7 @@ public sealed partial class MachineWindow : Window
         _copy = CommandMenus.Item("Copy", () => _ = CopyScreen(Interpretation.Rows), WindowCommand.Copy);
         _copyColumns = CommandMenus.Item("Copy as Columns", () => _ = CopyScreen(Interpretation.Columns), WindowCommand.CopyColumns);
         _copyGraphics = CommandMenus.Item("Copy Text from Graphics", () => _ = CopyScreen(Interpretation.Anywhere), WindowCommand.CopyGraphicsText);
+        _switchMapping = CommandMenus.Item("", SwitchMapping, WindowCommand.SwitchMapping);
         BuildMenus();
         BuildSidebar();
         SizeForPicture();
@@ -231,18 +232,12 @@ public sealed partial class MachineWindow : Window
         };
         foreach (var mode in Enum.GetValues<SidebarMode>())
         {
-            var item = _modeItems[mode] = new RadioMenuFlyoutItem { Text = mode.ToString(), GroupName = "SidebarMode" };
-            item.Click += (_, _) =>
-            {
-                Modes.SelectedItem = Modes.Items[(int)mode];
-                if (!App.Current.Settings.Current.IsSidebarShown)
-                {
-                    ToggleSidebar();
-                }
-            };
+            var item = _modeItems[mode] = new RadioMenuFlyoutItem { Text = mode.ToString(), GroupName = "SidebarMode", KeyboardAcceleratorTextOverride = WindowShortcuts.For(mode).Text };
+            item.Click += (_, _) => ToggleMode(mode);
         }
         Menus.Items.Add(CommandMenus.Menu("File", _save, _saveAs, _rename, _move, new MenuFlyoutSeparator(),
-            CommandMenus.Item("Machines", () => App.Current.ShowHome(), WindowCommand.ShowMachines), new MenuFlyoutSeparator(),
+            CommandMenus.Item("Machines", () => App.Current.ShowHome(), WindowCommand.ShowMachines),
+            CommandMenus.Item("Settings...", App.Current.ShowSettings), new MenuFlyoutSeparator(),
             CommandMenus.Item("Close Window", () => _ = RequestClose(isQuitting: false), WindowCommand.CloseWindow),
             CommandMenus.Item("Quit", () => _ = App.Current.Quit(), WindowCommand.Quit)));
         _selectText.Click += (_, _) => _input.IsTextMode = _selectText.IsChecked;
@@ -251,7 +246,8 @@ public sealed partial class MachineWindow : Window
         var mode7 = new MenuFlyoutSubItem { Text = "Mode 7 Copies As", Items = { _mode7Codes, _mode7Displayed } };
         // One setting for every window, so shown afresh.
         mode7.Loaded += (_, _) => (App.Current.Settings.Current.CopiesMode7AsDisplayed ? _mode7Displayed : _mode7Codes).IsChecked = true;
-        Menus.Items.Add(CommandMenus.Menu("Edit", _copy, _copyColumns, _copyGraphics, _paste, new MenuFlyoutSeparator(), _selectText, mode7));
+        Menus.Items.Add(CommandMenus.Menu("Edit", _copy, _copyColumns, _copyGraphics, _paste, new MenuFlyoutSeparator(), _selectText, mode7,
+            new MenuFlyoutSeparator(), _switchMapping));
         var hostPointer = new MenuFlyoutSubItem { Text = "Host Pointer" };
         foreach (var (state, text) in new[] { (HostPointerState.Hidden, "Hidden"), (HostPointerState.ShownWhenApart, "Shown When Apart"), (HostPointerState.Shown, "Shown") })
         {
@@ -293,7 +289,7 @@ public sealed partial class MachineWindow : Window
         {
             var item = new SelectorBarItem { Icon = ModeIcons.For(mode), Padding = new Thickness(8, 7, 8, 5), Tag = mode, IsSelected = mode == App.Current.Settings.Current.SidebarMode };
             AutomationProperties.SetName(item, mode.ToString());
-            ToolTipService.SetToolTip(item, mode.ToString());
+            ToolTipService.SetToolTip(item, $"{mode} ({WindowShortcuts.For(mode).Text})");
             Modes.Items.Add(item);
         }
         _showSidebar.Click += (_, _) => ToggleSidebar();
@@ -329,6 +325,19 @@ public sealed partial class MachineWindow : Window
         {
             mode.IsShown = ModeContent.Content == mode && Sidebar.Visibility == Visibility.Visible;
         }
+    }
+
+    /// <summary>Shows the sidebar in a mode; hides it when it is showing that one.</summary>
+    private void ToggleMode(SidebarMode mode)
+    {
+        var item = Modes.Items[(int)mode];
+        if (!App.Current.Settings.Current.IsSidebarShown || Modes.SelectedItem == item)
+        {
+            ToggleSidebar();
+        }
+        Modes.SelectedItem = item;
+        // A click on the item in use would clear its mark.
+        _modeItems[mode].IsChecked = true;
     }
 
     private void ToggleSidebar()
@@ -446,6 +455,9 @@ public sealed partial class MachineWindow : Window
         ModeContent.IsEnabled = isAvailable;
         ModeContent.Opacity = isAvailable ? 1 : 0.4;
         MappingText.Text = _keyboard.Mapping.Name;
+        var other = App.Current.SwitchTarget;
+        _switchMapping.Text = other is null ? "Switch to Previous Keyboard Mapping" : $"Switch to {other.Name} Keyboard Mapping";
+        _switchMapping.IsEnabled = other is not null;
         Link.ShowIf(Session.IsConnected && Machine.IsOurs);
         var apart = _isUnlinked ? 4.2 : 2.2;
         Canvas.SetLeft(LeftLink, 4 - apart);
@@ -659,6 +671,15 @@ public sealed partial class MachineWindow : Window
         }
     }
 
+    private void SwitchMapping()
+    {
+        if (!App.Current.SwitchMapping())
+        {
+            Native.Beep();
+            ShowState();
+        }
+    }
+
     private void OnCancelPaste(object sender, RoutedEventArgs e) => _ = _typing.Cancel();
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -729,6 +750,11 @@ public sealed partial class MachineWindow : Window
         e.Handled = CommandMenus.RunShortcut(this, e, command =>
         {
             _keyboard.YieldToWindow();
+            if (WindowShortcuts.SidebarModeOf(command) is { } mode)
+            {
+                ToggleMode(mode);
+                return true;
+            }
             switch (command)
             {
                 case WindowCommand.FullScreen:
@@ -751,6 +777,9 @@ public sealed partial class MachineWindow : Window
                     return true;
                 case WindowCommand.SelectText when _selectText.IsEnabled:
                     _input.IsTextMode = !_input.IsTextMode;
+                    return true;
+                case WindowCommand.SwitchMapping:
+                    SwitchMapping();
                     return true;
                 case WindowCommand.Save when Machine.CanSave:
                     _ = Save();

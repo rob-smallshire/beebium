@@ -36,6 +36,7 @@ public partial class App : Application
     private readonly List<MachineWindow> _machineWindows = [];
     private readonly ServerLauncher _launcher;
     private readonly LaunchOrdinals _ordinals = new();
+    private readonly MappingSwitch _mappingSwitch;
     private ServerLocation? _servers;
     private HomeWindow? _home;
     private readonly string? _request;
@@ -56,6 +57,7 @@ public partial class App : Application
         Settings = new SettingsStore(_directories.SettingsFilepath, Log);
         Dialogs = new DialogLocations(Settings, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), _directories.RootDirpath);
         LoadMappings();
+        _mappingSwitch = new MappingSwitch(CurrentMapping.Id);
         _browser = new DnsSdBrowser(Log);
         _launcher = new ServerLauncher(ServerProcess.Start, Log, TimeSpan.FromSeconds(30));
         Power = new SystemPower(_uiThread, Log);
@@ -170,6 +172,8 @@ public partial class App : Application
         Native.ComeForward(_home);
         return _home;
     }
+
+    public void ShowSettings() => ShowHome().ShowSettings();
 
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Presets), nameof(Saved))]
     private void FindServers()
@@ -382,10 +386,27 @@ public partial class App : Application
     public void UseMapping(MappingFile mapping)
     {
         Settings.Update(s => s with { KeyboardMappingId = mapping.Id });
+        _mappingSwitch.Use(mapping.Id);
         foreach (var window in _machineWindows)
         {
             window.UseMapping(mapping);
         }
+    }
+
+    /// <summary>The mapping that Edit, Switch goes to; null when there is none.</summary>
+    public MappingFile? SwitchTarget => _mappingSwitch.Target(Mappings);
+
+    /// <returns>Whether there was one to switch to.</returns>
+    public bool SwitchMapping()
+    {
+        // Its file may have gone since it was used.
+        LoadMappings();
+        if (SwitchTarget is not { } target)
+        {
+            return false;
+        }
+        UseMapping(target);
+        return true;
     }
 
     public MappingFile CurrentMapping =>

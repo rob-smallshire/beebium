@@ -74,12 +74,27 @@ internal static class Controls
         AutomationProperties.SetHelpText(control, hint);
     }
 
+    /// <summary>An icon that is a button: with no border until it is pointed at.</summary>
     public static UiButton IconButton(string glyph, string name)
+    {
+        var button = KeyButton(glyph, name);
+        button.Style = (Style)Application.Current.Resources["SubtleButtonStyle"];
+        return button;
+    }
+
+    /// <summary>How far a borderless icon goes out to the left for its picture to stand under a heading's text.</summary>
+    public static readonly Thickness IconAtEdge = new(-8, 0, 0, 0);
+
+    /// <summary>An icon on a button drawn as one, for the keys of a deck or a drive.</summary>
+    public static UiButton KeyButton(string glyph, string name)
     {
         var button = new UiButton { Content = Icon(glyph), Padding = new Thickness(8, 6, 8, 6) };
         AutomationProperties.SetName(button, name);
         return button;
     }
+
+    /// <summary>The line between two parts of a sidebar mode.</summary>
+    public static Border Divider() => new() { Height = 1, Background = ThemeBrush("DividerStrokeColorDefaultBrush"), Margin = new Thickness(0, 4, 0, 4) };
 
     /// <summary>A button with a menu that is filled as it opens, so that it is as things are.</summary>
     public static UiButton MenuButton(string name, Action<MenuFlyout> fill) => MenuButton(name, menu =>
@@ -98,7 +113,7 @@ internal static class Controls
             if (!isFilling)
             {
                 isFilling = true;
-                var menu = new MenuFlyout();
+                var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
                 await fill(menu);
                 isFilling = false;
                 menu.ShowAt(button);

@@ -30,6 +30,16 @@ public enum WindowCommand
     CopyColumns,
     CopyGraphicsText,
     SelectText,
+    SwitchMapping,
+    // The sidebar's modes, in their order.
+    StorageMode,
+    MemoryMode,
+    PeripheralsMode,
+    VideoMode,
+    SoundMode,
+    KeyboardMode,
+    ProcessorMode,
+    NetworkMode,
 }
 
 /// <summary>
@@ -45,7 +55,7 @@ public sealed record WindowShortcut(WindowCommand Command, Keyboard.HostModifier
         Modifiers.HasFlag(Keyboard.HostModifiers.Control) ? "Ctrl" : null,
         Modifiers.HasFlag(Keyboard.HostModifiers.Alt) ? "Alt" : null,
         Modifiers.HasFlag(Keyboard.HostModifiers.Shift) ? "Shift" : null,
-        Key,
+        Key.Replace("Number", "", StringComparison.Ordinal),
     }.OfType<string>());
 }
 
@@ -77,6 +87,15 @@ public static class WindowShortcuts
         new(WindowCommand.CopyColumns, Alt | Keyboard.HostModifiers.Control, "C", "KeyC"),
         new(WindowCommand.CopyGraphicsText, Alt | Keyboard.HostModifiers.Shift, "C", "KeyC"),
         new(WindowCommand.SelectText, Alt, "T", "KeyT"),
+        new(WindowCommand.SwitchMapping, Alt, "K", "KeyK"),
+        new(WindowCommand.StorageMode, Alt, "Number1", "Digit1"),
+        new(WindowCommand.MemoryMode, Alt, "Number2", "Digit2"),
+        new(WindowCommand.PeripheralsMode, Alt, "Number3", "Digit3"),
+        new(WindowCommand.VideoMode, Alt, "Number4", "Digit4"),
+        new(WindowCommand.SoundMode, Alt, "Number5", "Digit5"),
+        new(WindowCommand.KeyboardMode, Alt, "Number6", "Digit6"),
+        new(WindowCommand.ProcessorMode, Alt, "Number7", "Digit7"),
+        new(WindowCommand.NetworkMode, Alt, "Number8", "Digit8"),
     ];
 
     /// <summary>
@@ -87,6 +106,12 @@ public static class WindowShortcuts
         new HashSet<string> { "Alt+Tab", "Alt+Esc", "Alt+F4", "Alt+F8", "Alt+Space", "Alt+PrintScreen", "Alt+Shift+Tab", "Alt+Shift+Esc" };
 
     public static WindowShortcut For(WindowCommand command) => All.Single(s => s.Command == command);
+
+    public static WindowShortcut For(SidebarMode mode) => For(WindowCommand.StorageMode + (int)mode);
+
+    /// <summary>The sidebar mode a command shows, if that is what it does.</summary>
+    public static SidebarMode? SidebarModeOf(WindowCommand command) =>
+        command is >= WindowCommand.StorageMode and <= WindowCommand.NetworkMode ? (SidebarMode)(command - WindowCommand.StorageMode) : null;
 
     public static WindowCommand? Match(Keyboard.HostModifiers held, string key) =>
         All.FirstOrDefault(s => s.Modifiers == held && s.Key == key)?.Command;

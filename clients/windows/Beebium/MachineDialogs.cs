@@ -12,7 +12,6 @@
 
 using Beebium.Client.Application;
 using Beebium.Client.Machines;
-using Beebium.Client.Servers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -126,59 +125,5 @@ internal static class MachineDialogs
         nameBox.Loaded += (_, _) => nameBox.SelectAll();
         Check();
         return await Dialogs.Show(dialog) == ContentDialogResult.Primary ? (Chosen(), replace.IsChecked == true) : null;
-    }
-}
-
-/// <summary>Where the servers are, for one not on the path.</summary>
-internal static class ServersDialog
-{
-    public static async Task Show(Window window)
-    {
-        var chosen = App.Current.Settings.Current.ServersDirpath;
-        var folder = new TextBox { Header = "Folder of the Beebium server", PlaceholderText = "The one on the path", Text = chosen, IsReadOnly = true };
-        var state = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var browse = new UiButton { Content = "Browse..." };
-        var clear = new UiButton { Content = "Use the Path" };
-        void Check()
-        {
-            var found = ServerLocation.FindOnThisComputer(chosen);
-            folder.Text = chosen;
-            clear.IsEnabled = chosen.Length > 0;
-            state.Text = found is not null ? $"The servers in {found.BinDirpath} will be used."
-                : chosen.Length > 0 ? "There is no Beebium server in that folder."
-                : "There is no Beebium server on the path. Install it, or choose the folder it is in.";
-        }
-        browse.Click += async (_, _) =>
-        {
-            if (await FileDialogs.Folder(window.Content.XamlRoot, FileDialog.ChooseServers) is { } dirpath)
-            {
-                chosen = dirpath;
-                Check();
-            }
-        };
-        clear.Click += (_, _) =>
-        {
-            chosen = "";
-            Check();
-        };
-        Check();
-        var answer = await Dialogs.Show(new ContentDialog
-        {
-            XamlRoot = window.Content.XamlRoot,
-            Title = "Servers",
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                MinWidth = 420,
-                Children = { folder, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { browse, clear } }, state },
-            },
-            PrimaryButtonText = "OK",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        });
-        if (answer == ContentDialogResult.Primary)
-        {
-            App.Current.UseServers(chosen);
-        }
     }
 }
