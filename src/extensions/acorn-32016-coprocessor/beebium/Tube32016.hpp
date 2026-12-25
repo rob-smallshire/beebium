@@ -10,8 +10,8 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
-// Tube32016: the 32016 board on the far side of Beebium's Tube. It owns the board (Board, an
-// ns32k::Memory) and the NS32016 core, converts the host's clock to the core's CPU clocks, and runs
+// Tube32016: the 32016 board on the far side of Beebium's Tube. It owns the board (an Ns32016Board,
+// either Acorn board) and the NS32016 core, converts the host's clock to the core's CPU clocks, and runs
 // the core in step with the BBC. Beebium's own Tube chip, TubeUla, is linked and called through the
 // TubePort, never copied.
 //
@@ -24,8 +24,7 @@
 
 #pragma once
 
-#include "../Board.hpp"
-#include "../Options.hpp"
+#include "../Ns32016Board.hpp"
 #include "ns32k/Cpu.hpp"
 
 #include <beebium/tube/Coprocessor.hpp>
@@ -34,6 +33,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 // The debugger's breakpoints and watchpoints, as an interface so that Tube32016 needs nothing from
@@ -54,11 +54,12 @@ public:
 // through which the board reaches the Tube chip. Extension owns it; Debug32016 works through it.
 class Tube32016 : public beebium::Coprocessor, public TubePort {
 public:
-    Tube32016(const Options& options, beebium::TubeUla& ula);
+    // The board `make_board` makes, reaching the Tube chip `ula` through this object.
+    Tube32016(const BoardFactory& make_board, beebium::TubeUla& ula);
 
     // The ROM image: from the file the rom setting names, or given directly by a test.
-    bool load_rom() { return board_.load_rom(); }
-    void set_rom(std::vector<uint8_t> image) { board_.set_rom(std::move(image)); }
+    bool load_rom() { return board_->load_rom(); }
+    void set_rom(std::vector<uint8_t> image) { board_->set_rom(std::move(image)); }
 
     // Beebium's Coprocessor interface.
     void run_until(uint64_t host_cycle) override;
@@ -66,9 +67,9 @@ public:
     void resume() override { count_event(); paused_ = false; }
     bool is_paused() const override { return paused_; }
     void reset() override;
-    beebium::BoardTiming board_timing() const override { return board_label(opt_.clock_mhz); }
-    // What Beebium is told of a board at this clock (6, 8 or 10 MHz): the crystal ticks per host
-    // cycle, from which it derives the clock.
+    beebium::BoardTiming board_timing() const override { return board_label(profile_.clock_mhz); }
+    // What Beebium is told of a board at this clock (6, 8 or 10 MHz on the co-processor, 8 or 10 on
+    // the Workstation's board): the crystal ticks per host cycle, from which it derives the clock.
     static beebium::BoardTiming board_label(int clock_mhz);
 
     // TubePort: the board's register accesses, passed on to Beebium's Tube chip.
@@ -83,8 +84,9 @@ public:
     // For the debugger and the tests.
     ns32k::Cpu& cpu() { return cpu_; }
     const ns32k::Cpu& cpu() const { return cpu_; }
-    Board& board() { return board_; }
-    const Board& board() const { return board_; }
+    Ns32016Board& board() { return *board_; }
+    const Ns32016Board& board() const { return *board_; }
+    const BoardProfile& profile() const { return profile_; }
     uint64_t clocks_spent() const { return static_cast<uint64_t>(cpu_.clock()); }
     uint64_t instructions() const { return instructions_; }
     // The debugger's sequence number: the instructions run plus the control events (pause, resume,
@@ -97,8 +99,6 @@ public:
     bool in_nmi_handler() const { return cpu_.in_nmi_handler(); }
 
 private:
-    // The CpuOptions the core wants, from the plugin's Options.
-    static ns32k::CpuOptions cpu_options(const Options& options);
     // Follows the host's PRST line; true while it holds the board. On release, restarts the board.
     bool held_by_prst();
     // Resets the core and the board together (the reset line pulsed, the boot latch set again).
@@ -115,9 +115,9 @@ private:
     // running to an infinite deadline (the core moves the clock to the deadline in WAIT).
     static constexpr ns32k::Clock kStepHorizon = 1 << 20;
 
-    const Options opt_;
     beebium::TubeUla& ula_;
-    Board board_;                 // before cpu_: the core keeps a reference to it.
+    std::unique_ptr<Ns32016Board> board_;  // before cpu_: the core keeps a reference to it.
+    BoardProfile profile_;
     ns32k::Cpu cpu_;
     beebium::CoprocessorClock clock_;
     // The core may run until its clock reaches ticks_due_ / 2 CPU clocks. ticks_due_ is in crystal

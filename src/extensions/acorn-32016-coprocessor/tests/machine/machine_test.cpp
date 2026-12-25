@@ -21,6 +21,7 @@
 // reachable through Tube32016, and this is the only place a whole-firmware boot drives the core
 // inside Beebium, so it is where the list is worth reading and reporting.
 
+#include "Board.hpp"
 #include "beebium/Debug32016.hpp"
 #include "beebium/Tube32016.hpp"
 #include "sequence_contract.hpp"
@@ -85,7 +86,7 @@ struct Machine32016 {
         TubeSocket& socket = machine.state().memory.tube_socket;
         socket.enable();
         machine.reset();
-        tube = std::make_unique<Tube32016>(options, *socket.tube_ula());
+        tube = std::make_unique<Tube32016>(coprocessor_board(options), *socket.tube_ula());
         tube->set_rom(file_bytes(NS32016_BUNDLED_PANDORA_FILEPATH));
         tube->reset();
         socket.install_coprocessor(tube.get());

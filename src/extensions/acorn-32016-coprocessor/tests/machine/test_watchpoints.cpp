@@ -13,6 +13,7 @@
 // Watchpoints through Debug32016: a hand-assembled loop run by a Tube32016 on a bare Tube chip, with
 // no host and no Pandora, so that every access is known.
 
+#include "Board.hpp"
 #include "beebium/Debug32016.hpp"
 #include "beebium/Tube32016.hpp"
 
@@ -49,7 +50,7 @@ struct Hit {
 struct WatchRig {
     TubeUla ula;
     Options options;
-    Tube32016 tube{options, ula};
+    Tube32016 tube{coprocessor_board(options), ula};
     Debug32016 debug{tube};
     std::vector<Hit> hits;
     std::vector<uint32_t> hit_pcs;  // the instruction that made each access

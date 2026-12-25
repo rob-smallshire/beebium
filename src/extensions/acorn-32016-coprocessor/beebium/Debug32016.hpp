@@ -13,8 +13,8 @@
 // Debug32016: Beebium's debugger reads and sets the NS32016 through this -- the registers and
 // signals (from ns32k::registers()), memory, steps and reset, and breakpoints. It implements
 // Beebium's CpuDebugTarget, TubeStops (Tube32016.hpp, called around each instruction while any
-// breakpoint or watchpoint is set) and DataWatch (Board.hpp, told of each data cycle while any
-// watchpoint is set). Extension makes it over the Tube32016.
+// breakpoint or watchpoint is set) and DataWatch (Ns32016Board.hpp, told of each data cycle while
+// any watchpoint is set). Extension makes it over the Tube32016.
 //
 // A watchpoint is matched against the bus cycles, at the addresses the CPU drives, but reported when
 // the instruction has finished: the core cannot stop between an instruction's cycles. So the core

@@ -25,7 +25,6 @@
 #include "Board.hpp"
 
 #include <algorithm>
-#include <fstream>
 
 namespace {
 // A power of two at least as large as the fitted RAM, so that `& (bytes - 1)` wraps the address:
@@ -39,15 +38,11 @@ Board::Board(const Options& options, TubePort& tube)
     reset();
 }
 
-bool Board::load_rom() { return load_rom(opt_.rom); }
-
-bool Board::load_rom(const std::string& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) return false;
-    std::vector<uint8_t> image((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    if (image.size() != kRomBytes) return false;
-    rom_ = std::move(image);
-    return true;
+// The clock, the bus timing and the chips' switches. Refresh every 64 CPU clocks at any clock, the
+// counter running on the board's clock [T, design 3.5]; no wait state on any cycle [M at 6 MHz, G
+// at 8 and 10]; the FPU fitted, link H made as drawn, and Pandora runs SETCFG [T, R] (design 3.3).
+BoardProfile Board::profile() const {
+    return {opt_.clock_mhz, ns32k::kAcorn32016Board, opt_.cpu_options(kLinkFpu)};
 }
 
 void Board::power_on() {
@@ -92,7 +87,7 @@ ns32k::CycleTraits Board::traits(uint32_t address, ns32k::BusStatus status, bool
 
 uint16_t Board::read(const ns32k::BusCycle& cycle) {
     const uint16_t value = read_device(cycle);
-    if (data_watch_ && ns32k::st3(cycle.status)) data_watch_->data_cycle(cycle, value);
+    if (data_watch() && ns32k::st3(cycle.status)) data_watch()->data_cycle(cycle, value);
     return value;
 }
 
@@ -106,9 +101,9 @@ uint16_t Board::read_device(const ns32k::BusCycle& cycle) {
             return static_cast<uint16_t>((ram_[(d.offset + 1) & (fitted_bytes_ - 1)] << 8) | low);
         }
         case Device::Rom: {
-            const uint8_t low = rom_.empty() ? opt_.undriven_byte : rom_[d.offset];
+            const uint8_t low = rom().empty() ? opt_.undriven_byte : rom()[d.offset];
             if (cycle.size == 1) return low;
-            const uint8_t high = rom_.empty() ? opt_.undriven_byte : rom_[(d.offset + 1) & (kRomBytes - 1)];
+            const uint8_t high = rom().empty() ? opt_.undriven_byte : rom()[(d.offset + 1) & (kRomBytes - 1)];
             return static_cast<uint16_t>((high << 8) | low);
         }
         case Device::Config: {
@@ -148,7 +143,7 @@ void Board::write(const ns32k::BusCycle& cycle, uint16_t value) {
             break;
     }
     boot_latch_ = false;
-    if (data_watch_ && ns32k::st3(cycle.status)) data_watch_->data_cycle(cycle, value);
+    if (data_watch() && ns32k::st3(cycle.status)) data_watch()->data_cycle(cycle, value);
 }
 
 void Board::fetch(uint32_t address, std::span<uint8_t> bytes) const {
@@ -163,7 +158,7 @@ uint8_t Board::fetch_byte(uint32_t address) const {
     const Decoded d = decode(address, ns32k::BusStatus::SequentialFetch, false);
     switch (d.device) {
         case Device::Ram: return ram_[d.offset];
-        case Device::Rom: return rom_.empty() ? opt_.undriven_byte : rom_[d.offset];
+        case Device::Rom: return rom().empty() ? opt_.undriven_byte : rom()[d.offset];
         case Device::Config: return config_byte();
         case Device::Tube:
         case Device::None: return opt_.undriven_byte;
@@ -175,7 +170,7 @@ uint8_t Board::peek(uint32_t address) const {
     const Decoded d = decode(address, ns32k::BusStatus::Data, false);
     switch (d.device) {
         case Device::Ram: return ram_[d.offset];
-        case Device::Rom: return rom_.empty() ? opt_.undriven_byte : rom_[d.offset];
+        case Device::Rom: return rom().empty() ? opt_.undriven_byte : rom()[d.offset];
         case Device::Config: return config_byte();
         case Device::Tube: return tube_.peek(static_cast<int>(d.offset));
         case Device::None: return opt_.undriven_byte;
@@ -204,7 +199,7 @@ uint16_t Board::read_tube(const ns32k::BusCycle& cycle, int reg) {
     // AD7); on an odd one the CPU reads the undriven high lane instead, though the register was
     // still strobed [I]. A word read gives the register in the low byte and an undriven high byte.
     const uint8_t driven = tube_.read(reg);
-    if (tube_observer_) tube_observer_(cycle.clock);
+    tube_accessed(cycle.clock);
     const bool even = (cycle.address & 1) == 0;
     const uint8_t low = even ? driven : opt_.undriven_byte;
     if (cycle.size == 1) return low;
@@ -216,7 +211,7 @@ void Board::write_tube(const ns32k::BusCycle& cycle, int reg, uint16_t value) {
     // the interface gives us. A word write drives the register from the low byte; the high byte goes
     // nowhere (the Tube has no AD8 to AD15).
     tube_.write(reg, static_cast<uint8_t>(value & 0xFF));
-    if (tube_observer_) tube_observer_(cycle.clock);
+    tube_accessed(cycle.clock);
 }
 
 uint16_t Board::undriven_word(uint8_t size) const {

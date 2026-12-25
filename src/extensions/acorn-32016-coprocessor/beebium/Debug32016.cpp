@@ -134,26 +134,26 @@ void Debug32016::with_execution_stopped(const std::function<void()>& fn) {
 
 std::vector<beebium::MemoryRegionDescriptor> Debug32016::get_memory_regions() const {
     using F = beebium::RegionFlags;
-    const Board& board = tube_.board();
+    const Ns32016Board& board = tube_.board();
     const F shown = F::Readable | F::Populated;
     // RAM is shown as not active while the boot latch is set: the CPU's reads at low addresses then
     // reach the ROM, not RAM.
     return {
         {"ram", 0, board.ram_bytes(), shown | F::Writable | (board.booting() ? F::None : F::Active)},
-        {"rom", kRomBase, Board::kRomBytes, shown | F::Active},
+        {"rom", kRomBase, Ns32016Board::kRomBytes, shown | F::Active},
         {"links", kLinksBase, 1, shown | F::Active},
         {"tube", kTubeBase, kTubeBytes, shown | F::Active},
     };
 }
 
 uint8_t Debug32016::peek_region(std::string_view name, uint32_t address) const {
-    const Board& board = tube_.board();
+    const Ns32016Board& board = tube_.board();
     if (name == "ram") {
         beebium::validate_region_address({name, 0, board.ram_bytes()}, address);
         return board.peek_ram(address);  // RAM itself, boot latch or not.
     }
     if (name == "rom") {
-        beebium::validate_region_address({name, kRomBase, Board::kRomBytes}, address);
+        beebium::validate_region_address({name, kRomBase, Ns32016Board::kRomBytes}, address);
     } else if (name == "links") {
         beebium::validate_region_address({name, kLinksBase, 1}, address);
     } else if (name == "tube") {

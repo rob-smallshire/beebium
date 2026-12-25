@@ -14,6 +14,7 @@
 // told, and a program running in step with the host at 6, 8 and 10 MHz. The board's own figures
 // per clock are tests/board/test_board_clock.cpp's.
 
+#include "Board.hpp"
 #include "beebium/Tube32016.hpp"
 
 #include <beebium/tube/TubeUla.hpp>
@@ -37,7 +38,7 @@ TEST_CASE("32016 clock: the crystal and the clock Beebium is told follow the set
     Options options;
     options.clock_mhz = mhz;
     beebium::TubeUla ula;
-    Tube32016 tube(options, ula);
+    Tube32016 tube(coprocessor_board(options), ula);
     CHECK(beebium::nominal_clock_hz(tube.board_timing()) == static_cast<uint64_t>(mhz) * 1'000'000u);
 }
 
@@ -50,7 +51,7 @@ uint64_t host_cycles_to_spend(int mhz, uint64_t clocks) {
     Options options;
     options.clock_mhz = mhz;
     beebium::TubeUla ula;
-    Tube32016 tube(options, ula);
+    Tube32016 tube(coprocessor_board(options), ula);
     std::vector<uint8_t> rom(Board::kRomBytes, 0);
     rom[0] = 0xEA;  // BR *+0
     rom[1] = 0x00;

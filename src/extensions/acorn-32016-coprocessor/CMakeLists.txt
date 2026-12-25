@@ -31,9 +31,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/ns32k/CMakeLists.txt)
     add_subdirectory(ns32k)
 endif()
 
-# The board's own code (address decoding, the boot latch, the memory map, the options): a static
-# library the plugin and the board suite both link. It depends on beebium_core for TubeUla and, once
-# the core is present, on beebium_ns32k for the bus interface it implements.
+# The co-processor board's own code (address decoding, the boot latch, the memory map, the options):
+# a static library the plugin and the board suite both link. It builds on the board interface and
+# the option table both boards share (Ns32016Board.hpp, OptionTable.hpp, header-only) and on
+# beebium_ns32k for the bus interface it implements.
 add_library(beebium_ext_ns32016_board STATIC
     Board.cpp
     Options.cpp
@@ -46,18 +47,22 @@ endif()
 target_compile_definitions(beebium_ext_ns32016_board PUBLIC NS32016_VERSION="${NS32016_VERSION}")
 set_target_properties(beebium_ext_ns32016_board PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The beebium/ Tube side (Tube32016, Debug32016, Extension): the plugin as Beebium sees it. It needs
-# the core, so build the shared plugin only once both the core library and these sources exist.
+# The beebium/ Tube side (Tube32016, Debug32016, Extension32016): a 32016 board as Beebium sees it,
+# for any board behind Ns32016Board. Both Acorn boards' plugins link it, this one and
+# acorn-acw-32016-coprocessor, so it names no board. It needs the core, so build it and this
+# plugin only once both the core library and these sources exist.
 file(GLOB NS32016_BEEBIUM_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/beebium/*.cpp)
 if(BEEBIUM_BUILD_SERVICE AND TARGET beebium_ns32k AND NS32016_BEEBIUM_SOURCES
         AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/plugin_entry.cpp)
     add_library(beebium_ext_ns32016 STATIC ${NS32016_BEEBIUM_SOURCES})
     target_include_directories(beebium_ext_ns32016 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(beebium_ext_ns32016 PUBLIC beebium_ext_ns32016_board)
+    target_link_libraries(beebium_ext_ns32016 PUBLIC beebium_core beebium_ns32k)
     set_target_properties(beebium_ext_ns32016 PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-    add_library(beebium_ext_ns32016_plugin SHARED plugin_entry.cpp)
-    target_link_libraries(beebium_ext_ns32016_plugin PRIVATE beebium_ext_ns32016 beebium_extension_api)
+    # The co-processor's plugin: the shared Tube side over this board.
+    add_library(beebium_ext_ns32016_plugin SHARED plugin_entry.cpp Acorn32016Extension.cpp)
+    target_link_libraries(beebium_ext_ns32016_plugin PRIVATE
+        beebium_ext_ns32016 beebium_ext_ns32016_board beebium_extension_api)
     set_target_properties(beebium_ext_ns32016_plugin PROPERTIES
         PREFIX ""
         OUTPUT_NAME "acorn-32016-coprocessor"
@@ -114,7 +119,8 @@ if(BEEBIUM_BUILD_TESTS)
         file(GLOB NS32016_MACHINE_TEST_SOURCES CONFIGURE_DEPENDS
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/machine/*.cpp)
         add_executable(test_ns32016_machine ${NS32016_MACHINE_TEST_SOURCES})
-        target_link_libraries(test_ns32016_machine PRIVATE beebium_ext_ns32016 Catch2::Catch2WithMain)
+        target_link_libraries(test_ns32016_machine PRIVATE
+            beebium_ext_ns32016 beebium_ext_ns32016_board Catch2::Catch2WithMain)
         target_include_directories(test_ns32016_machine PRIVATE ${CMAKE_SOURCE_DIR}/tests)
         target_compile_definitions(test_ns32016_machine PRIVATE
             BEEBIUM_ROM_DIR="${BEEBIUM_ROM_DIR}"

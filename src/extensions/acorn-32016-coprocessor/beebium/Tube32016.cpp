@@ -24,31 +24,22 @@
 // What Beebium is told of the board's timing: {ticks per host cycle, read ticks, write ticks,
 // refresh period, refresh hold}. Only a label; the real board timing is the core's ns32k::Bus. Two
 // ticks a read gives nominal_clock_hz = 2 MHz * clock_mhz / 2, so 6, 8 or 10 MHz. Refresh is 0 here
-// (it lives in the core's Bus, as kAcorn32016Board, whose count is in CPU clocks at every clock).
+// (it lives in the core's Bus, from the board's profile, whose count is in CPU clocks).
 beebium::BoardTiming Tube32016::board_label(int clock_mhz) {
     const beebium::ClockRatio ticks_per_host_cycle{static_cast<uint32_t>(clock_mhz), 1};
     return {ticks_per_host_cycle, 2, 2, 0, 1};
 }
 
-ns32k::CpuOptions Tube32016::cpu_options(const Options& options) {
-    ns32k::CpuOptions cpu;
-    cpu.has_fpu = true;  // Link H is made on the board as drawn; Pandora runs SETCFG [F] (design 3.3).
-    cpu.fpu_movlf_checks_exponent_only = options.fpu_movlf_checks_exponent_only;
-    cpu.fpu_false_inexact = options.fpu_false_inexact;
-    cpu.fpu_missed_inexact = options.fpu_missed_inexact;
-    cpu.nmi_nests = options.nmi_nesting;
-    return cpu;
-}
 
-Tube32016::Tube32016(const Options& options, beebium::TubeUla& ula)
-    : opt_(options),
-      ula_(ula),
-      board_(opt_, *this),
-      cpu_(board_, ns32k::kAcorn32016Board, cpu_options(opt_)),
-      clock_(board_label(opt_.clock_mhz).ticks_per_host_cycle) {
+Tube32016::Tube32016(const BoardFactory& make_board, beebium::TubeUla& ula)
+    : ula_(ula),
+      board_(make_board(*this)),
+      profile_(board_->profile()),
+      cpu_(*board_, profile_.timing, profile_.cpu),
+      clock_(board_label(profile_.clock_mhz).ticks_per_host_cycle) {
     // The board tells us, from within a coprocessor Tube access, that PIRQ or PNMI may have moved,
     // so the core sees the change at the next instruction boundary (design 3.6; IC5 synchroniser).
-    board_.on_tube_access([this](ns32k::Clock) { sample_interrupts(); });
+    board_->on_tube_access([this](ns32k::Clock) { sample_interrupts(); });
 }
 
 // Beebium's reset: restart the board and core, discard the time base (the overshoot carried over
@@ -64,7 +55,7 @@ void Tube32016::reset() {
 
 void Tube32016::restart() {
     cpu_.reset();
-    board_.reset();
+    board_->reset();
     count_event();
 }
 

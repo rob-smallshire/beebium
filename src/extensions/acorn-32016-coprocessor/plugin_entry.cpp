@@ -14,7 +14,7 @@
 // makes the extension and hands it the manifest. At the top of the folder, as Beebium's own
 // coprocessors have it.
 
-#include "beebium/Extension.hpp"
+#include "Acorn32016Extension.hpp"
 
 #include <beebium/extension/Extension.hpp>
 #include <beebium/extension/ExtensionManifest.hpp>
@@ -23,7 +23,7 @@ extern "C" {
 // Makes the extension and hands it the plugin's manifest; Beebium owns what it returns.
 BEEBIUM_PLUGIN_EXPORT
 beebium::Extension* beebium_create_extension(const beebium::ExtensionManifest& manifest) {
-    auto* extension = new Extension32016();
+    auto* extension = new Acorn32016Extension();
     extension->set_manifest(manifest);
     return extension;
 }

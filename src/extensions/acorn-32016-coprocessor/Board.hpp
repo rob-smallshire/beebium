@@ -18,53 +18,24 @@
 // [R] from the ROM, [T] traced on the circuit diagram, [D] documented, [I] inferred, [G] a guess).
 //
 // Board bridges the chips (ns32k/, which know nothing of Beebium) and the Tube (Beebium's TubeUla,
-// reached through the TubePort interface so the board itself needs nothing from Beebium and the
-// tests can put a stand-in here). The refresh counter and the bus timing belong to the core's
+// reached through the TubePort interface of Ns32016Board.hpp, so the board itself needs nothing
+// from Beebium and the tests can put a stand-in here). The refresh counter and the bus timing belong to the core's
 // ns32k::Bus, not here; the board only decides what each address selects and what it reads or
 // writes, and how many extra clocks a Tube cycle costs.
 
 #pragma once
 
+#include "Ns32016Board.hpp"
 #include "Options.hpp"
-#include "ns32k/Bus.hpp"
 
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <vector>
 
-// The Tube chip as the board sees it: eight registers, numbered 0 to 7 as the chip numbers them.
-// An interface, so the board needs nothing from Beebium: Tube32016 implements it over Beebium's own
-// TubeUla, and the tests put a stand-in here.
-class TubePort {
+// The board. It implements ns32k::Memory, so the core drives it one bus cycle at a time, and
+// Ns32016Board, so the shared Tube side and debugger run it.
+class Board : public Ns32016Board {
 public:
-    virtual ~TubePort() = default;
-    // A read or write of one register, with the chip's side effects (a read takes the byte, so it
-    // can move a FIFO and change PIRQ/PNMI).
-    virtual uint8_t read(int reg) = 0;
-    virtual void write(int reg, uint8_t value) = 0;
-    // The debugger's look at a register, which must change nothing. A stand-in that cannot look
-    // shows the undriven byte.
-    virtual uint8_t peek(int reg) const {
-        (void)reg;
-        return 0xFF;
-    }
-};
-
-// Told of each data cycle as the board performs it, for the debugger's watchpoints. An interface, so
-// that the board needs nothing from the debugger: Debug32016 implements it.
-class DataWatch {
-public:
-    virtual ~DataWatch() = default;
-    // `value` is what was read or written, right-justified as ns32k::Memory has it.
-    virtual void data_cycle(const ns32k::BusCycle& cycle, uint16_t value) = 0;
-};
-
-// The board. It implements ns32k::Memory, so the core drives it one bus cycle at a time.
-class Board : public ns32k::Memory {
-public:
-    // The ROM image's size: two 27128 EPROMs side by side, 32 KB.
-    static constexpr uint32_t kRomBytes = 0x8000;
 
     // Which device an address selects.
     enum class Device { Ram, Rom, Config, Tube, None };
@@ -79,16 +50,13 @@ public:
     // reset leaves it: the boot latch set, RAM zero.
     Board(const Options& options, TubePort& tube);
 
-    // The ROM image (32 KB), read from the file the rom setting names, or from `path`; false if the
-    // file is missing or not 32 KB. set_rom gives an image directly, for tests.
-    bool load_rom();
-    bool load_rom(const std::string& path);
-    void set_rom(std::vector<uint8_t> image) { rom_ = std::move(image); }
-
-    // Power-on fills RAM (zeros, as the image is from construction; the real contents are
-    // indeterminate [I]) and resets. reset sets the boot latch again.
-    void power_on();
-    void reset();
+    // Ns32016Board: the clock, the bus timing and the chips' switches; the ROM from the rom
+    // setting; power-on and reset.
+    BoardProfile profile() const override;
+    bool load_rom() override { return Ns32016Board::load_rom(opt_.rom); }
+    using Ns32016Board::load_rom;
+    void power_on() override;
+    void reset() override;
 
     // The address decode, with no side effect: the equations of design 3.3, using the current boot
     // latch, the cycle's status (for ST3 and the acknowledge rule) and whether it is a write (the
@@ -103,26 +71,19 @@ public:
 
     // The debugger's side-effect-free read of one byte (Debug32016 uses it; ns32k::Memory has no
     // peek by design). The Tube window is read through TubePort::peek.
-    uint8_t peek(uint32_t address) const;
+    uint8_t peek(uint32_t address) const override;
     // The debugger's write of one byte at a CPU address, with no timing and no boot-latch effect:
     // it lands only where the CPU could store it, which on this board is RAM; false otherwise (the
     // ROM, the links, the Tube and undriven space), so the debugger reports a refused write.
-    bool poke(uint32_t address, uint8_t value);
+    bool poke(uint32_t address, uint8_t value) override;
 
-    // The board calls this, if set, just after a Tube register is read or written, with the cycle's
-    // clock, so that Tube32016 can resample PIRQ and PNMI through the one-clock synchroniser and
-    // tell the core. Left empty in the board suite.
-    void on_tube_access(std::function<void(ns32k::Clock)> observer) { tube_observer_ = std::move(observer); }
-
-    // Who is told of data cycles; null, as it starts, for nobody. Instruction fetches are not data
-    // cycles, and neither are the interrupt acknowledge cycles, which select no device.
-    void set_data_watch(DataWatch* watch) { data_watch_ = watch; }
-
-    // State the tests and Tube32016 read.
-    bool booting() const { return boot_latch_; }
-    uint32_t ram_bytes() const { return fitted_bytes_; }
-    uint8_t peek_ram(uint32_t offset) const { return ram_[offset]; }
-    void poke_ram(uint32_t offset, uint8_t value) { ram_[offset] = value; }
+    // State the tests and the debugger read. The data watch (Ns32016Board::set_data_watch) is told
+    // of data cycles only: instruction fetches are not, and neither are the interrupt acknowledge
+    // cycles, which select no device on this board.
+    bool booting() const override { return boot_latch_; }
+    uint32_t ram_bytes() const override { return fitted_bytes_; }
+    uint8_t peek_ram(uint32_t offset) const override { return ram_[offset]; }
+    void poke_ram(uint32_t offset, uint8_t value) override { ram_[offset] = value; }
     // The configuration links' byte, F90000: links H (FPU) and G (MMU) as drawn, spare bits
     // undriven [T, G].
     uint8_t config_byte() const;
@@ -145,14 +106,17 @@ private:
     const Options opt_;
     TubePort& tube_;
     std::vector<uint8_t> ram_;  // Sized to the fitted RAM.
-    std::vector<uint8_t> rom_;  // 32 KB when loaded.
     uint32_t fitted_bytes_;
     bool boot_latch_ = true;    // While set, RAM is off and the ROM answers wherever A19 is low.
-    std::function<void(ns32k::Clock)> tube_observer_;
-    DataWatch* data_watch_ = nullptr;
 
     // The links as the board was drawn: link H made (FPU present), link G open (no MMU) [T]. Named
     // here so a future board with other links changes one line; Pandora V2.00 never reads them [R].
     static constexpr bool kLinkFpu = true;
     static constexpr bool kLinkMmu = false;
 };
+
+// Makes the co-processor's board for these switches, for Tube32016 (which passes itself as the
+// Tube port).
+inline BoardFactory coprocessor_board(const Options& options) {
+    return [options](TubePort& tube) { return std::make_unique<Board>(options, tube); };
+}
