@@ -27,3 +27,5 @@ add_subdirectory(rfc2217-server-serial)
 add_subdirectory(piconet)
 add_subdirectory(acorn-aes-coprocessor)
 add_subdirectory(acorn-32016-coprocessor)
+# After the co-processor, whose shared 32016 libraries it links.
+add_subdirectory(acorn-acw-32016-coprocessor)
