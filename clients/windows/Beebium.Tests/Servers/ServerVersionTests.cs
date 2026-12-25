@@ -32,7 +32,7 @@ public class ServerVersionTests
     public void The_app_knows_its_own_version_and_build()
     {
         Assert.Matches(@"^\d+\.\d+\.\d+$", AppVersion.Number);
-        Assert.Matches(@"^([0-9a-f]{8,}(-dirty)?, \d{4}-\d\d-\d\d|unknown)$", AppVersion.BuildId);
+        Assert.Matches(@"^([0-9a-f]{8,}(-dirty)?|unknown), \d{4}-\d\d-\d\d$", AppVersion.BuildId);
     }
 
     [Theory]

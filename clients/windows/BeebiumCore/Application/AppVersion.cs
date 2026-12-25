@@ -22,7 +22,7 @@ public static class AppVersion
     public static string Number { get; } =
         Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
 
-    /// <summary>The commit it was built from and the day, as BeebiumCore.csproj puts them in, or "unknown".</summary>
+    /// <summary>The commit it was built from and the day, as BeebiumCore.csproj puts them in; the commit may be "unknown".</summary>
     public static string BuildId { get; } =
         Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "BuildId")?.Value ?? "unknown";
 }

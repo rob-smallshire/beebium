@@ -16,22 +16,23 @@
     <BuiltInMapping Include="Logical;Arcadians;Boffin;Planetoid;Snapper;Thrust" />
     <EmbeddedResource Include="@(BuiltInMapping->'$(BeebiumMappingsDirpath)%(Identity).json')" LogicalName="keyboard-mappings/%(Filename)%(Extension)" />
   </ItemGroup>
-  <!-- The build identity (client specification 4.2a), by the server's recipe:
-       the commit, "-dirty" if tracked files differ from it, and the day. A
-       tree that is not a checkout, or no git, makes it "unknown", unless
-       BeebiumBuildId is given. -->
+  <!-- The build identity (client specification 4.2a), by the server's recipe
+       (cmake/BeebiumBuildIdentity.cmake): the commit, "-dirty" if tracked
+       files differ from it, and the day. The commit is "unknown" for a tree
+       that is not itself a checkout, or without git, unless BeebiumBuildCommit
+       gives it. -->
   <Target Name="SetBuildId" BeforeTargets="GetAssemblyAttributes">
-    <Exec Command="git describe --always --dirty --abbrev=8 --exclude=*" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(BeebiumBuildId)' == ''"
+    <Exec Command="git describe --always --dirty --abbrev=8 --exclude=*" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(BeebiumBuildCommit)' == '' And Exists('$(BeebiumRepositoryDirpath).git')"
           ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
-      <Output TaskParameter="ConsoleOutput" PropertyName="_BuildCommit" />
-      <Output TaskParameter="ExitCode" PropertyName="_BuildCommitExitCode" />
+      <Output TaskParameter="ConsoleOutput" PropertyName="_DescribedCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="_DescribeExitCode" />
     </Exec>
-    <PropertyGroup Condition="'$(BeebiumBuildId)' == ''">
-      <BeebiumBuildId>unknown</BeebiumBuildId>
-      <BeebiumBuildId Condition="'$(_BuildCommitExitCode)' == '0'">$(_BuildCommit), $([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</BeebiumBuildId>
+    <PropertyGroup>
+      <BeebiumBuildCommit Condition="'$(_DescribeExitCode)' == '0'">$(_DescribedCommit)</BeebiumBuildCommit>
+      <BeebiumBuildCommit Condition="'$(BeebiumBuildCommit)' == ''">unknown</BeebiumBuildCommit>
     </PropertyGroup>
     <ItemGroup>
-      <AssemblyMetadata Include="BuildId" Value="$(BeebiumBuildId)" />
+      <AssemblyMetadata Include="BuildId" Value="$(BeebiumBuildCommit), $([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))" />
     </ItemGroup>
   </Target>
 </Project>
