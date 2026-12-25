@@ -28,14 +28,18 @@ known to the core, the server or the clients: the 6502 second processors are
 plugins like any other, and their debugger is served from a description the
 coprocessor supplies.
 
-Four coprocessors ship: `tube-65c02`, the Acorn 6502 Second Processor (65C02
+Five coprocessors ship: `tube-65c02`, the Acorn 6502 Second Processor (65C02
 at 3 MHz, 64 KB, Tube client v1.10); `tube-65c102`, the 65C102
 Co-processor from the Master Turbo (65C02-family at 4 MHz, 64 KB, client
 v1.20); `tube-aes`, the Acorn ARM Evaluation System (an ARM1 at
 6.67 MHz with 2 or 4 MB of its own memory, running the Executive 1.00 ROM of
 14 August 1986); and `tube-32016`, the Acorn 32016 Second Processor (an
 NS32016 at 6 MHz with an NS32081 floating-point unit, 128 KB to 1 MB of
-dynamic RAM with its refresh modelled, and the Pandora ROM, V2.00 by default).
+dynamic RAM with its refresh modelled, and the Pandora ROM, V2.00 by default;
+`clock=8` or `10` for the rarer builds and upgrades); and `tube-acw-32016`, the
+Cambridge Workstation's Large 32016 Second Processor (the same chips at 10 MHz
+with one wait state, 512 KB to 4 MB, a different decoder; `32016-coprocessor.md`,
+"The Cambridge Workstation's board").
 The first two are one class constructed with different board
 timing (see Board timing, below) and firmware. The third is a separate plugin,
 `src/extensions/acorn-aes-coprocessor/`, contributed by James Sargent from
@@ -51,6 +55,7 @@ beebium-model-b start --tube-aes    ...      # ARM Evaluation System, 4 MB
 beebium-model-b start --tube-aes ram=2 abort=strict ...   # 2 MB, aborts on unmapped access
 beebium-model-b-plus start --tube-32016 ...  # 32016 Second Processor, 6 MHz, 1 MB, Pandora V2.00
 beebium-model-b-plus start --tube-32016 ram=512 rom=acorn-pandora_1_00.rom   # 512 KB, Pandora V1.00
+beebium-model-b-plus start --tube-acw-32016 ...  # Cambridge Workstation 32016, 10 MHz, 4 MB
 beebium-model-b start --tube-65c02 rom=/path/to/client.rom   # alternative client ROM
 ```
 

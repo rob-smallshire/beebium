@@ -184,6 +184,12 @@ model, or take `--tube-aes` out of your own configuration.
 
 ## The Acorn 32016 Second Processor
 
+Two 32016 boards are available: the co-processor below (`--tube-32016`, 6 MHz
+and up to 1 MB, with `clock=8` or `10` for the faster builds) and the Cambridge
+Workstation's board (`--tube-acw-32016`, 10 MHz and 4 MB). Everything in this
+section works the same on either; Panos has four times the room on the
+Workstation's, which is what Acorn built it on.
+
 ### The Pandora prompt
 
 The 32016 preset boots in about a second into Pandora, the board's ROM

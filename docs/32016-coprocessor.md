@@ -371,6 +371,45 @@ with its evidence label, changed by editing and rebuilding; the test
 `fpu_missed_inexact` (all on). The chips' own behavioural options live in
 `ns32k/Cpu.hpp` (`CpuOptions`), defaulting to the measured board.
 
+## The Cambridge Workstation's board
+
+The Acorn Cambridge Workstation (ACW 443) carried a different 32016 board,
+Acorn's "Large 32016 Second Processor", read from the ACW service manual's
+circuit diagram (`docs/discussion/acw-32016-board.md`; the rejoined sheets
+are in `docs/discussion/acw/`). It is a second plugin over the same core,
+Tube, debugger and Pandora image, `acorn-acw-32016-coprocessor`, fitted with
+`--tube-acw-32016` and shown as "Acorn Cambridge Workstation 32016":
+
+```
+beebium-model-b-plus start --tube-acw-32016 ...                 # 10 MHz, 4 MB, Pandora V2.00
+beebium-model-b-plus start --tube-acw-32016 clock=8 ram=1024    # the 8 MHz build, 1 MB
+```
+
+| Setting | Values | Default | Meaning |
+|---|---|---|---|
+| `rom` | a path, or a shipped ROM's filename | `acorn-pandora_2_00.rom` | The same Pandora image; the board's bill of materials lists the V2.00 part numbers |
+| `ram` | `512` to `4096` in steps of `512` | `4096` | One to eight 512 KB banks of 41256 chips; 4 MB as sold |
+| `clock` | `8`, `10` | `10` | 10 MHz as designed, from a 20 MHz crystal; the manual's link notes show an 8 MHz build |
+| `refresh` | `64`, `128` | `64` | The refresh interval in CPU clocks, link S12; 64 as the drawing is linked |
+| `wait` | `auto`, `on`, `off` | `auto` | One TCU wait state on every bus cycle, link MLW1A; `auto` fits it at 10 MHz and not at 8, as the manual's rule says |
+
+What differs from the co-processor, all from the diagram: RAM once at
+000000-3FFFFF with nothing from 400000 to EFFFFF (a write there is lost and a
+read undriven), the devices only in the top megabyte with A19 undecoded, the
+ROM at every address while booting, eight configuration bits (FD: FPU fitted,
+no MMU), and the Tube decoded without ST3, so interrupt-acknowledge and
+end-of-interrupt cycles read Tube register 1's status and the core's
+cascaded-vector path is never taken. The clock pause is wired in with no link
+to disable it. Pandora's banner reads `4096 KB`, as the manual shows, and
+Panos 1.40 runs from the co-processor preset's 30 MB hard disc at 10 MHz with
+the wait state. Nothing on this board has been measured: the instruction
+timings are the core's, the board figures are the diagram's and the
+co-processor's, each labelled in the plugin's `Options.hpp`. There is no
+Workstation preset yet; the machine as sold (a Model B+ host, a 20 MB SCSI
+hard disc and an 80-track floppy) is a later step. The seven Panos library
+discs require a 32016-family coprocessor, so they are usable with either
+board.
+
 ## Firmware
 
 Three Pandora images ship with the plugin, in its `roms/` directory, declared
