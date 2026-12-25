@@ -12,9 +12,11 @@
 
 #include "app/SettingsDialog.hpp"
 
+#include "app/ApplicationInfo.hpp"
 #include "app/ClientSettings.hpp"
 #include "app/DialogLocations.hpp"
 #include "servers/ServerLocator.hpp"
+#include "servers/ServerVersion.hpp"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -64,6 +66,7 @@ SettingsDialog::SettingsDialog(ClientSettings& settings, PresetLibraryHost libra
     auto* form = new QFormLayout;
 
     servers_ = new QLineEdit(settings_.servers_dirpath(), this);
+    servers_->setObjectName(QStringLiteral("serversFolder"));
     servers_->setPlaceholderText(tr("Search PATH, then /opt/beebium/bin"));
     form->addRow(tr("&Servers:"), with_browse(servers_, this, tr("Where the Beebium Servers Are"), &settings_,
                                                QStringLiteral("servers-folder")));
@@ -71,6 +74,13 @@ SettingsDialog::SettingsDialog(ClientSettings& settings, PresetLibraryHost libra
     servers_found_->setWordWrap(true);
     servers_found_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     form->addRow(QString(), servers_found_);
+    // A server of another version than this app, named in a sentence (4.2a).
+    servers_version_ = new QLabel(this);
+    servers_version_->setObjectName(QStringLiteral("serversVersion"));
+    servers_version_->setWordWrap(true);
+    servers_version_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    servers_version_->hide();
+    form->addRow(QString(), servers_version_);
 
     roms_ = new QLineEdit(settings_.rom_dirpath(), this);
     roms_->setPlaceholderText(tr("The servers' own"));
@@ -129,8 +139,24 @@ SettingsDialog::SettingsDialog(ClientSettings& settings, PresetLibraryHost libra
 
 void SettingsDialog::show_found() {
     const auto found = locate_servers_on_this_host(servers_->text().trimmed());
+    servers_version_->clear();
+    servers_version_->hide();
+    const int asked = ++version_request_;
     if (found) {
         servers_found_->setText(tr("Using the servers in %1.").arg(found->servers_dirpath));
+        version_cli_.run(found->multi_call_filepath(), {QStringLiteral("--version")},
+                         [this, asked](const CliResult& result) {
+                             if (asked != version_request_) {
+                                 return;  // the folder has changed since
+                             }
+                             const QString notice = server_version_notice(
+                                 parse_server_version_output(result.standard_output).version,
+                                 QString::fromLatin1(client_version().data(),
+                                                     static_cast<qsizetype>(client_version().size())));
+                             servers_version_->setText(notice);
+                             servers_version_->setVisible(!notice.isEmpty());
+                         },
+                         5000);
     } else if (!servers_->text().trimmed().isEmpty()) {
         servers_found_->setText(tr("There are no Beebium servers in that directory."));
     } else {

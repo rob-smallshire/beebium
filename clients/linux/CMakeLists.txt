@@ -237,6 +237,7 @@ add_library(beebium_linux_servers STATIC
     src/servers/PresetLibrary.cpp
     src/servers/ServerLauncher.cpp
     src/servers/ServerLocator.cpp
+    src/servers/ServerVersion.cpp
 )
 target_include_directories(beebium_linux_servers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(beebium_linux_servers PUBLIC Qt6::Core beebium_linux_text)

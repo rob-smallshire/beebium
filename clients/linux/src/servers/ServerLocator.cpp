@@ -29,6 +29,10 @@ QString ServerLocation::executable_filepath(const QString& model) const {
     return QDir(servers_dirpath).filePath(QStringLiteral("beebium-") + model);
 }
 
+QString ServerLocation::multi_call_filepath() const {
+    return QDir(servers_dirpath).filePath(QStringLiteral("beebium-server"));
+}
+
 std::optional<ServerLocation> locate_servers(
     const QString& configured, const QStringList& path_dirpaths,
     const QStringList& fallback_dirpaths,

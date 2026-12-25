@@ -14,6 +14,7 @@
 // Video page's defaults for new windows (6.6), as the macOS client's
 // Settings > Video.
 
+#include "app/ApplicationInfo.hpp"
 #include "app/ClientSettings.hpp"
 #include "app/DisplayWidget.hpp"
 #include "app/MainWindow.hpp"
@@ -21,13 +22,18 @@
 
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QFile>
 #include <QLabel>
+#include <QLineEdit>
 #include <QTabWidget>
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "WaitUntil.hpp"
+
 using namespace beebium::linux_client;
+using beebium::linux_client::testing::wait_until;
 
 namespace {
 
@@ -110,4 +116,52 @@ TEST_CASE("New windows start from the defaults; open windows keep their settings
     CHECK(before.display().video_settings() == VideoSettings{});
     before.set_quitting(true);
     after.set_quitting(true);
+}
+
+namespace {
+
+// A servers directory whose beebium-server answers --version with `line`.
+void fake_servers(const QTemporaryDir& directory, const QByteArray& line) {
+    const auto write = [&](const QString& name, const QByteArray& body) {
+        QFile file(directory.filePath(name));
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        file.write(body);
+        file.close();
+        file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    };
+    write(QStringLiteral("beebium-model-b"), "#!/bin/sh\nexit 0\n");
+    write(QStringLiteral("beebium-server"), "#!/bin/sh\necho '" + line + "'\n");
+}
+
+QLabel* version_notice(QWidget& dialog) {
+    return dialog.findChild<QLabel*>(QStringLiteral("serversVersion"));
+}
+
+}  // namespace
+
+TEST_CASE("Beside the servers folder, a server of another version is named in a sentence",
+          "[settings][dialog][issue390]") {
+    QTemporaryDir directory;
+    QTemporaryDir older;
+    QTemporaryDir same;
+    fake_servers(older, "beebium-server 0.0.1 (d0f1d9bf, 2026-12-05)");
+    fake_servers(same, "beebium-server " + QByteArray(client_version().data(),
+                                                       static_cast<qsizetype>(client_version().size())) +
+                           " (d0f1d9bf, 2026-12-05)");
+    ClientSettings settings(directory.filePath(QStringLiteral("Beebium.conf")));
+    settings.set_servers_dirpath(older.path());
+    SettingsDialog dialog(settings);
+    QLabel* notice = version_notice(dialog);
+    REQUIRE(notice);
+    const QString expected = QStringLiteral("This server is Beebium 0.0.1; this app is %1.")
+                                 .arg(QString::fromLatin1(client_version().data(),
+                                                          static_cast<qsizetype>(client_version().size())));
+    REQUIRE(wait_until([&] { return notice->text() == expected; }));
+    CHECK(!notice->isHidden());
+
+    auto* servers = dialog.findChild<QLineEdit*>(QStringLiteral("serversFolder"));
+    REQUIRE(servers);
+    servers->setText(same.path());
+    REQUIRE(wait_until([&] { return notice->isHidden(); }));
+    CHECK(notice->text().isEmpty());
 }

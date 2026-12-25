@@ -16,6 +16,7 @@
 #include "app/ColourChoice.hpp"
 #include "app/MachinesPage.hpp"
 #include "display/VideoSettings.hpp"
+#include "servers/CoreCli.hpp"
 
 #include <QDialog>
 
@@ -53,6 +54,9 @@ private:
     ClientSettings& settings_;
     QLineEdit* servers_;
     QLabel* servers_found_;
+    QLabel* servers_version_;
+    CoreCli version_cli_;
+    int version_request_ = 0;
     QLineEdit* roms_;
     QComboBox* default_style_;
     QComboBox* default_pixels_;

@@ -31,6 +31,8 @@ struct ServerLocation {
 
     // The executable for a model id ("model-b" -> <dir>/beebium-model-b).
     QString executable_filepath(const QString& model) const;
+    // The executable every model link names, which answers --version.
+    QString multi_call_filepath() const;
 };
 
 // Search, first match wins:

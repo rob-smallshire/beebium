@@ -16,6 +16,7 @@
 #include "servers/CoreCli.hpp"
 #include "servers/ServerLauncher.hpp"
 #include "servers/ServerLocator.hpp"
+#include "servers/ServerVersion.hpp"
 
 #include "FakeBeebiumServer.hpp"
 
@@ -498,4 +499,30 @@ TEST_CASE("A hard disc that could not be created is told in a sentence, then the
     CHECK(created_disc_failure(CliResult{}) ==
           QStringList({QStringLiteral("The hard disc could not be created."),
                        QStringLiteral("The server could not be run.")}));
+}
+
+TEST_CASE("A server's --version gives its version and build identity", "[servers][version]") {
+    const ServerBuild built = parse_server_version_output("beebium-server 0.29.0 (d0f1d9bf, 2026-12-05)\n");
+    CHECK(built.version == QStringLiteral("0.29.0"));
+    CHECK(built.build_id == QStringLiteral("d0f1d9bf, 2026-12-05"));
+    const ServerBuild bare = parse_server_version_output("beebium-server 0.28.1\n");
+    CHECK(bare.version == QStringLiteral("0.28.1"));
+    CHECK(bare.build_id.isEmpty());
+    const ServerBuild other = parse_server_version_output("Unknown argument: --version\n");
+    CHECK(other.version.isEmpty());
+    CHECK(other.build_id.isEmpty());
+}
+
+TEST_CASE("A server of another version is named in a sentence, its own version silent",
+          "[servers][version]") {
+    CHECK(server_version_notice(QStringLiteral("0.29.0"), QStringLiteral("0.29.0")).isEmpty());
+    CHECK(server_version_notice(QStringLiteral("0.28.1"), QStringLiteral("0.29.0")) ==
+          QStringLiteral("This server is Beebium 0.28.1; this app is 0.29.0."));
+    CHECK(server_version_notice(QString(), QStringLiteral("0.29.0")) ==
+          QStringLiteral("This server is an older version of Beebium; this app is 0.29.0."));
+}
+
+TEST_CASE("The servers' version is asked of beebium-server beside them", "[servers][version]") {
+    const ServerLocation servers{QStringLiteral("/opt/beebium/bin"), QStringLiteral("default")};
+    CHECK(servers.multi_call_filepath() == QStringLiteral("/opt/beebium/bin/beebium-server"));
 }
