@@ -15,8 +15,8 @@ target_link_libraries(beebium_server_headers INTERFACE beebium_zip beebium_build
 # so that a new commit recompiles one small file and no machine model.
 include(${CMAKE_SOURCE_DIR}/cmake/BeebiumBuildIdentity.cmake)
 set(BUILD_IDENTITY_DIRPATH ${CMAKE_CURRENT_BINARY_DIR}/build-identity)
-beebium_write_build_identity(${BUILD_IDENTITY_DIRPATH}/beebium_build_identity.h)
 add_library(beebium_build_identity STATIC BuildIdentity.cpp)
+beebium_add_build_identity(beebium_build_identity ${BUILD_IDENTITY_DIRPATH}/beebium_build_identity.h)
 target_include_directories(beebium_build_identity
     PUBLIC ${SERVER_INCLUDE_DIR}
     PRIVATE ${BUILD_IDENTITY_DIRPATH})

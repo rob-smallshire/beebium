@@ -132,9 +132,9 @@ tracked files had uncommitted changes, and the build date in UTC.
 `beebium-server --version` prints it in parentheses after the version, and
 `SystemInfo.server_version` and `SystemInfo.build_id` carry the two over gRPC.
 
-`cmake/BeebiumBuildIdentity.cmake` asks git when CMake configures, and writes a
-header in the build tree. So an incremental build reports the commit of its last
-configure, not of its last compile: run `cmake <build directory>` to refresh it.
+`cmake/BeebiumBuildIdentity.cmake` asks git at every build, and writes a header
+in the build tree when the answer has changed: a new commit, a first or last
+uncommitted change, or a new day. Only `BuildIdentity.cpp` is then recompiled.
 The commit is `unknown` outside a git checkout, as in a build from a source
 tarball. The Linux bundle is built in a container without the `.git` directory,
 so its workflow passes the commit in as `BEEBIUM_BUILD_COMMIT`.

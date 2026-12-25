@@ -13,58 +13,93 @@
 # Which build of the code this is (#334): the abbreviated git commit, with
 # -dirty when tracked files had uncommitted changes, and the date.
 #
-#   beebium_write_build_identity(<header filepath>)
+#   beebium_add_build_identity(<target> <header filepath>)
 #
-# writes a header defining BEEBIUM_BUILD_ID, e.g. "d0f1d9bf, 2026-12-05". It
-# runs at configure time, so an incremental build keeps the identity of its last
-# configure. The file is touched only when the identity changes. Include it from
-# one small source file, not from a header, so that little is recompiled.
+# has every build of <target> first write a header, outside the source tree,
+# defining BEEBIUM_BUILD_ID, e.g. "d0f1d9bf, 2026-12-05". The header is touched
+# only when the identity has changed, so a build of the same commit on the same
+# day recompiles nothing. Include it from one small source file, not from a
+# header, so that little is recompiled when it does change.
 #
 # The commit is "unknown" outside a git checkout, such as a source tarball, or
 # where git is missing. A build that knows its commit though it has no .git
 # directory, as the Linux bundle's container does, passes BEEBIUM_BUILD_COMMIT.
-
-set(BEEBIUM_BUILD_COMMIT "" CACHE STRING
-    "The commit this build is of; empty to ask git")
+#
+# The file is also the script the build runs, by `cmake -P`.
 
 get_filename_component(BEEBIUM_BUILD_IDENTITY_REPO_DIRPATH "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(BEEBIUM_BUILD_IDENTITY_SCRIPT_FILEPATH "${CMAKE_CURRENT_LIST_FILE}")
 
-function(beebium_write_build_identity header_filepath)
-    set(commit "${BEEBIUM_BUILD_COMMIT}")
+function(beebium_add_build_identity target header_filepath)
+    set(BEEBIUM_BUILD_COMMIT "" CACHE STRING "The commit this build is of; empty to ask git")
+    find_program(BEEBIUM_GIT_EXECUTABLE git)
+    mark_as_advanced(BEEBIUM_GIT_EXECUTABLE)
+    set(git "")
+    if(BEEBIUM_GIT_EXECUTABLE)
+        set(git "${BEEBIUM_GIT_EXECUTABLE}")
+    endif()
+    add_custom_target(${target}_header
+        COMMAND ${CMAKE_COMMAND}
+            "-DHEADER_FILEPATH=${header_filepath}"
+            "-DCOMMIT=${BEEBIUM_BUILD_COMMIT}"
+            "-DGIT=${git}"
+            -P "${BEEBIUM_BUILD_IDENTITY_SCRIPT_FILEPATH}"
+        BYPRODUCTS "${header_filepath}"
+        COMMENT "Checking which build this is"
+        VERBATIM
+    )
+    add_dependencies(${target} ${target}_header)
+endfunction()
+
+# Set `out_variable` to the commit the checkout is of, or to nothing.
+function(beebium_git_commit git out_variable)
+    set(${out_variable} "" PARENT_SCOPE)
+    # safe.directory: a CI container's user may not own the checkout.
+    # --no-optional-locks: a build must not hold the index lock against
+    # someone committing in the same checkout. `git describe --dirty` would,
+    # hence the separate status.
+    set(run_git "${git}" --no-optional-locks
+        -c "safe.directory=${BEEBIUM_BUILD_IDENTITY_REPO_DIRPATH}"
+        -C "${BEEBIUM_BUILD_IDENTITY_REPO_DIRPATH}")
+    # --exclude keeps tags out of it: the version already says those.
+    execute_process(
+        COMMAND ${run_git} describe --always --abbrev=8 "--exclude=*"
+        OUTPUT_VARIABLE commit
+        RESULT_VARIABLE result
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(NOT result EQUAL 0)
+        return()
+    endif()
+    execute_process(
+        COMMAND ${run_git} status --porcelain --untracked-files=no
+        OUTPUT_VARIABLE changes
+        ERROR_QUIET
+    )
+    if(changes)
+        string(APPEND commit "-dirty")
+    endif()
+    set(${out_variable} "${commit}" PARENT_SCOPE)
+endfunction()
+
+if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
     # Only this tree's own .git: a tarball unpacked inside some other checkout
     # is not of that checkout's commit.
-    if(NOT commit AND EXISTS "${BEEBIUM_BUILD_IDENTITY_REPO_DIRPATH}/.git")
-        find_program(BEEBIUM_GIT_EXECUTABLE git)
-        mark_as_advanced(BEEBIUM_GIT_EXECUTABLE)
-        if(BEEBIUM_GIT_EXECUTABLE)
-            # --exclude keeps tags out of it: the version already says those.
-            # safe.directory: a CI container's user may not own the checkout.
-            execute_process(
-                COMMAND "${BEEBIUM_GIT_EXECUTABLE}"
-                    -c "safe.directory=${BEEBIUM_BUILD_IDENTITY_REPO_DIRPATH}"
-                    describe --always --dirty --abbrev=8 "--exclude=*"
-                WORKING_DIRECTORY "${BEEBIUM_BUILD_IDENTITY_REPO_DIRPATH}"
-                OUTPUT_VARIABLE commit
-                RESULT_VARIABLE result
-                OUTPUT_STRIP_TRAILING_WHITESPACE
-                ERROR_QUIET
-            )
-            if(NOT result EQUAL 0)
-                set(commit "")
-            endif()
-        endif()
+    if(NOT COMMIT AND GIT AND EXISTS "${BEEBIUM_BUILD_IDENTITY_REPO_DIRPATH}/.git")
+        beebium_git_commit("${GIT}" COMMIT)
     endif()
-    if(NOT commit)
-        set(commit "unknown")
+    if(NOT COMMIT)
+        set(COMMIT "unknown")
     endif()
     string(TIMESTAMP date "%Y-%m-%d" UTC)
-    set(content "#pragma once\n#define BEEBIUM_BUILD_ID \"${commit}, ${date}\"\n")
+    set(content "#pragma once\n#define BEEBIUM_BUILD_ID \"${COMMIT}, ${date}\"\n")
     set(existing "")
-    if(EXISTS "${header_filepath}")
-        file(READ "${header_filepath}" existing)
+    if(EXISTS "${HEADER_FILEPATH}")
+        file(READ "${HEADER_FILEPATH}" existing)
     endif()
     if(NOT existing STREQUAL content)
-        file(WRITE "${header_filepath}" "${content}")
+        file(WRITE "${HEADER_FILEPATH}" "${content}")
+        message(STATUS "This build is ${COMMIT}, ${date}")
     endif()
-    message(STATUS "Beebium build identity: ${commit}, ${date}")
-endfunction()
+endif()
