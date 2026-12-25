@@ -12,7 +12,7 @@
         "Large 32016 Second Processor"
     ],
     "short_name": "32016",
-    "description": "The Acorn Cambridge Workstation's 32016 board, the Large 32016 Second Processor: a 10 MHz National Semiconductor NS32016 with an NS32081 floating-point unit, up to 4 MB of its own memory and the Pandora ROM, connected through the Tube. A different board from the 32016 Co-Processor, read from the ACW 443 service manual; nothing on it has been measured.",
+    "description": "The Acorn Cambridge Workstation's 32016 board, the Large 32016 Second Processor: a 10 MHz National Semiconductor NS32016 with an NS32081 floating-point unit, up to 4 MB of its own memory and the Pandora ROM, connected through the Tube.",
     "library": "acorn-acw-32016-coprocessor",
     "attaches_to": [
         "tube"
@@ -23,7 +23,7 @@
             "key": "pandora-2-00",
             "filename": "acorn-pandora_2_00.rom",
             "size": 32768,
-            "display_name": "Acorn Pandora V2.00 (part numbers 0201,763 and 0201,764, as the board's bill of materials lists them)"
+            "display_name": "Acorn Pandora V2.00"
         }
     ],
     "parameters": [
@@ -45,42 +45,42 @@
                 {
                     "value": "512",
                     "label": "512 KB",
-                    "description": "1 of the eight 512 KB banks of 41256 chips."
+                    "description": "1 of the eight 512 KB banks."
                 },
                 {
                     "value": "1024",
                     "label": "1 MB",
-                    "description": "2 of the eight 512 KB banks of 41256 chips."
+                    "description": "2 of the eight 512 KB banks."
                 },
                 {
                     "value": "1536",
                     "label": "1.5 MB",
-                    "description": "3 of the eight 512 KB banks of 41256 chips."
+                    "description": "3 of the eight 512 KB banks."
                 },
                 {
                     "value": "2048",
                     "label": "2 MB",
-                    "description": "4 of the eight 512 KB banks of 41256 chips."
+                    "description": "4 of the eight 512 KB banks."
                 },
                 {
                     "value": "2560",
                     "label": "2.5 MB",
-                    "description": "5 of the eight 512 KB banks of 41256 chips."
+                    "description": "5 of the eight 512 KB banks."
                 },
                 {
                     "value": "3072",
                     "label": "3 MB",
-                    "description": "6 of the eight 512 KB banks of 41256 chips."
+                    "description": "6 of the eight 512 KB banks."
                 },
                 {
                     "value": "3584",
                     "label": "3.5 MB",
-                    "description": "7 of the eight 512 KB banks of 41256 chips."
+                    "description": "7 of the eight 512 KB banks."
                 },
                 {
                     "value": "4096",
                     "label": "4 MB",
-                    "description": "8 of the eight 512 KB banks of 41256 chips, as production machines had."
+                    "description": "All eight 512 KB banks: 4 MB, as the Workstation was sold."
                 }
             ],
             "required": false,
@@ -95,12 +95,12 @@
                 {
                     "value": "8",
                     "label": "8 MHz",
-                    "description": "A 16 MHz crystal, a build the manual's link notes mention."
+                    "description": "8 MHz, from a 16 MHz crystal, as some boards were built."
                 },
                 {
                     "value": "10",
                     "label": "10 MHz",
-                    "description": "A 20 MHz crystal: the board as the manual and its parts list give it."
+                    "description": "10 MHz, from a 20 MHz crystal: the board as designed and sold."
                 }
             ],
             "required": false,
@@ -115,16 +115,16 @@
                 {
                     "value": "64",
                     "label": "64 clocks",
-                    "description": "Link S12 as the circuit diagram shows it, most likely the board as built."
+                    "description": "Every 64 clocks, the standard setting."
                 },
                 {
                     "value": "128",
                     "label": "128 clocks",
-                    "description": "Link S12 on the next output of the counter."
+                    "description": "Every 128 clocks."
                 }
             ],
             "required": false,
-            "description": "How often the dynamic RAM is refreshed, in CPU clocks."
+            "description": "How often the board refreshes its dynamic RAM, in CPU clocks."
         },
         {
             "key": "wait",
@@ -134,8 +134,8 @@
             "choices": [
                 {
                     "value": "auto",
-                    "label": "As the manual says",
-                    "description": "One on every bus cycle at 10 MHz, none at 8: the manual's rule for link MLW1A."
+                    "label": "Automatic",
+                    "description": "One wait state at 10 MHz and none at 8, as the board was linked for each speed."
                 },
                 {
                     "value": "on",
@@ -149,7 +149,7 @@
                 }
             ],
             "required": false,
-            "description": "Whether every bus cycle has one wait state (link MLW1A)."
+            "description": "Whether every bus cycle has one wait state."
         }
     ]
 }

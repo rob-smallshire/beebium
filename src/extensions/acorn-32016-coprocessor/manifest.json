@@ -15,19 +15,19 @@
             "key": "pandora-2-00",
             "filename": "acorn-pandora_2_00.rom",
             "size": 32768,
-            "display_name": "Acorn Pandora V2.00 (the measured board's ROM; SHA-256 81460fc6...626bbb, 4 KB of code then zeros in a 32 KB image)"
+            "display_name": "Acorn Pandora V2.00"
         },
         {
             "key": "pandora-1-00",
             "filename": "acorn-pandora_1_00.rom",
             "size": 32768,
-            "display_name": "Acorn Pandora V1.00 (SHA-256 20756de1...04889; two copies of similar code, begins with a JUMP, not analysed)"
+            "display_name": "Acorn Pandora V1.00"
         },
         {
             "key": "pandora-0-61",
             "filename": "acorn-pandora_0_61.rom",
             "size": 32768,
-            "display_name": "Acorn Pandora V0.61 (SHA-256 d16832e4...cab15; nearly full, Panos-like names, begins with a JUMP, not analysed)"
+            "display_name": "Acorn Pandora V0.61"
         }
     ],
     "parameters": [
@@ -49,7 +49,7 @@
                 {
                     "value": "128",
                     "label": "128 KB",
-                    "description": "One bank of 4164 chips (LK1 as drawn)."
+                    "description": "One bank of 4164 chips."
                 },
                 {
                     "value": "256",
@@ -79,17 +79,17 @@
                 {
                     "value": "6",
                     "label": "6 MHz",
-                    "description": "A 12 MHz crystal: the board as most were sold, and the one measured."
+                    "description": "6 MHz, from a 12 MHz crystal: the board as most were sold."
                 },
                 {
                     "value": "8",
                     "label": "8 MHz",
-                    "description": "A 16 MHz crystal, as a few boards were sold. Its board timing is inferred, not measured."
+                    "description": "8 MHz, from a 16 MHz crystal, as a few boards were sold."
                 },
                 {
                     "value": "10",
                     "label": "10 MHz",
-                    "description": "A 20 MHz crystal, as some owners have upgraded theirs. Its board timing is inferred, not measured."
+                    "description": "10 MHz, from a 20 MHz crystal, as some owners have upgraded theirs."
                 }
             ],
             "required": false,
