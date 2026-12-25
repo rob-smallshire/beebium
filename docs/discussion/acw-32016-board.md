@@ -43,7 +43,7 @@ that appears in the text alone could be misread.
 
 | | Co-processor | Workstation board | Confidence |
 |---|---|---|---|
-| CPU clock | 6 MHz, 12 MHz crystal | 10 MHz as documented, 20 MHz crystal; 8 MHz builds exist, 16 MHz crystal | High for both |
+| CPU clock | 6 MHz, 12 MHz crystal | 10 MHz by design, 20 MHz crystal; the same board also ran at 8 MHz, 16 MHz crystal | High for both |
 | CPU clocks per 2 MHz host cycle | 3 | 5 at 10 MHz, 4 at 8 MHz | High |
 | Wait states | None | At 10 MHz, one on every bus cycle, by link MLW1A; at 8 MHz, none | High at 8 MHz, medium at 10 |
 | RAM | 128 KB to 1 MB | 512 KB to 4 MB in 512 KB steps; 4 MB as sold | High |
@@ -186,16 +186,20 @@ board; the chain looks the same length, but that is low confidence.
 
 ## c. The clock, wait states and bus
 
-**The documented clock is 10 MHz.** The diagram has "X1 20 MHz" (sheet 1, part
+**The design clock is 10 MHz.** The diagram has "X1 20 MHz" (sheet 1, part
 5); BOM 136 is a 20 MHz crystal; the CPU, FPU and TCU are all 10 MHz parts (BOM 45 to 47);
 the TCU halves the crystal (p92); and the text says the design runs at 10 MHz
 (p89). High. The loose board has a 20 MHz crystal.
 
-**8 MHz boards exist too.** The museum machine's crystal is marked 16.000 MHz, so
-it runs at 8 MHz. High. A 1987 article also gives 8 MHz for the Workstation, and
-two link notes in this manual mention 8 MHz and a 16 MHz crystal (p99). How many
-of each were sold is not known: the only complete machine seen is an 8 MHz one,
-while the manual of January 1987 describes 10 MHz.
+**The same board was also run at 8 MHz.** The museum machine's crystal is marked
+16.000 MHz, so it runs at 8 MHz. High. A 1987 article also gives 8 MHz for the
+Workstation, and two link notes in this manual mention 8 MHz and a 16 MHz crystal
+(p99). This is a setting of one design, the crystal and link MLW1A, not a
+different board or a limit of it. In principle the museum machine's board would
+run at 10 MHz with a 20 MHz crystal and MLW1A fitted, if its CPU, FPU and TCU are
+10 MHz parts; heat sinks hide their markings. How many were sold at each speed is
+not known: the only complete machine seen is set to 8 MHz, while the manual of
+January 1987 describes 10 MHz.
 
 Against a 2 MHz host that is exactly 5 CPU clocks a host cycle at 10 MHz and 4
 at 8 MHz, with nothing to carry.
