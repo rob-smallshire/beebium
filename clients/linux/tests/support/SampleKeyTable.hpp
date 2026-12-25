@@ -43,6 +43,8 @@ inline BbcKeyTable sample_key_table() {
         {"+", 0x57, true, "+"},
         {":", 0x48, false, ":"},
         {"*", 0x48, true, "*"},
+        {"_", 0x28, false, "_"},
+        {"\u00a3", 0x28, true, "\u00a3"},
         {"\r", 0x49, false, "\\r"},
         {" ", 0x62, false, "Space"},
     });

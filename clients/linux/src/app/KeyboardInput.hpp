@@ -112,10 +112,12 @@ public:
     // (frontend-modifier-keys.md R5). A modifier key pressed with Alt or
     // Meta held is never the machine's: it is part of a host chord (R11).
     bool takes(const QKeyEvent& event) const;
-    // A key other than a modifier, pressed with Alt or Meta, that the mapping
-    // does not bind with either: the window's. The BBC Micro has neither
-    // key, so every application shortcut of the machine window carries one
-    // (Shortcuts.hpp), and such a chord is never typed.
+    // A key other than a modifier, pressed with the left Alt or Meta, that
+    // the mapping does not bind with either: the window's. The BBC Micro has
+    // neither key, so every application shortcut of the machine window
+    // carries one (WindowShortcuts.hpp), and such a chord is never typed.
+    // The right Alt is AltGr, part of the character, never the window's: a
+    // key under it is typed as its text, as a plain key would be (#381).
     bool window_chord(const QKeyEvent& event) const;
     // A window chord is about to fire: the CTRL and SHIFT that reached the
     // machine on their way down come up now, never left held. Which host
@@ -145,6 +147,9 @@ public:
 
     // The host modifiers held now, from tracking (section 4).
     HostModifiers held_modifiers() const;
+    // The modifiers held as the window's, for an event: those tracked and
+    // those the event carries, the right Alt not among them.
+    HostModifiers window_modifiers(const QKeyEvent& event) const;
 
     // Caps Lock synchronisation (client specification 7.3), when the mapping
     // asks for it: where the host state comes from, and what to call when the

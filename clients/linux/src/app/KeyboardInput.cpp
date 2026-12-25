@@ -46,6 +46,12 @@ std::string character_ignoring_ctrl(const QKeyEvent& event, bool shift_held) {
     return {};
 }
 
+// The right Alt's key, KEY_RIGHTALT. On a layout with a third level it is
+// AltGr, and part of the character a key types; where it is a plain Alt,
+// the left Alt still serves the window. Either way it is never a window
+// modifier (#381), though a mapping's `with` Alt is satisfied by either.
+const HeldKeys::KeyId RIGHT_ALT_ID = "evdev:100";
+
 HeldKeys::KeyId key_id(const QKeyEvent& event) {
     const auto evdev = evdev_for_xkb_keycode(event.nativeScanCode());
     return evdev ? "evdev:" + std::to_string(*evdev) : std::string("evdev:none");
@@ -220,6 +226,30 @@ void KeyboardInput::detach() {
     table_ = BbcKeyTable();
 }
 
+HostModifiers KeyboardInput::window_modifiers(const QKeyEvent& event) const {
+    HostModifiers held = 0;
+    for (const auto& [id, modifier] : host_modifiers_down_) {
+        if (id != RIGHT_ALT_ID) {
+            held |= modifier;
+        }
+    }
+    // The event's own flags count too, so the rule holds for a modifier
+    // pressed before the window had focus, except an Alt that is the
+    // right Alt's: AltGr's, by the key tracked or by the event's group
+    // switch, with no left Alt down.
+    const auto flags = event.modifiers();
+    if (flags.testFlag(Qt::MetaModifier)) {
+        held |= MODIFIER_META;
+    }
+    const bool alt_gr = host_modifiers_down_.count(RIGHT_ALT_ID) != 0 ||
+                        flags.testFlag(Qt::GroupSwitchModifier) ||
+                        event.key() == Qt::Key_AltGr;
+    if (flags.testFlag(Qt::AltModifier) && !alt_gr) {
+        held |= MODIFIER_ALT;
+    }
+    return held;
+}
+
 HostModifiers KeyboardInput::held_modifiers() const {
     HostModifiers held = 0;
     for (const auto& [id, modifier] : host_modifiers_down_) {
@@ -240,29 +270,15 @@ bool bound_with_alt_or_meta(const MappingFile& mapping, const BbcKeyTable& table
     });
 }
 
-// Alt and Meta as the event itself carries them: the window's whatever the
-// tracking has seen, so the rule holds before any mapping resolves the key.
-HostModifiers alt_or_meta_of(const QKeyEvent& event) {
-    HostModifiers held = 0;
-    if (event.modifiers().testFlag(Qt::AltModifier)) {
-        held |= MODIFIER_ALT;
-    }
-    if (event.modifiers().testFlag(Qt::MetaModifier)) {
-        held |= MODIFIER_META;
-    }
-    return held;
-}
-
-// A modifier key going down with Alt or Meta already held: part of a host
-// chord, never the machine's (frontend-modifier-keys.md R11). Meta is the
-// desktop's shortcut modifier, Alt the screen text selection's, and every
-// chord on either is the window's or the desktop's, so a SHIFT or CTRL
-// pressed under one would only be left down on the machine when the chord
-// takes the input elsewhere. A modifier already down when Alt or Meta
-// arrives is not affected.
-bool modifier_under_host_chord(HostModifiers modifier, HostModifiers held,
-                               const QKeyEvent& event) {
-    return modifier != 0 && ((held | alt_or_meta_of(event)) & NOT_THE_MACHINES);
+// A modifier key going down with Alt or Meta already held as the window's:
+// part of a host chord, never the machine's (frontend-modifier-keys.md
+// R11). Meta is the desktop's shortcut modifier, Alt the screen text
+// selection's, and every chord on either is the window's or the desktop's,
+// so a SHIFT or CTRL pressed under one would only be left down on the
+// machine when the chord takes the input elsewhere. A modifier already down
+// when Alt or Meta arrives is not affected.
+bool modifier_under_host_chord(HostModifiers modifier, HostModifiers window_held) {
+    return modifier != 0 && (window_held & NOT_THE_MACHINES);
 }
 
 }  // namespace
@@ -272,8 +288,8 @@ bool KeyboardInput::window_chord(const QKeyEvent& event) const {
     if (!host_key || modifier_for_code(host_key->code) != 0) {
         return false;
     }
-    const HostModifiers held = host_key->modifiers | alt_or_meta_of(event);
-    return (held & NOT_THE_MACHINES) && !bound_with_alt_or_meta(mapping_, table_, host_key->code);
+    return (window_modifiers(event) & NOT_THE_MACHINES) &&
+           !bound_with_alt_or_meta(mapping_, table_, host_key->code);
 }
 
 bool KeyboardInput::takes(const QKeyEvent& event) const {
@@ -282,7 +298,7 @@ bool KeyboardInput::takes(const QKeyEvent& event) const {
     }
     const auto host_key = host_key_from_event(event, held_modifiers());
     if (!host_key ||
-        modifier_under_host_chord(modifier_for_code(host_key->code), held_modifiers(), event)) {
+        modifier_under_host_chord(modifier_for_code(host_key->code), window_modifiers(event))) {
         return false;
     }
     if (host_key->code == "CapsLock" && caps_lock_sync_enabled()) {
@@ -327,7 +343,7 @@ bool KeyboardInput::key_press(const QKeyEvent& event) {
     if (!send_ || window_chord(event)) {
         return false;
     }
-    if (modifier_under_host_chord(modifier, held_modifiers(), event)) {
+    if (modifier_under_host_chord(modifier, window_modifiers(event))) {
         // Not the machine's yet: part of a host chord. Kept for a key the
         // machine takes while it is down, one the mapping binds with Alt or
         // Meta.

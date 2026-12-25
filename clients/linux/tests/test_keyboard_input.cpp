@@ -43,6 +43,9 @@ constexpr quint32 XKB_CAPS_LOCK = 58 + 8;
 constexpr quint32 XKB_H = 35 + 8;
 constexpr quint32 XKB_LEFT_CONTROL = 29 + 8;
 constexpr quint32 XKB_LEFT_META = 125 + 8;
+constexpr quint32 XKB_RIGHT_ALT = 100 + 8;
+constexpr quint32 XKB_DIGIT_4 = 5 + 8;
+constexpr quint32 XKB_F = 33 + 8;
 
 QKeyEvent press(int key, quint32 scan_code, const QString& text = {},
                 Qt::KeyboardModifiers modifiers = Qt::NoModifier, bool auto_repeat = false) {
@@ -237,6 +240,72 @@ TEST_CASE("An Alt chord the mapping binds stays the machine's", "[keyboard][qt]"
     CHECK_FALSE(input.takes(f12));
     CHECK_FALSE(input.key_press(f12));
     CHECK(wire.events.empty());
+}
+
+TEST_CASE("A key typed under AltGr is the machine's character, Shift with it",
+          "[keyboard][qt][issue381]") {
+    // A layout with the pound sign on AltGr+Shift+4: the right Alt is part
+    // of the character, never a window modifier, even where the event
+    // claims Alt.
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    const Qt::KeyboardModifiers alt_gr = Qt::AltModifier | Qt::GroupSwitchModifier;
+    CHECK_FALSE(input.key_press(press(Qt::Key_AltGr, XKB_RIGHT_ALT, {}, alt_gr)));
+    CHECK(input.key_press(
+        press(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, alt_gr | Qt::ShiftModifier)));
+    const QKeyEvent pound = press(Qt::Key_sterling, XKB_DIGIT_4, QStringLiteral("\u00a3"),
+                                  alt_gr | Qt::ShiftModifier);
+    CHECK_FALSE(input.window_chord(pound));
+    CHECK(input.takes(pound));
+    CHECK(input.key_press(pound));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::key_down, 0x00},
+                                                {WireAction::key_down, 0x28}});
+    // Every key up in turn leaves nothing held on the machine.
+    wire.events.clear();
+    input.key_release(release(Qt::Key_sterling, XKB_DIGIT_4, QStringLiteral("\u00a3"),
+                              alt_gr | Qt::ShiftModifier));
+    input.key_release(release(Qt::Key_Shift, XKB_LEFT_SHIFT, {}, alt_gr | Qt::ShiftModifier));
+    input.key_release(release(Qt::Key_AltGr, XKB_RIGHT_ALT, {}, alt_gr));
+    CHECK(wire.events == std::vector<WireEvent>{{WireAction::key_up, 0x28},
+                                                {WireAction::key_up, 0x00}});
+    CHECK(input.held_keys().empty());
+    CHECK(input.held_modifiers() == 0);
+}
+
+TEST_CASE("The left Alt still makes a window chord of a key with no character",
+          "[keyboard][qt][issue381]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.key_press(press(Qt::Key_Alt, XKB_LEFT_ALT, {}, Qt::AltModifier));
+    const QKeyEvent four = press(Qt::Key_4, XKB_DIGIT_4, {}, Qt::AltModifier);
+    CHECK(input.window_chord(four));
+    CHECK_FALSE(input.takes(four));
+    CHECK_FALSE(input.key_press(four));
+    CHECK(wire.events.empty());
+}
+
+TEST_CASE("A key under the right Alt is never a window chord, typed or not",
+          "[keyboard][qt][issue381]") {
+    Wire wire;
+    KeyboardInput input;
+    input.attach(sample_key_table(), wire.sender());
+    input.key_press(press(Qt::Key_AltGr, XKB_RIGHT_ALT, {}, Qt::AltModifier));
+    // Right Alt+F: not the File menu's, and nothing the machine has.
+    const QKeyEvent f = press(Qt::Key_F, XKB_F, QStringLiteral("\u0111"), Qt::AltModifier);
+    CHECK_FALSE(input.window_chord(f));
+    CHECK_FALSE(input.key_press(f));
+    // AltGr+4, the euro on a UK layout: the machine has no such character.
+    const QKeyEvent euro = press(Qt::Key_4, XKB_DIGIT_4, QStringLiteral("\u20ac"),
+                                 Qt::AltModifier);
+    CHECK_FALSE(input.window_chord(euro));
+    CHECK_FALSE(input.takes(euro));
+    CHECK_FALSE(input.key_press(euro));
+    CHECK(wire.events.empty());
+    // With the left Alt down as well, the chord is the window's again.
+    input.key_press(press(Qt::Key_Alt, XKB_LEFT_ALT, {}, Qt::AltModifier));
+    CHECK(input.window_chord(f));
 }
 
 TEST_CASE("With Alt held, Shift and Ctrl are the host's and never reach the machine",
