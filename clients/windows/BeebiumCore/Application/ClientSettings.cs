@@ -46,6 +46,9 @@ public sealed record ClientSettings
     /// <summary>The directories of the saved machines opened or saved, the latest first.</summary>
     public IReadOnlyList<string> RecentMachines { get; init; } = [];
 
+    /// <summary>The preset a new machine was last configured from, by its id.</summary>
+    public string LastPresetId { get; init; } = "";
+
     /// <summary>The folder of the servers to use; empty for those on the path.</summary>
     public string ServersDirpath { get; init; } = "";
 

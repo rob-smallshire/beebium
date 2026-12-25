@@ -25,9 +25,9 @@
         </Grid.RowDefinitions>
         <MenuBar x:Name="Menus" />
         <SelectorBar x:Name="Pages" Grid.Row="1" Margin="8,0" SelectionChanged="OnPageSelected">
-            <SelectorBarItem Text="New Machine" />
-            <SelectorBarItem Text="Saved Machines" />
-            <SelectorBarItem Text="Running Machines" />
+            <SelectorBarItem Text="Presets" />
+            <SelectorBarItem Text="Recent Machines" />
+            <SelectorBarItem Text="Discovered Machines" />
         </SelectorBar>
         <Button Grid.Row="1" Margin="8,0" Padding="8,6" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource SubtleButtonStyle}"
                 AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings" Click="OnSettings">

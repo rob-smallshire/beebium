@@ -60,6 +60,18 @@ public sealed class CatalogueTests : IDisposable
     });
 
     [Fact]
+    public void A_new_machine_starts_from_the_preset_used_last_or_else_the_first_built_in() => Run(async () =>
+    {
+        _answer = _ => new(0, Rows, "");
+        var catalogue = new PresetCatalogue(Servers("model-b", "master-128"), RunCommand, _dirpath);
+        Assert.Null(catalogue.StartingPoint("mine"));
+        await catalogue.Load();
+        Assert.Equal("mine", catalogue.StartingPoint("mine")!.Id);
+        Assert.Equal("b", catalogue.StartingPoint("deleted-since")!.Id);
+        Assert.Equal("b", catalogue.StartingPoint("")!.Id);
+    });
+
+    [Fact]
     public void A_catalogue_that_cannot_be_read_says_why() => Run(async () =>
     {
         _answer = _ => new(70, "", "Error: no presets directory");

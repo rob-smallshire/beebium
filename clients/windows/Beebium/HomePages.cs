@@ -27,9 +27,6 @@ internal sealed partial class PresetsPage : Grid
     private readonly AutoSuggestBox _search = new() { PlaceholderText = "Search presets", QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _nothing = new() { TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(24) };
     private readonly StackPanel _groups = new() { Spacing = 8 };
-    private readonly UiButton _launch = new() { Content = "Launch", Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
-    private readonly UiButton _configure = new() { Content = "Configure...", IsEnabled = false };
-    private PresetListing? _chosen;
 
     public PresetsPage(HomeWindow window)
     {
@@ -39,19 +36,23 @@ internal sealed partial class PresetsPage : Grid
         RowDefinitions.Add(new RowDefinition());
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var list = new ScrollViewer { Content = new Grid { Children = { _groups, _nothing } } };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _configure, _launch } };
         SetRow(list, 1);
-        var import = new UiButton { Content = "Import Preset..." };
-        import.Click += (_, _) => _ = Import();
-        var foot = Controls.Columns(8, (import, false), (buttons, true));
+        var foot = NewMachineButton();
         SetRow(foot, 2);
         Children.Add(_search);
         Children.Add(list);
         Children.Add(foot);
         _search.TextChanged += (_, _) => Fill();
-        _launch.Click += (_, _) => Launch(_chosen);
-        _configure.Click += (_, _) => _window.Configure(_chosen!);
         _ = Load();
+    }
+
+    /// <summary>The way to a machine that is not just a preset, on each page that has machines to start.</summary>
+    internal static UiButton NewMachineButton()
+    {
+        var button = new UiButton { Content = "New Machine...", HorizontalAlignment = HorizontalAlignment.Right };
+        ToolTipService.SetToolTip(button, "Choose a preset and change it before it starts");
+        button.Click += (_, _) => _ = App.Current.ShowNewMachine();
+        return button;
     }
 
     public async Task Load()
@@ -67,7 +68,6 @@ internal sealed partial class PresetsPage : Grid
         var catalogue = App.Current.Presets;
         var found = catalogue.Presets.Where(p => p.Matches(_search.Text)).ToList();
         _groups.Children.Clear();
-        Choose(null);
         AddGroup("Built In", found.Where(p => p.IsBuiltIn));
         AddGroup("Your Presets", found.Where(p => !p.IsBuiltIn));
         Say(catalogue.Failure.Length > 0 ? $"{catalogue.Failure}\nSettings has where to look for it."
@@ -86,18 +86,6 @@ internal sealed partial class PresetsPage : Grid
         {
             return;
         }
-        grid.SelectionChanged += (_, _) =>
-        {
-            if (grid.Chosen is PresetListing preset)
-            {
-                // One choice over all the groups.
-                foreach (var other in _groups.Children.OfType<CardGrid>().Where(g => g != grid))
-                {
-                    other.SelectedItem = null;
-                }
-                Choose(preset);
-            }
-        };
         grid.Opened += preset => Launch((PresetListing)preset);
         _groups.Children.Add(Controls.Heading(title));
         _groups.Children.Add(grid);
@@ -107,7 +95,7 @@ internal sealed partial class PresetsPage : Grid
     {
         var menu = new MenuFlyout();
         menu.Items.Add(CommandMenus.Item("Launch", () => Launch(preset)));
-        menu.Items.Add(CommandMenus.Item("Configure...", () => _window.Configure(preset)));
+        menu.Items.Add(CommandMenus.Item("Configure...", () => _ = App.Current.ShowNewMachine(preset)));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(CommandMenus.Item("Duplicate...", () => _ = Duplicate(preset)));
         menu.Items.Add(CommandMenus.Item("Export...", () => _ = Export(preset)));
@@ -122,7 +110,7 @@ internal sealed partial class PresetsPage : Grid
         return menu;
     }
 
-    private async Task Import()
+    public async Task Import()
     {
         if (await FileDialogs.Open(XamlRoot, FileDialog.ImportPreset, "Import a preset", "Beebium presets", new[] { PresetSuffix, ".json" }) is { } filepath)
         {
@@ -166,19 +154,7 @@ internal sealed partial class PresetsPage : Grid
         }
     }
 
-    private void Choose(PresetListing? preset)
-    {
-        _chosen = preset;
-        _launch.IsEnabled = _configure.IsEnabled = preset is not null;
-    }
-
-    private void Launch(PresetListing? preset)
-    {
-        if (preset is not null)
-        {
-            _ = App.Current.Launch(preset, _window);
-        }
-    }
+    private void Launch(PresetListing preset) => _ = App.Current.Launch(preset, _window);
 
     private void Say(string text)
     {
@@ -206,15 +182,12 @@ internal sealed partial class SavedMachinesPage : Grid
         RowDefinitions.Add(new RowDefinition());
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var other = new UiButton { Content = "Open Other..." };
-        var open = new UiButton { Content = "Open", Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { other, open } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { other, PresetsPage.NewMachineButton() } };
         SetRow(buttons, 1);
         Children.Add(_cards);
         Children.Add(_nothing);
         Children.Add(buttons);
-        _cards.SelectionChanged += (_, _) => open.IsEnabled = _cards.Chosen is not null;
         _cards.Opened += machine => Open((SavedMachine)machine);
-        open.Click += (_, _) => Open((SavedMachine)_cards.Chosen!);
         other.Click += (_, _) => _ = window.OpenOther();
         _ = Refresh();
     }
@@ -246,7 +219,6 @@ internal sealed partial class SavedMachinesPage : Grid
 
     private void Fill()
     {
-        var chosen = (_cards.Chosen as SavedMachine)?.MachineDirpath;
         _cards.Items.Clear();
         var machines = App.Current.Saved.Machines;
         foreach (var machine in machines)
@@ -263,10 +235,6 @@ internal sealed partial class SavedMachinesPage : Grid
             _cards.AddCard(machine, machine.Name,
                 new[] { SavedMachines.TellingFolder(machine, machines), machine.ModelName, machine.LastUsed is { } when ? $"Last used {when.LocalDateTime:g}" : "Not run yet" },
                 Task.FromResult<string?>(machine.ThumbnailFilepath), machine.IsRunning ? "Running" : "", menu);
-            if (machine.MachineDirpath == chosen)
-            {
-                _cards.SelectedIndex = _cards.Items.Count - 1;
-            }
         }
         _nothing.ShowIf(_cards.Items.Count == 0);
     }

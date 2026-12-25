@@ -45,6 +45,9 @@ public sealed class PresetCatalogue(ServerLocation? servers, RunCommand run, str
         IsLoaded = true;
     }
 
+    /// <summary>The preset to offer first for a new machine: the one of that id, else the first built in. Null when there are none.</summary>
+    public PresetListing? StartingPoint(string lastId) => Presets.FirstOrDefault(p => p.Id == lastId) ?? Presets.FirstOrDefault(p => p.IsBuiltIn) ?? Presets.FirstOrDefault();
+
     /// <summary>Adds a preset file or archive to the user's own. What it is given is only read.</summary>
     /// <returns>What went wrong, or null; so for each of these.</returns>
     public Task<string?> Import(string filepath) => Manage(ListingModel, "import-preset", filepath);

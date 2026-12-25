@@ -4,9 +4,9 @@ The native Windows client: WinUI 3 in C#, on Windows 10 version 1809 or later,
 x64 and Arm64. It is one of the clients built to `docs/client-specification.md`;
 its design is `docs/discussion/windows-client-architecture.md`.
 
-Its home window makes a machine from a preset, as it stands or configured
-first, opens a saved one, and lists those running on this computer and the
-network. A machine's window shows its screen, plays its sound, sends it the
+Its home window starts a machine from a preset with a click on its card, opens a
+saved one, and lists those running on this computer and the network. New
+Machine... opens a window to choose a preset and change it before it starts. A machine's window shows its screen, plays its sound, sends it the
 keyboard, and follows its server through stops, restarts and lost connections.
 A machine can be saved, renamed and moved while it runs, and the status bar
 shows its LEDs. The link in the status bar of a machine the client started says
@@ -142,7 +142,7 @@ taken from the machine:
 | Shortcut | Does |
 |----------|------|
 | Alt+H | Show the home window |
-| Alt+N | New machine (home window) |
+| Alt+N | Configure a new machine (home window) |
 | Alt+O | Open a saved machine (home window) |
 | Alt+Shift+O | Connect by address (home window) |
 | Alt+S | Save the machine |

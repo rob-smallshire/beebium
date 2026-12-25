@@ -14,44 +14,25 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Beebium;
 
-/// <summary>Machines as cards: a picture or a placeholder, a name and a line or two. A double click or Return opens one.</summary>
+/// <summary>Machines as cards: a picture or a placeholder, a name and a line or two. A click or Return opens one.</summary>
 internal sealed partial class CardGrid : GridView
 {
     private const double CardWidth = 220, CardHeight = 224, PictureHeight = 132;
 
     public CardGrid()
     {
-        SelectionMode = ListViewSelectionMode.Single;
-        DoubleTapped += (_, e) =>
-        {
-            if (e.OriginalSource is DependencyObject source && CardOf(source) is { } card)
-            {
-                Opened?.Invoke(card.Tag);
-            }
-        };
-        // Before the grid sees Return, which it takes to choose a card.
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Windows.System.VirtualKey.Enter
-                && FocusManager.GetFocusedElement(XamlRoot) is GridViewItem { Content: FrameworkElement { Tag: { } focused } card })
-            {
-                e.Handled = true;
-                SelectedItem = card;
-                Opened?.Invoke(focused);
-            }
-        };
+        SelectionMode = ListViewSelectionMode.None;
+        IsItemClickEnabled = true;
+        ItemClick += (_, e) => Opened?.Invoke(((FrameworkElement)e.ClickedItem).Tag);
     }
 
     /// <summary>A card was opened: what it stands for.</summary>
     public event Action<object>? Opened;
-
-    public object? Chosen => (SelectedItem as FrameworkElement)?.Tag;
 
     /// <param name="picture">The file of the picture, now or later; null for the placeholder.</param>
     public void AddCard(object machine, string name, IEnumerable<string> details, Task<string?> picture, string mark = "", FlyoutBase? menu = null)
@@ -77,7 +58,9 @@ internal sealed partial class CardGrid : GridView
                 VerticalAlignment = VerticalAlignment.Top,
             });
         }
-        var card = new StackPanel { Tag = machine, Width = CardWidth, MinHeight = CardHeight, Padding = new Thickness(8), Spacing = 2, Children = { frame, Controls.Heading(name) } };
+        var title = Controls.Heading(name);
+        (title.TextWrapping, title.MaxLines) = (TextWrapping.Wrap, 2);
+        var card = new StackPanel { Tag = machine, Width = CardWidth, MinHeight = CardHeight, Padding = new Thickness(8), Spacing = 2, Children = { frame, title } };
         foreach (var detail in details.Where(d => d.Length > 0))
         {
             var line = Controls.Caption(detail);
@@ -104,17 +87,5 @@ internal sealed partial class CardGrid : GridView
             await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
             image.Source = bitmap;
         }
-    }
-
-    private FrameworkElement? CardOf(DependencyObject? source)
-    {
-        for (; source is not null && source != this; source = VisualTreeHelper.GetParent(source))
-        {
-            if (source is StackPanel { Tag: not null } card && Items.Contains(card))
-            {
-                return card;
-            }
-        }
-        return null;
     }
 }

@@ -27,48 +27,60 @@ internal sealed partial class ConfiguratorPage : Grid
     // What was chosen in it stands before the server has looked at it.
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(300);
 
-    private readonly HomeWindow _window;
+    private readonly NewMachineWindow _window;
     private readonly PresetListing _preset;
     private readonly ListView _list = new() { Width = 190, SelectionMode = ListViewSelectionMode.Single };
     private readonly ScrollViewer _content = new() { Padding = new Thickness(0, 0, 16, 0) };
     private readonly StackPanel _problems = new() { Spacing = 4 };
-    private readonly CommitBox _description = new() { MinWidth = 280, MaxWidth = 460 };
+    private readonly CommitBox _description = new() { PlaceholderText = "Station {econet-station} (AUN, Model B)" };
+    private readonly CheckBox _saves = new() { Content = "Save as new preset" };
+    private readonly TextBox _name = new() { PlaceholderText = "Preset name", IsSpellCheckEnabled = false, AllowFocusOnInteraction = true, IsEnabled = false };
     private readonly UiButton _create = new() { Content = "Create", Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
-    private readonly UiButton _save = new() { Content = "Save as Preset...", IsEnabled = false };
-    private readonly UiButton _revert = new() { Content = "Revert", IsEnabled = false };
     private readonly TextBlock _state = Controls.Caption("Loading the preset.");
     private readonly Dictionary<SectionKind, SectionView> _views = [];
     private IReadOnlyList<DraftSection> _sections = [];
-    private string _saved = "";
-    private bool _isUpdateDue;
+    private bool _isUpdateDue, _isCreating;
 
-    public ConfiguratorPage(HomeWindow window, PresetListing preset, ServerLocation servers)
+    public ConfiguratorPage(NewMachineWindow window, PresetListing preset, ServerLocation servers)
     {
         (_window, _preset) = (window, preset);
         Configuration = new(servers, ServerCommand.Run, App.Current.DraftsDirpath, Pause);
         RowSpacing = 10;
-        foreach (var height in new[] { GridLength.Auto, new(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+        foreach (var height in new[] { GridLength.Auto, new(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
         {
             RowDefinitions.Add(new() { Height = height });
         }
-        var back = Controls.IconButton("\uE72B", "Back to the presets");
-        back.Click += (_, _) => _ = Leave();
-        Children.Add(Controls.Columns(10, (back, false), (Controls.Heading(preset.Name), true), (Controls.Caption("Description"), false), (_description, false)));
+        ToolTipService.SetToolTip(_description, "Shown beneath the machine's name. A placeholder in braces, such as {econet-station}, is filled in while the machine runs.");
+        Children.Add(NewMachineWindow.Labelled("Description", _description));
         var middle = Controls.Columns(16, (_list, false), (_content, true));
         SetRow(middle, 1);
         Children.Add(middle);
         var problems = new ScrollViewer { Content = _problems, MaxHeight = 120 };
-        SetRow(problems, 2);
+        SetRow(problems, 3);
         Children.Add(problems);
-        var buttons = Controls.Columns(8, (_state, true), (_revert, false), (_save, false), (_create, false));
-        SetRow(buttons, 3);
+        var saving = Controls.Columns(12, (_saves, false), (_name, true));
+        SetRow(saving, 2);
+        Children.Add(saving);
+        var cancel = new UiButton { Content = "Cancel" };
+        var buttons = Controls.Columns(8, (_state, true), (cancel, false), (_create, false));
+        SetRow(buttons, 4);
         Children.Add(buttons);
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_description, "Description of this machine");
         _list.SelectionChanged += (_, _) => ShowSection();
         _description.Committed += text => Draft.Set("/machine_description", text.Trim() is { Length: > 0 } description ? description : null);
-        _revert.Click += (_, _) => Draft.Revert("");
-        _save.Click += (_, _) => _ = SavePreset();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_name, "Name of the new preset");
+        _saves.Click += (_, _) =>
+        {
+            _name.IsEnabled = _saves.IsChecked == true;
+            if (_name.IsEnabled)
+            {
+                _name.Focus(FocusState.Programmatic);
+            }
+            ShowCreate();
+        };
+        _name.TextChanged += (_, _) => ShowCreate();
+        cancel.Click += (_, _) => _window.Close();
         _create.Click += (_, _) => _ = Create();
         Configuration.Changed += ScheduleUpdate;
         _ = Configuration.Load(preset);
@@ -143,12 +155,14 @@ internal sealed partial class ConfiguratorPage : Grid
             view.Update();
         }
         _description.Show(Draft.Text("/machine_description"));
-        _state.Text = !Draft.IsChanged("") ? "" : Draft.Serialise() == _saved ? "Saved as a preset" : "Changed from the preset";
-        _create.IsEnabled = Configuration.CanCreate;
-        _save.IsEnabled = true;
-        _revert.IsEnabled = Draft.IsChanged("");
+        _state.Text = "";
+        ShowCreate();
         ShowProblems();
     }
+
+    private bool IsNamed => _saves.IsChecked != true || _name.Text.Trim().Length > 0;
+
+    private void ShowCreate() => _create.IsEnabled = Configuration.CanCreate && IsNamed && !_isCreating;
 
     private void ShowRow(Grid row, DraftSection section)
     {
@@ -219,32 +233,18 @@ internal sealed partial class ConfiguratorPage : Grid
         }
     }
 
-    private async Task Leave()
-    {
-        CommitBox.CommitFocused(XamlRoot);
-        if (Configuration.Draft?.IsChanged("") != true || Draft.Serialise() == _saved
-            || await MachineDialogs.Ask(XamlRoot, "Discard the changes?", $"The changes made to {_preset.Name} have not been used or saved.", "Discard", null, isDestructive: true) == MachineDialogs.Answer.Yes)
-        {
-            _window.CloseConfigurator();
-        }
-    }
-
     private async Task Create()
     {
         CommitBox.CommitFocused(XamlRoot);
-        _create.IsEnabled = false;
-        if (!await Settled())
+        _isCreating = true;
+        ShowCreate();
+        if (await Settled() && await SavePreset() && await App.Current.LaunchDraft(_preset, Draft.IsChanged("") ? Configuration.WriteDraft() : null, _window))
         {
+            _window.Close();
             return;
         }
-        if (await App.Current.LaunchDraft(_preset, Draft.IsChanged("") ? Configuration.WriteDraft() : null, _window))
-        {
-            _window.CloseConfigurator();
-        }
-        else
-        {
-            _create.IsEnabled = Configuration.CanCreate;
-        }
+        _isCreating = false;
+        ShowCreate();
     }
 
     // What was typed last has yet to be looked at by the server.
@@ -257,23 +257,22 @@ internal sealed partial class ConfiguratorPage : Grid
         return Configuration.CanCreate;
     }
 
-    private async Task SavePreset()
+    /// <returns>Whether there is nothing in the way of the machine: it was saved, or was not to be.</returns>
+    private async Task<bool> SavePreset()
     {
-        CommitBox.CommitFocused(XamlRoot);
-        if (await MachineDialogs.Name(_window, "Save as Preset", "Save", $"{_preset.Name} Copy", null, canReplace: false, isFolderName: false) is not { } name)
+        if (_saves.IsChecked != true)
         {
-            return;
+            return true;
         }
-        if (await Configuration.SaveAsPreset(name.Chosen) is { } failure)
+        if (await Configuration.SaveAsPreset(_name.Text.Trim()) is { } failure)
         {
-            await MachineDialogs.Tell(_window, "The preset could not be saved.", failure);
+            _window.ShowFailure("The preset could not be saved.", failure);
+            return false;
         }
-        else
-        {
-            _saved = Draft.Serialise();
-            _state.Text = $"Saved as {name.Chosen}";
-            _window.ReloadPresets();
-        }
+        // Once is enough, should the machine not start and be tried again.
+        _saves.IsChecked = _name.IsEnabled = false;
+        App.Current.ReloadPresets();
+        return true;
     }
 }
 

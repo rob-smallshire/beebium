@@ -29,13 +29,12 @@ public enum HomePage
 /// The client's own window, where machines are made, opened and connected to
 /// (client specification 13.4), with the commands that are the application's.
 /// </summary>
-public sealed partial class HomeWindow : Window
+public sealed partial class HomeWindow : Window, ILaunchNotices
 {
     private readonly PresetsPage _presets;
     private readonly SavedMachinesPage _saved;
     private readonly RunningMachinesPage _running;
     private readonly SettingsPage _settings = new();
-    private ConfiguratorPage? _configurator;
 
     public HomeWindow(HomePage page)
     {
@@ -47,10 +46,11 @@ public sealed partial class HomeWindow : Window
         _saved = new SavedMachinesPage(this);
         _running = new RunningMachinesPage(() => _ = ConnectDialog.Show(this));
         Menus.Items.Add(CommandMenus.Menu("File",
-            CommandMenus.Item("New Machine", () => Show(HomePage.Presets), WindowCommand.NewMachine),
+            CommandMenus.Item("New Machine...", () => _ = App.Current.ShowNewMachine(), WindowCommand.NewMachine),
             CommandMenus.Item("Open Saved Machine...", () => _ = OpenOther(), WindowCommand.OpenMachine),
             CommandMenus.Item("Connect...", () => _ = ConnectDialog.Show(this), WindowCommand.Connect),
             new MenuFlyoutSeparator(),
+            CommandMenus.Item("Import Preset...", ImportPreset),
             CommandMenus.Item("Settings...", ShowSettings),
             new MenuFlyoutSeparator(),
             CommandMenus.Item("Close Window", Close, WindowCommand.CloseWindow),
@@ -79,36 +79,23 @@ public sealed partial class HomeWindow : Window
         ShowPage();
     }
 
+    private void ImportPreset()
+    {
+        Show(HomePage.Presets);
+        _ = _presets.Import();
+    }
+
     private void OnSettings(object sender, RoutedEventArgs e) => ShowSettings();
 
     /// <summary>The servers in use changed: everything they told of is asked for again.</summary>
     public void Reload()
     {
-        CloseConfigurator();
         _ = _presets.Load();
         _ = _saved.Refresh();
     }
 
-    /// <summary>Opens a preset to be changed before a machine is made of it. It takes the presets' place until it is done with.</summary>
-    internal void Configure(Client.Servers.PresetListing preset)
-    {
-        if (App.Current.Servers is { } servers)
-        {
-            _configurator = new(this, preset, servers);
-            Show(HomePage.Presets);
-            ShowPage();
-        }
-    }
-
-    internal void CloseConfigurator()
-    {
-        _configurator = null;
-        ShowPage();
-    }
-
     internal void ReloadPresets() => _ = _presets.Load();
 
-    /// <summary>Says what is being done, until it is done.</summary>
     public void ShowBusy(string text)
     {
         (Notice.Severity, Notice.Title, Notice.Message) = (InfoBarSeverity.Informational, text, "");
@@ -137,7 +124,7 @@ public sealed partial class HomeWindow : Window
         switch (command)
         {
             case WindowCommand.NewMachine:
-                Show(HomePage.Presets);
+                _ = App.Current.ShowNewMachine();
                 return true;
             case WindowCommand.OpenMachine:
                 _ = OpenOther();
@@ -167,6 +154,6 @@ public sealed partial class HomeWindow : Window
         {
             HomePage.Saved => _saved,
             HomePage.Running => _running,
-            _ => _configurator is not null ? _configurator : _presets,
+            _ => _presets,
         };
 }

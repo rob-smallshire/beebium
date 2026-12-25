@@ -39,6 +39,7 @@ public partial class App : Application
     private readonly MappingSwitch _mappingSwitch;
     private ServerLocation? _servers;
     private HomeWindow? _home;
+    private NewMachineWindow? _newMachine;
     private readonly string? _request;
     private readonly SingleInstance? _instance;
     private readonly Queue<string?> _requests = new();
@@ -173,6 +174,34 @@ public partial class App : Application
         return _home;
     }
 
+    /// <summary>The window a machine is configured in before it is started (client specification 5.2), of which there is one.</summary>
+    /// <param name="preset">To start from; null for the one used last.</param>
+    public async Task ShowNewMachine(PresetListing? preset = null)
+    {
+        if (!Presets.IsLoaded)
+        {
+            await Presets.Load();
+        }
+        if (_servers is not { } servers || Presets.StartingPoint(Settings.Current.LastPresetId) is not { } start)
+        {
+            ShowHome().ShowFailure("There are no presets to make a machine from.", Presets.Failure);
+            return;
+        }
+        if (_newMachine is null)
+        {
+            _newMachine = new NewMachineWindow(servers, preset ?? start);
+            _newMachine.Closed += (_, _) => _newMachine = null;
+        }
+        else if (preset is not null)
+        {
+            _newMachine.Choose(preset);
+        }
+        Native.ComeForward(_newMachine);
+    }
+
+    /// <summary>The user's presets are others than they were.</summary>
+    internal void ReloadPresets() => _home?.ReloadPresets();
+
     public void ShowSettings() => ShowHome().ShowSettings();
 
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Presets), nameof(Saved))]
@@ -188,6 +217,7 @@ public partial class App : Application
     {
         Settings.Update(s => s with { ServersDirpath = dirpath });
         FindServers();
+        _newMachine?.Close();
         _home?.Reload();
     }
 
@@ -217,7 +247,7 @@ public partial class App : Application
     /// <summary>A new machine from a preset as it was edited, or from the preset itself if it was not.</summary>
     /// <param name="draftFilepath">Read by the server as it starts, and deleted then.</param>
     /// <returns>Whether it started.</returns>
-    public async Task<bool> LaunchDraft(PresetListing preset, string? draftFilepath, HomeWindow from)
+    public async Task<bool> LaunchDraft(PresetListing preset, string? draftFilepath, ILaunchNotices from)
     {
         var isStarted = await Start(preset.Model, preset.Name, () => LaunchArguments.ForPreset(draftFilepath ?? preset.Id, _ordinals.Next(preset.Id)), from);
         if (draftFilepath is not null)
@@ -254,7 +284,7 @@ public partial class App : Application
         }
     }
 
-    private async Task<bool> Start(string model, string name, Func<IReadOnlyList<string>> arguments, HomeWindow? from)
+    private async Task<bool> Start(string model, string name, Func<IReadOnlyList<string>> arguments, ILaunchNotices? from)
     {
         if (_isLaunching)
         {
@@ -274,7 +304,9 @@ public partial class App : Application
             }
             else
             {
-                ShowHome().ShowFailure($"{name} could not be started.", outcome.Failure);
+                // In the window that asked, if it is still there.
+                var notices = _newMachine is not null && ReferenceEquals(from, _newMachine) ? from : ShowHome();
+                notices.ShowFailure($"{name} could not be started.", outcome.Failure);
             }
             return outcome.Server is not null;
         }
@@ -303,6 +335,7 @@ public partial class App : Application
                 return;
             }
         }
+        _newMachine?.Close();
         _home?.Close();
         _isQuitting = false;
     }
