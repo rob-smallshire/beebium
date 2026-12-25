@@ -2472,19 +2472,48 @@ the server never forces on its own and never times out. The client shows an ejec
 state and a cancel; after a short wait on a busy drive it may offer a force eject
 (an immediate eject), which still flushes. Forcing is always the user's choice.
 
-Rests on: `disc.proto DiscService.EjectDisc` (safe or immediate), `CancelEject`.
+A write-back can fail: the image's file renamed or deleted under the server, its
+volume gone, its permissions changed, or a guest formatting more tracks than the
+image holds (#375). The server keeps the changes in memory, retries on its own in
+emulated time, and reports the condition as a sentence in the drive's status
+(`DriveStatus.write_failure`) and by a `DISC_EVENT_WRITE_FAILURE_CHANGED` event
+when it starts and when it clears; it clears only once every unsaved track is
+written, so restoring the file is enough. While it stands, a safe eject is refused
+with kind `DISC_ERROR_KIND_WRITE_FAILED` and the sentence, and the disc stays in,
+because the only copy of the user's work must not leave on a message not yet
+read; a safe eject already under way whose final write fails is cancelled, the
+`EJECT_CANCELLED` event carrying the sentence. A forced eject always takes the
+disc and its response says what was lost (`EjectDiscResponse.write_failure`).
+Save a Copy of a library disc is refused with the sentence while its changes
+cannot be written.
+
+The client shows the sentence in the drive's row as a persistent warning state,
+like write-protect, while the failure stands, and nothing else: no dialog, no
+banner. On the refused safe eject it presents the sentence as any other eject
+refusal and offers Force Eject at once rather than after the busy-drive wait. On a
+forced eject that lost changes it shows the sentence once.
+
+Rests on: `disc.proto DiscService.EjectDisc` (safe or immediate), `CancelEject`;
+`DriveStatus.write_failure`, `DiscEvent.write_failure` with
+`DISC_EVENT_WRITE_FAILURE_CHANGED`, `EjectDiscResponse.write_failure`.
 
 Conformance:
 
 - MANDATORY: removal routes through eject; safe eject is non-blocking and
   server-completed; the server never times out; a client that wants to give up
   re-issues immediate or cancels; the client never assumes bytes are flushed before
-  an eject.
+  an eject; a standing write failure is shown in the drive's row from the status
+  and the event, and clears with it; a safe eject refused for a write failure
+  offers Force Eject at once; a forced eject that lost changes says so.
 - LATITUDE: the "offer force eject" threshold; the labels and the cancel/force
-  affordances.
+  affordances; the warning presentation in the row.
 
 Scenarios: write to a disc and eject -> flushed before it leaves. Force eject a busy
-drive -> still flushes, risking only an in-flight operation.
+drive -> still flushes, risking only an in-flight operation. Rename the image away
+and SAVE -> the row warns with the server's sentence, the file is unchanged; rename
+it back -> the warning clears within seconds and the file carries the save. With
+the file away, Eject -> refused, Force Eject offered; Force Eject -> the disc
+leaves and the loss is stated once.
 
 ### 9.6 Disc error reporting
 
