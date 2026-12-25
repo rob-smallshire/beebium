@@ -474,14 +474,26 @@ read from its command line (`--version`), a connected server's from
 `SystemInfo.server_version`. An empty server version (a server too old to
 report one) reads as "an older version" in the sentence.
 
-Rests on: `system.proto SystemService.GetSystemInfo`, field `server_version`;
-the server's `--version`.
+Both sides also say which build they are (#334): the server's `--version`
+prints its version, then its build identity, the abbreviated git commit with
+`-dirty` when the tree had uncommitted changes, and the build date, as
+`beebium-server 0.29.0 (d0f1d9bf, 2026-12-05)`; `SystemInfo.build_id` carries
+the parenthesised text. A build outside a git checkout says `unknown`. The
+client shows the server's version and build identity where the machine's
+information already appears (the sidebar's machine or system view), and its
+own version and build identity in its About panel. A bug report can then
+quote both builds exactly.
+
+Rests on: `system.proto SystemService.GetSystemInfo`, fields `server_version`
+and `build_id`; the server's `--version`.
 
 Conformance:
 
 - MANDATORY: compare the server's version with the client's own wherever a
   server is chosen or a connection shown; on a difference show the sentence
   naming both; proceed; never a dialog.
+- MANDATORY: show the server's version and build identity in the machine's
+  information view, and the client's own in its About panel.
 - LATITUDE: the exact placement and styling of the notice.
 
 Scenario: point the client's settings at a server folder of another version;
