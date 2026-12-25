@@ -471,8 +471,13 @@ or attached to. The sentence names both versions: "This server is Beebium
 the connection proceeds, and nothing asks the user to acknowledge it. The
 client's own version is its bundle or assembly version; a local server's is
 read from its command line (`--version`), a connected server's from
-`SystemInfo.server_version`. An empty server version (a server too old to
-report one) reads as "an older version" in the sentence.
+`SystemInfo.server_version`, and a discovered machine's from the `version`
+key of its mDNS TXT record, so the list needs no connection. An empty
+server version from a connected or local server (one too old to report it)
+reads "This server is an older version of Beebium; this app is 0.29.0."; a
+discovered machine whose record has no `version` key shows no notice in the
+list, since released servers before the key sent none, and the machine
+window says it after connecting.
 
 Both sides also say which build they are (#334): the server's `--version`
 prints its version, then its build identity, the abbreviated git commit with
