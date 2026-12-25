@@ -568,13 +568,16 @@ jobs:
           done
 
           # 3c. Each Windows client .zip holds the app at its root, built for
-          #     the architecture its filename names.
-          for pair in x64:x86-64 arm64:Aarch64; do
+          #     the architecture its filename names: the machine field of its PE
+          #     header, as the wording of `file` differs between versions.
+          for pair in x64:8664 arm64:aa64; do
             z="Beebium-${V}-windows-${pair%%:*}.zip"
-            unzip -p "${z}" Beebium.exe > /tmp/Beebium.exe
-            description="$(file -b /tmp/Beebium.exe)"
-            grep -qi "${pair##*:}" <<<"${description}" \
-              || { echo "::error::${z} Beebium.exe is '${description}', expected ${pair##*:}"; exit 1; }
+            exe_filepath="$(mktemp)"
+            unzip -p "${z}" Beebium.exe > "${exe_filepath}"
+            pe_offset="$(od -An -tu4 -j60 -N4 "${exe_filepath}" | tr -d ' ')"
+            machine="$(od -An -tx2 -j$((pe_offset + 4)) -N2 "${exe_filepath}" | tr -d ' ')"
+            [ "${machine}" = "${pair##*:}" ] \
+              || { echo "::error::${z} Beebium.exe is for machine '${machine}', expected ${pair##*:}"; exit 1; }
           done
 
           # 4. Actually RUN the shipped amd64 server (this runner is amd64):
