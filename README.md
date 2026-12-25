@@ -17,7 +17,7 @@ Different emulators serve different purposes. Some prioritise nostalgia and game
 
 The architecture reflects this goal: a headless emulation core that runs as a server, with frontends connecting via gRPC. This separation will enable integration with IDEs, test harnesses, continuous integration pipelines, and custom development tools, not just standalone GUI emulators.
 
-Moreover, this architecture also facilitates native GUIs with first-class host platform integration, rather than the compromises required by cross-platform graphics toolkits. The macOS frontend uses Swift and Metal. A Windows frontend can use WinUI 3 and Direct3D. A Linux frontend can use GTK or Qt. Each platform's code remains clean and idiomatic, unencumbered by the complexity of accommodating other platforms.
+Moreover, this architecture also facilitates native GUIs with first-class host platform integration, rather than the compromises required by cross-platform graphics toolkits. The macOS frontend uses Swift and Metal. The Windows frontend uses WinUI 3 and Win2D. The Linux frontend uses Qt 6 and Vulkan. Each platform's code remains clean and idiomatic, unencumbered by the complexity of accommodating other platforms.
 
 ### Key Features
 
@@ -62,7 +62,16 @@ sudo apt install ./beebium-client_*.debian13_arm64.deb ./beebium-server_*_arm64.
 
 Then start **Beebium** from the desktop's menu. The app finds the servers by itself; if you keep them somewhere else, say where in *Settings > Configure Beebium*.
 
-*There is no Windows app yet. On Windows, run Beebium through the headless servers below.*
+### The Windows app
+
+On Windows 11, x64 or ARM64, download the `Beebium-<version>-windows-x64-setup.exe` or `-arm64-setup.exe` installer from the [latest release](https://github.com/rob-smallshire/beebium/releases/latest) and run it, or install both the app and the servers with Scoop:
+
+```powershell
+scoop bucket add beebium https://github.com/rob-smallshire/scoop-beebium
+scoop install beebium-gui beebium-server
+```
+
+Neither the installer nor the app is code-signed, so Windows may warn before a downloaded copy first runs: choose More info, then Run anyway. Scoop's copies give no warning. The app finds the servers by itself when Scoop installed them, when they are on the `PATH`, or when they sit in a `server` folder beside it; otherwise choose their folder with *File > Settings...*. See `clients/windows/README.md` for the zips.
 
 ### Headless servers, for developers
 
