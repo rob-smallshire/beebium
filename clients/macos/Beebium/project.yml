@@ -26,9 +26,19 @@ targets:
         excludes:
           - "**/*.xcassets"
           - Resources/KeyboardMappings
+          # Declared explicitly below with optional: true -- it is generated at
+          # build time and gitignored, so on a fresh checkout (CI runs xcodegen
+          # before the build creates it) the glob would otherwise leave it out
+          # of the target and the build would not find AppBuildIdentity (#334).
+          - Generated/AppBuildIdentity.swift
       - path: Beebium/Assets.xcassets
       - path: Beebium/Resources/KeyboardMappings
         type: folder
+      # The build-identity constant, written by the "Generate Build Identity"
+      # pre-build phase. optional: true so xcodegen includes it in the target
+      # even when it does not yet exist at generation time.
+      - path: Beebium/Generated/AppBuildIdentity.swift
+        optional: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.beebium.Beebium
