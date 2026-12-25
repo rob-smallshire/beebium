@@ -49,6 +49,9 @@ public sealed record ServerLocation(string BinDirpath, ServerSource Source)
     public static ServerLocation? FindOnThisComputer(string? chosenDirpath) =>
         Find(chosenDirpath, (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.TrimEntries), AppContext.BaseDirectory);
 
+    /// <summary>The executable that is every model's.</summary>
+    public string ServerFilepath => Path.Combine(BinDirpath, Server + ".exe");
+
     /// <summary>The executable for a model by its id, or null when it is not installed.</summary>
     public string? ExecutableFor(string model)
     {

@@ -53,7 +53,7 @@ public partial class App : Application
         _instance = instance;
         _log = new ClientLog(_directories.LogsDirpath, TimeProvider.System);
         UnhandledException += (_, e) => Log($"UNHANDLED: {e.Exception}");
-        Log($"Beebium {AboutDialog.Version}, protocol {ProtocolFingerprint.Value}, {Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
+        Log($"Beebium {AppVersion.Number} ({AppVersion.BuildId}), protocol {ProtocolFingerprint.Value}, {Environment.OSVersion}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
         InitializeComponent();
         Settings = new SettingsStore(_directories.SettingsFilepath, Log);
         Dialogs = new DialogLocations(Settings, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), _directories.RootDirpath);

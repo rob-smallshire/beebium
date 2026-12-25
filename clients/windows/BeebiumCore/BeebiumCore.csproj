@@ -16,4 +16,22 @@
     <BuiltInMapping Include="Logical;Arcadians;Boffin;Planetoid;Snapper;Thrust" />
     <EmbeddedResource Include="@(BuiltInMapping->'$(BeebiumMappingsDirpath)%(Identity).json')" LogicalName="keyboard-mappings/%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- The build identity (client specification 4.2a), by the server's recipe:
+       the commit, "-dirty" if tracked files differ from it, and the day. A
+       tree that is not a checkout, or no git, makes it "unknown", unless
+       BeebiumBuildId is given. -->
+  <Target Name="SetBuildId" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git describe --always --dirty --abbrev=8 --exclude=*" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(BeebiumBuildId)' == ''"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_BuildCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="_BuildCommitExitCode" />
+    </Exec>
+    <PropertyGroup Condition="'$(BeebiumBuildId)' == ''">
+      <BeebiumBuildId>unknown</BeebiumBuildId>
+      <BeebiumBuildId Condition="'$(_BuildCommitExitCode)' == '0'">$(_BuildCommit), $([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</BeebiumBuildId>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="BuildId" Value="$(BeebiumBuildId)" />
+    </ItemGroup>
+  </Target>
 </Project>

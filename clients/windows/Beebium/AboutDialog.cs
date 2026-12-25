@@ -10,8 +10,8 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
-using System.Reflection;
 using Beebium.Client;
+using Beebium.Client.Application;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -19,16 +19,13 @@ namespace Beebium;
 
 internal static class AboutDialog
 {
-    public static string Version { get; } =
-        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
-
     public static async Task Show(Window window) => await Dialogs.Show(new ContentDialog
     {
         XamlRoot = window.Content.XamlRoot,
         Title = "Beebium",
         Content = new TextBlock
         {
-            Text = $"A BBC Micro emulator.\n\nVersion {Version}\nProtocol {ProtocolFingerprint.Value}\n\n"
+            Text = $"A BBC Micro emulator.\n\nVersion {AppVersion.Number}\nBuild {AppVersion.BuildId}\nProtocol {ProtocolFingerprint.Value}\n\n"
                 + "Copyright 2026 Robert Smallshire. Free software under the GNU General Public License, version 3 or later.",
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
