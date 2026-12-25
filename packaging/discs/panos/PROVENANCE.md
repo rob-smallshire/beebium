@@ -1,8 +1,10 @@
 # Panos 1.40: provenance
 
 Panos is the operating system Acorn supplied with the 32016 Second Processor.
-Beebium ships it twice: as its seven floppies, in the disc library, and
-installed on a hard disc, in the `model-b-plus-32016-copro` preset. Panos is
+Beebium ships it three times: as its seven floppies, in the disc library, and
+installed on two hard discs, the 30 MB one in the `model-b-plus-32016-copro`
+preset and the Cambridge Workstation's 20 MB one in the `model-b-plus-acw-32016`
+preset. Panos is
 Copyright Acorn Computers.
 
 ## The floppies
@@ -77,3 +79,35 @@ no sidecar, because the library has no kind for hard discs.
 Section 3.4 says to press RETURN after changing disc 1 for disc 2. Disc 1's own
 closing text says to give the `Install` command again, and the program does
 that.
+
+## The Workstation's hard disc
+
+`discs/library/panos-1_40-winchester-20mb.dat` was made on 2026-12-25 by the
+same program, from the kit's floppies, with the options for the Cambridge
+Workstation (ACW 443):
+
+    build-panos-image.py WORK_DIRPATH --image-id panos-1_40-winchester-20mb \
+        --geometry 615x4x33 --adfs acorn-adfs_1_30.rom --tube=--tube-acw-32016
+
+| | |
+|-|-|
+| Image SHA-256 | `6b07f43abc7c67eefbec9d322179e5c215bbb44b9c8ff0dc3fc1043a1bfff823` |
+| `.dsc` SHA-256 | `0865a09b90703bba5b6ca2bb46aaa95a44c173bdf76cd4b97fe1c8ed0f9083be` |
+| Size | 20,782,080 bytes: 615 cylinders, 4 heads, 33 sectors a track |
+| Format | Acorn ADFS, title "Panos 1.40", boot option 0, no `!Boot`; 91 files |
+
+- **The drive** is the Workstation's, an Adaptec ACB-4000 with an NEC 5126,
+  formatted with 615 cylinders, as the service manual's formatting
+  instructions give (p131; its specification says 612, p110). The facts are
+  in `docs/discussion/acw-32016-board.md`, "The machine around the board".
+- **The `.dsc`** is the one oaknut wrote, with its last two bytes, the landing
+  zone and the step rate code, changed by hand from 0 and 1 to the manual's
+  49 and 2 (hex `31 02`). ADFS reads them through MODE SENSE; nothing in
+  Beebium uses them.
+- **The machine** was the Workstation's: its 32016 board at 10 MHz with 4 MB
+  and a wait state, and ADFS 1.30, the version it shipped with, which has the
+  floppy driver that 1.40 lacks. Every check passed, as on the 30 MB disc,
+  and the same two copy errors were reported.
+- **Against the 30 MB disc** (`oaknut-disc compare`): the same 91 files with
+  the same contents but for the compile time in three object files in
+  `$.PanosTests`, and the dates of 46 files that Panos wrote.

@@ -467,6 +467,9 @@ TEST_CASE("list-presets: every bundled preset's facets are derived from what it 
         {"model-b-plus-32016-copro",
          facets("Model B+", "32016", "1770", "None", {"Floppy", "Hard disc", "Cassette"},
                 {"SCSI adapter"})},
+        {"model-b-plus-acw-32016",
+         facets("Model B+", "32016", "1770", "None", {"Floppy", "Hard disc", "Cassette"},
+                {"SCSI adapter"})},
         {"model-b-plus-128k-music-5000",
          facets("Model B+", "None", "1770", "None", floppy, {"Music 5000"})},
         {"master-128", facets("Master 128", "None", "1770", "None", floppy, {})},
@@ -2139,6 +2142,44 @@ TEST_CASE("resolve-preset: the coprocessor presets fit their languages and filin
             CHECK(images[slot] == image);
         }
     }
+}
+
+TEST_CASE("resolve-preset: the Cambridge Workstation preset is the ACW 443 as sold",
+          "[integration][preset][resolve-preset][shipped][tube]") {
+    // The Workstation's ROMs in its own slot order (ADFS 8/9, DFS 4/5, with 6/7 and 2/3 left for
+    // its Terminal and DNFS), but BASIC in 15, where the B+ needs it. ADFS 1.30, which the
+    // Workstation shipped with, above DFS, so the machine starts in ADFS. The 32016 board at
+    // 10 MHz with 4 MB, and Panos on the 20 MB Winchester.
+    const auto executable = find_executable("beebium-model-b-plus");
+    const auto preset_filepath =
+        executable.parent_path() / "presets" / "model-b-plus-acw-32016.beebium-preset";
+    REQUIRE(std::filesystem::exists(preset_filepath));
+    const auto out = resolve_json(executable.string(), preset_filepath.string());
+
+    std::map<int, std::string> images;
+    for (const auto& s : out.at("preset").at("sideways_bank").at("slots")) {
+        if (s.contains("image_uri") && s.at("image_uri").is_string()) {
+            images[s.at("slot").get<int>()] = s.at("image_uri").get<std::string>();
+        }
+    }
+    CHECK(images[15] == "bbc-basic_2.rom");
+    CHECK(images[9] == "acorn-adfs_1_30.rom");
+    CHECK(images[5] == "acorn-dfs_2_26.rom");
+    CHECK(images.count(11) == 0);
+    CHECK(images.count(7) == 0);
+    CHECK(images.count(3) == 0);
+
+    std::map<std::string, nlohmann::json> configs;
+    for (const auto& e : out.at("preset").at("extensions")) {
+        configs[e.at("name").get<std::string>()] = e.at("config");
+    }
+    REQUIRE(configs.count("acorn-acw-32016-coprocessor") == 1);
+    CHECK(configs["acorn-acw-32016-coprocessor"].at("clock") == "10");
+    CHECK(configs["acorn-acw-32016-coprocessor"].at("ram") == "4096");
+    CHECK(configs["acorn-acw-32016-coprocessor"].at("wait") == "auto");
+    REQUIRE(configs.count("scsi-hard-disc") == 1);
+    CHECK(configs["scsi-hard-disc"].at("image") == "panos-1_40-winchester-20mb.dat");
+    CHECK(configs.count("acorn-32016-coprocessor") == 0);
 }
 
 TEST_CASE("list-library: Hi-BASIC is offered with a 6502 coprocessor of either kind",

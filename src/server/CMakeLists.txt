@@ -35,6 +35,8 @@ set(BUNDLED_DISCS_SRC_DIR "${CMAKE_SOURCE_DIR}/discs/library")
 # seven Panos 1.40 floppies; no preset carries them. panos-1_40-winchester-30mb
 # is the hard disc those seven were installed on, by
 # packaging/discs/build-panos-image.py; the 32016 preset carries it.
+# panos-1_40-winchester-20mb is the Cambridge Workstation's, made by the same
+# program on its board and drive; the Workstation preset carries it.
 set(BUNDLED_DISC_IDS l3fs-v1_26c hybrid-music-5000-system-4 acorn-master-128-welcome-rel3
     marconi-rb2-softball amx-art amx-super-art amx-paintpot amx-desk amx-database
     amx-super-art-master amx-pagemaker-plus amx-pagemaker-plus-fonts
@@ -44,7 +46,7 @@ set(BUNDLED_DISC_IDS l3fs-v1_26c hybrid-music-5000-system-4 acorn-master-128-wel
     panos-1_40-disc-1-startup-and-utilities panos-1_40-disc-2-system
     panos-1_40-disc-3-fortran-77 panos-1_40-disc-4-iso-pascal panos-1_40-disc-5-c
     panos-1_40-disc-6-cambridge-lisp panos-1_40-disc-7-welcome
-    panos-1_40-winchester-30mb)
+    panos-1_40-winchester-30mb panos-1_40-winchester-20mb)
 
 # A preset's own library (#321): discs/preset-libraries/<preset id>/, a
 # directory in the built-in library's form (each <id>.json beside its
@@ -783,6 +785,35 @@ if(TARGET beebium_ext_ns32016_plugin
         --acorn-scsi
         --scsi-hdd scsi-id=0:image=panos-1_40-winchester-30mb.dat:id=disc
         --tube-32016
+        EXTRA_DEPENDS
+            beebium_ext_acorn_scsi_plugin
+            beebium_ext_scsi_hard_disc_plugin)
+endif()
+
+# The Acorn Cambridge Workstation (ACW 443) as sold: a Model B+ 64K with the Workstation's Large
+# 32016 Second Processor at 10 MHz with 4 MB (wait auto gives its wait state), and its 20 MB
+# Winchester, an Adaptec ACB-4000 at 615x4x33, with Panos 1.40 installed by
+# packaging/discs/build-panos-image.py on that board. The ROMs are in the Workstation's own sockets
+# (docs/discussion/acw-32016-board.md, "The machine around the board"): ADFS 1.30, which it shipped
+# with, in IC62 (8/9) and DFS in IC44 (4/5), so ADFS takes Break and the machine starts at Pandora's
+# prompt with ADFS current; Terminal (6/7) and DNFS (2/3) are not fitted. Its BASIC is in IC68
+# (10/11), but the B+ keeps BASIC in IC71 (15), so IC68 is left empty. The MOS and DFS are the B+'s
+# own (OS 2.00, DFS 2.26), not the Workstation's.
+if(TARGET beebium_ext_acw32016_plugin
+   AND TARGET beebium_ext_acorn_scsi_plugin
+   AND TARGET beebium_ext_scsi_hard_disc_plugin)
+    add_plugin_preset(model-b-plus beebium_ext_acw32016_plugin
+        "model-b-plus-acw-32016"
+        "Acorn Cambridge Workstation (ACW 443)" "1985"
+        DESCRIPTION "Model B+ 64K, ADFS 1.30 (slot 9) and DFS (slot 5), the Workstation's Large 32016 Second Processor: NS32016 (10 MHz, 4 MB) with Pandora, and a 20 MB hard disc with Panos 1.40 (*Panos starts it, *DISC selects DFS)"
+        THUMBNAIL_DELAY 6
+        --machine-description "Cambridge Workstation, {coprocessor-cpu} ({coprocessor-clock})"
+        --sideways slot=11:type=empty
+        --sideways slot=9:type=rom:image=acorn-adfs_1_30.rom
+        --sideways slot=5:type=rom:image=acorn-dfs_2_26.rom
+        --acorn-scsi
+        --scsi-hdd scsi-id=0:image=panos-1_40-winchester-20mb.dat:id=disc
+        --tube-acw-32016 clock=10:ram=4096:wait=auto
         EXTRA_DEPENDS
             beebium_ext_acorn_scsi_plugin
             beebium_ext_scsi_hard_disc_plugin)
