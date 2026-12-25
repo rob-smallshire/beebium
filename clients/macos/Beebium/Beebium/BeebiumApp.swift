@@ -255,6 +255,11 @@ struct BeebiumApp: App {
         }
         .windowToolbarStyle(.unified)
         .commands {
+            // About Beebium: the standard panel, plus the app's build identity
+            // in the parenthesised build slot when one was baked in (#334).
+            CommandGroup(replacing: .appInfo) {
+                Button("About Beebium") { Self.showAboutPanel() }
+            }
             FileCommands()
             CommandGroup(after: .toolbar) {
                 Button(showStatusBar == true ? "Hide Status Bar" : "Show Status Bar") {
@@ -462,6 +467,21 @@ struct BeebiumApp: App {
         // unconnected Welcome window). Launching a disc via URL should not leave
         // a Welcome screen behind.
         WelcomeWindow.closeAutoOpened()
+    }
+
+    /// Show the standard About panel. The version line stays the app's marketing
+    /// version (CFBundleShortVersionString); when the build baked in a build
+    /// identity (#334) it fills the parenthesised build slot, giving e.g.
+    /// "Version 0.29.0 (d0f1d9bf, 2026-12-05)". Without one the panel shows the
+    /// version alone.
+    static func showAboutPanel() {
+        var options: [NSApplication.AboutPanelOptionKey: Any] = [:]
+        if let buildIdentity = Bundle.main.object(forInfoDictionaryKey: "BeebiumBuildIdentity") as? String,
+           !buildIdentity.isEmpty {
+            options[.version] = buildIdentity
+        }
+        NSApplication.shared.orderFrontStandardAboutPanel(options: options)
+        NSApplication.shared.activate(ignoringOtherApps: true)
     }
 }
 

@@ -109,6 +109,25 @@ targets:
       - sdk: MetalKit.framework
       - sdk: AVFAudio.framework
     postBuildScripts:
+      - name: "Write Build Identity"
+        basedOnDependencyAnalysis: false
+        script: |
+          # Bake this app's build identity (#334) into the product Info.plist as
+          # BeebiumBuildIdentity, so About can say which build it is. Mirrors the
+          # format of cmake/BeebiumBuildIdentity.cmake: "<shorthash>[-dirty], <date>",
+          # or "unknown, <date>" outside a git checkout. A postBuild phase runs
+          # before code signing, so the bundle seal stays valid.
+          set -eu
+          repo_dirpath="${SRCROOT}/../../.."
+          commit="${BEEBIUM_BUILD_COMMIT:-}"
+          if [ -z "$commit" ] && [ -d "$repo_dirpath/.git" ] && command -v git >/dev/null 2>&1; then
+            commit="$(git -C "$repo_dirpath" -c "safe.directory=$repo_dirpath" describe --always --dirty --abbrev=8 --exclude='*' 2>/dev/null || true)"
+          fi
+          [ -n "$commit" ] || commit="unknown"
+          build_date="$(date -u +%Y-%m-%d)"
+          plist="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+          /usr/libexec/PlistBuddy -c "Set :BeebiumBuildIdentity $commit, $build_date" "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :BeebiumBuildIdentity string $commit, $build_date" "$plist"
+          echo "Beebium app build identity: $commit, $build_date"
       - name: "Embed Static Server Bundle"
         basedOnDependencyAnalysis: false
         script: |
