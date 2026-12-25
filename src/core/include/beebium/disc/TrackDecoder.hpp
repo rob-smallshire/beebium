@@ -210,11 +210,14 @@ public:
         return sectors;
     }
 
-    // Scan for both FM and MFM sectors (tries FM first, then MFM if none found).
+    // Find the track's sectors, MFM or, when it has none, FM. The order matters:
+    // the bytes F5 7E in an MFM sector have the very pulses of an FM ID mark
+    // (#391), while the A1 sync that starts an MFM sector has pulses where FM
+    // never has any.
     std::vector<SectorHeader> find_sectors() const {
-        auto sectors = find_fm_sectors();
+        auto sectors = find_mfm_sectors();
         if (!sectors.empty()) return sectors;
-        return find_mfm_sectors();
+        return find_fm_sectors();
     }
 
     // Read sector data bytes from a previously found sector header.

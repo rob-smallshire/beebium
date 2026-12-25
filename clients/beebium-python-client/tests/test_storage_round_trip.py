@@ -53,7 +53,12 @@ from beebium.client.exceptions import ServerNotFoundError
 BIG_ADDRESS = 0x3000
 BIG_LENGTH = 0x2200
 LOAD_ADDRESS = 0x5800
-BIG_DATA = bytes((i * 7 + (i >> 8) * 13 + 1) & 0xFF for i in range(BIG_LENGTH))
+# In MFM the bytes F5 7E have the pulses of an FM ID mark (#391). At an even
+# offset the pair lies as such a mark would.
+MARK_LIKE_OFFSET = 0x1958
+MARK_LIKE = b"\xf5\x7e"
+_pattern = bytes((i * 7 + (i >> 8) * 13 + 1) & 0xFF for i in range(BIG_LENGTH))
+BIG_DATA = _pattern[:MARK_LIKE_OFFSET] + MARK_LIKE + _pattern[MARK_LIKE_OFFSET + len(MARK_LIKE):]
 HELP_TEXT = "OS 1.20"  # every *HELP on a Model B prints the MOS version
 TIMEOUT = 60.0
 FORMAT_TIMEOUT = 240.0  # 80 tracks, a revolution or two each, at real time

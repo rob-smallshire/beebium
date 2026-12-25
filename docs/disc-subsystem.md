@@ -936,6 +936,11 @@ alone, version 3 adds opcodes, which a version 1 reader would take for flux.
 Weak bits, an opcode in version 3, are written to version 1 as no flux. Only the
 side written is touched.
 
+`TrackDecoder::find_sectors` tells a track's density by looking for MFM sectors
+first and FM ones only when there are none. The other order is wrong: the bytes
+F5 7E in an MFM sector have the pulses of an FM ID mark, and a track holding them
+was taken for FM and not written back (#391).
+
 ### An image that cannot be written
 
 A write-back opens the image by its path each time, so a file or directory

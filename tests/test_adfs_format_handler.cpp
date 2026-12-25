@@ -16,6 +16,14 @@
 #include <beebium/disc/TrackDecoder.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "test_temp_paths.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <vector>
+
 using namespace beebium;
 using namespace beebium::ibm_disc_format;
 
@@ -255,10 +263,10 @@ TEST_CASE("Registry distinguishes ADL from SSD by extension", "[disc][adfs][regi
 }
 
 // =============================================================================
-// find_sectors() auto-detection (FM first, falls back to MFM)
+// find_sectors() auto-detection (MFM first, falls back to FM)
 // =============================================================================
 
-TEST_CASE("TrackDecoder find_sectors auto-detects MFM when no FM found", "[disc][adfs][decoder]") {
+TEST_CASE("TrackDecoder find_sectors auto-detects MFM", "[disc][adfs][decoder]") {
     AdfsFormatHandler handler;
     auto data = make_adl_image();
     auto result = handler.load(data, "/tmp/test.adl");
@@ -268,4 +276,52 @@ TEST_CASE("TrackDecoder find_sectors auto-detects MFM when no FM found", "[disc]
     auto sectors = decoder.find_sectors();  // Should auto-detect MFM
     CHECK(sectors.size() == 16);
     CHECK_FALSE(sectors[0].is_fm);
+}
+
+// In MFM the data bytes F5 7E have the very pulses of an FM ID address mark
+// (data FE, clock C7), so an MFM track can seem to hold an FM sector.
+TEST_CASE("The bytes F5 7E in an MFM sector are not taken for an FM sector", "[disc][adfs][decoder]") {
+    bool last_bit = false;
+    const uint32_t first = mfm_to_2us_pulses(last_bit, 0xF5);
+    const uint32_t second = mfm_to_2us_pulses(last_bit, 0x7E);
+    REQUIRE((first << 16 | second) == fm_to_2us_pulses(k_mark_clock_pattern, k_id_mark_data_pattern));
+
+    auto data = make_adl_image();
+    data[5 * k_adfs_ss + 0x58] = 0xF5;
+    data[5 * k_adfs_ss + 0x59] = 0x7E;
+    auto result = AdfsFormatHandler{}.load(data, "unwritten.adl");
+    REQUIRE(result.success());
+
+    const auto sectors = TrackDecoder(result.disc->track(false, 0)).find_sectors();
+    CHECK(sectors.size() == k_adfs_spt);
+    for (const auto& sector : sectors) CHECK_FALSE(sector.is_fm);
+}
+
+TEST_CASE("A track holding the bytes F5 7E is written back to an ADFS image", "[disc][adfs][writeback]") {
+    const auto before = make_adl_image();
+    auto after = before;
+    // Track 1 of side 0: the pair in one sector, and a change in another.
+    const size_t track_offset = 2 * k_adfs_bpt;
+    after[track_offset + 5 * k_adfs_ss + 0x58] = 0xF5;
+    after[track_offset + 5 * k_adfs_ss + 0x59] = 0x7E;
+    after[track_offset + 9 * k_adfs_ss] = 0xAA;
+
+    beebium::test::ScopedTempDir dir("beebium-adfs-f57e-");
+    const auto filepath = dir.path() / "disc.adl";
+    std::ofstream(filepath, std::ios::binary)
+        .write(reinterpret_cast<const char*>(before.data()), static_cast<std::streamsize>(before.size()));
+
+    auto disc = AdfsFormatHandler{}.load(before, filepath);
+    auto wanted = AdfsFormatHandler{}.load(after, "unwritten.adl");
+    REQUIRE(disc.success());
+    REQUIRE(wanted.success());
+    const auto& pulses = wanted.disc->track(false, 1);
+    for (uint32_t i = 0; i < pulses.length(); ++i) {
+        disc.disc->write_pulses(false, 1, i, pulses.read_pulses(i));
+    }
+    disc.disc->flush_dirty_tracks();
+
+    std::ifstream in(filepath, std::ios::binary);
+    const std::vector<uint8_t> written{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    CHECK((written == after));
 }
