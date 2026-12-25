@@ -396,20 +396,22 @@ beebium-model-b-plus start --tube-acw-32016 clock=8 ram=1024    # the 8 MHz buil
 What differs from the co-processor, all from the diagram: RAM once at
 000000-3FFFFF with nothing from 400000 to EFFFFF (a write there is lost and a
 read undriven), the devices only in the top megabyte with A19 undecoded, the
-ROM at every address while booting, eight configuration bits (FD: FPU fitted,
-no MMU), and the Tube decoded without ST3, so interrupt-acknowledge and
+ROM at every address while booting, eight configuration bits (FF, as the
+photographed boards are linked; the manual's rule would give FD for a board
+without an MMU), and the Tube decoded without ST3, so interrupt-acknowledge and
 end-of-interrupt cycles read Tube register 1's status and the core's
 cascaded-vector path is never taken. The clock pause is wired in with no link
 to disable it. Pandora's banner reads `4096 KB`, as the manual shows, and
 Panos 1.40 runs from the co-processor preset's 30 MB hard disc at 10 MHz with
 the wait state. Nothing on this board has been measured: the instruction
 timings are the core's, the board figures are the diagram's and the
-co-processor's, each labelled in the plugin's `Options.hpp`. A photograph of
-one real board (cited in the analysis) confirms the 20 MHz crystal, all 128
-DRAMs and an empty MMU socket, and its refresh link sits where 64 clocks
-reads; no link is visible on its configuration pins, which would read FF
-where the plugin's FD follows the manual's rule, a difference Pandora V2.00
-never reads. There is no
+co-processor's, each labelled in the plugin's `Options.hpp`. Photographs of
+two real boards (cited in the analysis) confirm the parts: a loose board with
+a 20 MHz crystal and the wait-state link fitted, and a complete working
+machine with a 16 MHz crystal and no wait-state link, so both of the
+plugin's clocks were built; all 128 DRAMs, an empty MMU socket, the refresh
+link at the 64-clock position, and no link on the configuration pins on
+either, which is why the byte reads FF. Pandora V2.00 never reads it. There is no
 Workstation preset yet; the machine as sold (a Model B+ host, a 20 MB SCSI
 hard disc and an 80-track floppy) is a later step. The seven Panos library
 discs require a 32016-family coprocessor, so they are usable with either
