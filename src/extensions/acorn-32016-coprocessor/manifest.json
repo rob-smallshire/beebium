@@ -4,7 +4,7 @@
     "display_name": "Acorn 32016 Co-Processor",
     "keywords": ["NS32016", "32016", "16032", "Cambridge", "Pandora", "Second Processor"],
     "short_name": "32016",
-    "description": "An Acorn 32016 Second Processor: a 6 MHz National Semiconductor NS32016 with an NS32081 floating-point unit, up to 1 MB of its own memory and the Pandora ROM, connected through the Tube.",
+    "description": "An Acorn 32016 Second Processor: a 6, 8 or 10 MHz National Semiconductor NS32016 with an NS32081 floating-point unit, up to 1 MB of its own memory and the Pandora ROM, connected through the Tube.",
     "library": "acorn-32016-coprocessor",
     "attaches_to": [
         "tube"
@@ -69,6 +69,31 @@
             ],
             "required": false,
             "description": "How much dynamic RAM the board has."
+        },
+        {
+            "key": "clock",
+            "label": "Clock",
+            "type": "string",
+            "default": "6",
+            "choices": [
+                {
+                    "value": "6",
+                    "label": "6 MHz",
+                    "description": "A 12 MHz crystal: the board as most were sold, and the one measured."
+                },
+                {
+                    "value": "8",
+                    "label": "8 MHz",
+                    "description": "A 16 MHz crystal, as a few boards were sold. Its board timing is inferred, not measured."
+                },
+                {
+                    "value": "10",
+                    "label": "10 MHz",
+                    "description": "A 20 MHz crystal, as some owners have upgraded theirs. Its board timing is inferred, not measured."
+                }
+            ],
+            "required": false,
+            "description": "The speed of the NS32016 and NS32081."
         }
     ]
 }

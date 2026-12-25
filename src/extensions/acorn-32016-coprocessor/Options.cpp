@@ -11,7 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 // The table of switches, by name: sets and checks each Options field (Options.hpp) from a name and
-// a value. Two are Beebium settings (manifest.json); the rest change by editing a default.
+// a value. Three are Beebium settings (manifest.json); the rest change by editing a default.
 //
 // Why a table: every switch is one row, so the plugin's settings (Extension.cpp), set_option and
 // the tests all use one list, and a name or value not in it is refused rather than ignored.
@@ -108,8 +108,8 @@ OptionRow path(const std::string& key) {
 
 }  // namespace
 
-// The table itself. The keys are the switches' dotted names: tube.access_penalty for
-// tube_access_penalty. Beebium offers two of these (manifest.json); the rest are changed by editing
+// The table itself. The keys are the switches' dotted names: tube.access_ns for
+// tube_access_ns. Beebium offers three of these (manifest.json); the rest are changed by editing
 // their defaults. The table is built once, on first use. FIELD(name) makes the small function that
 // finds that field in an Options.
 #define FIELD(name) [](O& o) -> auto& { return o.name; }
@@ -117,9 +117,10 @@ const std::vector<OptionRow>& option_table() {
     static const std::vector<OptionRow> table = {
         choice<int>("ram", FIELD(ram_kbytes), {{"128", 128}, {"256", 256}, {"512", 512}, {"1024", 1024}}),
         path("rom"),
+        choice<int>("clock", FIELD(clock_mhz), {{"6", 6}, {"8", 8}, {"10", 10}}),
 
         boolean("nmi.nesting", FIELD(nmi_nesting)),
-        number("tube.access_penalty", FIELD(tube_access_penalty), 0, 1000),
+        number("tube.access_ns", FIELD(tube_access_ns), 0, 10000),
         byte_number("undriven.byte", FIELD(undriven_byte)),
         boolean("tube.clock_pause", FIELD(clock_pause)),
         boolean("fpu.movlf_checks_exponent_only", FIELD(fpu_movlf_checks_exponent_only)),

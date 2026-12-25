@@ -29,6 +29,7 @@
 #include <beebium/tube/TubeSocket.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -72,7 +73,8 @@ struct Machine32016 {
     Options options;
     std::unique_ptr<Tube32016> tube;
 
-    Machine32016() {
+    explicit Machine32016(int clock_mhz = 6) {
+        options.clock_mhz = clock_mhz;
         const std::string roms = BEEBIUM_ROM_DIR;
         const auto mos = file_bytes(roms + "/acorn-mos_2_0.rom");
         const auto basic = file_bytes(roms + "/bbc-basic_2.rom");
@@ -93,7 +95,11 @@ struct Machine32016 {
 }  // namespace
 
 TEST_CASE("32016: Pandora boots on a Model B+ and reports the timing paths it exercises", "[ns32016]") {
-    Machine32016 m;
+    // At every clock the setting offers: the boot is the whole firmware against the host's Tube code,
+    // so a ratio or a Tube penalty that broke the handshake at 8 or 10 MHz would show here.
+    const int clock_mhz = GENERATE(6, 8, 10);
+    INFO(clock_mhz << " MHz");
+    Machine32016 m(clock_mhz);
     // ~20 emulated seconds at 2 MHz: long enough for Pandora's RAM probe, its banner and its prompt.
     m.machine.run(40'000'000);
     REQUIRE(screen_has(m.machine, "Pandora"));

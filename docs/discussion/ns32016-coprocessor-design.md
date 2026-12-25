@@ -113,9 +113,25 @@ Guide's `{evidence}` marks map onto those labels.
 Count time in crystal ticks, 12 MHz, so `ClockRatio {6, 1}` against the
 2 MHz host; a CPU clock is two ticks. The reason to go below the CPU clock is
 the Tube clock pause (section 4.5), which is sampled on the 12 MHz
-oscillator. The Cambridge Workstation is `{8, 1}` with a 16 MHz crystal.
-`clock_hz()` is derived from the ratio, as the guide requires: 6,000,000
-and 8,000,000.
+oscillator. `clock_hz()` is derived from the ratio, as the guide requires.
+
+The `clock` setting (25 December 2026, Rob: few boards were delivered at
+8 MHz, and some owners have upgraded theirs to 10 MHz) offers 6, 8 and
+10 MHz, crystals of 12, 16 and 20 MHz, so `{6, 1}`, `{8, 1}` and `{10, 1}`
+and three, four or five CPU clocks a host cycle; the default stays 6. The
+instruction timings are in CPU clocks and hold at every clock. The board's
+figures in CPU clocks were measured at 6 MHz only, and are carried to 8 and
+10 by inference: the refresh counter runs on the board's clock (stopping the
+TCU's clock stops it, section 3.5 [T]), so it stays 64 clocks and a refresh
+comes sooner in real time [I]; the Tube access penalty is taken as a time,
+150 ns from the measured 0.8 to 1.0 clocks at 6 MHz, rounded up to whole
+clocks because the TCU lengthens a cycle by whole wait states, so one clock
+at 6 MHz and two at 8 and 10 [I]; RAM and ROM get no wait state at any clock
+[G], which a 10 MHz timing loop from RAM and from ROM on an upgraded board
+would settle. The oracle and CONFORM are 6 MHz facts. The Cambridge
+Workstation's board is another board, at 10 MHz with a wait state on every
+cycle (`docs/discussion/acw-32016-board.md`); its figures are not borrowed
+for an upgraded co-processor.
 
 ### 3.2 The interpreter and the timing model
 

@@ -66,8 +66,10 @@ public:
     void resume() override { count_event(); paused_ = false; }
     bool is_paused() const override { return paused_; }
     void reset() override;
-    beebium::BoardTiming board_timing() const override { return board_label(); }
-    static const beebium::BoardTiming& board_label();
+    beebium::BoardTiming board_timing() const override { return board_label(opt_.clock_mhz); }
+    // What Beebium is told of a board at this clock (6, 8 or 10 MHz): the crystal ticks per host
+    // cycle, from which it derives the clock.
+    static beebium::BoardTiming board_label(int clock_mhz);
 
     // TubePort: the board's register accesses, passed on to Beebium's Tube chip.
     uint8_t read(int reg) override { return ula_.coprocessor_read(static_cast<uint8_t>(reg)); }
@@ -118,8 +120,8 @@ private:
     Board board_;                 // before cpu_: the core keeps a reference to it.
     ns32k::Cpu cpu_;
     beebium::CoprocessorClock clock_;
-    // The core may run until its clock reaches ticks_due_ / 2 CPU clocks. ticks_due_ is in 12 MHz
-    // crystal ticks (6 per 2 MHz host cycle), and a CPU clock is two ticks, so the division is
+    // The core may run until its clock reaches ticks_due_ / 2 CPU clocks. ticks_due_ is in crystal
+    // ticks (6, 8 or 10 per 2 MHz host cycle), and a CPU clock is two ticks, so the division is
     // exact. The core's own clock carries any overshoot between batches.
     uint64_t ticks_due_ = 0;
     bool prst_was_active_ = false;

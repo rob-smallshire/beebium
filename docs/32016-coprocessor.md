@@ -128,7 +128,8 @@ the details it leaves out are these:
 `Tube32016` converts the host's time to CPU clocks through
 `CoprocessorClock`: six ticks of the 12 MHz crystal per 2 MHz host cycle,
 two ticks per CPU clock, so exactly three CPU clocks a host cycle with
-nothing to carry. Each batch runs the core until an absolute deadline in
+nothing to carry (at the `clock` setting's 8 and 10 MHz, eight and ten
+ticks of a 16 or 20 MHz crystal, so four and five clocks). Each batch runs the core until an absolute deadline in
 clocks. The only state carried across batches is overshoot: an instruction
 with no Tube cycle may finish past the deadline, the core's clock is never
 wound back, and the next batch is shorter by that much.
@@ -215,6 +216,14 @@ pursued; nothing that can hang the real board is tested on it again. The
 timing model counts as finished at an average error below 1 % with
 ordinary instructions within 3 %, and the 126 loops more than 3 % out are
 published as known limits, reopened only if real software shows a problem.
+All of this is a 6 MHz fact: the oracle and CONFORM ran on a 6 MHz board.
+At the `clock` setting's 8 and 10 MHz the instruction timings, which are in
+CPU clocks, still hold, but the board's figures are inferred, not measured:
+the refresh counter stays 64 CPU clocks because it runs on the board's
+clock (so a refresh comes every 8 or 6.4 us instead of 10.7), the Tube
+access penalty is taken as the measured 150 ns rounded up to whole clocks
+(two at 8 and 10 MHz, one at 6), and no wait state is added to RAM or ROM,
+which an owner's faster parts may or may not have needed.
 ns32k-probe's `QUESTIONS.md` keeps the list, and the guide's
 [open behaviour](https://rob-smallshire.github.io/ns32000-guide/emulation/open-behaviour/)
 page the behaviours where the chips differ from the manual.
@@ -317,9 +326,11 @@ and in the guide's
 |---|---|---|---|
 | `rom` | a path, or a shipped ROM's filename | `acorn-pandora_2_00.rom` | The Pandora image, 32 KB (two 27128 EPROMs). V1.00 and V0.61 are `acorn-pandora_1_00.rom` and `acorn-pandora_0_61.rom` |
 | `ram` | `128`, `256`, `512`, `1024` | `1024` | Kilobytes of dynamic RAM, as the board's link and bank count allow |
+| `clock` | `6`, `8`, `10` | `6` | The CPU clock in MHz: 6 as most boards were sold and as measured, 8 as a few were sold, 10 as some owners have upgraded theirs; the board timing at 8 and 10 is inferred (see Fidelity) |
 
-On the command line: `--tube-32016 ram=512`, `--tube-32016 rom=/path/to/pandora.rom`.
-In the macOS and Linux apps the same two settings are in New Machine's Tube step.
+On the command line: `--tube-32016 ram=512`, `--tube-32016 rom=/path/to/pandora.rom`,
+`--tube-32016 clock=10`. The macOS, Linux and Windows apps offer the same three settings where
+New Machine configures the Tube, from the manifest.
 
 #### Why four memory sizes
 
@@ -351,7 +362,8 @@ the sheets in `docs/discussion/acw/`).
 The remaining switches are defaults in the plugin's `Options.hpp`, each
 with its evidence label, changed by editing and rebuilding; the test
 `options_defaults_are_in_range` checks the edit. They are `nmi_nesting`
-(on), `tube_access_penalty` (1 clock), `undriven_byte` (`0xFF`),
+(on), `tube_access_ns` (150 ns, one clock at 6 MHz and two at 8 and 10),
+`undriven_byte` (`0xFF`),
 `clock_pause` (off, and not built), and the three Rev. D faults
 `fpu_movlf_checks_exponent_only`, `fpu_false_inexact` and
 `fpu_missed_inexact` (all on). The chips' own behavioural options live in

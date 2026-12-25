@@ -26,13 +26,13 @@ def test_listed():
 
 
 def test_described():
-    """Beebium guide section 8: describe-extension shows the two settings, rom and ram, and no
-    behaviour switch (those are edited in Options.hpp, not on the command line)."""
+    """Beebium guide section 8: describe-extension shows the three settings, rom, ram and clock,
+    and no behaviour switch (those are edited in Options.hpp, not on the command line)."""
     host.need_extension()
     text = host.server("describe-extension", "tube-32016").stdout
     keys = [row["key"] for row in json.loads(host.MANIFEST.read_text())["parameters"]]
-    assert keys == ["rom", "ram"]
+    assert keys == ["rom", "ram", "clock"]
     for key in keys:
         assert f"\n{key}\t" in text
-    assert "tube.access_penalty" not in text
+    assert "tube.access_ns" not in text
     assert "nmi.nesting" not in text

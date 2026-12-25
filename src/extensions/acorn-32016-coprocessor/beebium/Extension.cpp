@@ -55,6 +55,7 @@ Options Extension32016::options_from_settings() const {
 void Extension32016::init(beebium::ExtensionContext& context) {
     socket_ = &context.get<beebium::TubeSocket>();
     const Options options = options_from_settings();
+    clock_mhz_ = options.clock_mhz;
     ula_ = std::make_unique<beebium::TubeUla>();
     tube_ = std::make_unique<Tube32016>(options, *ula_);
     // The ROM is read from the file the rom setting names; the manifest default is Pandora V2.00.
@@ -78,5 +79,5 @@ void Extension32016::shutdown() {
 }
 
 uint64_t Extension32016::clock_hz() const {
-    return beebium::nominal_clock_hz(Tube32016::board_label());
+    return beebium::nominal_clock_hz(Tube32016::board_label(clock_mhz_));
 }

@@ -16,7 +16,7 @@
 // measured on hardware, [R] read from the Pandora ROM, [T] traced on the circuit diagram, [D]
 // documented by Acorn or National, [I] inferred, [G] a guess to fill a gap.
 //
-// Beebium offers two of these as settings in manifest.json, rom and ram, filled in through
+// Beebium offers three of these as settings in manifest.json, rom, ram and clock, filled in through
 // set_option when the machine is built. To change any other, edit its default here and rebuild;
 // the test options_defaults_are_in_range checks the edit, because Beebium does not see these.
 // The core's own switches (the NS32016 and NS32081 behaviours that belong to the chips, not the
@@ -30,9 +30,24 @@
 #include <string>
 #include <vector>
 
-// The board's switches, one field each. Extension fills rom and ram from the plugin's settings;
-// every part of the board keeps a copy.
+// The board's switches, one field each. Extension fills rom, ram and clock from the plugin's
+// settings; every part of the board keeps a copy.
 struct Options {
+    // The CPU clock, in MHz: 6, 8 or 10, from a 12, 16 or 20 MHz crystal. Most boards were sold at 6
+    // [M, the measured board; D], a few at 8 [D], and some owners have since fitted 10 MHz parts [D,
+    // owners' reports]. The instruction timings are in CPU clocks and hold at every clock (the chips
+    // take the same clocks whatever their speed); what moves is time on the board:
+    //   - the DRAM refresh counter runs on the board's clock, since stopping the TCU's clock stops it
+    //     [T, design 3.5], so it stays 64 CPU clocks and a refresh comes sooner in real time:
+    //     10.7 us at 6 MHz, 8 us at 8 and 6.4 us at 10 [I];
+    //   - the Tube access penalty is a time, so it is more clocks on a faster board (below);
+    //   - no wait state is added to RAM or ROM at 8 or 10 MHz [G]. Whether a faster board needs one
+    //     depends on the parts its owner fitted; a timing loop run from RAM and from ROM on an 8 or
+    //     10 MHz board would settle it.
+    // The 3,067-loop oracle and CONFORM were run at 6 MHz; at 8 and 10 the board figures are
+    // inferred, not measured.
+    int clock_mhz = 6;
+
     // RAM fitted, in kilobytes: 128, 256, 512 or 1024. LK1 and the bank count choose it; Pandora's
     // size probe (Board.cpp) must find the right answer for each [R, F0018E to F001E2].
     int ram_kbytes = 1024;
@@ -47,11 +62,16 @@ struct Options {
     // 150 us, nested three deep [M, PROBEA, 2026-12-20].
     bool nmi_nesting = true;
 
-    // Clocks a Tube access costs beyond a RAM access, the same for a read and a write. On the board a
-    // read costs 0.8 to 1.0 more and a write 0.9, while the ROM and the links cost the same as RAM
-    // [M, PROBE9, 2026-12-20]. At 2, page transfers to the 32016 fail here at the 9 us a byte that
-    // the board keeps up with [M, PROBE5]. The cause is unknown.
-    int tube_access_penalty = 1;
+    // Nanoseconds a Tube access costs beyond a RAM access, the same for a read and a write. On the
+    // 6 MHz board a read costs 0.8 to 1.0 clocks more and a write 0.9 (133 to 167 ns), while the ROM
+    // and the links cost the same as RAM [M, PROBE9, 2026-12-20]; one clock matches the board, and at
+    // two, page transfers to the 32016 fail here at the 9 us a byte that the board keeps up with
+    // [M, PROBE5]. The cause is unknown. Taken as a time, the Tube ULA's own access being fixed in
+    // nanoseconds, and rounded up to whole clocks because the TCU lengthens a cycle by whole wait
+    // states [I]: 1 clock at 6 MHz, 2 at 8 and 10 for anything in the measured range. Not measured
+    // at 8 or 10 MHz. If the extra clock comes instead from logic clocked by the board, it would stay
+    // 1 at every clock.
+    int tube_access_ns = 150;
 
     // What every undriven data line reads as: the configuration link's spare bits, the Tube's
     // undriven high byte, and anything no device answers. The real value is unknown; the board's
@@ -79,10 +99,14 @@ struct Options {
 
     // RAM fitted, in bytes, from ram_kbytes.
     uint32_t ram_bytes() const { return static_cast<uint32_t>(ram_kbytes) * 1024u; }
+
+    // The Tube access penalty in CPU clocks at this clock: tube_access_ns rounded up to whole clocks,
+    // exactly (a 6 MHz clock is 166.7 ns, so 166 ns is one clock and 167 two).
+    int tube_access_clocks() const { return (tube_access_ns * clock_mhz + 999) / 1000; }
 };
 
-// One row per switch, named by its dotted name (tube.access_penalty): how to set it from text and
-// read it back. See Options.cpp for why the switches are a table. Two are also in manifest.json.
+// One row per switch, named by its dotted name (tube.access_ns): how to set it from text and
+// read it back. See Options.cpp for why the switches are a table. Three are also in manifest.json.
 struct OptionRow {
     std::string key;
     std::vector<std::string> choices;  // For a number, its least and greatest. Empty for a path.

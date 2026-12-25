@@ -85,7 +85,7 @@ ns32k::CycleTraits Board::traits(uint32_t address, ns32k::BusStatus status, bool
         // perform it at or before the batch's deadline (design 3.6). It also costs a little more
         // than a RAM cycle; Options.hpp has the evidence.
         t.is_time_ordered = true;
-        t.extra_clocks = static_cast<uint8_t>(opt_.tube_access_penalty);
+        t.extra_clocks = static_cast<uint8_t>(opt_.tube_access_clocks());
     }
     return t;
 }

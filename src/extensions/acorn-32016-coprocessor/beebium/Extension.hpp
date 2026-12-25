@@ -56,4 +56,5 @@ private:
     std::unique_ptr<Tube32016> tube_;
     std::unique_ptr<Debug32016> debug_;  // over tube_, so made after it and freed before it.
     beebium::TubeSocket* socket_ = nullptr;  // Beebium's; not ours to free.
+    int clock_mhz_ = Options{}.clock_mhz;    // the clock setting, read at init.
 };

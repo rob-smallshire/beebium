@@ -118,7 +118,7 @@ TEST_CASE("A Tube cycle is time-ordered and costs the access penalty", "[decode]
     SECTION("a Tube data cycle is time-ordered with the penalty") {
         const auto traits = board.traits(0xFFFFF0, BusStatus::Data, false);
         CHECK(traits.is_time_ordered);
-        CHECK(traits.extra_clocks == 1);  // the default tube.access_penalty.
+        CHECK(traits.extra_clocks == 1);  // the default tube.access_ns at the default 6 MHz.
     }
     SECTION("RAM and ROM cycles are free and not time-ordered") {
         CHECK_FALSE(board.traits(0x000000, BusStatus::Data, false).is_time_ordered);
@@ -132,7 +132,7 @@ TEST_CASE("A Tube cycle is time-ordered and costs the access penalty", "[decode]
     }
     SECTION("the penalty turns off") {
         Options off = options;
-        off.tube_access_penalty = 0;
+        off.tube_access_ns = 0;
         Board plain(off, tube);
         clear_boot_latch(plain);
         CHECK(plain.traits(0xFFFFF0, BusStatus::Data, false).extra_clocks == 0);

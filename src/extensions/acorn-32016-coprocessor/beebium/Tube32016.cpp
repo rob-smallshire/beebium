@@ -16,17 +16,19 @@
 
 #include <algorithm>
 
-namespace {
-// 12 MHz crystal ticks per 2 MHz host cycle: the design's ClockRatio {6, 1}. A CPU clock (CTTL,
-// 6 MHz) is two ticks, so ticks are always even per host cycle and the halving to CPU clocks is
-// exact. The crystal-tick granularity is what the clock pause (design 3.5) will need.
-const beebium::ClockRatio kTicksPerHostCycle{6, 1};
+// Crystal ticks per 2 MHz host cycle: the crystal is twice the CPU clock (12, 16 or 20 MHz), so
+// {6, 1}, {8, 1} or {10, 1} (the design's ClockRatio). A CPU clock (CTTL) is two ticks, so ticks are
+// always even per host cycle and the halving to CPU clocks is exact. The crystal-tick granularity is
+// what the clock pause (design 3.5) will need.
+//
 // What Beebium is told of the board's timing: {ticks per host cycle, read ticks, write ticks,
 // refresh period, refresh hold}. Only a label; the real board timing is the core's ns32k::Bus. Two
-// ticks a read gives nominal_clock_hz = 2 MHz * 6 / 2 = 6 MHz. Refresh is 0 here (it lives in the
-// core's Bus, as kAcorn32016Board).
-const beebium::BoardTiming kLabel{kTicksPerHostCycle, 2, 2, 0, 1};
-}  // namespace
+// ticks a read gives nominal_clock_hz = 2 MHz * clock_mhz / 2, so 6, 8 or 10 MHz. Refresh is 0 here
+// (it lives in the core's Bus, as kAcorn32016Board, whose count is in CPU clocks at every clock).
+beebium::BoardTiming Tube32016::board_label(int clock_mhz) {
+    const beebium::ClockRatio ticks_per_host_cycle{static_cast<uint32_t>(clock_mhz), 1};
+    return {ticks_per_host_cycle, 2, 2, 0, 1};
+}
 
 ns32k::CpuOptions Tube32016::cpu_options(const Options& options) {
     ns32k::CpuOptions cpu;
@@ -43,13 +45,11 @@ Tube32016::Tube32016(const Options& options, beebium::TubeUla& ula)
       ula_(ula),
       board_(opt_, *this),
       cpu_(board_, ns32k::kAcorn32016Board, cpu_options(opt_)),
-      clock_(kTicksPerHostCycle) {
+      clock_(board_label(opt_.clock_mhz).ticks_per_host_cycle) {
     // The board tells us, from within a coprocessor Tube access, that PIRQ or PNMI may have moved,
     // so the core sees the change at the next instruction boundary (design 3.6; IC5 synchroniser).
     board_.on_tube_access([this](ns32k::Clock) { sample_interrupts(); });
 }
-
-const beebium::BoardTiming& Tube32016::board_label() { return kLabel; }
 
 // Beebium's reset: restart the board and core, discard the time base (the overshoot carried over
 // belonged to the program just stopped), and line the budget up with the core's clock, which a

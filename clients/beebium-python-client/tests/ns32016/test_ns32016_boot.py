@@ -77,17 +77,21 @@ def test_pandora_boots_on_each_available_host(variant):
                          variant=variant)
 
 
-def test_the_coprocessor_clock_keeps_three_clocks_to_the_host_cycle():
-    """The board's crystal gives six 12 MHz ticks a 2 MHz host cycle and a CPU clock is two ticks,
-    so the 6 MHz core must advance exactly three clocks for each host cycle. Beebium's pacing sets
-    the core's deadline at that ratio (ticks_due / 2 CPU clocks); this pins it end to end. The boot
-    runs first so the reset/PRST transient, where the core is held and does not advance, is behind
-    the measurement, and the window is long so the per-batch overshoot (bounded by one instruction)
-    is lost against it."""
+@pytest.mark.parametrize("clock_mhz", [6, 8, 10])
+def test_the_coprocessor_clock_keeps_its_clocks_to_the_host_cycle(clock_mhz):
+    """The clock setting picks the crystal: 12, 16 or 20 MHz, so six, eight or ten ticks a 2 MHz
+    host cycle, and a CPU clock is two ticks. The 6, 8 or 10 MHz core must therefore advance exactly
+    three, four or five clocks for each host cycle. Beebium's pacing sets the core's deadline at that
+    ratio (ticks_due / 2 CPU clocks); this pins it end to end, and shows Pandora boots at each clock.
+    6 MHz is the default, so it is launched without the setting. The boot runs first so the
+    reset/PRST transient, where the core is held and does not advance, is behind the measurement,
+    and the window is long so the per-batch overshoot (bounded by one instruction) is lost against
+    it."""
     host.need_extension()
     if not host.dfs_filepath().is_file():
         host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
-    with host.launch(host.host_args() + host.tube_args()) as bbc:
+    settings = [] if clock_mhz == 6 else [f"clock={clock_mhz}"]
+    with host.launch(host.host_args() + host.tube_args(*settings)) as bbc:
         copro = bbc.connect_coprocessor()
         booted = bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
                                           emulated_seconds=BOOT_SECONDS)
@@ -99,4 +103,4 @@ def test_the_coprocessor_clock_keeps_three_clocks_to_the_host_cycle():
         host_ran = bbc.debugger.cycle_count - host_start
         copro_ran = copro.debugger.cycle_count - copro_start
         assert host_ran >= 1_900_000  # the host really advanced about a second.
-        assert copro_ran / host_ran == pytest.approx(3.0, abs=0.002)
+        assert copro_ran / host_ran == pytest.approx(clock_mhz / 2, abs=0.002)
