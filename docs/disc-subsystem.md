@@ -966,9 +966,17 @@ three. When it fails:
   image, if it has one.
 - At shutdown, after a last attempt, the server logs what was not saved.
 
-The guest is told nothing: the disc in the drive did take its write. A track that
-an HFE image has no room for, as when a guest formats 80 tracks on a 40-track
-image, can never be written, and is reported in the same way.
+The guest is told nothing: the disc in the drive did take its write.
+
+Some tracks can never be written, however often they are tried, and are reported
+in the same way until the guest writes something there that the image can hold: a
+track an HFE image has no room for, as when a guest formats 80 tracks on a
+40-track image, and a track with no sector that an SSD, DSD or ADFS image can hold,
+as when a guest makes a copy-protected one. Those formats store plain sectors only
+(`write_back_sectors`, `SectorWriteBack.hpp`), so a sector that does not decode
+cleanly, or whose number they have no place for, is left out (#88). A track that
+stores at least one sector counts as written, and what was left out is not
+reported.
 
 ### Ejecting
 

@@ -22,6 +22,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -175,6 +176,53 @@ TEST_CASE("A disc's write failure lasts until every track is written", "[disc][w
     CHECK(mounted.disc().write_failure().empty());
     CHECK(mounted.image_has_track(0));
     CHECK(mounted.image_has_track(1));
+}
+
+TEST_CASE("A track with no sector its image can hold is a write failure", "[disc][writeback]") {
+    const std::string extension = GENERATE(".ssd", ".dsd", ".adl");
+    CAPTURE(extension);
+    MountedDisc mounted(extension);
+    for (uint32_t i = 0; i < ibm_disc_format::k_ibm_disc_bytes_per_track; ++i) {
+        mounted.disc().write_pulses(false, kTrack, i, 0x44444444);
+    }
+    mounted.drive.flush_if_dirty();
+
+    CHECK(mounted.disc().write_failure() ==
+          (extension == ".ssd" ? "the contents of track 1 cannot be stored in this image format"
+                               : "the contents of track 1 on side 0 cannot be stored in this image format"));
+    CHECK(mounted.disc().track(false, kTrack).is_dirty());
+    CHECK(read_file(mounted.image_filepath) == mounted.original);
+
+    // Another track is written all the same, and the failure stays.
+    mounted.write_track(0);
+    mounted.drive.flush_if_dirty();
+    CHECK(mounted.image_has_track(0));
+    CHECK_FALSE(mounted.disc().write_failure().empty());
+
+    // The guest formats the track as the image has it.
+    mounted.write_track(kTrack);
+    mounted.drive.flush_if_dirty();
+    CHECK(mounted.disc().write_failure().empty());
+    CHECK_FALSE(mounted.disc().has_dirty_tracks());
+    CHECK(mounted.image_has_track(kTrack));
+}
+
+TEST_CASE("A track with one sector its image can hold is not a write failure", "[disc][writeback]") {
+    const std::string extension = GENERATE(".ssd", ".dsd", ".adl");
+    CAPTURE(extension);
+    MountedDisc mounted(extension);
+    // Only the first sector, some 300 bytes in FM or MFM, is left whole.
+    mounted.write_track(kTrack);
+    for (uint32_t i = 400; i < ibm_disc_format::k_ibm_disc_bytes_per_track; ++i) {
+        mounted.disc().write_pulses(false, kTrack, i, 0x44444444);
+    }
+    mounted.drive.flush_if_dirty();
+
+    CHECK(mounted.disc().write_failure().empty());
+    CHECK_FALSE(mounted.disc().has_dirty_tracks());
+    const auto written = read_file(mounted.image_filepath);
+    CHECK(std::count(written.begin(), written.end(), 0x22) >= 256);
+    CHECK(std::count(written.begin(), written.end(), 0x22) < 1024);
 }
 
 TEST_CASE("An HFE image with no room for a track says so", "[disc][hfe][writeback]") {

@@ -11,10 +11,9 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "beebium/disc/formats/SsdFormatHandler.hpp"
-#include "beebium/disc/DiscImageFile.hpp"
 #include "beebium/disc/IbmDiscFormat.hpp"
+#include "beebium/disc/SectorWriteBack.hpp"
 #include "beebium/disc/TrackBuilder.hpp"
-#include "beebium/disc/TrackDecoder.hpp"
 
 #include <algorithm>
 #include <array>
@@ -87,48 +86,14 @@ static void build_fm_track(DiscTrack& track, uint8_t track_num, uint8_t side,
     builder.finalize();
 }
 
-// Write-back callback: extract sector data from pulse track and write to SSD/DSD file.
+// Write-back callback: an SSD holds track 0, track 1, ...; a DSD track 0 side 0,
+// track 0 side 1, track 1 side 0, ...
 static std::optional<std::string> ssd_write_track_callback(Disc& disc, bool upper_side,
                                                            uint32_t track_number) {
-    return update_disc_image(disc.source_filepath(), [&](std::fstream& file) {
-        const DiscTrack& track = disc.track(upper_side, track_number);
-        TrackDecoder decoder(track);
-        auto sectors = decoder.find_sectors();
-
-        bool is_dsd = disc.is_double_sided();
-        uint8_t side = upper_side ? 1 : 0;
-
-        for (const auto& sec : sectors) {
-            if (sec.sector >= k_sectors_per_track) continue;
-
-            // Persist a sector only if it decoded cleanly: a trustworthy ID (so the
-            // file offset is right), a present data field with a good CRC, and a
-            // complete sector's worth of bytes. A bad-CRC or short/incomplete sector
-            // must leave the host image's existing bytes untouched -- never overwrite
-            // them with corrupt data or zero-padding the guest did not write (#88).
-            if (sec.has_header_crc_error) continue;
-            if (!sec.has_data_field) continue;
-            if (sec.has_data_crc_error) continue;
-
-            std::array<uint8_t, k_sector_size> buffer{};
-            if (decoder.read_sector_data(sec, buffer) != k_sector_size) continue;
-
-            // Calculate file offset
-            size_t offset;
-            if (is_dsd) {
-                // DSD interleaved: track N side 0, track N side 1, track N+1 side 0, ...
-                offset = (static_cast<size_t>(track_number) * 2 + side) * k_bytes_per_track_per_side
-                         + static_cast<size_t>(sec.sector) * k_sector_size;
-            } else {
-                // SSD linear: track 0 sectors, track 1 sectors, ...
-                offset = static_cast<size_t>(track_number) * k_bytes_per_track_per_side
-                         + static_cast<size_t>(sec.sector) * k_sector_size;
-            }
-
-            file.seekp(static_cast<std::streamoff>(offset));
-            file.write(reinterpret_cast<const char*>(buffer.data()), k_sector_size);
-        }
-    });
+    const size_t index = disc.is_double_sided() ? size_t{track_number} * 2 + (upper_side ? 1 : 0)
+                                                : size_t{track_number};
+    return write_back_sectors(disc, upper_side, track_number, k_sectors_per_track,
+                              index * k_bytes_per_track_per_side);
 }
 
 // Determine whether an extension matches SSD or DSD.

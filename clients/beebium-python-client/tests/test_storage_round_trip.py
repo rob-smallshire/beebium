@@ -283,6 +283,10 @@ def test_files_written_in_the_guest_reach_the_image_and_survive_a_relaunch(
         bbc.wait_until_ready()
         _run_and_wait(bbc, row.select, "SELECTED")
         if row.format_in_guest:
+            failures: list[str] = []
+            stream = bbc.disc.start_background_events(
+                lambda event: event.write_failure and failures.append(event.write_failure)
+            )
             # Typed without its comment lines, which only slow the typing.
             program = "".join(
                 f"{line}\r" for line in FORMATTER_FILEPATH.read_text().splitlines()
@@ -301,6 +305,8 @@ def test_files_written_in_the_guest_reach_the_image_and_survive_a_relaunch(
                 bbc.system.set_speed_multiplier(1.0)
             screen = bbc.video.screen_text().text
             assert "FORMATTED" in screen and "FAILED" not in screen, screen
+            stream.stop()
+            assert failures == []
         bbc.memory.address.bus.write(BIG_ADDRESS, BIG_DATA)
         saves = "".join(f"*SAVE {name} {BIG_ADDRESS:X} +{BIG_LENGTH:X}\r" for name in row.big_names)
         _run_and_wait(bbc, f"{saves}*SPOOL {row.text_name}\r*HELP\r*SPOOL\r", "WRITTEN")
