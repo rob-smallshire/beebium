@@ -484,8 +484,11 @@ prints its version, then its build identity, the abbreviated git commit with
 `-dirty` when the tree had uncommitted changes, and the build date, as
 `beebium-server 0.29.0 (d0f1d9bf, 2026-12-05)`; `SystemInfo.build_id` carries
 the parenthesised text. A build outside a git checkout says `unknown`. The
-client shows its own version and build identity in its About panel and
-nothing of the server's beyond the notice: nearly every user runs the
+client shows its own version and build identity where its platform shows an
+app's build: the About dialog on Linux and Windows; on macOS, whose standard
+About panel shows the version and bundle build number and nothing else, a
+line in the app's log at launch. It shows nothing of the server's beyond the
+notice: nearly every user runs the
 servers shipped with their app, and the server's identity is in its
 `--version`, in `SystemInfo` and in the Python and TypeScript clients, which
 is where a bug report gets it. A bug report can then quote both builds
@@ -499,8 +502,10 @@ Conformance:
 - MANDATORY: compare the server's version with the client's own wherever a
   server is chosen or a connection shown; on a difference show the sentence
   naming both; proceed; never a dialog.
-- MANDATORY: show the client's own version and build identity in its About
-  panel; show nothing of the server's build in the GUI beyond the notice.
+- MANDATORY: show the client's own version and build identity where its
+  platform shows an app's build (About; the launch log on macOS); show nothing
+  of the server's build in the GUI beyond the notice.
+- MACOS-ONLY: the standard About panel is not customised.
 - LATITUDE: the exact placement and styling of the notice.
 
 Scenario: point the client's settings at a server folder of another version;
