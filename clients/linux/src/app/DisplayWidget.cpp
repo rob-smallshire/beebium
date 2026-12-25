@@ -12,11 +12,14 @@
 
 #include "app/DisplayWidget.hpp"
 
+#include "app/WaylandShortcutInhibit.hpp"
+
 #include "app/SelectionCoordinator.hpp"
 #include "app/SelectionInput.hpp"
 
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QScopeGuard>
 #include <QTimer>
 
 #include <chrono>
@@ -62,6 +65,21 @@ DisplayWidget::DisplayWidget(FrameMailbox& mailbox, QWidget* parent)
     });
     connect(host_locks_.get(), &HostLockState::caps_lock_changed, this,
             [this](bool) { keyboard_.sync_caps_lock(); });
+
+    // The desktop's shortcuts held back while the display has the keys
+    // (#377). What the session allows is said once a process.
+    const InhibitionState available = shortcut_inhibition_available();
+    shown_inhibition_ = available;
+    static const bool told = [available] {
+        std::fprintf(stderr, "beebium: desktop shortcuts: %s\n",
+                     inhibition_sentence(available).c_str());
+        return true;
+    }();
+    (void)told;
+    shortcut_inhibition_ =
+        std::make_unique<ShortcutInhibition>(available, wayland_inhibitor_factory(this));
+    shortcut_inhibition_->on_state_changed(
+        [this](InhibitionState state) { note_inhibition(state); });
 }
 
 DisplayWidget::~DisplayWidget() = default;
@@ -99,6 +117,8 @@ bool DisplayWidget::event(QEvent* event) {
 }
 
 void DisplayWidget::keyPressEvent(QKeyEvent* event) {
+    // Alt or Meta down ends the inhibition before the key it qualifies.
+    const auto inhibition = qScopeGuard([this] { update_shortcut_inhibition(); });
     if (selection_input_ && selection_input_->key_press(*event)) {
         return;
     }
@@ -122,7 +142,42 @@ KeysGoTo DisplayWidget::keys_go_to() const {
     return linux_client::keys_go_to(hasFocus(), keyboard_.attached());
 }
 
+void DisplayWidget::update_shortcut_inhibition() {
+    InhibitionInputs inputs;
+    inputs.display_focused = hasFocus();
+    inputs.window_active = window()->isActiveWindow();
+    inputs.live = keyboard_.attached();
+    inputs.host_chord_held = (keyboard_.held_modifiers() & (MODIFIER_ALT | MODIFIER_META)) != 0;
+    shortcut_inhibition_->set_inputs(inputs);
+}
+
+void DisplayWidget::note_inhibition(InhibitionState state) {
+    // Settled states only: idle is every Alt or Meta press, and a request
+    // after the compositor has once answered is a renewal.
+    if (state == InhibitionState::idle ||
+        (state == InhibitionState::requested && inhibition_answered_)) {
+        return;
+    }
+    if (state == InhibitionState::active || state == InhibitionState::turned_off) {
+        inhibition_answered_ = true;
+    }
+    if (state == shown_inhibition_) {
+        return;
+    }
+    shown_inhibition_ = state;
+    std::fprintf(stderr, "beebium: desktop shortcuts: %s\n", inhibition_sentence(state).c_str());
+    Q_EMIT shortcut_inhibition_changed(state);
+}
+
+void DisplayWidget::changeEvent(QEvent* event) {
+    QRhiWidget::changeEvent(event);
+    if (event->type() == QEvent::ActivationChange) {
+        update_shortcut_inhibition();
+    }
+}
+
 void DisplayWidget::keyboard_changed() {
+    update_shortcut_inhibition();
     const KeysGoTo now = keys_go_to();
     if (now != published_keys_go_to_) {
         published_keys_go_to_ = now;
@@ -132,6 +187,7 @@ void DisplayWidget::keyboard_changed() {
 }
 
 void DisplayWidget::keyReleaseEvent(QKeyEvent* event) {
+    const auto inhibition = qScopeGuard([this] { update_shortcut_inhibition(); });
     if (selection_input_ && selection_input_->key_release(*event)) {
         return;
     }

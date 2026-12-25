@@ -220,6 +220,10 @@ beebium_linux_add_test(test_keyboard_input QT
     SOURCES test_keyboard_input.cpp
     LIBRARIES beebium_linux_app)
 
+beebium_linux_add_test(test_shortcut_inhibition
+    SOURCES test_shortcut_inhibition.cpp
+    LIBRARIES beebium_linux_app)
+
 beebium_linux_add_test(test_mapping_file
     SOURCES test_mapping_file.cpp
     LIBRARIES beebium_linux_keyboard)

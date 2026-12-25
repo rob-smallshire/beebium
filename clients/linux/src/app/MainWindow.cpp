@@ -170,6 +170,13 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
     keyboard_mode->set_active(QString::fromStdString(display_->keyboard().mapping().id));
     keyboard_mode->set_caps_lock_sync(display_->keyboard().caps_lock_sync_enabled());
     keyboard_mode->set_key_switches(display_->keyboard().switchable_keys());
+    keyboard_mode->set_desktop_shortcuts(
+        QString::fromStdString(inhibition_sentence(display_->shortcut_inhibition())));
+    connect(display_, &DisplayWidget::shortcut_inhibition_changed, keyboard_mode,
+            [keyboard_mode](InhibitionState state) {
+                keyboard_mode->set_desktop_shortcuts(
+                    QString::fromStdString(inhibition_sentence(state)));
+            });
     // Nothing before the mapping a window opens with.
     mapping_history_ = MappingHistory(QString::fromStdString(display_->keyboard().mapping().id));
     connect(keyboard_mode, &KeyboardSidebar::mapping_chosen, this, &MainWindow::activate_mapping);

@@ -361,6 +361,8 @@ add_library(beebium_linux_app STATIC
     src/app/MemorySidebar.cpp
     src/app/ColourChoice.cpp
     src/app/SessionTyping.cpp
+    src/app/ShortcutInhibition.cpp
+    src/app/WaylandShortcutInhibit.cpp
     src/app/SettingsDialog.cpp
     src/app/Shortcuts.cpp
     src/app/HostDesktop.cpp
@@ -411,6 +413,37 @@ endif()
 if(WAYLAND_CLIENT_FOUND AND XKBCOMMON_FOUND)
     target_compile_definitions(beebium_linux_app PRIVATE BEEBIUM_HAS_WAYLAND_LOCKS)
     target_link_libraries(beebium_linux_app PRIVATE PkgConfig::WAYLAND_CLIENT PkgConfig::XKBCOMMON)
+endif()
+
+# Holding the desktop's shortcuts back on Wayland (#377,
+# src/app/WaylandShortcutInhibit.cpp): the keyboard-shortcuts-inhibit
+# protocol's client code, generated from the copy in third_party by
+# wayland-scanner, which libwayland-dev brings. Without either the client
+# still builds, and says the desktop's shortcuts come first.
+find_program(WAYLAND_SCANNER_EXECUTABLE wayland-scanner)
+if(WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER_EXECUTABLE)
+    set(inhibit_xml_filepath
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/wayland-protocols/keyboard-shortcuts-inhibit-unstable-v1.xml)
+    set(inhibit_generated_dirpath ${CMAKE_CURRENT_BINARY_DIR}/wayland-protocols)
+    set(inhibit_header_filepath
+        ${inhibit_generated_dirpath}/keyboard-shortcuts-inhibit-unstable-v1-client-protocol.h)
+    set(inhibit_code_filepath
+        ${inhibit_generated_dirpath}/keyboard-shortcuts-inhibit-unstable-v1-protocol.c)
+    file(MAKE_DIRECTORY ${inhibit_generated_dirpath})
+    add_custom_command(
+        OUTPUT ${inhibit_header_filepath}
+        COMMAND ${WAYLAND_SCANNER_EXECUTABLE} client-header ${inhibit_xml_filepath} ${inhibit_header_filepath}
+        DEPENDS ${inhibit_xml_filepath}
+        VERBATIM)
+    add_custom_command(
+        OUTPUT ${inhibit_code_filepath}
+        COMMAND ${WAYLAND_SCANNER_EXECUTABLE} private-code ${inhibit_xml_filepath} ${inhibit_code_filepath}
+        DEPENDS ${inhibit_xml_filepath}
+        VERBATIM)
+    target_sources(beebium_linux_app PRIVATE ${inhibit_header_filepath} ${inhibit_code_filepath})
+    target_include_directories(beebium_linux_app PRIVATE ${inhibit_generated_dirpath})
+    target_compile_definitions(beebium_linux_app PRIVATE BEEBIUM_HAS_WAYLAND_INHIBIT)
+    target_link_libraries(beebium_linux_app PRIVATE PkgConfig::WAYLAND_CLIENT Qt6::GuiPrivate)
 endif()
 
 qt_add_resources(beebium_linux_app "keyboard_mappings"

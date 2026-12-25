@@ -16,6 +16,7 @@
 #include "app/HostLockState.hpp"
 #include "app/KeyboardInput.hpp"
 #include "app/PointerController.hpp"
+#include "app/ShortcutInhibition.hpp"
 #include "connection/FrameMailbox.hpp"
 #include "display/DisplayRenderer.hpp"
 #include "display/PictureMapping.hpp"
@@ -99,9 +100,15 @@ public Q_SLOTS:
     // Call after attaching or detaching the keyboard, to refresh the above.
     void keyboard_changed();
 
+    // Whether the desktop's shortcuts are held back from the machine (#377),
+    // as last settled: not the moments between an Alt or Meta press and its
+    // release, nor a request the compositor has answered before.
+    InhibitionState shortcut_inhibition() const { return shown_inhibition_; }
+
 Q_SIGNALS:
     void graphics_ready(const QString& description, bool software_renderer);
     void keys_go_to_changed(beebium::linux_client::KeysGoTo destination);
+    void shortcut_inhibition_changed(beebium::linux_client::InhibitionState state);
     void text_mode_ended();
 
 protected:
@@ -121,17 +128,25 @@ protected:
     void focusInEvent(QFocusEvent* event) override;
     // Tab and Shift+Tab belong to the machine, not to widget focus.
     bool focusNextPrevChild(bool next) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     // Give the machine a mouse event, or tell it that this one was not its
     // own; true when the event goes no further.
     bool report_mouse(const QMouseEvent& event, bool selections);
+    // Give the inhibition what holds now: focus, activation, liveness, and
+    // Alt or Meta down.
+    void update_shortcut_inhibition();
+    void note_inhibition(InhibitionState state);
 
     FrameMailbox& mailbox_;
     DisplayRenderer renderer_;
     KeyboardInput keyboard_;
     KeysGoTo published_keys_go_to_ = KeysGoTo::application;
     std::unique_ptr<HostLockState> host_locks_;
+    std::unique_ptr<ShortcutInhibition> shortcut_inhibition_;
+    InhibitionState shown_inhibition_ = InhibitionState::not_wayland;
+    bool inhibition_answered_ = false;
     QRhi* initialised_for_ = nullptr;
     QString graphics_description_;
     IntervalRecorder receive_to_render_;

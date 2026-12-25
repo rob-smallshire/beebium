@@ -12,9 +12,12 @@
 
 #include "app/KeyboardSidebar.hpp"
 
+#include "app/Tones.hpp"
+
 #include <QCheckBox>
 #include <QEvent>
 #include <QFrame>
+#include <QLabel>
 #include <QHeaderView>
 #include <QPalette>
 #include <QListWidget>
@@ -109,6 +112,13 @@ KeyboardSidebar::KeyboardSidebar(QString user_dirpath, QWidget* parent)
     caps_->setFocusPolicy(Qt::NoFocus);
     layout->addWidget(caps_);
 
+    desktop_shortcuts_ = new QLabel(this);
+    desktop_shortcuts_->setObjectName(QStringLiteral("desktopShortcuts"));
+    desktop_shortcuts_->setWordWrap(true);
+    make_secondary(desktop_shortcuts_);
+    desktop_shortcuts_->hide();
+    layout->addWidget(desktop_shortcuts_);
+
     connect(list_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
         const QVariant index = item->data(CHOICE_ROLE);
         if (!index.isValid()) {
@@ -124,6 +134,15 @@ KeyboardSidebar::KeyboardSidebar(QString user_dirpath, QWidget* parent)
     });
     connect(caps_, &QCheckBox::toggled, this, &KeyboardSidebar::caps_lock_sync_toggled);
     rescan();
+}
+
+void KeyboardSidebar::set_desktop_shortcuts(const QString& sentence) {
+    desktop_shortcuts_->setText(sentence);
+    desktop_shortcuts_->setVisible(!sentence.isEmpty());
+}
+
+QString KeyboardSidebar::desktop_shortcuts() const {
+    return desktop_shortcuts_->text();
 }
 
 void KeyboardSidebar::set_active(const QString& id) {

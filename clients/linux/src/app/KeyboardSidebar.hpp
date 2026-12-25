@@ -23,6 +23,7 @@
 
 class QAbstractItemView;
 class QCheckBox;
+class QLabel;
 class QFrame;
 class QListWidget;
 class QTreeWidget;
@@ -48,6 +49,10 @@ public:
     // The mapping in use, by id, and whether Caps Lock is synchronised.
     void set_active(const QString& id);
     void set_caps_lock_sync(bool on);
+    // Whether the desktop's shortcuts are held back from the machine
+    // (#377), as a sentence at the foot of the mode.
+    void set_desktop_shortcuts(const QString& sentence);
+    QString desktop_shortcuts() const;
     // The keys the active mapping lets the user switch off, by BBC key
     // name, and whether each is off: a "Disable <key>" box each.
     void set_key_switches(const std::vector<std::pair<std::string, bool>>& keys);
@@ -109,6 +114,7 @@ private:
     // The row shown pressed, if any: forgotten when the rows are rebuilt.
     QTreeWidgetItem* pressed_ = nullptr;
     QCheckBox* caps_;
+    QLabel* desktop_shortcuts_;
     QWidget* switches_;
     QVBoxLayout* switches_layout_;
     std::vector<std::pair<QString, QCheckBox*>> key_boxes_;
