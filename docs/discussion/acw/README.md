@@ -1,4 +1,4 @@
-# The Cambridge Workstation's 32016 board: circuit diagrams
+# The Cambridge Workstation's circuit diagrams
 
 The circuit diagrams, component layout and bill of materials of the "Large
 32016 Second Processor", the 4 MB processor board of the Acorn Cambridge
@@ -14,6 +14,14 @@ Workstation (ACW 443). They come from the *ACW 443 Service Manual*, Acorn part
 | `0118100-c-sheet-1-part-1.png` to `-part-6.png` | The same | Sheet 1 in six overlapping parts, for reading; 1 to 3 are the top row from the left, 4 to 6 the bottom row | |
 | `0118100-c-sheet-2.png` | 0118,100/C, sheet 2 of 2, A0 | The memory array: 128 DRAMs, IC51 to IC178, in eight banks of sixteen, CAS 0 to CAS 7, low and high bytes | 162 and 163 |
 | `0118100-c-layout.png` | No title block; silk screen "LARGE 32016 2ND PROCESSOR" | Component layout of the memory end of the board, each DRAM marked by hand with its bank and data bit, and a listing of the bank addresses | 164 |
+| `io-processor-b-plus.png` | No drawing number; captioned "PCB circuit diagram" | The I/O processor board, which is the BBC Model B+ board: 6512A, video ULA, 6845, SAA5050, the PAL (IC36), shadow RAM, both disc controllers, Econet, sound, cassette and the Tube buffers, with a table of the ICs and their supply pins | 166 and 167 |
+
+**The I/O processor sheet is in effect the Model B+ circuit diagram.** The
+manual says the board is the one used in the B+ with a few parts left out, the
+UHF modulator chief among them (PDF page 35), and the drawing still shows the
+modulator, and the 8271 disc controller beside the 1770. It is therefore a
+reference for the B+ as much as for the Workstation. It is not part of the
+32016 board.
 
 `originals/` holds each page's image exactly as it is in the PDF, and three
 sheets of the bill of materials, A4/0118,100/BM (PDF pages 190 to 192).
@@ -26,15 +34,16 @@ scanned as two halves. For each sheet:
 1. The images were extracted without loss.
 2. The halves were joined by moving the right one only, with no scaling or
    rotation: on sheet 1 it is 1201 pixels right and 18 down, on sheet 2 it is
-   1239 right and level. The offsets were found by matching the lines that
+   1239 right and level, and on the I/O processor sheet it is
+   1184 right and 49 up. The offsets were found by matching the lines that
    cross the join and the pitch of the lettering and the memory columns.
 3. Black specks of three pixels or fewer were removed. White holes were left.
 4. The result was doubled in size (tripled for the six parts), smoothed, and
    made bilevel again. The enlargement adds no detail; it is for reading.
 
-**A strip is missing at each join**, up to 14 pixels wide on sheet 1 and about
-8 on sheet 2, hidden by the binding or the edge of the scan. It is left white:
-nothing has been drawn in. On sheet 1 it takes the "N" of "THIRD ANGLE
+**A strip is missing at each join**, up to 14 pixels wide on sheet 1, about 8 on
+sheet 2 and about 17 on the I/O processor sheet, hidden by the binding or the
+edge of the scan. It is left white: nothing has been drawn in. On sheet 1 it takes the "N" of "THIRD ANGLE
 PROJECTION" and the last digits of IC3's output labels (AA16 to AA23, which the
 input labels give). The slanting black line there is the edge of the paper.
 The slight tilt and stretch of the scans have not been corrected.

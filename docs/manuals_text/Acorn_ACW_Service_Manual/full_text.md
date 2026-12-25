@@ -5473,7 +5473,7 @@ Host Adapter PCB circuit diagram
 
 <!-- page 166 -->
 
-[Circuit diagram of the I/O processor (ABM control board), left half, marked "PCB circuit diagram"]
+[Circuit diagram of the I/O processor (ABM control board), left half, marked "PCB circuit diagram". In effect the BBC Model B+ diagram. Rejoined with page 167 as `docs/discussion/acw/io-processor-b-plus.png`]
 
 <!-- page 167 -->
 
