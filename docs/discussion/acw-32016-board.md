@@ -333,7 +333,10 @@ the order drawn. The high byte of a word is undriven.
 
 ## The machine around the board
 
-What a Workstation preset has to reproduce. "Parts list" is A4/0133,400/P, the
+This section describes the machine for a future ACW 443 preset; the preset
+planned for 0.30.0 is a Model B+ with the board, not an ACW 443.
+
+What an ACW 443 preset has to reproduce. "Parts list" is A4/0133,400/P, the
 I/O processor board's, issue 3 of 28 July 1986 (p188). "Tried" means run in
 Beebium on 25 December 2026, which shows what the emulation does, not a real
 machine.
