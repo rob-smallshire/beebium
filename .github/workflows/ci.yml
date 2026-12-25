@@ -708,11 +708,9 @@ jobs:
     # toolset (generator "Visual Studio 18 2026", and confirm the pinned vcpkg
     # commit supports it).
     #
-    # ARM64 is built and tested natively. Until it has passed on GitHub once it
-    # cannot fail the run; then remove continue-on-error.
+    # ARM64 is built and tested natively, on GitHub's own ARM64 runner.
     runs-on: ${{ matrix.runner }}
     needs: preflight
-    continue-on-error: ${{ matrix.arch == 'arm64' }}
     strategy:
       fail-fast: false
       matrix:
@@ -817,16 +815,12 @@ jobs:
         # --repeat until-pass:2. shell: bash uses the runner's Git Bash (with
         # -eo pipefail) so the retry-visibility logic matches the other jobs.
         #
-        # The browser integration round trip ([browser][integration]) is required
-        # on x64, as on macOS: a skipped browse test becomes a failure. ARM64 is
-        # to follow once a run has passed there. The variable is exported here
-        # and not set under env:, because the tests ask only whether it exists
-        # and an expression could only leave it empty for ARM64.
+        # The browser integration round trip ([browser][integration]) is required,
+        # as on macOS: a skipped browse test becomes a failure.
         shell: bash
+        env:
+          BEEBIUM_REQUIRE_MDNS_BROWSE: "1"
         run: |
-          if [ "${{ matrix.arch }}" = x64 ]; then
-            export BEEBIUM_REQUIRE_MDNS_BROWSE=1
-          fi
           ctest --test-dir build --build-config Release --output-on-failure --timeout 120 --repeat until-pass:2 2>&1 | tee ctest.log
           if grep -qE '\*\*\*(Failed|Timeout|Exception)' ctest.log; then
             echo "::warning::A test failed on its first attempt and passed on rerun (flaky). See the ctest output above and root-cause it; do not rely on the retry."
@@ -837,7 +831,7 @@ jobs:
         # the NATIVE DnsService* path -- the only place it runs in CI, and dev
         # boxes with Bonjour never take it. Run the native advertise->browse->
         # resolve round trip with BEEBIUM_MDNS_TRACE=1 to record the DNS_STATUS
-        # codes, which explain a failure of the tests above, or a skip on ARM64.
+        # codes, which explain a failure of the tests above.
         # Informational only -- never gates the build.
         if: always()
         continue-on-error: true

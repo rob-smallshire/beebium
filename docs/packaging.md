@@ -575,9 +575,8 @@ enterprise deployment (Intune/SCCM/Group Policy) is needed.
   ZIP to the draft.
 - **ARM64** is built natively on `windows-11-arm`, never cross-compiled, so the
   tests and the smoke run what was built. `ci.yml` builds and tests it on every
-  push; until that has passed once, `continue-on-error` keeps it from failing
-  the run. `windows-package.yml` makes its ZIP when dispatched, but `release.yml`
-  does not ask for it yet. To put it in a release: pass `arm64: true` there, add
+  push, and a failure fails the run as on x64. `windows-package.yml` makes its
+  ZIP when dispatched, but `release.yml` does not ask for it yet. To put it in a release: pass `arm64: true` there, add
   the ZIP to the list of expected assets, and add an `arm64` entry to the Scoop
   manifest and `sync-bucket.sh`. The x64 jobs
   pin `windows-2022` and Visual Studio 2022. GitHub moves `windows-11-arm` from
