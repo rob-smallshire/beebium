@@ -49,6 +49,17 @@ class PresetManager: ObservableObject {
     @Published private(set) var isDiscovering = false
     @Published private(set) var discoveryError: String?
 
+    /// The directory the local server executables were found in, for the
+    /// settings pane to show which cores the app is using. Empty until a
+    /// discovery has run.
+    @Published private(set) var serversDirectoryPath = ""
+
+    /// The version of the local server the app lists presets with, read from its
+    /// `--help` banner during discovery. nil before a discovery has run or when
+    /// no version could be read. Used to notice (never refuse) a server of a
+    /// different version than the app's own (#390, spec 4.2a).
+    @Published private(set) var localServerVersion: String?
+
     /// Model id -> model display name (e.g. "model-b" -> "BBC Model B"), from
     /// describe-preset-schema, kept for the app's lifetime so a model's name is
     /// fetched at most once however many presets name it or how often presets
@@ -94,6 +105,8 @@ class PresetManager: ObservableObject {
         userPresets = []
 
         let dirpath = serversDirpath()
+        serversDirectoryPath = dirpath
+        localServerVersion = nil
         let listingExecutablePath = "\(dirpath)/beebium-model-b"
         guard FileManager.default.isExecutableFile(atPath: listingExecutablePath) else {
             NSLog("[PresetManager] No server executable to list presets at: \(listingExecutablePath)")
@@ -118,6 +131,12 @@ class PresetManager: ObservableObject {
             return
         }
         NSLog("[PresetManager] Listed \(rows.count) preset(s)")
+
+        // Read the local server's own version once, so the settings pane can
+        // notice (never refuse) a server of a different version than the app's
+        // (#390, spec 4.2a). The banner carries it even for a server too old for
+        // some subcommand, so this is the same read #240 uses on a failure.
+        localServerVersion = await coreCLI.serverVersion(executablePath: listingExecutablePath)
 
         // Resolve each distinct model's display name once (for the "Based on"
         // label), rather than once per preset as the old file-by-file discovery
@@ -157,6 +176,34 @@ class PresetManager: ObservableObject {
     /// Beebium version.
     nonisolated static func appVersion() -> String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    /// The one-sentence notice for the settings pane when the local server the
+    /// app lists presets with is a different version than the app itself
+    /// (#390, spec 4.2a). nil before a discovery has run, when no server version
+    /// could be read, or when the versions match -- so the pane shows the folder
+    /// alone and adds the sentence only on a difference.
+    var currentServerVersionNotice: String? {
+        guard let localServerVersion else { return nil }
+        return Self.serverVersionNotice(serverVersion: localServerVersion, appVersion: Self.appVersion())
+    }
+
+    /// A one-sentence notice that a server is a different version than this app,
+    /// for every place that chooses or shows a server (#390, spec 4.2a): the
+    /// server folder in settings, the list of machines to connect to, a machine
+    /// window's status. nil when the two versions are equal, so the caller shows
+    /// nothing. An empty `serverVersion` -- a server too old to report one --
+    /// reads as "an older version". It is a notice, never a refusal: the caller
+    /// shows it and the connection proceeds. Pure, so it is unit-tested against
+    /// the spec's sentence without a server.
+    nonisolated static func serverVersionNotice(serverVersion: String, appVersion: String) -> String? {
+        let server = serverVersion.trimmingCharacters(in: .whitespaces)
+        let app = appVersion.trimmingCharacters(in: .whitespaces)
+        guard server != app else { return nil }
+        let serverClause = server.isEmpty
+            ? "This server is an older version"
+            : "This server is Beebium \(server)"
+        return "\(serverClause); this app is \(app)."
     }
 
     /// A full-sentence explanation, for the places that show a discovery

@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -148,6 +148,8 @@ struct MachinesSettingsPane: View {
                         )
                     }
                 }
+
+                serverFolderFooter
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -156,6 +158,31 @@ struct MachinesSettingsPane: View {
             // Delay the flash so it happens after layout settles
             try? await Task.sleep(nanoseconds: 300_000_000)
             scrollFlashTrigger += 1
+        }
+    }
+
+    /// The folder the app found its machine cores in, with a one-sentence notice
+    /// beside it when that server is a different version than the app itself
+    /// (#390, spec 4.2a) -- a notice, not a refusal, so nothing here blocks use.
+    @ViewBuilder
+    private var serverFolderFooter: some View {
+        if !presetManager.serversDirectoryPath.isEmpty {
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Machine Cores")
+                    .font(.headline)
+                Text(presetManager.serversDirectoryPath)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .textSelection(.enabled)
+                if let notice = presetManager.currentServerVersionNotice {
+                    Text(notice)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
         }
     }
 
