@@ -484,10 +484,12 @@ prints its version, then its build identity, the abbreviated git commit with
 `-dirty` when the tree had uncommitted changes, and the build date, as
 `beebium-server 0.29.0 (d0f1d9bf, 2026-12-05)`; `SystemInfo.build_id` carries
 the parenthesised text. A build outside a git checkout says `unknown`. The
-client shows the server's version and build identity where the machine's
-information already appears (the sidebar's machine or system view), and its
-own version and build identity in its About panel. A bug report can then
-quote both builds exactly.
+client shows its own version and build identity in its About panel and
+nothing of the server's beyond the notice: nearly every user runs the
+servers shipped with their app, and the server's identity is in its
+`--version`, in `SystemInfo` and in the Python and TypeScript clients, which
+is where a bug report gets it. A bug report can then quote both builds
+exactly.
 
 Rests on: `system.proto SystemService.GetSystemInfo`, fields `server_version`
 and `build_id`; the server's `--version`.
@@ -497,8 +499,8 @@ Conformance:
 - MANDATORY: compare the server's version with the client's own wherever a
   server is chosen or a connection shown; on a difference show the sentence
   naming both; proceed; never a dialog.
-- MANDATORY: show the server's version and build identity in the machine's
-  information view, and the client's own in its About panel.
+- MANDATORY: show the client's own version and build identity in its About
+  panel; show nothing of the server's build in the GUI beyond the notice.
 - LATITUDE: the exact placement and styling of the notice.
 
 Scenario: point the client's settings at a server folder of another version;
