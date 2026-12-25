@@ -201,7 +201,7 @@ class PresetManager: ObservableObject {
         let app = appVersion.trimmingCharacters(in: .whitespaces)
         guard server != app else { return nil }
         let serverClause = server.isEmpty
-            ? "This server is an older version"
+            ? "This server is an older version of Beebium"
             : "This server is Beebium \(server)"
         return "\(serverClause); this app is \(app)."
     }

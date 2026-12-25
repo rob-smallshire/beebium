@@ -41,7 +41,7 @@ final class ServerVersionNoticeTests: XCTestCase {
         // A server too old to report a version (spec: reads as "an older version").
         XCTAssertEqual(
             PresetManager.serverVersionNotice(serverVersion: "", appVersion: "0.29.0"),
-            "This server is an older version; this app is 0.29.0.")
+            "This server is an older version of Beebium; this app is 0.29.0.")
     }
 
     func testSurroundingWhitespaceIsIgnoredWhenComparing() {
