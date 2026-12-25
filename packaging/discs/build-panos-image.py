@@ -24,6 +24,13 @@ installer needs the next. From the checkout's root, with the server built:
 WORK_DIRPATH must not exist. The image, its .dsc and transcript.txt, everything that was on the
 screen, are left there; copy the image to discs/library/ when the transcript has been read.
 
+The options make the Cambridge Workstation's disc, discs/library/panos-1_40-winchester-20mb.dat,
+on its own board and drive (an Adaptec ACB-4000 with 615 cylinders, 4 heads and 33 sectors a track)
+with the ADFS it shipped with:
+
+    ... build-panos-image.py WORK_DIRPATH --image-id panos-1_40-winchester-20mb \
+        --geometry 615x4x33 --adfs acorn-adfs_1_30.rom --tube=--tube-acw-32016
+
 The procedure is the User Guide's sections 3.2 (start Panos, set the date), 3.4 (Panos onto the
 ADFS) and 5.1.2 to 8.1.2 (the languages), with one difference: section 3.4 says to press RETURN
 after changing disc 1 for disc 2, but disc 1's own closing text says to give the Install command
@@ -179,25 +186,43 @@ def start_panos(user, date):
     need(user.command(f"Set date {date}"), "Date set to")
 
 
+def geometry(text):
+    """CxHxS, as 640x6x33."""
+    try:
+        cylinders, heads, sectors_per_track = (int(part) for part in text.split("x"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not CxHxS, as 640x6x33") from None
+    return cylinders, heads, sectors_per_track
+
+
 def main():
     parser = argparse.ArgumentParser(description="Install Panos 1.40 on a blank Winchester image.")
     parser.add_argument("work_dirpath", type=Path, help="a new directory for the image and transcript")
     parser.add_argument("--server", type=Path,
                         default=REPO_DIRPATH / "build" / "src" / "server" / "beebium-model-b-plus")
+    parser.add_argument("--image-id", default=IMAGE_ID, help=f"the image's name (default {IMAGE_ID})")
+    parser.add_argument("--geometry", type=geometry, default=(CYLINDERS, HEADS, SECTORS_PER_TRACK),
+                        metavar="CxHxS", help="cylinders, heads and sectors a track "
+                        f"(default {CYLINDERS}x{HEADS}x{SECTORS_PER_TRACK})")
+    parser.add_argument("--adfs", default="acorn-adfs_1_40.rom",
+                        help="the ADFS ROM, a file in roms/ (default acorn-adfs_1_40.rom)")
+    parser.add_argument("--tube", default="--tube-32016",
+                        help="the server's flag for the second processor (default --tube-32016)")
     arguments = parser.parse_args()
+    cylinders, heads, sectors_per_track = arguments.geometry
     work_dirpath = arguments.work_dirpath.resolve()
     work_dirpath.mkdir()
     disc_filepaths = [Path(shutil.copy(LIBRARY_DIRPATH / f"{disc_id}.dsd", work_dirpath))
                       for disc_id in DISC_IDS]
-    image_filepath = work_dirpath / f"{IMAGE_ID}.dat"
-    with ADFS.create_file(image_filepath, cylinders=CYLINDERS, heads=HEADS,
-                          sectors_per_track=SECTORS_PER_TRACK, title="Panos 1.40"):
+    image_filepath = work_dirpath / f"{arguments.image_id}.dat"
+    with ADFS.create_file(image_filepath, cylinders=cylinders, heads=heads,
+                          sectors_per_track=sectors_per_track, title="Panos 1.40"):
         pass
     # DFS above ADFS, the reverse of the shipped preset on purpose: the installation starts from floppies.
     machine = ["--acorn-scsi", "--scsi-hdd", f"0:{image_filepath}",
                "--sideways", "slot=11:type=rom:image=acorn-dfs_2_26.rom",
-               "--sideways", f"slot=9:type=rom:image={REPO_DIRPATH / 'roms' / 'acorn-adfs_1_40.rom'}",
-               "--tube-32016"]
+               "--sideways", f"slot=9:type=rom:image={REPO_DIRPATH / 'roms' / arguments.adfs}",
+               arguments.tube]
     with Beebium.launch(server=arguments.server, variant="model-b-plus", extra_args=machine,
                         startup_timeout=20.0, extra_env={"BEEBIUM_NO_PACING": "1"}) as bbc:
         install(bbc, disc_filepaths, work_dirpath / "transcript.txt")
