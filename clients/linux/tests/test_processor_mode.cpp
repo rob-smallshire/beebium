@@ -277,20 +277,3 @@ TEST_CASE("Unlimited sends 0.0, dims the thumb, and turning it off restores the 
     CHECK(fixture.requests().back() == 0.5);
     CHECK_FALSE(processor.unlimited()->isChecked());
 }
-
-TEST_CASE("The Processor mode names the server's version and build", "[processor][issue334]") {
-    Speed fixture;
-    ProcessorSidebar processor(fixture.speed);
-    auto* version = processor.findChild<QLabel*>(QStringLiteral("serverVersion"));
-    auto* build = processor.findChild<QLabel*>(QStringLiteral("serverBuild"));
-    REQUIRE(version);
-    REQUIRE(build);
-    processor.set_server({QStringLiteral("0.29.0"), QStringLiteral("d0f1d9bf, 2026-12-05")});
-    CHECK(version->text() == QStringLiteral("Beebium 0.29.0"));
-    CHECK(build->text() == QStringLiteral("Build d0f1d9bf, 2026-12-05"));
-    CHECK(!build->isHidden());
-    // A server too old to say.
-    processor.set_server({});
-    CHECK(version->text() == QStringLiteral("An older version of Beebium"));
-    CHECK(build->isHidden());
-}

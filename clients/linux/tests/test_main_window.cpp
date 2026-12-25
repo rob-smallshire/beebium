@@ -310,13 +310,6 @@ TEST_CASE("A server of another version is named in the window's status, and the 
         return notice->text() == QStringLiteral("This server is Beebium 0.0.1; this app is %1.").arg(app);
     }));
     CHECK(!notice->isHidden());
-    // The Processor mode names the server and its build.
-    auto* version = window.findChild<QLabel*>(QStringLiteral("serverVersion"));
-    auto* build = window.findChild<QLabel*>(QStringLiteral("serverBuild"));
-    REQUIRE(version);
-    REQUIRE(build);
-    CHECK(version->text() == QStringLiteral("Beebium 0.0.1"));
-    CHECK(build->text() == QStringLiteral("Build d0f1d9bf, 2026-12-05"));
     window.set_quitting(true);
     window.close();
 }

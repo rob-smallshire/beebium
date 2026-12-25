@@ -14,12 +14,10 @@
 #define BEEBIUM_LINUX_APP_PROCESSOR_SIDEBAR_HPP
 
 #include "app/SpeedScale.hpp"
-#include "servers/ServerVersion.hpp"
 
 #include <QWidget>
 
 class QCheckBox;
-class QLabel;
 class QVariantAnimation;
 
 namespace beebium::linux_client {
@@ -91,8 +89,6 @@ public:
 
     SpeedScaleWidget* scale() const { return scale_; }
     QCheckBox* unlimited() const { return unlimited_; }
-    // The server's version and build (4.2a), as SystemInfo gave them.
-    void set_server(const ServerBuild& server);
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -107,8 +103,6 @@ private:
     AttainableSpeed attainable_;
     SpeedScaleWidget* scale_;
     QCheckBox* unlimited_;
-    QLabel* server_version_;
-    QLabel* server_build_;
 };
 
 }  // namespace beebium::linux_client

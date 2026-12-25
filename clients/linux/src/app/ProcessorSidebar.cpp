@@ -217,21 +217,6 @@ ProcessorSidebar::ProcessorSidebar(SessionSpeed& speed, QWidget* parent)
     unlimited_->setToolTip(tr("Run the emulator as fast as the host allows"));
     unlimited_->setFocusPolicy(Qt::NoFocus);  // the keys stay the machine's
     layout->addWidget(unlimited_);
-    // Which server this is (4.2a), for a bug report to quote.
-    layout->addSpacing(12);
-    auto* server_headline = new QLabel(tr("Server"), this);
-    server_headline->setFont(bold);
-    layout->addWidget(server_headline);
-    server_version_ = new QLabel(this);
-    server_version_->setObjectName(QStringLiteral("serverVersion"));
-    server_build_ = new QLabel(this);
-    server_build_->setObjectName(QStringLiteral("serverBuild"));
-    for (QLabel* label : {server_version_, server_build_}) {
-        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        label->setFocusPolicy(Qt::NoFocus);  // the keys stay the machine's
-        layout->addWidget(label);
-    }
-    server_build_->hide();
     layout->addStretch(1);
 
     connect(&speed_, &SessionSpeed::sampled, this, &ProcessorSidebar::on_sample);
@@ -244,13 +229,6 @@ ProcessorSidebar::ProcessorSidebar(SessionSpeed& speed, QWidget* parent)
         present();
     });
     present();
-}
-
-void ProcessorSidebar::set_server(const ServerBuild& server) {
-    server_version_->setText(server.version.isEmpty() ? tr("An older version of Beebium")
-                                                      : tr("Beebium %1").arg(server.version));
-    server_build_->setText(tr("Build %1").arg(server.build_id));
-    server_build_->setVisible(!server.build_id.isEmpty());
 }
 
 void ProcessorSidebar::showEvent(QShowEvent* event) {

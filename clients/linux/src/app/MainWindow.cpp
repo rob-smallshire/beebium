@@ -200,10 +200,8 @@ MainWindow::MainWindow(QRhiWidget::Api graphics_api, SystemPowerMonitor* power,
                 }
             });
     sidebar_->add_mode(SidebarMode::keyboard, keyboard_mode);
-    auto* processor_mode = new ProcessorSidebar(session_->speed(), sidebar_);
-    connect(session_, &MachineSession::connected_to_server, processor_mode,
-            [this, processor_mode] { processor_mode->set_server(session_->server_build()); });
-    sidebar_->add_mode(SidebarMode::processor, processor_mode);
+    sidebar_->add_mode(SidebarMode::processor,
+                       new ProcessorSidebar(session_->speed(), sidebar_));
     // Break pressed as the LEDs press their keys; its host key is the
     // active mapping's, where the mapping labels it.
     sidebar_->add_mode(
