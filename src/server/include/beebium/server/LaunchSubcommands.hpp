@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include "beebium/server/BuildIdentity.hpp"
 #include "beebium/server/FramePng.hpp"
 #include "beebium/server/MachineAssembly.hpp"
 #include "beebium/server/PointerDescriptors.hpp"
@@ -250,6 +251,9 @@ public:
             ServedMachineStore<MachineType> machine_store(am, config, server.frame_buffer(),
                                                           std::move(recorded_document));
             server.set_machine_store(&machine_store);
+#ifdef BEEBIUM_VERSION
+            server.set_version(BEEBIUM_VERSION, build_id());
+#endif
             server.set_blank_discs_dirpath(find_blank_discs_dirpath());
             server.set_blank_hard_discs_dirpath(find_blank_hard_discs_dirpath());
             server.set_blank_tapes_dirpath(find_blank_tapes_dirpath());

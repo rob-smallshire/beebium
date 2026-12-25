@@ -106,6 +106,8 @@ ARG VCPKG_TRIPLET=arm64-linux-static
 # further there if needed.
 COPY . /src
 ARG BUILD_JOBS=4
+# The commit the servers report (#334): the context has no .git to ask.
+ARG BEEBIUM_BUILD_COMMIT=
 RUN cmake -S . -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" \
@@ -115,6 +117,7 @@ RUN cmake -S . -B build -G Ninja \
         -DVCPKG_HOST_TRIPLET="${VCPKG_TRIPLET}" \
         -DVCPKG_MANIFEST_INSTALL=OFF \
         -DBEEBIUM_BUILD_TESTS=ON \
+        -DBEEBIUM_BUILD_COMMIT="${BEEBIUM_BUILD_COMMIT}" \
     && cmake --build build --target beebium-servers -j"${BUILD_JOBS}"
 
 # Packaging tools, kept in a late layer so adding them does not invalidate the

@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -68,7 +68,7 @@ int run(std::vector<std::string> arguments, std::string* out_text = nullptr, std
     Argv argv(std::move(arguments));
     std::ostringstream out;
     std::ostringstream err;
-    const int code = multi_call_main(kModels, argv.argc(), argv.argv(), "9.9.9", out, err);
+    const int code = multi_call_main(kModels, argv.argc(), argv.argv(), "9.9.9", "d0f1d9bf, 2026-12-05", out, err);
     if (out_text) *out_text = out.str();
     if (err_text) *err_text = err.str();
     return code;
@@ -147,7 +147,7 @@ TEST_CASE("beebium-server answers --help and --version itself", "[multi_call]") 
     CHECK(run({"beebium-server", "-h"}, &out) == 0);
     CHECK(run({"beebium-server", "help"}, &out) == 0);
     CHECK(run({"beebium-server", "--version"}, &out) == 0);
-    CHECK(out == "beebium-server 9.9.9\n");
+    CHECK(out == "beebium-server 9.9.9 (d0f1d9bf, 2026-12-05)\n");
     CHECK(ran.empty());
 }
 

@@ -33,7 +33,10 @@ last component of `argv[0]` (less `.exe`, in any case, on Windows):
   `argv[0]` with its last component renamed `beebium-master-128`, and the
   arguments after the model.
 - `beebium-server --help` lists the models, and `beebium-server --version`
-  prints the version; both exit 0. No model, or one there is not, is a usage
+  prints the version and which build it is, as `beebium-server 0.29.0
+  (d0f1d9bf, 2026-12-05)` (see
+  [versioning-and-compatibility.md](versioning-and-compatibility.md#build-identity));
+  both exit 0. No model, or one there is not, is a usage
   error (exit code 64) that lists the models.
 
 On Linux and macOS each name is a relative symbolic link in the same directory

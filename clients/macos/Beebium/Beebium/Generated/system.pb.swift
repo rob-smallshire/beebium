@@ -110,7 +110,7 @@ enum Beebium_ServerStatusType: SwiftProtobuf.Enum, Swift.CaseIterable {
   typealias RawValue = Int
 
   /// Server is ready and running normally
-  /// Sent immediately when client subscribes
+  /// Sent immediately when client subscribes, with the identity field set
   case serverStatusReady // = 0
 
   /// Server is beginning shutdown sequence
@@ -512,6 +512,25 @@ struct Beebium_SystemInfo: @unchecked Sendable {
     set {_uniqueStorage()._machineSaved = newValue}
   }
 
+  /// The server's own version, as `beebium-server --version` prints it, e.g.
+  /// "0.29.0". A client compares it with its own and says so when they
+  /// differ; a server that passed the handshake may still be another version.
+  /// Empty when the server does not know it.
+  var serverVersion: String {
+    get {return _storage._serverVersion}
+    set {_uniqueStorage()._serverVersion = newValue}
+  }
+
+  /// Which build of the code the server is, as `--version` prints it in
+  /// parentheses: the abbreviated git commit, "-dirty" when the tree had
+  /// uncommitted changes, and the build date, e.g. "d0f1d9bf, 2026-12-05".
+  /// The commit is "unknown" for a build outside a git checkout. For showing,
+  /// not for parsing. Empty when the server does not know it.
+  var buildID: String {
+    get {return _storage._buildID}
+    set {_uniqueStorage()._buildID = newValue}
+  }
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -834,8 +853,8 @@ struct Beebium_ServerStatusEvent: Sendable {
   /// Clients should disconnect within this time
   var shutdownGraceMs: UInt32 = 0
 
-  /// For IDENTITY_CHANGED: the updated identity, sent when its uuid, name or
-  /// description changes
+  /// For READY: the identity as the stream begins. For IDENTITY_CHANGED: the
+  /// updated identity, sent when its uuid, name or description changes
   var identity: Beebium_MachineIdentity {
     get {return _identity ?? Beebium_MachineIdentity()}
     set {_identity = newValue}
@@ -1417,7 +1436,7 @@ extension Beebium_ConnectionInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageI
 
 extension Beebium_SystemInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".SystemInfo"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{3}provenance\0\u{1}identity\0\u{1}connections\0\u{3}clock_speed_hz\0\u{3}protocol_fingerprint\0\u{3}executable_path\0\u{3}host_fingerprint\0\u{3}machine_dirpath\0\u{3}machine_saved\0\u{b}machine_type\0\u{b}machine_display_name\0\u{c}\u{1}\u{1}\u{c}\u{2}\u{1}")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{3}provenance\0\u{1}identity\0\u{1}connections\0\u{3}clock_speed_hz\0\u{3}protocol_fingerprint\0\u{3}executable_path\0\u{3}host_fingerprint\0\u{3}machine_dirpath\0\u{3}machine_saved\0\u{3}server_version\0\u{3}build_id\0\u{b}machine_type\0\u{b}machine_display_name\0\u{c}\u{1}\u{1}\u{c}\u{2}\u{1}")
 
   fileprivate class _StorageClass {
     var _provenance: Beebium_LaunchProvenance? = nil
@@ -1429,6 +1448,8 @@ extension Beebium_SystemInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     var _hostFingerprint: String = String()
     var _machineDirpath: String = String()
     var _machineSaved: Bool = false
+    var _serverVersion: String = String()
+    var _buildID: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1448,6 +1469,8 @@ extension Beebium_SystemInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       _hostFingerprint = source._hostFingerprint
       _machineDirpath = source._machineDirpath
       _machineSaved = source._machineSaved
+      _serverVersion = source._serverVersion
+      _buildID = source._buildID
     }
   }
 
@@ -1475,6 +1498,8 @@ extension Beebium_SystemInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
         case 9: try { try decoder.decodeSingularStringField(value: &_storage._hostFingerprint) }()
         case 10: try { try decoder.decodeSingularStringField(value: &_storage._machineDirpath) }()
         case 11: try { try decoder.decodeSingularBoolField(value: &_storage._machineSaved) }()
+        case 12: try { try decoder.decodeSingularStringField(value: &_storage._serverVersion) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._buildID) }()
         default: break
         }
       }
@@ -1514,6 +1539,12 @@ extension Beebium_SystemInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       if _storage._machineSaved != false {
         try visitor.visitSingularBoolField(value: _storage._machineSaved, fieldNumber: 11)
       }
+      if !_storage._serverVersion.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._serverVersion, fieldNumber: 12)
+      }
+      if !_storage._buildID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._buildID, fieldNumber: 13)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1532,6 +1563,8 @@ extension Beebium_SystemInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
         if _storage._hostFingerprint != rhs_storage._hostFingerprint {return false}
         if _storage._machineDirpath != rhs_storage._machineDirpath {return false}
         if _storage._machineSaved != rhs_storage._machineSaved {return false}
+        if _storage._serverVersion != rhs_storage._serverVersion {return false}
+        if _storage._buildID != rhs_storage._buildID {return false}
         return true
       }
       if !storagesAreEqual {return false}

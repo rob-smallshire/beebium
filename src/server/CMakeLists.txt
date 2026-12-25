@@ -9,7 +9,17 @@ set(SERVER_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # beyond them: the servers and the tests of those headers link it.
 add_library(beebium_server_headers INTERFACE)
 target_include_directories(beebium_server_headers INTERFACE ${SERVER_INCLUDE_DIR})
-target_link_libraries(beebium_server_headers INTERFACE beebium_zip)
+target_link_libraries(beebium_server_headers INTERFACE beebium_zip beebium_build_identity)
+
+# The build identity `--version` and SystemInfo report, in a library of its own
+# so that a new commit recompiles one small file and no machine model.
+include(${CMAKE_SOURCE_DIR}/cmake/BeebiumBuildIdentity.cmake)
+set(BUILD_IDENTITY_DIRPATH ${CMAKE_CURRENT_BINARY_DIR}/build-identity)
+beebium_write_build_identity(${BUILD_IDENTITY_DIRPATH}/beebium_build_identity.h)
+add_library(beebium_build_identity STATIC BuildIdentity.cpp)
+target_include_directories(beebium_build_identity
+    PUBLIC ${SERVER_INCLUDE_DIR}
+    PRIVATE ${BUILD_IDENTITY_DIRPATH})
 
 # Presets output directory. The install() rules below read presets from here,
 # so it MUST be a fixed, config-independent path: install(DIRECTORY) does not

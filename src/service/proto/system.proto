@@ -288,6 +288,19 @@ message SystemInfo {
     // As for the other.
     bool machine_saved = 11;
 
+    // The server's own version, as `beebium-server --version` prints it, e.g.
+    // "0.29.0". A client compares it with its own and says so when they
+    // differ; a server that passed the handshake may still be another version.
+    // Empty when the server does not know it.
+    string server_version = 12;
+
+    // Which build of the code the server is, as `--version` prints it in
+    // parentheses: the abbreviated git commit, "-dirty" when the tree had
+    // uncommitted changes, and the build date, e.g. "d0f1d9bf, 2026-12-05".
+    // The commit is "unknown" for a build outside a git checkout. For showing,
+    // not for parsing. Empty when the server does not know it.
+    string build_id = 13;
+
     // Future expansion:
     // string cpu_type = 8;          // Primary CPU (e.g., "6502", "65C02")
     // string coprocessor_type = 9;  // Second processor if present (e.g., "Z80", "32016")

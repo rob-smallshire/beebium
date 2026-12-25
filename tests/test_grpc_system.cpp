@@ -118,6 +118,7 @@ public:
         // Start server on a dynamically allocated port
         server_ = std::make_unique<beebium::service::Server<beebium::ModelB>>(machine_, "127.0.0.1", 0);
         server_->set_machine_store(machine_store);
+        server_->set_version("9.9.9", "d0f1d9bf, 2026-12-05");
         if (release_before_start) {
             server_->set_release_from_launcher(std::move(release_before_start));
         }
@@ -413,6 +414,15 @@ TEST_CASE("SystemService GetSystemInfo returns identity", "[grpc][system][identi
     CHECK(identity.model_name().find("Model B") != std::string::npos);
 }
 
+TEST_CASE("SystemService GetSystemInfo returns the server's version and build", "[grpc][system]") {
+    SystemTestFixture fixture;
+    grpc::ClientContext context;
+    beebium::SystemInfo response;
+    REQUIRE(fixture.system().GetSystemInfo(&context, beebium::GetSystemInfoRequest{}, &response).ok());
+    CHECK(response.server_version() == "9.9.9");
+    CHECK(response.build_id() == "d0f1d9bf, 2026-12-05");
+}
+
 TEST_CASE("SystemService GetSystemInfo identity has stable UUID", "[grpc][system][identity]") {
     SystemTestFixture fixture;
 
@@ -692,14 +702,17 @@ TEST_CASE("A machine's advertisement names its model as well as its type",
     beebium::service::Provenance provenance;
     provenance.type = "cli";
 
-    const auto txt = beebium::service::machine_txt_records(identity, provenance);
+    const auto txt = beebium::service::machine_txt_records(identity, provenance, "9.9.9");
 
     CHECK(txt.at("uuid") == "0f6c2a3e-1111-4222-8333-444455556666");
     CHECK(txt.at("role") == "host");
     CHECK(txt.at("model") == "ModelB");
     CHECK(txt.at("model_name") == "BBC Model B");
     CHECK(txt.at("provenance") == "cli");
+    CHECK(txt.at("version") == "9.9.9");
     CHECK_FALSE(txt.contains("econet_station"));
+    // No key, rather than an empty one, from a server that does not know it.
+    CHECK_FALSE(beebium::service::machine_txt_records(identity, provenance, "").contains("version"));
 }
 
 //////////////////////////////////////////////////////////////////////////////

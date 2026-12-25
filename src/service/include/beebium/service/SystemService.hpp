@@ -72,16 +72,21 @@ struct MachineIdentity {
 /// The TXT keys a machine's service advertisement always carries: its uuid,
 /// its role, its model as a type (`model`, e.g. "ModelB") and by name
 /// (`model_name`, e.g. "BBC Model B", for a browser to show), and how it was
-/// launched. The Econet keys are added only while Econet is enabled.
+/// launched; and the server's own `version`, when it knows it, so that a list
+/// of machines can name one of another version without connecting to it (#390).
+/// The Econet keys are added only while Econet is enabled.
 inline std::map<std::string, std::string> machine_txt_records(const MachineIdentity& identity,
-                                                              const Provenance& provenance) {
-    return {
+                                                              const Provenance& provenance,
+                                                              const std::string& server_version) {
+    std::map<std::string, std::string> records{
         {"uuid", identity.uuid},
         {"role", "host"},
         {"model", identity.model_type},
         {"model_name", identity.model_name},
         {"provenance", provenance.type},
     };
+    if (!server_version.empty()) records["version"] = server_version;
+    return records;
 }
 
 /// How often the description is re-rendered, so it follows placeholder
@@ -234,6 +239,14 @@ public:
     /// connections; the store must outlive the service.
     void set_machine_store(MachineStore* store) { machine_store_ = store; }
 
+    /// The server's own version and build identity, for SystemInfo and, the
+    /// version, the service advertisement.
+    /// Set before the server starts.
+    void set_version(std::string server_version, std::string build_id) {
+        server_version_ = std::move(server_version);
+        build_id_ = std::move(build_id);
+    }
+
     /// Notify all watchers that shutdown is imminent.
     /// Called from signal handler or shutdown path.
     /// Thread-safe: can be called from any thread.
@@ -316,6 +329,8 @@ private:
     }
 
     MachineStore* machine_store_ = nullptr;
+    std::string server_version_;
+    std::string build_id_;
 
     MachineType& machine_;
     Provenance provenance_;
@@ -433,6 +448,8 @@ grpc::Status SystemServiceImpl<MachineType>::GetSystemInfo(
     // path of this executable so the client can say which binary that was.
     response->set_protocol_fingerprint(std::string(PROTOCOL_FINGERPRINT));
     response->set_host_fingerprint(beebium::host_identity::host_fingerprint());
+    response->set_server_version(server_version_);
+    response->set_build_id(build_id_);
 
     if (auto exe_path = beebium::platform::invoked_executable_path()) {
         response->set_executable_path(exe_path->string());
@@ -562,7 +579,7 @@ discovery::ServiceInfo SystemServiceImpl<MachineType>::build_service_info() {
         info.instance_name = identity_.name;
     }
     info.port = server_port_;
-    info.txt_records = machine_txt_records(identity_, provenance_);
+    info.txt_records = machine_txt_records(identity_, provenance_, server_version_);
 
     using Memory = typename MachineType::Memory;
     if constexpr (HasEconetSocket<Memory>) {

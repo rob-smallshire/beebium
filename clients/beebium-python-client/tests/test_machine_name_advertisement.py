@@ -166,6 +166,19 @@ def test_a_machine_advertises_its_model_by_name(
     assert seen[0].model_name == "BBC Model B"
 
 
+def test_a_machine_advertises_its_servers_version(
+    advertising_bbc: Beebium, discovery: MachineDiscovery
+) -> None:
+    """So a list of machines can name another version without connecting (#390)."""
+    system = advertising_bbc.system
+    uuid = system.identity.uuid
+    assert _wait_for_name(discovery, uuid, "Peterhouse")
+
+    seen = [m for m in discovery.machines.values() if m.uuid == uuid]
+    assert seen[0].version
+    assert seen[0].version == system.server_version
+
+
 def test_renaming_reaches_the_network(
     advertising_bbc: Beebium, discovery: MachineDiscovery
 ) -> None:

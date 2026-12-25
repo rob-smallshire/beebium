@@ -203,7 +203,7 @@ inline void print_multi_call_help(std::ostream& out, std::span<const ServerModel
 // The executable's main: dispatch on the invoked name or the first argument,
 // else answer --help and --version, else report a usage error.
 inline int multi_call_main(std::span<const ServerModel> models, int argc, char* argv[], const char* version,
-                           std::ostream& out, std::ostream& err) {
+                           const char* build_id, std::ostream& out, std::ostream& err) {
     if (auto chosen = dispatch(models, argc, argv)) {
         if (!chosen->by_argument) {
             if (auto path = invoked_path(argv[0])) beebium::platform::set_invoked_executable_path(*path);
@@ -216,7 +216,8 @@ inline int multi_call_main(std::span<const ServerModel> models, int argc, char* 
         return ExitCode::OK;
     }
     if (first == "--version") {
-        out << kMultiCallName << " " << version << "\n";
+        // The version stays the second word, for whoever reads it from here.
+        out << kMultiCallName << " " << version << " (" << build_id << ")\n";
         return ExitCode::OK;
     }
     if (first.empty()) {

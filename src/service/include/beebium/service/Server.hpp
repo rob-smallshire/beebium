@@ -121,6 +121,14 @@ public:
     /// SystemInfo. Call before start(); it must outlive the server.
     void set_machine_store(MachineStore* store) { impl_->machine_store = store; }
 
+    /// The server's own version and build identity, for SystemInfo and, the
+    /// version, the service advertisement. Call before start(); both are empty
+    /// otherwise.
+    void set_version(std::string server_version, std::string build_id) {
+        impl_->server_version = std::move(server_version);
+        impl_->build_id = std::move(build_id);
+    }
+
     /// Where the blank disc templates are, for DiscService's ListBlankDiscs
     /// and CreateDisc. Call before start(); none means no templates.
     void set_blank_discs_dirpath(std::optional<std::filesystem::path> dirpath) {
@@ -265,6 +273,8 @@ private:
         std::unique_ptr<IndicatorServiceImpl<MachineType>> indicator_service;
         std::unique_ptr<SystemServiceImpl<MachineType>> system_service;
         MachineStore* machine_store = nullptr;
+        std::string server_version;
+        std::string build_id;
         std::function<bool()> release_from_launcher;
         std::optional<double> initial_speed_multiplier;
         std::optional<std::filesystem::path> blank_discs_dirpath;
@@ -441,6 +451,7 @@ void Server<MachineType>::start(Provenance provenance, MachineIdentity identity,
         policy_config, nullptr, std::move(shutdown_callback));
 
     impl_->system_service->set_machine_store(impl_->machine_store);
+    impl_->system_service->set_version(impl_->server_version, impl_->build_id);
     impl_->system_service->set_release_from_launcher(impl_->release_from_launcher);
     if (impl_->initial_speed_multiplier) {
         impl_->system_service->set_initial_speed_multiplier(*impl_->initial_speed_multiplier);

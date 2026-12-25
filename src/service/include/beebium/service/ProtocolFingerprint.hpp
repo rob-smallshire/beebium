@@ -18,7 +18,7 @@
 
 namespace beebium::service {
 
-inline constexpr std::string_view PROTOCOL_FINGERPRINT = "d6a64b987c70dfadb599e9c03fda2937d03ecda31c9ff2df76e09d73ac7c6e3d";
+inline constexpr std::string_view PROTOCOL_FINGERPRINT = "aa062987bb5a932e3faea9fc7b50f82c171c33721c6780566d399c87fa24f99a";
 
 }  // namespace beebium::service
 

@@ -718,7 +718,9 @@ Response (abridged):
   "clockSpeedHz": 2000000,
   "protocolFingerprint": "...",
   "machineDirpath": "/Users/me/Library/Application Support/Beebium/machines/6f1c...",
-  "machineSaved": false
+  "machineSaved": false,
+  "serverVersion": "0.29.0",
+  "buildId": "d0f1d9bf, 2026-12-05"
 }
 ```
 

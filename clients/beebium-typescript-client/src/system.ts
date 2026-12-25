@@ -453,6 +453,30 @@ export class System {
     }
 
     /**
+     * The server's own version, as `beebium-server --version` prints it, e.g.
+     * "0.29.0". Empty if the server does not know it.
+     */
+    async getServerVersion(): Promise<string> {
+        const info = await this.getSystemInfo();
+        return info.serverVersion;
+    }
+
+    /**
+     * Which build of the code the server is, e.g. "d0f1d9bf, 2026-12-05".
+     *
+     * The abbreviated git commit, with `-dirty` when the tree had uncommitted
+     * changes, and the build date: what `beebium-server --version` prints in
+     * parentheses. The commit is `unknown` for a build outside a git checkout.
+     * Quote it in a bug report; do not parse it.
+     *
+     * Empty if the server does not know it.
+     */
+    async getBuildId(): Promise<string> {
+        const info = await this.getSystemInfo();
+        return info.buildId;
+    }
+
+    /**
      * Filesystem path of the running server executable.
      *
      * Resolved by the server from the OS rather than argv[0], so a server

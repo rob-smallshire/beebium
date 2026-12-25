@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -13,11 +13,12 @@
 // beebium-server: the one server executable, running every machine model
 // (beebium/server/MultiCall.hpp).
 
+#include "beebium/server/BuildIdentity.hpp"
 #include "beebium/server/ServerModels.hpp"
 
 #include <iostream>
 
 int main(int argc, char* argv[]) {
     return beebium::server::multi_call_main(beebium::server::kServerModels, argc, argv, BEEBIUM_VERSION,
-                                            std::cout, std::cerr);
+                                            beebium::server::build_id(), std::cout, std::cerr);
 }

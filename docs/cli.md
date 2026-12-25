@@ -370,10 +370,11 @@ templates above are safe as written in double quotes.
 Advertisement is opt-in. With `--advertise`, the server publishes an
 `_beebium._tcp` record on the local network carrying its host, port, and TXT
 metadata (`uuid`, `role`, `provenance`, `model` -- the type, e.g. `ModelB` --
-and `model_name`, the model as a user sees it, e.g. `BBC Model B`; while Econet
-is enabled also `econet_station`, and with AUN `econet_net` and
-`econet_aun_port`); a discovering frontend (the macOS app today) lists it
-without the user typing `host:port`, showing `model_name`. The advertised
+`model_name`, the model as a user sees it, e.g. `BBC Model B`, and `version`,
+the server's own, e.g. `0.29.0`; while Econet is enabled also `econet_station`,
+and with AUN `econet_net` and `econet_aun_port`); a discovering frontend (the
+macOS app today) lists it without the user typing `host:port`, showing
+`model_name`. The advertised
 instance name is the machine's name (see [Machine Name and
 Description](#machine-name-and-description)), re-announced when it changes: a
 rename, or a Save that gives the machine a document.

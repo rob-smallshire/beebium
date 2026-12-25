@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -71,6 +72,17 @@ def test_server_reports_its_executable_path(bbc: Beebium) -> None:
     assert executable, "server did not report an executable path"
     assert Path(executable).is_file()
     assert Path(executable).name.startswith(("beebium-model-b", "beebium-server"))
+
+
+def test_server_reports_the_version_and_build_it_prints(bbc: Beebium) -> None:
+    """SystemInfo carries what ``beebium-server --version`` prints (#390, #334)."""
+    # The model names are links to beebium-server, or on Windows sit beside it.
+    invoked = Path(bbc.system.executable_path).resolve()
+    server = invoked.with_name(f"beebium-server{invoked.suffix if os.name == 'nt' else ''}")
+    printed = subprocess.run([server, "--version"], capture_output=True, text=True, check=True).stdout
+    assert bbc.system.server_version
+    assert bbc.system.build_id
+    assert printed == f"beebium-server {bbc.system.server_version} ({bbc.system.build_id})\n"
 
 
 def test_mismatch_message_names_the_server_binary(

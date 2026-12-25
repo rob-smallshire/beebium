@@ -75,6 +75,7 @@ jobs:
             --platform linux/${{ matrix.arch }} \
             -f docker/linux-bundle/Dockerfile \
             --build-arg VCPKG_TRIPLET=${{ matrix.triplet }} \
+            --build-arg BEEBIUM_BUILD_COMMIT="$(git describe --always --dirty --abbrev=8 --exclude='*')" \
             ${BUILDENV_ARG} \
             --target artifact \
             --output type=local,dest=./_artifacts \

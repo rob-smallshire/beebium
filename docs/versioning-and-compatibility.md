@@ -124,6 +124,21 @@ so an incompatible pairing fails clearly at connect rather than cryptically
 mid-call. `PROTOCOL_FINGERPRINT` and `ProtocolMismatchError` are exported from
 both client packages.
 
+## Build identity
+
+Every commit since a release carries that release's version, so a server also
+says which build it is (#334): the abbreviated git commit, with `-dirty` when
+tracked files had uncommitted changes, and the build date in UTC.
+`beebium-server --version` prints it in parentheses after the version, and
+`SystemInfo.server_version` and `SystemInfo.build_id` carry the two over gRPC.
+
+`cmake/BeebiumBuildIdentity.cmake` asks git when CMake configures, and writes a
+header in the build tree. So an incremental build reports the commit of its last
+configure, not of its last compile: run `cmake <build directory>` to refresh it.
+The commit is `unknown` outside a git checkout, as in a build from a source
+tarball. The Linux bundle is built in a container without the `.git` directory,
+so its workflow passes the commit in as `BEEBIUM_BUILD_COMMIT`.
+
 ## Status
 
 **Done:**

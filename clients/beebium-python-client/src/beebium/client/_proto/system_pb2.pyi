@@ -482,6 +482,8 @@ class SystemInfo(_message.Message):
     HOST_FINGERPRINT_FIELD_NUMBER: _builtins.int
     MACHINE_DIRPATH_FIELD_NUMBER: _builtins.int
     MACHINE_SAVED_FIELD_NUMBER: _builtins.int
+    SERVER_VERSION_FIELD_NUMBER: _builtins.int
+    BUILD_ID_FIELD_NUMBER: _builtins.int
     clock_speed_hz: _builtins.int
     """Nominal CPU clock frequency in Hz (e.g. 2000000 for 2 MHz)."""
     protocol_fingerprint: _builtins.str
@@ -532,6 +534,19 @@ class SystemInfo(_message.Message):
     for one not yet saved. A front-end offers Save for the one and Save
     As for the other.
     """
+    server_version: _builtins.str
+    """The server's own version, as `beebium-server --version` prints it, e.g.
+    "0.29.0". A client compares it with its own and says so when they
+    differ; a server that passed the handshake may still be another version.
+    Empty when the server does not know it.
+    """
+    build_id: _builtins.str
+    """Which build of the code the server is, as `--version` prints it in
+    parentheses: the abbreviated git commit, "-dirty" when the tree had
+    uncommitted changes, and the build date, e.g. "d0f1d9bf, 2026-12-05".
+    The commit is "unknown" for a build outside a git checkout. For showing,
+    not for parsing. Empty when the server does not know it.
+    """
     @_builtins.property
     def provenance(self) -> Global___LaunchProvenance:
         """Launch provenance (who started this core and when)"""
@@ -556,10 +571,12 @@ class SystemInfo(_message.Message):
         host_fingerprint: _builtins.str = ...,
         machine_dirpath: _builtins.str = ...,
         machine_saved: _builtins.bool = ...,
+        server_version: _builtins.str = ...,
+        build_id: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["connections", b"connections", "identity", b"identity", "provenance", b"provenance"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["clock_speed_hz", b"clock_speed_hz", "connections", b"connections", "executable_path", b"executable_path", "host_fingerprint", b"host_fingerprint", "identity", b"identity", "machine_dirpath", b"machine_dirpath", "machine_saved", b"machine_saved", "protocol_fingerprint", b"protocol_fingerprint", "provenance", b"provenance"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["build_id", b"build_id", "clock_speed_hz", b"clock_speed_hz", "connections", b"connections", "executable_path", b"executable_path", "host_fingerprint", b"host_fingerprint", "identity", b"identity", "machine_dirpath", b"machine_dirpath", "machine_saved", b"machine_saved", "protocol_fingerprint", b"protocol_fingerprint", "provenance", b"provenance", "server_version", b"server_version"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
