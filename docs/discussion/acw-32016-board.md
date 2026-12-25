@@ -23,9 +23,17 @@ Confidence is **high** where the diagram and the text agree or the diagram is
 plain, **medium** where one source is clear and nothing confirms it, and
 **low** for an inference. Nothing here has been measured on a board.
 
-"The photograph" is a [picture of one real board](https://chrisacorns.computinghistory.org.uk/8bit_Upgrades/Acorn_Large320162ndprocA_HR.jpg)
-on Chris's Acorns, 1318 by 919 pixels, taken in 2006. It shows that board as
-it was then: links may have been moved or lost since it was made.
+Two boards are known from photographs:
+
+- **The loose board**: [one picture](https://chrisacorns.computinghistory.org.uk/8bit_Upgrades/Acorn_Large320162ndprocA_HR.jpg)
+  on Chris's Acorns, taken in 2006.
+- **The museum machine**: the board inside the working Workstation at the Centre
+  for Computing History, photographed in 2016 and shown on
+  [cpu-ns32k.net](https://www.cpu-ns32k.net/Acorn.html) (figures 10 and 11). Its
+  labels read "Tested 25/9/85" and serial number "PP 042".
+
+They show the boards as they were then: links may have been moved or lost since
+they were made.
 
 Limits of the source: BOM sheet 3 (items 81 to 120) and the CPU end of the
 layout are missing. The text pages survive only as OCR output, so a figure
@@ -35,9 +43,9 @@ that appears in the text alone could be misread.
 
 | | Co-processor | Workstation board | Confidence |
 |---|---|---|---|
-| CPU clock | 6 MHz, 12 MHz crystal | 10 MHz, 20 MHz crystal | High |
-| CPU clocks per 2 MHz host cycle | 3 | 5 | High |
-| Wait states | None | One on every bus cycle, if link MLW1A is fitted | High that the link does this; medium that it is fitted |
+| CPU clock | 6 MHz, 12 MHz crystal | 10 MHz as documented, 20 MHz crystal; 8 MHz builds exist, 16 MHz crystal | High for both |
+| CPU clocks per 2 MHz host cycle | 3 | 5 at 10 MHz, 4 at 8 MHz | High |
+| Wait states | None | At 10 MHz, one on every bus cycle, by link MLW1A; at 8 MHz, none | High at 8 MHz, medium at 10 |
 | RAM | 128 KB to 1 MB | 512 KB to 4 MB in 512 KB steps; 4 MB as sold | High |
 | RAM address range | 000000-7FFFFF, repeating | 000000-3FFFFF, once | High |
 | 400000-7FFFFF | RAM again | Nothing | High |
@@ -46,7 +54,7 @@ that appears in the text alone could be misread.
 | ROM while booting | Where A19 is low | Every address | High |
 | Configuration bits driven | 2 | 8 | High |
 | ST3 in the Tube's decoding | Yes | No | High |
-| Refresh interval | 64 clocks | 64 clocks most likely, by link S12 | Medium; the photograph agrees |
+| Refresh interval | 64 clocks | 64 clocks most likely, by link S12 | High for the loose board, medium in general |
 | FPU, MMU | FPU fitted, no MMU | The same | High |
 | Pandora | V2.00 | The same part numbers | High |
 
@@ -167,27 +175,34 @@ The drawing has been altered by hand in places: both EPROMs are changed from
 is in the same style as the drawing's other links and shows no sign of
 alteration, though at 150 dots per inch a neat one would not show.
 
-The photograph shows S12 with its positions marked A, B and C and one shunt
-fitted. C is clearly open. The shunt leans in the picture, but B fits its
-position better than A. That agrees with the text and the drawing.
+Both photographs show S12 with its positions marked A, B and C and one shunt
+fitted. On the loose board it is at B, a reading made by two people
+independently: high. On the museum machine C is open and B fits better than A:
+medium. Both agree with the text and the drawing. Whether every board was
+linked this way is not known.
 
 The 4 clocks are the co-processor's measured figure, not a measurement of this
 board; the chain looks the same length, but that is low confidence.
 
 ## c. The clock, wait states and bus
 
-**The clock is 10 MHz.** The diagram has "X1 20 MHz" (sheet 1, part 5); BOM 136
-is a 20 MHz crystal; the CPU, FPU and TCU are all 10 MHz parts (BOM 45 to 47);
+**The documented clock is 10 MHz.** The diagram has "X1 20 MHz" (sheet 1, part
+5); BOM 136 is a 20 MHz crystal; the CPU, FPU and TCU are all 10 MHz parts (BOM 45 to 47);
 the TCU halves the crystal (p92); and the text says the design runs at 10 MHz
-(p89). High. Beebium's design note has 8 MHz, from a 1987 article. Two link
-notes in this manual mention 8 MHz and a 16 MHz crystal (p99), so an earlier
-or slower build may have existed, but the ACW 443 as documented is 10 MHz.
+(p89). High. The loose board has a 20 MHz crystal.
 
-Against a 2 MHz host that is exactly 5 CPU clocks a host cycle, with nothing
-to carry.
+**8 MHz boards exist too.** The museum machine's crystal is marked 16.000 MHz, so
+it runs at 8 MHz. High. A 1987 article also gives 8 MHz for the Workstation, and
+two link notes in this manual mention 8 MHz and a 16 MHz crystal (p99). How many
+of each were sold is not known: the only complete machine seen is an 8 MHz one,
+while the manual of January 1987 describes 10 MHz.
 
-**One wait state on every bus cycle, probably.** The link block MLW1 joins the
-TCU's WAIT1 input to one of two things (sheet 1, part 5):
+Against a 2 MHz host that is exactly 5 CPU clocks a host cycle at 10 MHz and 4
+at 8 MHz, with nothing to carry.
+
+**One wait state on every bus cycle at 10 MHz, probably; none at 8 MHz.** The
+link block MLW1 joins the TCU's WAIT1 input to one of two things (sheet 1, part
+5):
 
 | Link | WAIT1 goes to | Effect | Manual's note (p99) |
 |---|---|---|---|
@@ -198,13 +213,16 @@ The manual calls MLW1A a wait on "all RAM cycles", but a pin tied low cannot
 tell RAM from ROM or the Tube. With a 20 MHz crystal its rule says the link is
 fitted, and p89 says 10 MHz operation needs 150 ns memory, which was fitted,
 "and a single wait state". High for what the link does; medium that every
-board had it.
+10 MHz board had it.
 
-A bus cycle is then 5 clocks, 500 ns, against 4 clocks and 667 ns on the
+A bus cycle is then 5 clocks and 500 ns at 10 MHz, or 4 clocks and 500 ns at
+8 MHz, against 4 clocks and 667 ns on the
 co-processor. The FPU's slave cycles do not start with ADS, so they should not
-be lengthened (low). The photograph shows a 20 MHz crystal and a shunt on MLW1,
-though not which position it is in; the manual wants no link at MLW1B, so MLW1A
-is the likely one. The TCU's WAIT2, WAIT4 and WAIT8 are not driven by any
+be lengthened (low). The boards follow the
+manual's rule: the loose board, with its 20 MHz crystal, has a shunt on MLW1
+(position unreadable, but the manual wants none at MLW1B), and the museum
+machine, with its 16 MHz crystal, has none, so it runs without wait states.
+The TCU's WAIT2, WAIT4 and WAIT8 are not driven by any
 logic. No extra wait for the Tube is drawn.
 
 One point is open: the refresh signal that drives CWAIT also drives the TCU's
@@ -230,7 +248,8 @@ The ROM, Tube and links sit directly on the processor bus.
 - **MMU**: the board is designed for an NS32082. IC16 is drawn with full
   wiring, and links ML1 and ML2 bridge it when absent (p99). None is on the
   BOM sheets we have, and the manual's section on it reads "Not yet available"
-  (p102). The photograph shows IC16 as an empty socket. High.
+  (p102). On the loose board IC16 is an empty socket; on the
+  museum machine the position is empty, with a label over it. High.
 
 ## e. Interrupts, the Tube and reset
 
@@ -284,14 +303,15 @@ and a fitted link 0. **A fitted link means the part is absent** (p99).
 | Link | Bit | Fitted (0) means | As built |
 |---|---|---|---|
 | S1 | AD0 | No FPU | Open: the FPU is on the BOM (item 46). Inferred, high |
-| S2 | AD1 | No MMU | By the manual's rule, fitted; in the photograph, apparently open |
-| S3 to S8 | AD2 to AD7 | Reserved | Not stated; apparently open in the photograph. Medium |
+| S2 | AD1 | No MMU | By the manual's rule, fitted; on both boards, apparently open |
+| S3 to S8 | AD2 to AD7 | Reserved | Not stated; apparently open on both boards. Medium |
 
 The manual does not state a factory setting, and the visible BOM sheets do not
-list the links. By the manual's rule the byte is FD. The photograph shows the
-S1 to S8 header with no shunt visible, which would read FF, claiming an MMU that
-is not there. Either is possible for a board as sold, and it should not matter
-to Pandora: V2.00 never reads the links (`ns32016-coprocessor-design.md`). The pairing of link and bit follows
+list the links. By the manual's rule the byte is FD. But neither
+photograph shows a shunt on the S1 to S8 header, which would read FF, claiming an
+MMU that is not there. With two boards alike, FF is the likelier byte as built.
+Medium. It should not matter to Pandora: V2.00 never reads the links
+(`ns32016-coprocessor-design.md`). The pairing of link and bit follows
 the order drawn. The high byte of a word is undriven.
 
 ## f. Other differences
@@ -309,21 +329,21 @@ the order drawn. The high byte of a word is undriven.
 
 ## Still unknown
 
-1. The position of S12, the refresh interval, for certain.
-2. That MLW1A was fitted on every board.
+1. Whether every board had S12 at B, 64 clocks.
+2. That MLW1A was fitted on the 10 MHz boards, and how many boards ran at each
+   speed.
 3. The refresh hold time, and the effect of the TCU's PER input.
-4. Whether S2 was fitted when sold, and the RP1 and RP2 pull-up links.
+4. The RP1 and RP2 pull-up links.
 5. The revisions of the CPU and FPU.
 
-The photograph supports the likely answers to 1 and 2 but is too coarse to prove
-them, or to read 5. A sharper one would settle 1, 2 and probably 5. Loop
-timings from a working machine would settle 3.
+Photographs of more boards would help with 1 and 2, and sharper ones with 5. Loop timings from a working
+machine would settle 3.
 
 ## Recommendation
 
 **A different board: a separate extension.** More RAM alone would not make the
-existing board behave like this one. The clock is 10 MHz against 6, every bus
-cycle probably has a wait state, RAM stops at 4 MB where the co-processor's
+existing board behave like this one. The clock is 10 or 8 MHz against 6, every bus
+cycle probably has a wait state at 10 MHz, RAM stops at 4 MB where the co-processor's
 repeats to 8 MB, the devices answer only in the top megabyte, eight
 configuration bits are driven where the other board drives two, the Tube
 answers interrupt acknowledge cycles, and the clock pause cannot be disabled.
