@@ -2473,8 +2473,11 @@ state and a cancel; after a short wait on a busy drive it may offer a force ejec
 (an immediate eject), which still flushes. Forcing is always the user's choice.
 
 A write-back can fail: the image's file renamed or deleted under the server, its
-volume gone, its permissions changed, or a guest formatting more tracks than the
-image holds (#375). The server keeps the changes in memory, retries on its own in
+volume gone, its permissions changed, a guest formatting more tracks than the
+image holds (#375), or a guest writing a track of which not one sector can be
+stored in the image's format, such as a copy-protection or foreign format on an
+`.ssd` or `.adl` (#391; a track with any cleanly decoded sector is stored as far
+as it can be, in silence). The server keeps the changes in memory, retries on its own in
 emulated time, and reports the condition as a sentence in the drive's status
 (`DriveStatus.write_failure`) and by a `DISC_EVENT_WRITE_FAILURE_CHANGED` event
 when it starts and when it clears; it clears only once every unsaved track is
