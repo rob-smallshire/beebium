@@ -10,7 +10,7 @@ Workstation (ACW 443). They come from the *ACW 443 Service Manual*, Acorn part
 
 | File | Drawing | Shows | PDF pages |
 |---|---|---|---|
-| `0118100-c-sheet-1.png` | 0118,100/C, sheet 1 of 2, A0 | The whole board but the memory array: Tube (IC1), FPU (IC2), MMU (IC16), CPU (IC31), TCU (IC32), configuration links (IC30), decoding (IC7, IC3, IC4, IC19), boot latch, clock, refresh, EPROMs (IC10, IC11), address drivers | 160 and 161 |
+| `0118100-c-sheet-1.png` | 0118,100/C, sheet 1 of 2, A0 | The whole board but the memory array: Tube (IC1), FPU (IC2), MMU (IC16), CPU (IC31), TCU (IC32), configuration links (IC30), decoding (IC7, IC4, IC6, IC19), boot latch, clock, refresh, EPROMs (IC10, IC11), address drivers | 160 and 161 |
 | `0118100-c-sheet-1-part-1.png` to `-part-6.png` | The same | Sheet 1 in six overlapping parts, for reading; 1 to 3 are the top row from the left, 4 to 6 the bottom row | |
 | `0118100-c-sheet-2.png` | 0118,100/C, sheet 2 of 2, A0 | The memory array: 128 DRAMs, IC51 to IC178, in eight banks of sixteen, CAS 0 to CAS 7, low and high bytes | 162 and 163 |
 | `0118100-c-layout.png` | No title block; silk screen "LARGE 32016 2ND PROCESSOR" | Component layout of the memory end of the board, each DRAM marked by hand with its bank and data bit, and a listing of the bank addresses | 164 |
