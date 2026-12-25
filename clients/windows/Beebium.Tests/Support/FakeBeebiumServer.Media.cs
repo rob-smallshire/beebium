@@ -34,6 +34,7 @@ internal sealed partial class FakeBeebiumServer
 
     public GetDriveStatusResponse Drives { get; set; } = new();
     public InsertDiscResponse InsertDisc { get; set; } = new() { Success = true };
+    public EjectDiscResponse EjectDisc { get; set; } = new() { Accepted = true };
     public InsertTapeResponse InsertTape { get; set; } = new() { Success = true };
     public CassetteResponse DeckAnswer { get; set; } = new() { Success = true };
     public ConcurrentQueue<AudioInputChunk> LiveChunks { get; } = new();
@@ -89,7 +90,7 @@ internal sealed partial class FakeBeebiumServer
         public override Task<InsertDiscResponse> InsertDisc(InsertDiscRequest request, ServerCallContext context) =>
             server.Answer(request, server.InsertDisc);
         public override Task<EjectDiscResponse> EjectDisc(EjectDiscRequest request, ServerCallContext context) =>
-            server.Answer(request, new EjectDiscResponse { Accepted = true });
+            server.Answer(request, server.EjectDisc);
         public override Task<CancelEjectResponse> CancelEject(CancelEjectRequest request, ServerCallContext context) =>
             server.Answer(request, new CancelEjectResponse { Cancelled = true });
         public override Task<ListBlankDiscsResponse> ListBlankDiscs(ListBlankDiscsRequest request, ServerCallContext context) =>

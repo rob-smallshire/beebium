@@ -30,12 +30,12 @@ public sealed class RowTests : IDisposable
     public void Dispose() => Directory.Delete(_dirpath, recursive: true);
 
     /// <summary>A machine with an empty drive 1 and a deck, and what a window makes of it.</summary>
-    private async Task With(Func<FakeBeebiumServer, DriveRow, DeckRow, Task> body, bool isLocal = true)
+    private async Task With(Func<FakeBeebiumServer, DriveRow, DeckRow, Task> body, bool isLocal = true, DriveStatus? held = null)
     {
         await using var server = FakeBeebiumServer.Start();
         server.Info.HostFingerprint = isLocal ? FakeBeebiumServer.HostFingerprint : "another";
         server.Drives.HasDiscController = true;
-        server.Drives.Drives.Add(new DriveStatus { Drive = 1 });
+        server.Drives.Drives.Add(held ?? new DriveStatus { Drive = 1 });
         server.Library.Items.Add(new LibraryItem { Id = "elite", Title = "Elite", Filename = "elite.ssd", Kind = LibraryItemKind.FloppyDisc, Usable = true, Writable = true });
         server.Library.Items.Add(new LibraryItem { Id = "frak", Title = "Frak!", Filename = "frak.csw", Kind = LibraryItemKind.Tape, Usable = true });
         server.Extensions.Extensions.Add(new ExtensionInfo { StorageDevices = { new StorageDevice { Name = "Hard Disc Drive 0" } } });
@@ -53,6 +53,9 @@ public sealed class RowTests : IDisposable
         await body(server, driveRow, deckRow);
         session.Disconnect();
     }
+
+    private static DriveStatus Unwritable =>
+        new() { Drive = 1, State = DiscDriveState.Loaded, DiscName = "a.ssd", DiscUrl = "file:///a.ssd", WriteFailure = "It cannot be written." };
 
     private static DiscEvent Event(DiscEventType type, string url = "", string name = "") =>
         new() { Drive = 1, Type = type, DiscUrl = url, Disc = new DiscMetadata { Name = name, WriteProtected = true } };
@@ -221,6 +224,44 @@ public sealed class RowTests : IDisposable
         Assert.Equal(["EjectDiscRequest", "CancelEjectRequest", "EjectDiscRequest"], server.Requests.Select(r => r.Split(' ')[0]));
         Assert.Contains("immediate", server.Requests.Last(), StringComparison.Ordinal);
     }));
+
+    [Fact]
+    public void A_disc_that_cannot_be_written_is_warned_of_until_it_can() => Run(() => With(async (server, drive, _) =>
+    {
+        Assert.Equal("It cannot be written.", drive.WriteFailure);  // as it was on connecting
+        server.Push(new DiscEvent { Drive = 1, Type = DiscEventType.DiscEventWriteFailureChanged });
+        await Until(() => drive.WriteFailure.Length == 0, "the failure to clear");
+        server.Push(new DiscEvent { Drive = 1, Type = DiscEventType.DiscEventWriteFailureChanged, WriteFailure = "It is gone." });
+        await Until(() => drive.WriteFailure == "It is gone.", "the new failure");
+        Assert.Null(drive.Message);
+
+        server.Push(Event(DiscEventType.DiscEventEjectRequested));
+        await Until(() => drive.IsEjecting, "the eject to begin");
+        server.Push(new DiscEvent { Drive = 1, Type = DiscEventType.DiscEventEjectCancelled, WriteFailure = "It is still gone." });
+        await Until(() => !drive.IsEjecting, "the eject to be given up");
+        Assert.Equal("It is still gone.", drive.WriteFailure);
+        server.Push(Event(DiscEventType.DiscEventForceEjected));
+        await Until(() => drive.IsEmpty, "the forced eject");
+        Assert.Equal("", drive.WriteFailure);
+    }, held: Unwritable));
+
+    [Fact]
+    public void An_eject_refused_for_unwritten_changes_offers_to_force_it_and_tells_of_the_loss() => Run(() => With(async (server, drive, _) =>
+    {
+        server.EjectDisc = new EjectDiscResponse { Kind = DiscErrorKind.WriteFailed, Error = "It cannot be written." };
+        await drive.Eject();
+        Assert.EndsWith("It cannot be written.", drive.Message!.Text, StringComparison.Ordinal);
+        Assert.True(drive.Message.OffersForceEject);
+        server.Push(new DiscEvent { Drive = 1, Type = DiscEventType.DiscEventWriteFailureChanged });
+        await Until(() => drive.Message is null, "the refusal to go with its reason");
+
+        server.EjectDisc = new EjectDiscResponse { Accepted = true, WriteFailure = "Changes were lost." };
+        await drive.Eject(isImmediate: true);
+        server.Push(Event(DiscEventType.DiscEventForceEjected));
+        await Until(() => drive.IsEmpty, "the forced eject");
+        Assert.EndsWith("Changes were lost.", drive.Message!.Text, StringComparison.Ordinal);  // though the disc is gone
+        Assert.False(drive.Message.OffersForceEject);
+    }, held: Unwritable));
 
     [Fact]
     public void A_blank_disc_is_made_with_its_extension_and_put_in() => Run(() => With(async (server, drive, _) =>

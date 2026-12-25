@@ -51,6 +51,8 @@ public sealed class DriveRow : MediaRow
     /// <summary>The eject has waited long enough to offer Force Eject. The server itself never gives up.</summary>
     public bool CanForce { get; private set; }
     public bool IsReadOnly => !IsEmpty && Drive.WriteProtected;
+    /// <summary>Why the disc's changes cannot be written to its image, while they cannot; the server keeps trying.</summary>
+    public string WriteFailure => Drive.WriteFailure;
     public string ActivityIndicator => $"floppy-{Number}-activity-led";
 
     public override IReadOnlyList<BlankImage> Blanks => _discs.Blanks;
@@ -90,6 +92,10 @@ public sealed class DriveRow : MediaRow
             {
                 ForgetFailure();
             }
+        }
+        if (Message is { OffersForceEject: true } && WriteFailure.Length == 0)
+        {
+            ForgetFailure();
         }
         NoteChanged();
     }

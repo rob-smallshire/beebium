@@ -199,7 +199,7 @@ public abstract class MediaRow(SettingsStore settings, Func<bool> isServerLocal,
     /// <summary>What was said of a disc or tape goes with it.</summary>
     protected void ForgetFailure()
     {
-        if (Message is { IsFailure: true })
+        if (Message is { IsFailure: true, OutlivesMedium: false })
         {
             Message = null;
         }

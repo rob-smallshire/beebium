@@ -19,7 +19,10 @@ namespace Beebium.Client.Storage;
 /// <param name="Title">A few words; empty for a server's sentence, which needs none.</param>
 /// <param name="Detail">The server's own words with their sentence.</param>
 /// <param name="OffersEject">Ejecting what is there is the way out.</param>
-public sealed record RowMessage(string Title, string Detail, bool IsFailure = true, bool OffersEject = false)
+/// <param name="OffersForceEject">Ejecting it at the cost of its unwritten changes is.</param>
+/// <param name="OutlivesMedium">It is of a loss, so it stays when the disc has gone.</param>
+public sealed record RowMessage(
+    string Title, string Detail, bool IsFailure = true, bool OffersEject = false, bool OffersForceEject = false, bool OutlivesMedium = false)
 {
     public static RowMessage Notice(string text) => new(text, "", IsFailure: false);
 

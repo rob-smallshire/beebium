@@ -47,9 +47,20 @@ public sealed class SessionDiscs
         (service, o) => service.InsertDiscAsync(new InsertDiscRequest { Drive = drive, Url = url }, o),
         r => (r.Success, r.Kind, r.Error), "Insert failed", $"Beebium could not insert {name} in drive {drive}.");
 
-    public Task<RowMessage?> Eject(uint drive, bool isImmediate) => Command(
-        (service, o) => service.EjectDiscAsync(new EjectDiscRequest { Drive = drive, Immediate = isImmediate }, o),
-        r => (r.Accepted, r.Kind, r.Error), "Eject failed", $"The disc in drive {drive} could not be ejected.");
+    public async Task<RowMessage?> Eject(uint drive, bool isImmediate)
+    {
+        var (kind, lost) = (DiscErrorKind.Unspecified, "");
+        var failure = await Command(
+            (service, o) => service.EjectDiscAsync(new EjectDiscRequest { Drive = drive, Immediate = isImmediate }, o),
+            r =>
+            {
+                (kind, lost) = (r.Kind, r.WriteFailure);
+                return (r.Accepted, r.Kind, r.Error);
+            }, "Eject failed", $"The disc in drive {drive} could not be ejected.");
+        return failure is not null ? failure with { OffersForceEject = kind == DiscErrorKind.WriteFailed }
+            : lost.Length > 0 ? new RowMessage("Changes lost", lost, OutlivesMedium: true)
+            : null;
+    }
 
     public Task<RowMessage?> CancelEject(uint drive) => Command(
         (service, o) => service.CancelEjectAsync(new CancelEjectRequest { Drive = drive }, o),
@@ -184,6 +195,10 @@ public sealed class SessionDiscs
                 break;
             case DiscEventType.DiscEventEjectCancelled:
                 after.State = DiscDriveState.Loaded;
+                after.WriteFailure = e.WriteFailure;
+                break;
+            case DiscEventType.DiscEventWriteFailureChanged:
+                after.WriteFailure = e.WriteFailure;
                 break;
             case DiscEventType.DiscEventMotorOn:
                 after.MotorOn = true;

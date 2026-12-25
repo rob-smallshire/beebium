@@ -49,6 +49,7 @@ internal abstract partial class MediaRowView : StackPanel
     private readonly InfoBar _message = new();
     private readonly UiButton _copyMessage = new() { Content = "Copy" };
     private readonly UiButton _ejectOffer = new() { Content = "Eject" };
+    private readonly UiButton _forceOffer = new() { Content = "Force Eject" };
     private readonly UiButton _browse = Controls.IconButton("\uE8B7", "Browse"), _insert = Controls.IconButton("\uE70D", ""), _more = Controls.IconButton("\uE712", "");
     private readonly Border _browseHint;
     private readonly MenuFlyout _insertMenu = new() { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
@@ -72,7 +73,7 @@ internal abstract partial class MediaRowView : StackPanel
         var line = Controls.Columns(8, (_line, true), (_badge, false), (_more, false));
         line.MinHeight = 32;  // the menu's, so that nothing moves as it comes
         Children.Add(line);
-        _message.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 12), Children = { _copyMessage, _ejectOffer } };
+        _message.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 12), Children = { _copyMessage, _ejectOffer, _forceOffer } };
         Children.Add(_message);
         // One control in two parts: the folder opens a file, its arrow has the other ways.
         ((FontIcon)_insert.Content).FontSize = 10;
@@ -82,6 +83,7 @@ internal abstract partial class MediaRowView : StackPanel
 
         _copyMessage.Click += (_, _) => Controls.Copy(row.Message?.Text ?? "");
         _ejectOffer.Click += (_, _) => Eject();
+        _forceOffer.Click += (_, _) => ForceEject();
         _message.CloseButtonClick += (_, _) => row.DismissMessage();
         _browse.Click += (_, _) => _ = Browse();
         _insert.Flyout = _insertMenu;
@@ -104,6 +106,10 @@ internal abstract partial class MediaRowView : StackPanel
     protected StackPanel Entry { get; }
 
     protected abstract void Eject();
+    /// <summary>Only a drive offers it.</summary>
+    protected virtual void ForceEject()
+    {
+    }
     protected abstract string ImageKind { get; }
     protected abstract IReadOnlyList<string> OpenExtensions { get; }
 
@@ -136,6 +142,7 @@ internal abstract partial class MediaRowView : StackPanel
             _message.IsClosable = message.IsFailure;
             ((StackPanel)_message.Content).ShowIf(message.IsFailure);
             _ejectOffer.ShowIf(message.OffersEject && !isEmpty);
+            _forceOffer.ShowIf(message.OffersForceEject && !isEmpty);
         }
     }
 
@@ -326,6 +333,8 @@ internal sealed partial class DriveRowView : MediaRowView
 {
     private readonly DriveRow _drive;
     private readonly TextBlock _readOnly = Controls.Caption("Read-only");
+    // It stays while it is so, and cannot be closed.
+    private readonly InfoBar _writeFailure = new() { Severity = InfoBarSeverity.Warning, IsClosable = false };
     private readonly UiButton _eject = Controls.KeyButton("\uF847", "Eject");
     private readonly UiButton _cancel = new() { Content = "Cancel" };
     private readonly UiButton _force = new() { Content = "Force Eject" };
@@ -337,10 +346,11 @@ internal sealed partial class DriveRowView : MediaRowView
         ToolTipService.SetToolTip(_force, "Remove the disc now, without waiting for the drive to stop");
         ToolTipService.SetToolTip(_eject, "Eject");
         Children.Add(_readOnly);
+        Children.Add(_writeFailure);
         Children.Add(Controls.Columns(8, (Entry, true), (_cancel, false), (_force, false), (_eject, false)));
         _eject.Click += (_, _) => Eject();
         _cancel.Click += (_, _) => _ = drive.CancelEject();
-        _force.Click += (_, _) => _ = drive.Eject(isImmediate: true);
+        _force.Click += (_, _) => ForceEject();
         drive.Changed += Present;
         Present();
     }
@@ -352,11 +362,15 @@ internal sealed partial class DriveRowView : MediaRowView
     protected override IReadOnlyList<string> OpenExtensions => [];
 
     protected override void Eject() => _ = _drive.Eject();
+    protected override void ForceEject() => _ = _drive.Eject(isImmediate: true);
 
     protected override void Present()
     {
         base.Present();
         _readOnly.ShowIf(_drive.IsReadOnly);
+        _writeFailure.Message = _drive.WriteFailure;
+        // A refused eject's message says it too.
+        _writeFailure.IsOpen = _drive.WriteFailure.Length > 0 && _drive.Message is not { OffersForceEject: true };
         _eject.IsEnabled = !_drive.IsEmpty;
         _eject.ShowIf(!_drive.IsEjecting);
         _cancel.ShowIf(_drive.IsEjecting);
