@@ -292,7 +292,7 @@ know:
   with no byte wrong; there is no forgiving-Tube option to hide the fault.
   At 8 and 10 MHz the same ROM keeps up: on the Workstation's board it is
   proven lossless on the hard disc and the floppy at both clocks
-  (`tests/ns32016/test_ns32016_acw_adfs_1_30.py`), which is why the large
+  (`clients/beebium-python-client/tests/ns32016/test_ns32016_acw_adfs_1_30.py`), which is why the large
   board's preset fits it.
 
 ## Using it
