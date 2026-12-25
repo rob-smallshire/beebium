@@ -87,13 +87,11 @@ struct StatusBarView: View {
                 .help(notice)
             }
 
-            // Machine name on right, with the server's version and build
-            // identity on hover -- where the machine's information appears (#334).
+            // Machine name on right
             if systemClient.isLoaded {
                 Text(systemClient.machineDisplayName)
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
-                    .help(systemClient.serverVersionAndBuild ?? systemClient.machineDisplayName)
             }
         }
         .frame(height: 22)
