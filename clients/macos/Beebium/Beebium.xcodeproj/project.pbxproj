@@ -329,6 +329,7 @@
 		E85AEC8B5CD92B414DA54B01 /* CreateDiscErrorKindLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46732E0BDB1827EAD156DED4 /* CreateDiscErrorKindLabelTests.swift */; };
 		E89BC098B23BC7953F1F7317 /* WelcomeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BE9E7191CAFDC8E2EAE7ADA /* WelcomeWindow.swift */; };
 		EB57600D1B017B3105D1F79D /* system.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8C4007152A43F9E94FB30A5 /* system.pb.swift */; };
+		BEEB3300000000000000B3D3 /* AppBuildIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEB3300000000000000B4D4 /* AppBuildIdentity.swift */; };
 		EB5FF5DD90D8D7B8BDA85954 /* LibraryBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B681691ED18028D1BB8FB958 /* LibraryBadge.swift */; };
 		EB7386AD783AEBB8DCABC15A /* keyboard.proto in Resources */ = {isa = PBXBuildFile; fileRef = DFB1414298AE8F8261138293 /* keyboard.proto */; };
 		EC2E615D44586B50D0200B94 /* LiveAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B46CCD50D99E84525B9DDA0C /* LiveAudioCapture.swift */; };
@@ -755,6 +756,7 @@
 		F76F20ABC5974FC7CAF68A3F /* LibraryItemMenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryItemMenuTests.swift; sourceTree = "<group>"; };
 		F7C227E77662BB0306D67158 /* FailurePopoverDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailurePopoverDecisionTests.swift; sourceTree = "<group>"; };
 		F8C4007152A43F9E94FB30A5 /* system.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = system.pb.swift; sourceTree = "<group>"; };
+		BEEB3300000000000000B4D4 /* AppBuildIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBuildIdentity.swift; sourceTree = "<group>"; };
 		F93E56F4A09A23D371D3A1ED /* OpenedURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenedURL.swift; sourceTree = "<group>"; };
 		F94659E7B330C00F11FC0E65 /* IndicatorClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndicatorClient.swift; sourceTree = "<group>"; };
 		FAB928B6093490D60EECA734 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
@@ -878,6 +880,7 @@
 				F8C4007152A43F9E94FB30A5 /* system.pb.swift */,
 				8B269A5937DAC1914CA8BF39 /* video.grpc.swift */,
 				642BEA30A8664289314B2D9E /* video.pb.swift */,
+				BEEB3300000000000000B4D4 /* AppBuildIdentity.swift */,
 			);
 			path = Generated;
 			sourceTree = "<group>";
@@ -1272,10 +1275,10 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 7F11781CD257F7BB931EE007 /* Build configuration list for PBXNativeTarget "Beebium" */;
 			buildPhases = (
+				BEEB3300000000000000B2D2 /* Generate Build Identity */,
 				978EAD3FD93589B3CF237DA5 /* Sources */,
 				3BED9A29463B8A3A7A50D038 /* Resources */,
 				0FE4E98B7E5AE216A668985A /* Frameworks */,
-				BEEB3300000000000000B1D1 /* Write Build Identity */,
 				AD4BB75CBACC1E23C259AC9F /* Embed Static Server Bundle */,
 			);
 			buildRules = (
@@ -1364,7 +1367,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		BEEB3300000000000000B1D1 /* Write Build Identity */ = {
+		BEEB3300000000000000B2D2 /* Generate Build Identity */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -1374,14 +1377,15 @@
 			);
 			inputPaths = (
 			);
-			name = "Write Build Identity";
+			name = "Generate Build Identity";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(SRCROOT)/Beebium/Generated/AppBuildIdentity.swift",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Bake this app's build identity (#334) into the product Info.plist as\n# BeebiumBuildIdentity, so About can say which build it is. Mirrors the\n# format of cmake/BeebiumBuildIdentity.cmake: \"<shorthash>[-dirty], <date>\",\n# or \"unknown, <date>\" outside a git checkout. A postBuild phase runs\n# before code signing, so the bundle seal stays valid.\nset -eu\nrepo_dirpath=\"${SRCROOT}/../../..\"\ncommit=\"${BEEBIUM_BUILD_COMMIT:-}\"\nif [ -z \"$commit\" ] && [ -d \"$repo_dirpath/.git\" ] && command -v git >/dev/null 2>&1; then\n  commit=\"$(git -C \"$repo_dirpath\" -c \"safe.directory=$repo_dirpath\" describe --always --dirty --abbrev=8 --exclude='*' 2>/dev/null || true)\"\nfi\n[ -n \"$commit\" ] || commit=\"unknown\"\nbuild_date=\"$(date -u +%Y-%m-%d)\"\nplist=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :BeebiumBuildIdentity $commit, $build_date\" \"$plist\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :BeebiumBuildIdentity string $commit, $build_date\" \"$plist\"\necho \"Beebium app build identity: $commit, $build_date\"\n";
+			shellScript = "# Generate the Swift constant AppBuildIdentity.value with the build's\n# identity (#334, client specification 4.2a), logged once at launch -- it\n# is not shown in the GUI. Mirrors cmake/BeebiumBuildIdentity.cmake and the\n# Windows app: the abbreviated commit, \"-dirty\" when tracked files have\n# uncommitted changes, and the date; \"unknown, <date>\" outside a checkout.\n# --no-optional-locks so a build never takes the index lock from someone\n# committing (as plain describe --dirty would); the dirt is a separate\n# porcelain check for the same reason. The file is rewritten only when its\n# contents change, so an unchanged tree recompiles nothing. It touches\n# neither Info.plist nor the signing.\nset -eu\nrepo_dirpath=\"${SRCROOT}/../../..\"\ncommit=\"${BEEBIUM_BUILD_COMMIT:-}\"\nif [ -z \"$commit\" ] && [ -d \"$repo_dirpath/.git\" ] && command -v git >/dev/null 2>&1; then\n  commit=\"$(git --no-optional-locks -C \"$repo_dirpath\" -c \"safe.directory=$repo_dirpath\" describe --always --abbrev=8 \"--exclude=*\" 2>/dev/null || true)\"\n  if [ -n \"$commit\" ] && [ -n \"$(git --no-optional-locks -C \"$repo_dirpath\" status --porcelain --untracked-files=no 2>/dev/null)\" ]; then\n    commit=\"${commit}-dirty\"\n  fi\nfi\n[ -n \"$commit\" ] || commit=\"unknown\"\nbuild_date=\"$(date -u +%Y-%m-%d)\"\nout=\"${SRCROOT}/Beebium/Generated/AppBuildIdentity.swift\"\nmkdir -p \"$(dirname \"$out\")\"\ntmp=\"$(mktemp)\"\ncat > \"$tmp\" <<EOF\n// Generated at build time by the \"Generate Build Identity\" phase. DO NOT EDIT.\n// Which build of the app this is (#334): the abbreviated git commit,\n// \"-dirty\" when tracked files had uncommitted changes, and the date.\nenum AppBuildIdentity {\n    static let value = \"$commit, $build_date\"\n}\nEOF\nif ! cmp -s \"$tmp\" \"$out\" 2>/dev/null; then\n  mv \"$tmp\" \"$out\"\n  echo \"Beebium app build identity: $commit, $build_date\"\nelse\n  rm -f \"$tmp\"\nfi\n";
 		};
 		AD4BB75CBACC1E23C259AC9F /* Embed Static Server Bundle */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -1771,6 +1775,7 @@
 				F61126ACA1A3E0AD40E6FB14 /* sideways.pb.swift in Sources */,
 				5BFF6217532F7E4126E6A946 /* system.grpc.swift in Sources */,
 				EB57600D1B017B3105D1F79D /* system.pb.swift in Sources */,
+				BEEB3300000000000000B3D3 /* AppBuildIdentity.swift in Sources */,
 				C5D7C5C9382566ADEAA92341 /* video.grpc.swift in Sources */,
 				CBC5ABA53015DE535C5F17A4 /* video.pb.swift in Sources */,
 			);

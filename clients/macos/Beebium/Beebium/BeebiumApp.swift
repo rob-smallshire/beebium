@@ -11,6 +11,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 import SwiftUI
+import os
 
 // MARK: - App Delegate
 
@@ -50,6 +51,25 @@ class BeebiumAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // One line at launch naming which Beebium this is -- version, build
+        // identity (#334) and protocol fingerprint -- for bug reports, as the
+        // Windows app does. The version and build identity are not shown in the
+        // GUI; this log, --version and SystemInfo carry them (spec 4.2a).
+        #if arch(arm64)
+        let cpuArchitecture = "arm64"
+        #elseif arch(x86_64)
+        let cpuArchitecture = "x86_64"
+        #else
+        let cpuArchitecture = "unknown-arch"
+        #endif
+        Logger(subsystem: "com.beebium.Beebium", category: "launch").notice("""
+            Beebium \(PresetManager.appVersion(), privacy: .public) \
+            (\(AppBuildIdentity.value, privacy: .public)), \
+            protocol \(ProtocolFingerprint.value, privacy: .public), \
+            \(ProcessInfo.processInfo.operatingSystemVersionString, privacy: .public), \
+            \(cpuArchitecture, privacy: .public)
+            """)
+
         // Migrate the pre-2026-12-05 "Show Host Pointer" boolean to the
         // "Host Pointer" three-state enum once, before the View menu reads it.
         PointerPreferences.migrateLegacy()
@@ -255,11 +275,6 @@ struct BeebiumApp: App {
         }
         .windowToolbarStyle(.unified)
         .commands {
-            // About Beebium: the standard panel, plus the app's build identity
-            // in the parenthesised build slot when one was baked in (#334).
-            CommandGroup(replacing: .appInfo) {
-                Button("About Beebium") { Self.showAboutPanel() }
-            }
             FileCommands()
             CommandGroup(after: .toolbar) {
                 Button(showStatusBar == true ? "Hide Status Bar" : "Show Status Bar") {
@@ -467,21 +482,6 @@ struct BeebiumApp: App {
         // unconnected Welcome window). Launching a disc via URL should not leave
         // a Welcome screen behind.
         WelcomeWindow.closeAutoOpened()
-    }
-
-    /// Show the standard About panel. The version line stays the app's marketing
-    /// version (CFBundleShortVersionString); when the build baked in a build
-    /// identity (#334) it fills the parenthesised build slot, giving e.g.
-    /// "Version 0.29.0 (d0f1d9bf, 2026-12-05)". Without one the panel shows the
-    /// version alone.
-    static func showAboutPanel() {
-        var options: [NSApplication.AboutPanelOptionKey: Any] = [:]
-        if let buildIdentity = Bundle.main.object(forInfoDictionaryKey: "BeebiumBuildIdentity") as? String,
-           !buildIdentity.isEmpty {
-            options[.version] = buildIdentity
-        }
-        NSApplication.shared.orderFrontStandardAboutPanel(options: options)
-        NSApplication.shared.activate(ignoringOtherApps: true)
     }
 }
 

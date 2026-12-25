@@ -136,3 +136,8 @@ _artifacts/
 # Integration tests are server end-to-end tests driven by the Python client;
 # they resolve fresh against the source-tree client, so their locks are not committed.
 integration_tests/*/uv.lock
+
+# Generated at build time by the macOS app's "Generate Build Identity" phase
+# (#334): the app's build identity constant, logged once at launch. Rewritten
+# write-if-different every build, so it is not committed.
+clients/macos/Beebium/Beebium/Generated/AppBuildIdentity.swift
