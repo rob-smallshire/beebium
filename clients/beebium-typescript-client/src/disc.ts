@@ -45,6 +45,7 @@ export enum DiscEventType {
     EJECT_CANCELLED = "eject_cancelled",
     MOTOR_ON = "motor_on",
     MOTOR_OFF = "motor_off",
+    WRITE_FAILURE_CHANGED = "write_failure_changed",
 }
 
 /**
@@ -66,7 +67,7 @@ export enum DiscErrorKind {
     UNKNOWN_LABEL = "unknown_label",
     /** {@link Disc.createDisc}: the destination exists and overwrite was not set. */
     DESTINATION_EXISTS = "destination_exists",
-    /** {@link Disc.createDisc}: the copy could not be written. */
+    /** The copy {@link Disc.createDisc} makes, or a drive's own image, could not be written. */
     WRITE_FAILED = "write_failed",
     /** {@link Disc.createDisc}: the destination ends in another extension than the template's. */
     WRONG_EXTENSION = "wrong_extension",
@@ -88,6 +89,21 @@ export interface DriveStatus {
     currentTrack: number;
     writeProtected: boolean;
     disc: DiscMetadata | undefined;
+    /**
+     * A sentence, while the image file cannot be written and the disc's
+     * changes are held in the server's memory only; empty while it is saved
+     * normally.
+     */
+    writeFailure: string;
+}
+
+/** What {@link Drive.eject} did. */
+export interface EjectResult {
+    /**
+     * After an immediate eject whose disc had changes that could not be
+     * written, a sentence saying that they were not saved; otherwise empty.
+     */
+    writeFailure: string;
 }
 
 export interface DiscControllerStatus {
@@ -104,6 +120,11 @@ export interface DiscEvent {
     timestampCycles: number;
     disc: DiscMetadata | undefined;
     discUrl: string;
+    /**
+     * {@link DriveStatus.writeFailure} as it now is, on WRITE_FAILURE_CHANGED
+     * and EJECT_CANCELLED events.
+     */
+    writeFailure: string;
 }
 
 /** A blank disc template the server ships, from which {@link Disc.createDisc} makes a disc. */
@@ -145,6 +166,8 @@ function toDiscEventType(proto: ProtoDiscEventType): DiscEventType {
             return DiscEventType.MOTOR_ON;
         case ProtoDiscEventType.DISC_EVENT_MOTOR_OFF:
             return DiscEventType.MOTOR_OFF;
+        case ProtoDiscEventType.DISC_EVENT_WRITE_FAILURE_CHANGED:
+            return DiscEventType.WRITE_FAILURE_CHANGED;
         default:
             return DiscEventType.INSERTED;
     }
@@ -168,6 +191,8 @@ function toDiscErrorKind(proto: ProtoDiscErrorKind): DiscErrorKind {
             return DiscErrorKind.INVALID_DRIVE;
         case ProtoDiscErrorKind.DISC_ERROR_KIND_DRIVE_OCCUPIED:
             return DiscErrorKind.DRIVE_OCCUPIED;
+        case ProtoDiscErrorKind.DISC_ERROR_KIND_WRITE_FAILED:
+            return DiscErrorKind.WRITE_FAILED;
         case ProtoDiscErrorKind.DISC_ERROR_KIND_UNSPECIFIED:
         default:
             return DiscErrorKind.UNSPECIFIED;
@@ -210,6 +235,7 @@ function toDriveStatus(proto: ProtoDriveStatus): DriveStatus {
         currentTrack: proto.currentTrack,
         writeProtected: proto.writeProtected,
         disc: toDiscMetadata(proto.disc),
+        writeFailure: proto.writeFailure,
     };
 }
 
@@ -220,6 +246,7 @@ function toDiscEvent(proto: ProtoDiscEvent): DiscEvent {
         timestampCycles: proto.timestampCycles,
         disc: toDiscMetadata(proto.disc),
         discUrl: proto.discUrl,
+        writeFailure: proto.writeFailure,
     };
 }
 
@@ -325,13 +352,20 @@ export class Drive {
      * again with `immediate` to force it, or {@link cancelEject} to leave the
      * disc where it is.
      *
+     * Nor does a safe eject lose what the guest wrote: it is refused while the
+     * disc's image file cannot be written ({@link DriveStatus.writeFailure}).
+     * `immediate` ejects the disc even so, and the result says what was not
+     * saved.
+     *
      * @param options.immediate - Eject now, whatever the drive is doing.
      * @param options.quiescenceMs - Motor-off time required before ejecting.
+     * @throws DiscError - If the eject is refused; of kind WRITE_FAILED if the
+     *   disc's changes cannot be written.
      */
     async eject(options?: {
         immediate?: boolean;
         quiescenceMs?: number;
-    }): Promise<void> {
+    }): Promise<EjectResult> {
         const request: {
             drive: number;
             immediate: boolean;
@@ -352,6 +386,7 @@ export class Drive {
                 toDiscErrorKind(response.kind),
             );
         }
+        return { writeFailure: response.writeFailure };
     }
 
     /**
@@ -386,14 +421,22 @@ export class Drive {
      * @param timeoutMs - Maximum time to wait. An arbitrary bound on this
      *   caller's patience, not a property of the eject.
      * @returns true if the drive became empty, false if still pending.
+     * @throws DiscError - Of kind WRITE_FAILED, if the server cancelled the
+     *   eject because the disc's last changes could not be written.
      */
     async waitForEject(timeoutMs: number = 15000): Promise<boolean> {
         const deadline = Date.now() + timeoutMs;
         const pollIntervalMs = 50;
         while (Date.now() < deadline) {
-            const state = await this.getState();
-            if (state === DriveState.EMPTY) {
+            const status = await this.getStatus();
+            if (status.state === DriveState.EMPTY) {
                 return true;
+            }
+            if (status.state === DriveState.LOADED && status.writeFailure) {
+                throw new DiscError(
+                    `Eject failed on drive ${this.driveNum}: ${status.writeFailure}`,
+                    DiscErrorKind.WRITE_FAILED,
+                );
             }
             await new Promise<void>((r) => setTimeout(r, pollIntervalMs));
         }

@@ -27,7 +27,8 @@ from urllib.request import url2pathname
 from beebium.client import Beebium
 from beebium.client.connection import Connection
 from beebium.client.debugger import Watchpoint, WatchpointAction, WatchpointWrite
-from beebium.client.exceptions import BeebiumError
+from beebium.client.disc import DriveState
+from beebium.client.exceptions import BeebiumError, DiscError
 from beebium.client.installation import DEFAULT_VARIANT, ServerInstallation
 from beebium.client.system import ShutdownMode
 from beebium.console import floppy
@@ -391,9 +392,14 @@ class Console:
                 raise ConsoleError(f"drive 0 holds {status.disc_name}, which is not a file the console can reach")
             if writing and status.write_protected:
                 raise ConsoleError(f"the floppy in drive 0, {status.disc_name}, is write-protected")
-            drive.eject()
+            try:
+                drive.eject()
+            except DiscError as e:
+                raise ConsoleError(str(e)) from e
             deadline = time.monotonic() + _EJECT_SECONDS
-            while drive.status.disc is not None:
+            while (status := drive.status).disc is not None:
+                if status.state == DriveState.LOADED and status.write_failure:
+                    raise ConsoleError(status.write_failure)
                 if time.monotonic() > deadline:
                     drive.cancel_eject()
                     raise ConsoleError("drive 0 is still running; wait for the machine to finish with it")

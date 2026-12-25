@@ -21,6 +21,7 @@ const ProtoDiscErrorKind = {
     DISC_ERROR_KIND_NO_CONTROLLER: 6,
     DISC_ERROR_KIND_INVALID_DRIVE: 7,
     DISC_ERROR_KIND_DRIVE_OCCUPIED: 8,
+    DISC_ERROR_KIND_WRITE_FAILED: 16,
 };
 
 function createMockStub(methods: Record<string, (req: any) => any>) {
@@ -420,6 +421,45 @@ describe("Drive", () => {
             const disc = new Disc(stub as any);
             const d = disc.drive(0);
             await expect(d.eject()).rejects.toThrow(DiscError);
+        });
+
+        it("says what a forced eject did not save", async () => {
+            const stub = makeDiscStub({
+                ejectDisc: () => ({ accepted: true, error: "", writeFailure: "Not saved." }),
+            });
+            const disc = new Disc(stub as any);
+            await expect(disc.drive(0).eject({ immediate: true })).resolves.toEqual({ writeFailure: "Not saved." });
+        });
+
+        it("classifies a refusal to lose changes", async () => {
+            const stub = makeDiscStub({
+                ejectDisc: () => ({
+                    accepted: false,
+                    error: "Held in memory.",
+                    kind: ProtoDiscErrorKind.DISC_ERROR_KIND_WRITE_FAILED,
+                }),
+            });
+            const disc = new Disc(stub as any);
+            await expect(disc.drive(0).eject()).rejects.toMatchObject({
+                message: expect.stringContaining("Held in memory."),
+                kind: DiscErrorKind.WRITE_FAILED,
+            });
+        });
+
+        it("stops waiting for an eject the server cancelled to keep changes", async () => {
+            const stub = makeDiscStub({
+                getDriveStatus: () => ({
+                    drives: [
+                        {
+                            drive: 0,
+                            state: ProtoDiscDriveState.DISC_DRIVE_STATE_LOADED,
+                            writeFailure: "Held in memory.",
+                        },
+                    ],
+                }),
+            });
+            const disc = new Disc(stub as any);
+            await expect(disc.drive(0).waitForEject()).rejects.toThrow("Held in memory.");
         });
     });
 

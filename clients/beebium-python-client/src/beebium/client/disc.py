@@ -44,6 +44,7 @@ class DiscEventType(Enum):
     EJECT_CANCELLED = "eject_cancelled"
     MOTOR_ON = "motor_on"
     MOTOR_OFF = "motor_off"
+    WRITE_FAILURE_CHANGED = "write_failure_changed"
 
 
 class DiscErrorKind(Enum):
@@ -157,6 +158,18 @@ class DriveStatus:
     # the user's own file.
     library_id: str = ""
     library_title: str = ""
+    # A sentence, while the image file cannot be written and the disc's changes
+    # are held in the server's memory only; empty while it is saved normally.
+    write_failure: str = ""
+
+
+@dataclass(frozen=True)
+class EjectResult:
+    """What :meth:`Drive.eject` did."""
+
+    # After an immediate eject whose disc had changes that could not be
+    # written, a sentence saying that they were not saved; otherwise empty.
+    write_failure: str = ""
 
 
 @dataclass(frozen=True)
@@ -179,6 +192,9 @@ class DiscEvent:
     timestamp_cycles: int
     disc: DiscMetadata | None
     disc_url: str
+    # DriveStatus.write_failure as it now is, on WRITE_FAILURE_CHANGED and
+    # EJECT_CANCELLED events.
+    write_failure: str = ""
 
 
 class EventStreamHandle:
@@ -234,6 +250,7 @@ def _proto_event_type_to_event_type(event_type: int) -> DiscEventType:
         disc_pb2.DISC_EVENT_EJECT_CANCELLED: DiscEventType.EJECT_CANCELLED,
         disc_pb2.DISC_EVENT_MOTOR_ON: DiscEventType.MOTOR_ON,
         disc_pb2.DISC_EVENT_MOTOR_OFF: DiscEventType.MOTOR_OFF,
+        disc_pb2.DISC_EVENT_WRITE_FAILURE_CHANGED: DiscEventType.WRITE_FAILURE_CHANGED,
     }
     return mapping.get(event_type, DiscEventType.INSERTED)
 
@@ -449,7 +466,7 @@ class Drive:
         self,
         immediate: bool = False,
         quiescence_ms: int = 500,
-    ) -> None:
+    ) -> EjectResult:
         """Eject the disc (safe eject by default).
 
         A safe eject waits for the motor to have been off for
@@ -459,13 +476,23 @@ class Drive:
         decision -- eject again with ``immediate=True`` to force it, or
         :meth:`cancel_eject` to leave the disc where it is.
 
+        Nor does a safe eject lose what the guest wrote: it is refused while
+        the disc's image file cannot be written (:attr:`DriveStatus.write_failure`).
+        ``immediate=True`` ejects the disc even so, and the result says what
+        was not saved.
+
         Args:
             immediate: Skip the quiescence wait and eject now, whatever the
                 drive is doing.
             quiescence_ms: Motor-off time required (default 500).
 
+        Returns:
+            An :class:`EjectResult`, whose ``write_failure`` is not empty when
+            the disc left with changes that were not saved.
+
         Raises:
-            DiscError: If drive is empty or request fails.
+            DiscError: If drive is empty or request fails; of kind
+                WRITE_FAILED if the disc's changes cannot be written.
         """
         request = disc_pb2.EjectDiscRequest(
             drive=self._drive_num,
@@ -476,6 +503,7 @@ class Drive:
         if not response.accepted:
             raise DiscError(f"Failed to eject disc: {response.error}",
                             kind=_disc_error_kind(response.kind))
+        return EjectResult(write_failure=response.write_failure)
 
     def cancel_eject(self) -> None:
         """Abandon a pending safe eject, leaving the disc in the drive.
@@ -505,11 +533,19 @@ class Drive:
 
         Returns:
             True if ejected, False if still pending when the timeout expired.
+
+        Raises:
+            DiscError: Of kind WRITE_FAILED, if the server cancelled the eject
+                because the disc's last changes could not be written.
         """
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if self.is_empty:
+            status = self.status
+            if status.state == DriveState.EMPTY:
                 return True
+            if status.state == DriveState.LOADED and status.write_failure:
+                raise DiscError(f"Failed to eject disc: {status.write_failure}",
+                                kind=DiscErrorKind.WRITE_FAILED)
             time.sleep(0.05)
         return False
 
@@ -604,6 +640,7 @@ class Disc:
                     disc=disc_metadata,
                     library_id=proto_drive.library_id,
                     library_title=proto_drive.library_title,
+                    write_failure=proto_drive.write_failure,
                 )
             )
 
@@ -762,6 +799,7 @@ class Disc:
                 timestamp_cycles=proto_event.timestamp_cycles,
                 disc=disc_metadata,
                 disc_url=proto_event.disc_url,
+                write_failure=proto_event.write_failure,
             )
 
     def start_background_events(self, callback: Callable[[DiscEvent], None]) -> EventStreamHandle:
