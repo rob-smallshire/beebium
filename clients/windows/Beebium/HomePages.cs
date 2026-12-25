@@ -254,7 +254,7 @@ internal sealed partial class RunningMachinesPage : Grid
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var byAddress = new UiButton { Content = "Connect...", HorizontalAlignment = HorizontalAlignment.Right };
+        var byAddress = new UiButton { Content = "Connect to Machine...", HorizontalAlignment = HorizontalAlignment.Right };
         byAddress.Click += (_, _) => connect();
         SetRow(_list, 1);
         SetRow(byAddress, 2);
@@ -275,12 +275,20 @@ internal sealed partial class RunningMachinesPage : Grid
         foreach (var machine in machines)
         {
             var detail = string.Join(", ", new[] { machine.ModelName, machine.IsOnThisHost ? "on this computer" : "on the network", machine.Endpoint.ToString() }.Where(p => p.Length > 0));
-            var state = Controls.Caption(App.Current.WindowFor(machine) is { IsEnded: false } ? "Connected" : "");
-            var row = new Grid { Tag = machine, Padding = new Thickness(0, 8, 0, 8), ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
-            row.Children.Add(new StackPanel { Children = { Controls.Heading(machine.Name), Controls.Caption(detail) } });
-            SetColumn(state, 1);
-            row.Children.Add(state);
-            _list.Items.Add(row);
+            _list.Items.Add(RowFor(machine, detail));
         }
+    }
+
+    /// <summary>A machine as a list has it: its name over what more there is to say, and whether it has a window.</summary>
+    internal static Grid RowFor(DiscoveredMachine machine, params string[] details)
+    {
+        var row = Controls.Columns(8, (new StackPanel { Children = { Controls.Heading(machine.Name), Controls.Caption(string.Join(", ", details.Where(d => d.Length > 0))) } }, true),
+            (Controls.Caption(App.Current.WindowFor(machine) is { IsEnded: false } ? "Connected" : ""), false));
+        (row.Tag, row.Padding) = (machine, new Thickness(0, 8, 0, 8));
+        ToolTipService.SetToolTip(row, machine.Endpoint.ToString());
+        var menu = new MenuFlyout();
+        menu.Items.Add(CommandMenus.Item("Copy Address", () => Controls.Copy(machine.Endpoint.ToString())));
+        row.ContextFlyout = menu;
+        return row;
     }
 }

@@ -11,82 +11,151 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using Beebium.Client.Connection;
+using Beebium.Client.Discovery;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Beebium;
 
-/// <summary>File, Connect: a machine by its address, with the recent ones offered (client specification 4.1).</summary>
-internal static class ConnectDialog
+/// <summary>
+/// File, Connect to Machine (client specification 4.1): the machines found,
+/// by name, over the address of the one to connect to. Choosing one fills
+/// that in; any other can be typed, or be one of the recent.
+/// </summary>
+internal sealed partial class ConnectDialog : ContentDialog
 {
+    private readonly ListView _list = new() { Height = 200, SelectionMode = ListViewSelectionMode.Single };
+    private readonly TextBlock _nothing = Controls.Note("-");
+    private readonly TextBox _address = new() { Text = new Endpoint("localhost").ToString(), IsSpellCheckEnabled = false };
+    private bool _isFilling, _isAccepted, _isFocused;
+
+    private ConnectDialog(XamlRoot root)
+    {
+        XamlRoot = root;
+        Title = "Connect to Machine";
+        (PrimaryButtonText, CloseButtonText, DefaultButton) = ("Connect", "Cancel", ContentDialogButton.Primary);
+        // Else a dialog made of a class of its own has none of a dialog's looks.
+        Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
+
+        AutomationProperties.SetName(_list, "Discovered Machines");
+        AutomationProperties.SetName(_address, "Address");
+        (_nothing.TextAlignment, _nothing.VerticalAlignment, _nothing.Margin) = (TextAlignment.Center, VerticalAlignment.Center, new Thickness(24));
+        var frame = new Border
+        {
+            Child = new Grid { Children = { _list, _nothing } },
+            BorderBrush = Controls.ThemeBrush("CardStrokeColorDefaultBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+        };
+        var recent = Controls.IconButton("\uE70D", "Recent addresses");
+        ToolTipService.SetToolTip(recent, "Recent addresses");
+        var recents = App.Current.Settings.Current.Recents;
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        foreach (var endpoint in recents)
+        {
+            menu.Items.Add(CommandMenus.Item(endpoint.ToString(), () => _address.Text = endpoint.ToString()));
+        }
+        recent.Flyout = menu;
+        recent.IsEnabled = recents.Count > 0;
+        Content = new StackPanel
+        {
+            Spacing = 8,
+            MinWidth = 440,
+            Children = { Controls.Caption("Discovered Machines"), frame, Controls.Caption("Address"), Controls.Columns(4, (_address, true), (recent, false)) },
+        };
+
+        _list.SelectionChanged += (_, _) =>
+        {
+            if (!_isFilling && Chosen is { } machine)
+            {
+                _address.Text = machine.Endpoint.ToString();
+            }
+        };
+        _address.TextChanged += (_, _) =>
+        {
+            IsPrimaryButtonEnabled = Endpoint.Parse(_address.Text) is not null;
+            Mark();
+        };
+        // The dialog gives the focus to the first thing in it. What is typed is an address.
+        _list.GettingFocus += (_, e) =>
+        {
+            if (!_isFocused && e.TrySetNewFocusedElement(_address))
+            {
+                e.Handled = true;
+            }
+            _isFocused = true;
+        };
+        _address.GotFocus += (_, _) =>
+        {
+            _isFocused = true;
+            _address.SelectAll();
+        };
+        App.Current.MachinesChanged += Fill;
+        Closed += (_, _) => App.Current.MachinesChanged -= Fill;
+        Fill();
+    }
+
+    private DiscoveredMachine? Chosen => (_list.SelectedItem as FrameworkElement)?.Tag as DiscoveredMachine;
+
     public static async Task Show(Window window)
     {
-        var recents = App.Current.Settings.Current.Recents.Select(r => r.ToString()).ToList();
-        var address = new AutoSuggestBox
-        {
-            Header = "Address",
-            Text = new Endpoint("localhost").ToString(),
-            ItemsSource = recents,
-        };
-        var hint = new TextBlock
-        {
-            Text = $"A host, or a host and a port, as in localhost:{Endpoint.DefaultPort}.",
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            TextWrapping = TextWrapping.Wrap,
-        };
-        var dialog = new ContentDialog
-        {
-            XamlRoot = window.Content.XamlRoot,
-            Title = "Connect to a machine",
-            Content = new StackPanel { Spacing = 8, MinWidth = 320, Children = { address, hint } },
-            PrimaryButtonText = "Connect",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        var isSubmitted = false;
-        address.TextChanged += (_, e) =>
-        {
-            dialog.IsPrimaryButtonEnabled = Endpoint.Parse(address.Text) is not null;
-            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-            {
-                address.ItemsSource = recents.Where(r => r.Contains(address.Text, StringComparison.OrdinalIgnoreCase)).ToList();
-            }
-        };
-        // Return, which the box keeps from the dialog's default button.
-        address.QuerySubmitted += (_, _) =>
-        {
-            if (Endpoint.Parse(address.Text) is not null)
-            {
-                isSubmitted = true;
-                dialog.Hide();
-            }
-        };
-        address.Loaded += (_, _) =>
-        {
-            if (FindTextBox(address) is { } box)
-            {
-                box.IsSpellCheckEnabled = false;
-                box.SelectAll();
-            }
-            address.IsSuggestionListOpen = recents.Count > 0;
-        };
+        var dialog = new ConnectDialog(window.Content.XamlRoot);
         var result = await Dialogs.Show(dialog);
-        if ((isSubmitted || result == ContentDialogResult.Primary) && Endpoint.Parse(address.Text) is { } endpoint)
+        if (!dialog._isAccepted && result != ContentDialogResult.Primary)
+        {
+            return;
+        }
+        if (dialog.Chosen is { } machine)
+        {
+            App.Current.Open(machine);
+        }
+        else if (Endpoint.Parse(dialog._address.Text) is { } endpoint)
         {
             App.Current.Open(endpoint);
         }
     }
 
-    private static TextBox? FindTextBox(DependencyObject parent)
+    private void Fill()
     {
-        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        var machines = App.Current.Machines;
+        _isFilling = true;
+        _list.Items.Clear();
+        foreach (var (title, isHere) in new[] { ("This Computer", true), ("Network", false) })
         {
-            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
-            if ((child as TextBox ?? FindTextBox(child)) is { } box)
+            var members = machines.Where(m => m.IsOnThisHost == isHere).ToList();
+            if (members.Count > 0)
             {
-                return box;
+                _list.Items.Add(new ListViewItem { Content = Controls.Caption(title), IsEnabled = false, MinHeight = 28 });
+            }
+            foreach (var machine in members)
+            {
+                var row = RunningMachinesPage.RowFor(machine, machine.ModelName, isHere ? "" : machine.Endpoint.Host);
+                row.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                row.DoubleTapped += (_, _) =>
+                {
+                    _isAccepted = true;
+                    Hide();
+                };
+                _list.Items.Add(row);
             }
         }
-        return null;
+        _isFilling = false;
+        _nothing.Say(machines.Count > 0 ? ""
+            : App.Current.IsBrowsing ? "No machines have been found on this computer or the network. Start one with --advertise, or enter an address below."
+            : "This computer cannot look for machines on the network. Enter an address below.");
+        Mark();
+    }
+
+    // The machine whose address it is, if it is one of those found, is the one marked.
+    private void Mark()
+    {
+        var endpoint = Endpoint.Parse(_address.Text);
+        _isFilling = true;
+        if (Chosen is null || Chosen.Endpoint != endpoint)
+        {
+            _list.SelectedItem = _list.Items.OfType<FrameworkElement>().FirstOrDefault(i => i.Tag is DiscoveredMachine machine && machine.Endpoint == endpoint);
+        }
+        _isFilling = false;
     }
 }

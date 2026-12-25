@@ -48,7 +48,7 @@ public sealed partial class HomeWindow : Window, ILaunchNotices
         Menus.Items.Add(CommandMenus.Menu("File",
             CommandMenus.Item("New Machine...", () => _ = App.Current.ShowNewMachine(), WindowCommand.NewMachine),
             CommandMenus.Item("Open Saved Machine...", () => _ = OpenOther(), WindowCommand.OpenMachine),
-            CommandMenus.Item("Connect...", () => _ = ConnectDialog.Show(this), WindowCommand.Connect),
+            CommandMenus.Item("Connect to Machine...", () => _ = ConnectDialog.Show(this), WindowCommand.Connect),
             new MenuFlyoutSeparator(),
             CommandMenus.Item("Import Preset...", ImportPreset),
             CommandMenus.Item("Settings...", ShowSettings),
