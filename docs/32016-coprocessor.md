@@ -2,9 +2,11 @@
 
 The Acorn 32016 Second Processor (sold first as the 16032 Second Processor,
 and the board inside the Acorn Cambridge Co-Processor; the Cambridge
-Workstation's 4 MB board is a different one, see below) as built in Beebium: a National Semiconductor NS32016 at 6 MHz
-with an NS32081 floating-point unit, up to 1 MB of dynamic RAM, and the
-Pandora ROM, connected to a BBC Micro through the Tube. This document is the
+Workstation's 4 MB board is a different one, see below) as built in Beebium:
+a National Semiconductor NS32016 at 6 MHz as sold, or at 8 or 10 MHz as some
+boards were built or later upgraded (`clock`), with an NS32081 floating-point
+unit, up to 1 MB of dynamic RAM, and the Pandora ROM, connected to a BBC Micro
+through the Tube. This document is the
 user's and maintainer's view of what was built and how it is held to the
 real board. It does not describe the processors or the board where the
 [NS32000 Guide](https://rob-smallshire.github.io/ns32000-guide/) does; it
@@ -20,7 +22,7 @@ steps at the keyboard are in `coprocessors-getting-started.md`.
 | Plugin | `acorn-32016-coprocessor`, in `src/extensions/acorn-32016-coprocessor/` |
 | Command-line flag | `--tube-32016` on any model with a Tube (Model B, B+, Master 128) |
 | Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with ADFS 1.40 in slot 11 above its 1770 DFS 2.26 in slot 9 (so the hard disc is current after any Break), 1 MB and Pandora V2.00, and a 30 MB hard disc with Panos 1.40 installed |
-| Processor | NS32016 Rev. K at 6 MHz (the board's 12 MHz crystal halved), no memory management unit |
+| Processor | NS32016 Rev. K at 6 MHz (the board's 12 MHz crystal halved) by default, or 8 or 10 MHz (`clock`, a 16 or 20 MHz crystal), no memory management unit |
 | Floating point | NS32081 Rev. D on the coprocessor bus, with the faults that revision has |
 | Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default |
 | Firmware | Pandora V2.00 by default; V1.00 and V0.61 also ship (`rom`) |
