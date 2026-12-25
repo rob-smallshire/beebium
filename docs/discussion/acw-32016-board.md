@@ -176,8 +176,8 @@ is in the same style as the drawing's other links and shows no sign of
 alteration, though at 150 dots per inch a neat one would not show.
 
 Both photographs show S12 with its positions marked A, B and C and one shunt
-fitted. On the loose board it is at B, a reading made by two people
-independently: high. On the museum machine C is open and B fits better than A:
+fitted. On the loose board it is at B, a reading made from the
+enlarged picture and confirmed by eye by a person: high. On the museum machine C is open and B fits better than A:
 medium. Both agree with the text and the drawing. Whether every board was
 linked this way is not known.
 
