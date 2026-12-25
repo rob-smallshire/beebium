@@ -24,14 +24,14 @@ namespace Beebium;
 internal sealed partial class SettingsPage : UserControl
 {
     private readonly TextBlock _servers = Controls.Note("-");
-    private readonly UiButton _usePath = new() { Content = "Use the Path" };
+    private readonly UiButton _useDefault = new() { Content = "Use the Default" };
 
     public SettingsPage()
     {
         var browse = new UiButton { Content = "Browse..." };
         browse.Click += (_, _) => _ = ChooseServers();
-        ToolTipService.SetToolTip(_usePath, "Use the Beebium server that is on the path");
-        _usePath.Click += (_, _) => UseServers("");
+        ToolTipService.SetToolTip(_useDefault, "Use the Beebium server installed with this application, or else the one on the path");
+        _useDefault.Click += (_, _) => UseServers("");
 
         var video = new VideoView(App.Current.Settings.Current.Video) { Padding = new Thickness(0), Width = 280 };
         video.Changed += () => App.Current.Settings.UpdateOften(s => s with { Video = video.Settings });
@@ -46,7 +46,7 @@ internal sealed partial class SettingsPage : UserControl
             Children =
             {
                 new TextBlock { Text = "Settings", Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"], Margin = new Thickness(0, 4, 0, 8) },
-                Card("Beebium server", _servers, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _usePath, browse } }),
+                Card("Beebium server", _servers, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _useDefault, browse } }),
                 Card("Video in new windows", Controls.Note("Windows already open stay as they are. Each has its own in its Video sidebar."), video),
                 Card("Keyboard mappings", Controls.Note("A mapping file put in this folder is offered in the Keyboard sidebar when that is next shown."), folder),
             },
@@ -86,9 +86,9 @@ internal sealed partial class SettingsPage : UserControl
     private void ShowServers()
     {
         var chosen = App.Current.Settings.Current.ServersDirpath;
-        _usePath.IsEnabled = chosen.Length > 0;
+        _useDefault.IsEnabled = chosen.Length > 0;
         _servers.Text = App.Current.Servers is { } found ? $"The one in {found.BinDirpath} is used."
             : chosen.Length > 0 ? $"There is no Beebium server in {chosen}."
-            : "There is no Beebium server on the path. Install it, or choose the folder it is in.";
+            : "No Beebium server was found with this application or on the path. Install it, or choose the folder it is in.";
     }
 }

@@ -16,6 +16,8 @@ namespace Beebium.Client.Servers;
 public enum ServerSource
 {
     Settings,
+    /// <summary>Installed with the client, in its own folder.</summary>
+    Bundled,
     Path,
 }
 
@@ -26,21 +28,26 @@ public sealed record ServerLocation(string BinDirpath, ServerSource Source)
     private const string Server = "beebium-server";
 
     /// <summary>
-    /// The installation chosen in the settings, else the first on the path.
+    /// The installation chosen in the settings, else the one installed with
+    /// the client, in the folder "server" beside it, else the first on the path.
     /// A choice that holds no servers finds none: it is never passed over in
     /// silence.
     /// </summary>
-    public static ServerLocation? Find(string? chosenDirpath, IEnumerable<string> pathDirpaths)
+    public static ServerLocation? Find(string? chosenDirpath, IEnumerable<string> pathDirpaths, string? clientDirpath = null)
     {
         if (!string.IsNullOrEmpty(chosenDirpath))
         {
             return (BinOf(chosenDirpath) ?? BinOf(Path.Combine(chosenDirpath, "bin"))) is { } chosen ? new(chosen, ServerSource.Settings) : null;
         }
+        if (clientDirpath is not null && BinOf(Path.Combine(clientDirpath, "server", "bin")) is { } bundled)
+        {
+            return new(bundled, ServerSource.Bundled);
+        }
         return pathDirpaths.Where(d => d.Length > 0).Select(BinOf).FirstOrDefault(d => d is not null) is { } bin ? new(bin, ServerSource.Path) : null;
     }
 
     public static ServerLocation? FindOnThisComputer(string? chosenDirpath) =>
-        Find(chosenDirpath, (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.TrimEntries));
+        Find(chosenDirpath, (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.TrimEntries), AppContext.BaseDirectory);
 
     /// <summary>The executable for a model by its id, or null when it is not installed.</summary>
     public string? ExecutableFor(string model)

@@ -41,6 +41,17 @@ public sealed class ServerLocatorTests : IDisposable
     }
 
     [Fact]
+    public void The_server_that_came_with_the_client_is_used_before_the_path_and_after_a_choice()
+    {
+        var bundled = Install(Path.Combine("app", "server"), "model-b");
+        var (chosen, onPath, app) = (Install("chosen", "model-b"), Install("path", "model-b"), Path.Combine(_dirpath, "app"));
+        var found = ServerLocation.Find("", [onPath], app)!;
+        Assert.Equal((bundled, ServerSource.Bundled), (found.BinDirpath, found.Source));
+        Assert.Equal(chosen, ServerLocation.Find(chosen, [onPath], app)!.BinDirpath);
+        Assert.Equal(onPath, ServerLocation.Find("", [onPath], Path.Combine(_dirpath, "chosen"))!.BinDirpath);
+    }
+
+    [Fact]
     public void The_install_root_may_be_chosen_in_place_of_its_bin()
     {
         var bin = Install("root", "model-b");
