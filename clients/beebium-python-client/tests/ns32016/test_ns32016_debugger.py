@@ -134,3 +134,17 @@ def test_watchpoints_follow_a_typed_line_into_and_out_of_pandoras_buffer():
         copro.debugger.run()
         assert bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Disc fault"),
                                         emulated_seconds=10.0), "\n".join(read_mode7_screen(bbc))
+
+
+def test_run_to_cycle_stops_while_the_pc_is_above_64_kb():
+    """Pandora idles in its ROM at F00000, far above the 6502's 64 KB, and run_to_cycle's breakpoint
+    must cover the whole of the 32016's address space to stop it there."""
+    with _at_the_prompt() as (bbc, copro):
+        copro.debugger.stop()
+        assert copro.cpu.registers["PC"] >= 0x10000
+        target = copro.debugger.cycle_count + 6000
+        state = copro.debugger.run_to_cycle(
+            target, clock_hz=6_000_000, wall_timeout=10.0, stop_counterpart=True,
+            resume=lambda: bbc.debugger.run(run_counterpart=True))
+        assert state.cycle_count >= target
+        assert copro.cpu.registers["PC"] >= 0x10000

@@ -390,6 +390,19 @@ class Debugger:
             stub: The gRPC stub for the DebuggerControl service.
         """
         self._stub = stub
+        self._address_space_end: int | None = None
+
+    @property
+    def address_space_end(self) -> int:
+        """One past the CPU's highest address: ``0x10000`` on the 6502, ``0x1000000`` on the 32016.
+
+        A breakpoint from 0 to here covers the whole address space. Read once from the CPU's
+        descriptor.
+        """
+        if self._address_space_end is None:
+            descriptor = self._stub.GetCpuDescriptor(debugger_pb2.Empty())
+            self._address_space_end = 1 << descriptor.address_bits
+        return self._address_space_end
 
     def __repr__(self) -> str:
         """The execution state and how many breakpoints and watchpoints are set.
@@ -662,7 +675,7 @@ class Debugger:
         Args:
             address: Start address (inclusive).
             end_address: End address (exclusive). 0 means ``address + 1`` (a
-                single address). Use ``0x10000`` for a full-range breakpoint,
+                single address). Use :attr:`address_space_end` for a full-range breakpoint,
                 evaluated at every instruction boundary -- typically paired with
                 a ``cycles`` or ``hits`` condition.
             condition: An expression evaluated each time the breakpoint is
@@ -698,7 +711,7 @@ class Debugger:
                 target (never mid-instruction; it may be up to one instruction
                 late). While the CPU is halted -- Break/reset held, or jammed on
                 a KIL opcode -- there are no boundaries, so a *whole-address-space*
-                (``address=0x0000, end_address=0x10000``) conditional breakpoint
+                (``address=0``, ``end_address=``:attr:`address_space_end`) conditional breakpoint
                 is evaluated every cycle and stops at exactly the target cycle.
                 Unconditional or partial-range breakpoints do not fire while the
                 CPU is halted. This is what makes :meth:`Beebium.run_until_or_timeout`
@@ -1283,8 +1296,8 @@ class Debugger:
         resume = resume or self.ensure_running
         resumed = False
         with self.breakpoint(
-            0x0000,
-            end_address=0x10000,
+            0,
+            end_address=self.address_space_end,
             condition=condition,
             stop_counterpart=stop_counterpart,
         ):

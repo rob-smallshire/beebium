@@ -547,7 +547,7 @@ Breakpoints fire at instruction boundaries when PC falls within a specified addr
 | Field | Description |
 |-------|-------------|
 | `start_address` | Start of range (inclusive) |
-| `end_address` | End of range (exclusive). 0 means start+1 (single address). Use 0x10000 for a full-range breakpoint. |
+| `end_address` | End of range (exclusive). 0 means start+1 (single address). For a full-range breakpoint use 1 << the descriptor's `address_bits`: 0x10000 on the 6502, 0x1000000 on the 32016. |
 | `condition` | Optional expression. Empty = unconditional. |
 | `stop_counterpart` | Signal the other processor (host/parasite) to stop. |
 
