@@ -1,6 +1,7 @@
 # The suites of the ns32k library. The data they read is described in data/SOURCES.md.
 add_executable(test_ns32016_core
     Replay.cpp
+    test_ns32016_bus.cpp
     test_ns32016_decoder.cpp
     test_ns32016_deferral.cpp
     test_ns32016_fpu.cpp

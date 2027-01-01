@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -32,13 +32,14 @@ constexpr Clock kLongAgo = std::numeric_limits<Clock>::min() / 2;
 
 }  // namespace
 
-Bus::Bus(const BoardTiming& board, uint32_t start_address)
+Bus::Bus(const BoardTiming& board, uint32_t start_address, bool booting)
     : board_(board),
       t2_(kLongAgo),
       refresh_due_(board.refresh_count ? board.refresh_count : kNever),
-      fetch_address_(start_address) {}
+      fetch_address_(start_address),
+      booting_(booting) {}
 
-Clock Bus::cycle(Clock at, int extra_clocks) {
+Clock Bus::cycle(Clock at, uint32_t address, int extra_clocks) {
     Clock start = std::max(at, free_);
     while (refresh_due_ <= start) {
         const Clock refresh = refresh_due_;
@@ -58,11 +59,12 @@ Clock Bus::cycle(Clock at, int extra_clocks) {
     }
     t2_ = start + 1;
     free_ = start + kCycleClocks + board_.bus_extra + extra_clocks;
+    if (board_.rom_wait && is_rom(address & kAddressMask, booting_)) free_ += board_.rom_wait;
     return start;
 }
 
 void Bus::fetch() {
-    cycle(std::max(free_, room_), 0);
+    cycle(std::max(free_, room_), fetch_address_, 0);
     const int bytes = 2 - static_cast<int>(fetch_address_ & 1);
     fetch_address_ = (fetch_address_ + static_cast<uint32_t>(bytes)) & kAddressMask;
     queued_ += bytes;
@@ -104,7 +106,11 @@ void Bus::take(int count) {
     }
 }
 
-Clock Bus::data_cycle(int extra_clocks) { return cycle(time_, extra_clocks); }
+Clock Bus::data_cycle(uint32_t address, bool is_write, int extra_clocks) {
+    const Clock start = cycle(time_, address, extra_clocks);
+    if (is_write) booting_ = false;
+    return start;
+}
 
 void Bus::flush(uint32_t address) {
     prefetch();

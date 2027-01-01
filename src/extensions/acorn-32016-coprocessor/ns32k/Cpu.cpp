@@ -135,13 +135,11 @@ struct Cpu::State {
     };
 
     State(Memory& memory_, const BoardTiming& board, const CpuOptions& options_)
-        : memory(memory_), options(options_), clocks_(&chip_clocks(options_.revision)), bus_extra(board.bus_extra),
-          core(board), start(board) {}
+        : memory(memory_), options(options_), clocks_(&chip_clocks(options_.revision)), core(board), start(board) {}
 
     Memory& memory;
     CpuOptions options;
     const clocks::Table* clocks_;                       // the chips' clocks, by options.revision
-    int bus_extra;
     Core core, start;                                   // now, and at the start of the unit
 
     Unit unit = Unit::Instruction;
@@ -180,7 +178,8 @@ struct Cpu::State {
         const bool is_replayed = replayed < log.size();
         const CycleTraits traits = is_replayed ? CycleTraits{false, log[replayed].extra_clocks}
                                                : memory.traits(address, status, is_write);
-        const Clock clock = core.bus.data_cycle(traits.extra_clocks) + 3 + bus_extra + traits.extra_clocks;
+        core.bus.data_cycle(address, is_write, traits.extra_clocks);
+        const Clock clock = core.bus.free() - 1;        // the start of T4, however long the cycle
         if (is_replayed) return log[replayed++].value;
         if (traits.is_time_ordered && clock > deadline) {
             deferred = true;
@@ -1431,6 +1430,7 @@ void Cpu::reset() {
     s.core.in_nmi_handler = false;
     s.core.was_long = false;
     s.core.psr = s.core.cfg = s.core.fsr = 0;
+    s.core.bus.boot();
     set(Register::PC, 0);
 }
 

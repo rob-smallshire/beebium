@@ -40,7 +40,7 @@ public:
 private:
     void wait(int clocks) { bus_.wait(clocks); }
     void wait(const Cost& cost);
-    Clock data(uint32_t address, int size);
+    Clock data(uint32_t address, int size, bool is_write);
     void read(uint32_t address, int size);
     void write(uint32_t address, int size);
     void displacement(int length);

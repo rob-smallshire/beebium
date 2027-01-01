@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -89,7 +89,17 @@ struct BoardTiming {
     int refresh_count = 0;
     // Added to every bus cycle: 1 for an MMU, or the number of wait states.
     int bus_extra = 0;
+    // Added to each cycle, fetch or data, whose address the board decodes to the ROM (is_rom): the
+    // wait states of the co-processor's LK3, 1 at PW1 and 2 at PW2. Refresh still waits only for a
+    // cycle's T2 and T3.
+    int rom_wait = 0;
 };
+
+// Whether Acorn's 32016 Co-Processor selects its ROM for `address`: A19 low, and A23 high or the board
+// still booting. Booting ends at the CPU's first write (bus.py's is_rom).
+constexpr bool is_rom(uint32_t address, bool booting) {
+    return (address & 0x080000) == 0 && ((address & 0x800000) != 0 || booting);
+}
 
 inline constexpr BoardTiming kIdealBoard{};
 // LK7 at B, as drawn, and no wait states (MEASURED: ns32k-probe).
@@ -103,7 +113,8 @@ public:
     static constexpr int kQueueBytes = 8;
     static constexpr int kCycleClocks = 4;
 
-    explicit Bus(const BoardTiming& board, uint32_t start_address = 0);
+    // `booting` as the board is after a reset: see is_rom.
+    explicit Bus(const BoardTiming& board, uint32_t start_address = 0, bool booting = false);
 
     Clock time() const { return time_; }
     // Internal work in the execution unit. May be negative: some fitted costs are savings.
@@ -115,14 +126,18 @@ public:
 
     // Lets the prefetches that come before a data operand start. Call once before its first cycle.
     void prefetch() { prefetch_until(time_); }
-    // Runs one data cycle, requested now; returns when its T1 starts, after any hold for refresh.
-    // The execution unit's clock does not move.
-    Clock data_cycle(int extra_clocks = 0);
+    // Runs one data cycle at `address`, requested now; returns when its T1 starts, after any hold for
+    // refresh. The execution unit's clock does not move. A write ends booting, after its own cycle.
+    Clock data_cycle(uint32_t address, bool is_write = false, int extra_clocks = 0);
     // When the last cycle ends: its length is included.
     Clock free() const { return free_; }
 
     // Empties the queue and starts fetching at `address`.
     void flush(uint32_t address);
+
+    // A reset starts the board booting again.
+    void boot() { booting_ = true; }
+    bool booting() const { return booting_; }
 
 private:
     struct Arrival {
@@ -130,7 +145,7 @@ private:
         int bytes;
     };
 
-    Clock cycle(Clock at, int extra_clocks);
+    Clock cycle(Clock at, uint32_t address, int extra_clocks);
     void fetch();
     void prefetch_until(Clock until);
 
@@ -145,6 +160,7 @@ private:
     std::array<Arrival, kQueueBytes> arrivals_{};       // a ring
     int first_ = 0;
     int count_ = 0;
+    bool booting_;
 };
 
 }  // namespace ns32k

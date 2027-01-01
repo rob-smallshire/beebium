@@ -34,22 +34,22 @@ void Replay::wait(const Cost& cost) {
     if (!cost.unmeasured.empty()) ++unmeasured_;
 }
 
-Clock Replay::data(uint32_t address, int size) {
+Clock Replay::data(uint32_t address, int size, bool is_write) {
     bus_.prefetch();
     for (uint32_t at = address, end = address + static_cast<uint32_t>(size); at < end;) {
-        bus_.data_cycle();
+        bus_.data_cycle(at, is_write);
         at += (at & 1 || end - at == 1) ? 1 : 2;
     }
     return bus_.free();
 }
 
 void Replay::read(uint32_t address, int size) {
-    const Clock end = data(address, size);
+    const Clock end = data(address, size, false);
     bus_.wait(end - clocks_->read_overlap - bus_.time());
 }
 
 void Replay::write(uint32_t address, int size) {
-    const Clock end = data(address, size);
+    const Clock end = data(address, size, true);
     bus_.wait(end + clocks_->write_tail - bus_.time());
 }
 
