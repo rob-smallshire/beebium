@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -12,4 +12,4 @@
 
 """Single source of truth for the beebium-server version (bumped by bump-my-version)."""
 
-__version__ = "0.30.0"
+__version__ = "0.31.0"
