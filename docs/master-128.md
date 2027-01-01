@@ -244,6 +244,31 @@ R held at power-on is MOS 3.20's own CMOS reset, which Beebium leaves to the MOS
 "CMOS RAM reset", zeroes bytes 1-49 and sets bytes 6 and 7 to &FF. MOS 3.20 prints the year
 as 19yy whatever it is (2026 is "1926"); that is the MOS.
 
+### Configuration
+
+The 50 CMOS RAM bytes are the machine's non-volatile configuration store
+(`NonvolatileStore`, addressed as OSBYTE &A1 does, clock register 14 + n),
+and the `*CONFIGURE` words of MOS 3.20 and 3.50 are its vocabulary,
+`acorn-mos-3`, one table in the server (`NvramVocabulary.hpp`) with each
+option's bytes, bits and encoding, pinned by a test that decodes the seed to
+the `*STATUS` text above. The bytes mean nothing to the emulation; the words
+are the server's and the clients', read from `describe-preset-schema`.
+
+- A preset's `nvram` key gives `configure` words, `bytes`, or both, laid over
+  the seed (`docs/preset-schema.md`); `--configure "BOOT, FILE 13"`,
+  `--nvram-byte 16=&12`, `--auto-boot` and `--screen-mode` do the same from
+  the command line, over the preset.
+- The configuration applies at every start of a transient machine, the first
+  start of a saved one, and `capture-screenshot`; a saved machine's own
+  `nvram/master-128-cmos.bin` wins afterwards, and `reset-battery` returns to
+  seed plus preset plus command line (`docs/machine-directory.md`).
+- `NonvolatileService` reads and writes the store of a running machine by
+  byte or by option (`docs/grpc-server.md`). The MOS reads BOOT, MODE and
+  FILE only at Ctrl-Break, and DELAY and CAPS at any Break, so a change is
+  reported as taking effect at the next Ctrl-Break.
+- The design, and the Integra-B's and the Compact's stores, are in
+  `docs/discussion/nonvolatile-configuration.md` (#332, #308).
+
 ### The Econet station
 
 The station number is CMOS byte 0, which the filing system reads as it starts:
@@ -267,10 +292,11 @@ a machine without one passes over those entries (`docs/keyboard-mapping-files.md
 
 The Master's boot options are in CMOS, so its keyboard has no links:
 
-- `--links`, `--screen-mode` and `--auto-boot`, and a preset's `startup`, are refused with a
-  sentence;
+- `--links` and a preset's `startup` are refused with a sentence;
 - the links RPCs return FAILED_PRECONDITION;
-- the preset schema has no startup section (`HasStartupLinks`).
+- the preset schema has no startup section (`HasStartupLinks`);
+- `--auto-boot` and `--screen-mode` set the BOOT and MODE options in CMOS
+  instead (see [Configuration](#configuration)).
 
 ## The disc controller
 

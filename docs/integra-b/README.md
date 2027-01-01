@@ -78,3 +78,18 @@ the 1.20 guide.
 RAM fitted in the socket pairs must be declared to IBOS, as the guide
 explains (section 1-5). For example, a chip in socket 9 needs
 `*FX162,127,31`; after Ctrl-Break the banner then reads `INTEGRA-B 160K`.
+The same byte can be set before launch with `--nvram-byte 127=31`.
+
+- **Configuration:** IBOS's configuration is a 128-byte store addressed as
+  OSBYTE &A1 and &A2 address it: 0-49 the clock's CMOS RAM, 50-127 the
+  board's private RAM at &8380+n (both battery-backed). Its `*CONFIGURE`
+  words are the vocabulary `integra-b-ibos`, measured against IBOS 1.26:
+  FILE, its D/N letter (`dnfs`), LANG (one bank, or two: without and with a
+  coprocessor), INSERT/UNPLUG, MODE, TV, FDRIVE (0-7), CAPS/NOCAPS/SHCAPS,
+  DELAY, REPEAT, IGNORE, TUBE/NOTUBE, BAUD, PRINTER, BOOT/NOBOOT, DATA,
+  OSMODE (byte 50 bits 0-2), SHX/NOSHX (byte 50 bit 3) and ALARM (byte 51
+  bits 0-5). A preset's `nvram` key, or `--configure "BOOT, OSMODE 4"`,
+  `--auto-boot`, `--screen-mode` and `--nvram-byte`, lay over the seed until
+  the machine has saved its own (`docs/preset-schema.md`). The keyboard
+  links are ineffective with the board fitted (guide section 3-2), so
+  `--links` and a preset's `startup` do not apply.

@@ -95,6 +95,7 @@ model's default, which `resolve-preset` shows.
 | `machine_description` | string | The machine's description, shown beside its name: a template with `{key}` placeholders (see `list-description-placeholders` and [cli.md](cli.md#machine-name-and-description)). Default: none. The machine's name is not in the preset: it is the preset's `name` and the launcher's ordinal, or a saved machine's document name |
 | `speed` | number or `"unlimited"` | [Emulation speed](#speed) |
 | `startup` | object | [Startup keyboard links](#startup) |
+| `nvram` | object | [Non-volatile configuration](#nvram): the `*CONFIGURE` options and bytes of a machine whose start-up options are in battery-backed memory |
 | `mos_image_uri` | string | [The MOS ROM](#mos_image_uri) |
 | `storage` | object | [Disc controller, floppy drives and cassette](#storage) |
 | `sideways_bank` | object | [Sideways ROM and RAM slots](#sideways-romram-bank) |
@@ -222,6 +223,58 @@ MOS; bit 7 clear makes DNFS start in NFS rather than DFS. `screen_mode` and
 true}` is the byte 243 (`&F3`); a byte converts back to them only when bits
 4-7 are all set. `resolve-preset` writes whichever form the preset uses and
 never converts one to the other.
+
+### nvram
+
+The non-volatile configuration of a machine whose start-up options are in
+battery-backed memory rather than keyboard links: the Master 128's CMOS RAM
+(50 bytes) and the Integra-B's (128 bytes: the clock's 50 and 78 in the
+board's private RAM). The memory itself has no meaning to Beebium; the
+firmware's `*CONFIGURE` vocabulary gives its options names, and either form
+may be used:
+
+```json
+"nvram": {
+  "configure": { "boot": true, "drive": "hard", "file": 13, "mode": 7, "tv": [0, 1] },
+  "bytes": { "46": 255 }
+}
+```
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `configure` | object | Options by key in the model's vocabulary (`describe-preset-schema` lists them): a flag as `true`/`false`, a choice by its name, a number, or an array for an option of several numbers (`tv`, the Integra-B's `lang`) and for `unplug`, the list of unplugged banks |
+| `bytes` | object | Whole bytes by address, the address a string because JSON keys are, the value 0-255. Laid over `configure` |
+
+Options and bytes left out keep the seed's values: the Welcome Guide's
+configuration on the Master (`docs/master-128.md`), IBOS's after a Full
+System Reset on the Integra-B. The configuration is applied at every start
+of a transient machine, at the first start of a saved one, and by
+`capture-screenshot`, so a preset's thumbnail shows the booted machine; once
+a saved machine has kept its own `nvram/`, that wins
+(`docs/machine-directory.md`). A byte that disagrees with a word it overlaps
+is a warning. An unknown key, a value the option does not take, or an address
+beyond the store stops the launch with a sentence naming what is accepted;
+`station` is refused here, since `econet.station` owns it. On a model without
+such memory the key is refused: "This model keeps no non-volatile
+configuration."
+
+The Master 128's vocabulary, `acorn-mos-3` (MOS 3.20 and 3.50), by key:
+`file`, `lang`, `unplug`, `mode` (0-7, or 128-135 for a shadow mode), `tv`,
+`fdrive`, `caps` (`lock`, `none`, `shift`), `dir`, `drive` (`hard`,
+`floppy`), `delay`, `repeat`, `ignore` (a code, or `none`), `tube`, `baud`,
+`print`, `loud`, `tube_location` (`internal`, `external`), `scroll`, `boot`,
+`data`. The Integra-B's, `integra-b-ibos` (IBOS 1.20 and 1.26): `file`,
+`dnfs` (`dfs`, `nfs`: FILE's D or N), `lang` (one bank, or two: without a
+coprocessor and with one), `unplug`, `mode`, `tv`, `fdrive`, `caps`,
+`delay`, `repeat`, `ignore`, `tube`, `baud`, `printer`, `boot`, `data`,
+`osmode`, `shx`, `alarm`. Each key's `*CONFIGURE` words, range, default and
+the byte and bits it occupies are in `describe-preset-schema`; the design is
+`docs/discussion/nonvolatile-configuration.md`.
+
+These are the preset forms of `--configure`, `--nvram-byte`, and on these
+models `--auto-boot` (`boot`) and `--screen-mode` (`mode`). `resolve-preset`
+writes every option as a word with the defaults filled in, and under `bytes`
+only the bytes that were given or that no word expresses.
 
 ### mos_image_uri
 
@@ -583,7 +636,8 @@ floppy drives and the cassette. What differs:
 
 | | Model B and board variants | Model B+ family | Master 128 |
 |-|---------------------------|-----------------|------------|
-| `startup` (keyboard links) | Yes | Yes | No: its start-up options are in CMOS; a preset's `startup` stops the launch |
+| `startup` (keyboard links) | Yes, except the Integra-B, whose IBOS ignores the links | Yes | No: its start-up options are in CMOS; a preset's `startup` stops the launch |
+| `nvram` (non-volatile configuration) | The Integra-B only: 128 bytes, `integra-b-ibos` | No | Yes: 50 bytes, `acorn-mos-3` |
 | `storage.fdc_socket` | Yes: socketed controller | Ignored: built-in WD1770 | Ignored: built-in WD1770 |
 | Default DFS ROM | No | Yes | DFS 2.24 and ADFS 1.50 among the MOS ROM's banks 9-15 |
 | Sideways slots and types | Per board (see `describe-preset-schema`) | Per model | Banks 4-7 RAM (LK18/LK19 East: ROM), 8 a ROM socket, 9-15 the MOS ROM's; 0-3 a cartridge's only |
@@ -616,6 +670,7 @@ keeps the rest:
 | `--tape` | Replaces the preset's `storage.cassette` tape |
 | `--sideways slot=N...` | Replaces the preset's entry for that slot |
 | `--screen-mode`, `--auto-boot`, `--links` | Per key within one form; an option of the other form replaces the preset's startup entirely (`--links` drops the preset's `screen_mode` and `auto_boot`, and the reverse) |
+| `--configure`, `--nvram-byte`, and `--auto-boot` and `--screen-mode` on a model with non-volatile configuration | Per option and per byte: the command line's words lay over the preset's words and bytes, then its bytes over those |
 | `--aun`, `--piconet` (a transport) | The machine has one Econet socket, so a command-line transport stands in for the preset's: of the same name it merges over the preset's per typed key, of a different name it replaces it |
 | any other `--<extension>` | Overrides the preset instance of the same extension whose `id` it gives, per typed key; otherwise it is added alongside the preset's |
 
@@ -671,6 +726,7 @@ every key is present:
 - `description`, `release_date`, `machine_description`, `thumbnail_capture_delay_seconds`: the value or `null`
 - `speed`: the value, `1.0` by default, `"unlimited"` for unlimited
 - `startup`: `{ "links": n }`, or `{ "screen_mode": m, "auto_boot": b }` with the defaults filled in
+- `nvram`: `null` on a model without it, else `configure` with every option of the vocabulary, the seed's values filled in, and `bytes` with only the bytes that were given or that no word expresses
 - `mos_image_uri`: the model's MOS by default
 - `storage.fdc_socket`: `{ "id": ... }` (`"none"` for an empty socket), or `null` on a model with a built-in controller; `storage.floppy_drives`: both drives a controller brings, `image_uri` a `file://` URI or `null` (written even for an empty socket, where an image would be ignored); `storage.cassette`: `{ "image_uri": ... }`, a `file://` URI or `null`
 - `sideways_bank.slots`: in slot order, including the model's default ROMs as explicit slots; a `ram` slot always has `image_uri` (or `null`) and `write_protected`; on the Master a bank 9-15 filled from the MOS's set has `"source": "mos"`
@@ -743,6 +799,7 @@ There is one section per preset key, its `type` being the key and its `label` wh
 | `speed` | `default`, and the `unlimited` keyword |
 | `startup` | `screen_mode` and `links` with `min`, `max` and `default`, `auto_boot` with `default`, and `links.excludes`. `links` also lays out the byte: `link_made_when` (`clear`), `screen_mode_bits` (least significant first), `auto_boot_bit` with `auto_boot_true_when` (`clear`), and `bits`, one per bit from 7 down, each with `bit`, `link` (`Link 1` to `Link 8`), `label` and a one-sentence `description` |
 | `mos_image_uri` | `default`: the model's MOS |
+| `nvram` | On a model with non-volatile configuration: `label` ("Configuration"), `size`, `vocabulary` (`acorn-mos-3`, `integra-b-ibos`), `options` (each with `key`, `label`, `kind`: `flag`, `choice`, `number`, `numbers` or `banks`; `configure`, its `*CONFIGURE` words; `default` from the seed; `occupies`, the bytes and bits; `ranges` or `numbers` and `choices` as the kind needs; `one_for_all` for an option one number fills; `preset_key` where another key owns it, as `econet.station` owns `station`; and a one-sentence `description`), `undefined_bytes` (ranges with a label: "Edit", "Sideways ROMs 0 to 15, one byte each", "User") and a `description` |
 | `storage` | `builtin` hardware; `fdc_socket.options` (socketed models: `none` and each controller); `floppy_drives`, the two drives a disc controller brings (on a socketed model, only once one is fitted), each with `drive`, `label` (`Floppy drive 0`), its geometry and image types; `cassette`, on every model: `{"has_cassette": true, "label": "Cassette", "image_types": ["uef", "csw", "wav"]}`. Every model has the interface; on one without it, a preset's tape would be ignored with the warning "ignored: this model has no cassette interface" at `/storage/cassette/image_uri` |
 | `sideways_bank` | `sockets` (label, `slots`, `capabilities`, `runtime_configurable`, and for a socket an extension brings `provided_by_point`, the attachment point it is placed at, such as the Master's `cartridge-rear`, whose own `capabilities` are only `empty`), `has_aliasing`, and `default_roms` (`slot`, `image`, `role`: `language`, `filing` or `board`); on the Master also `mos_rom_banks`: `slots` (9-15), `source` (`"mos"`, the marker), `default_mos`, `sets` (each `mos`, the MOS half's bare name, and its seven `banks`, `slot` and `image`) and a `description`, so a client can label those rows as the MOS's |
 | `econet` | `station`: `min`, `max`, `auto`, `auto_default_range`; `transports`: the transport extensions' names |

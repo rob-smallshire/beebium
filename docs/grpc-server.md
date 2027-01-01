@@ -939,6 +939,35 @@ grpcurl -plaintext -import-path src/service/proto -proto econet.proto \
   localhost:48875 beebium.EconetService/GetEconetStatus
 ```
 
+### NonvolatileService
+
+The non-volatile configuration store of a machine whose start-up options are
+in battery-backed memory: the Master 128's CMOS RAM and the Integra-B's. The
+bytes are the store as the firmware sees them; the options are the
+firmware's `*CONFIGURE` vocabulary (`acorn-mos-3`, `integra-b-ibos`), which
+`describe-preset-schema`'s `nvram` section lists with each key's words,
+range, default and bits. The design is
+`docs/discussion/nonvolatile-configuration.md`.
+
+**Proto file:** `src/service/proto/nvram.proto`
+
+| RPC | Behaviour |
+|-----|-----------|
+| `GetStore` | `present` (false on a machine with no store, the rest then empty), `size`, `vocabulary`, `bytes` (the whole store from address 0, as a read returns it) and `configuration`, every option's value as text by key; an option whose bits hold no value of its own (a screen mode of 8, say) is left out. |
+| `SetBytes` | Values by address. `FAILED_PRECONDITION` on a machine with no store; `INVALID_ARGUMENT` for an address beyond it or a value above 255, and then nothing in the request is applied. Byte 0 on the Master is the Econet station and goes through `SetStationId`'s path, so the guest keeps its old number until Break. |
+| `SetConfiguration` | Value text by option key (`"true"`, `"7"`, `"hard"`, `"0,1"`, `"4,5"` for `unplug`), leaving every other option's bits as they are; `station` is accepted. `FAILED_PRECONDITION` with no store; `INVALID_ARGUMENT`, with a sentence naming what the option takes, for an unknown key or a bad value, and nothing applied. |
+
+Both setters answer with `message`, when the change takes effect: "The
+change takes effect at the next Ctrl-Break", since the MOS reads BOOT, MODE
+and FILE only then. Writes are applied under the emulation pause. The Python
+client's `get_nvram`, `set_nvram_bytes` and `configure` are these three;
+refusals raise `NvramError`.
+
+```bash
+grpcurl -plaintext -import-path src/service/proto -proto nvram.proto \
+  localhost:48875 beebium.NonvolatileService/GetStore
+```
+
 ### EconetTransportService
 
 Says which Econet transport extension is loaded, and gives the instance id a

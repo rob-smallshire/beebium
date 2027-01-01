@@ -18,7 +18,7 @@ See [deployment.md](deployment.md#one-executable).
 | `beebium-model-b-atpl-sidewise` | BBC Model B with ATPL Sidewise | The historical ATPL Sidewise board: 16 slots, slot 15 a RAM/ROM socket with write-through and a runtime write-protect switch |
 | `beebium-model-b-watford-rom-ram` | BBC Model B with Watford ROM/RAM board | The historical Watford Electronics board: sideways RAM banks 0-7, a `&FF30` write-select latch, S1/S2 protection switches |
 | `beebium-model-b-integra-b` | BBC Model B with Integra-B | The Computech Integra-B board with IBOS: sideways RAM banks 4-7, ROM/RAM socket pairs 8-15, shadow and private RAM, real-time clock, per-chip write-protect switches (see `docs/integra-b/README.md`) |
-| `beebium-master-128` | BBC Master 128 | The BBC Master 128 with MOS 3.20 (the `master-128-mos-3-50` preset for MOS 3.50): LYNNE, HAZEL, ANDY, sideways RAM banks 4-7, the MC146818 clock and CMOS RAM (`--rtc`), the keypad, the 1770, two Tubes (`at=internal-tube`) and two cartridge slots (`--acorn-rom-cartridge`); its start-up options are in CMOS, so `--links`, `--screen-mode` and `--auto-boot` do not apply |
+| `beebium-master-128` | BBC Master 128 | The BBC Master 128 with MOS 3.20 (the `master-128-mos-3-50` preset for MOS 3.50): LYNNE, HAZEL, ANDY, sideways RAM banks 4-7, the MC146818 clock and CMOS RAM (`--rtc`), the keypad, the 1770, two Tubes (`at=internal-tube`) and two cartridge slots (`--acorn-rom-cartridge`); its start-up options are in CMOS, so `--links` does not apply; `--auto-boot` and `--screen-mode` set them there, and `--configure` takes any `*CONFIGURE` option |
 
 ## Usage
 
@@ -699,11 +699,30 @@ The `--wait` option allows clients to connect and set up before emulation begins
 
 | Option | Description |
 |--------|-------------|
-| `--screen-mode <0-7>` | Startup screen mode (default: 7) |
+| `--screen-mode <0-7>` | Startup screen mode (default: 7); 128-135 too on a machine whose options are in non-volatile memory |
 | `--auto-boot` | A reset or BREAK boots the disc and SHIFT+reset or SHIFT+BREAK does not (the reverse of usual) |
 | `--links <0-255>` | Raw startup options byte |
 
 `--links` is mutually exclusive with `--screen-mode` and `--auto-boot`.
+
+On the Master 128 and the Integra-B the start-up options are not links but
+battery-backed memory, the CMOS RAM the MOS reads at a reset and
+`*CONFIGURE` writes. There `--auto-boot` sets the BOOT option and
+`--screen-mode` the MODE option, `--links` and a preset's `startup` are
+refused with a sentence, and two more options reach the rest:
+
+| Option | Description |
+|--------|-------------|
+| `--configure <options>` | Start-up options as `*CONFIGURE` takes them, separated by commas: `--configure "BOOT, FILE 13, HARD"`. Repeatable; a later one wins. The words are the firmware's (`describe-preset-schema` lists them), case-insensitive |
+| `--nvram-byte <address>=<value>` | One byte of the memory, by address: `--nvram-byte 16=0x12`. Repeatable; laid over `--configure` |
+
+A number in either is read as the MOS reads it: all digits is decimal, a hex
+letter A-F makes it hex, and a `&` or `0x` prefix is allowed but not needed,
+so `UNPLUG 10` and `UNPLUG A` name the same bank. Options left out keep the
+machine's seed. The command line lays over a preset's `nvram` per option and
+per byte. Once a saved machine keeps its own configuration that is used, and
+command-line configuration is ignored with a warning. The preset form and
+the vocabularies are in [preset-schema.md](preset-schema.md#nvram).
 
 #### Motherboard Links
 

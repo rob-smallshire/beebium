@@ -141,9 +141,16 @@ A unit with no file starts from its seed: the state of a board that has been
 set up (an Integra-B as if IBOS's Full System Reset had been run and the
 clock set, and `*CONFIGURE TUBE` too if it is launched with a Tube
 coprocessor attached), or, for an extension, what its configuration gives. That is every
-start of a transient machine and the first start of a saved one.
+start of a transient machine and the first start of a saved one. On a
+machine with a non-volatile configuration store (the Master 128's CMOS, the
+Integra-B's), the preset's `nvram` key and the command line's `--configure`,
+`--nvram-byte`, `--auto-boot` and `--screen-mode` are laid over the seed at
+those same starts, and ignored with a warning once the machine has kept its
+own (`docs/preset-schema.md`, nvram).
 `reset-battery`, or `SystemService.ResetBattery` on a running machine, removes
-`nvram/` and every `extensions/*/nvram/`, so the next start is from the seed;
+`nvram/` and every `extensions/*/nvram/`, so the next start is from the seed
+with the preset's and the command line's configuration over it, what "as new"
+means for a machine made from that preset;
 a running machine runs on unchanged and keeps nothing more that run. The
 rest of `extensions/<id>/` is never touched, so a preset may ship files there
 for an instance.
