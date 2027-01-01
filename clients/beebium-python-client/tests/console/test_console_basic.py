@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -209,7 +209,10 @@ def test_output_waits_in_the_machine_when_the_buffer_is_full(launch, command):
         time.sleep(1)  # ten emulated seconds, unread
     status, rest = command("read", "--timeout", "30")
     assert status == 0
-    assert len(first) < 100
+    # The first read holds whatever arrived before the keyboard fell idle, which
+    # depends on the host's speed, but not the whole listing.
+    assert "LINE 100" not in first
+    assert rest
     # The time may run out in the middle of a line.
     listing = "".join(f"LINE {i}" for i in range(1, 101))
     assert (first + rest).replace("\n", "") == f'FORI%=1TO100:PRINT"LINE ";I%:NEXT{listing}>'
