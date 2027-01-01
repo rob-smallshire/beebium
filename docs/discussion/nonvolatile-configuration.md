@@ -113,10 +113,9 @@ lower case, with paired words (BOOT/NOBOOT) as one key.
 | `station` | (none) | 0-254 | 0 | as is; the econet key's `station` |
 | `file` | FILE n | 0-15 | 5, d0-3 | n |
 | `lang` | LANG n | 0-15 | 5, d4-7 | n |
-| `insert` / `unplug` | INSERT n, UNPLUG n | list of 0-15 | 6 (ROMs 0-7), 7 (ROMs 8-15) | bit set = inserted |
+| `unplug` | INSERT n, UNPLUG n | list of 0-15 | 6 (ROMs 0-7), 7 (ROMs 8-15) | bit clear = unplugged; the list is the whole state, `[]` every ROM inserted |
 | `mode` | MODE n | 0-7 or 128-135 | 10, d0-2 and d3 | d0-2 = n mod 8; d3 = 1 for a shadow mode (MOS 3.50 writes MODE 128+n) |
-| `interlace` | (none) | `on` / `off` | 10, d4 | 0 = on, 1 = off |
-| `tv` | TV x,y | -4..3, 0/1 | 10, d5-7 and d4 | d5-7 = x in three-bit two's complement; y is the interlace bit, so `tv` and `interlace` overlap, and `tv` is the one `*STATUS` prints |
+| `tv` | TV x,y | -4..3, 0/1 | 10, d5-7 and d4 | d5-7 = x in three-bit two's complement; d4 = y, the interlace (1 = off) |
 | `fdrive` | FDRIVE n | 0-7 | 11, d0-2 | n |
 | `caps` | CAPS / NOCAPS / SHCAPS | `lock` / `none` / `shift` | 11, d3-5 | d5 = CAPS, d4 = NOCAPS, d3 = SHCAPS, one set |
 | `dir` | DIR / NODIR | bool | 11, d6 | 0 = load DIR, 1 = no |
@@ -141,7 +140,17 @@ to 29 (reserved), 30 to 45 (one per sideways ROM), 46 to 49 (the user's).
 The keys are named for what a user types, not for the bits: `boot`, not
 `autoboot`, because `*CONFIGURE BOOT` is the word, and `drive` rather than
 `hard` because the pair is a choice. `tube_position` is the one invented
-name, because INTUBE/EXTUBE has no noun; it is open to a better one.
+name, because INTUBE/EXTUBE has no noun (`tube_socket` is taken: in the code
+it is the external socket beside `internal_tube_socket`).
+
+Every bit belongs to exactly one key, so decoding has one answer and an
+overlap can only be words against bytes, or preset against command line.
+That is why there is no `interlace` key (it is `tv`'s y) and why the ROM
+bits are one key, `unplug`, whose list is the whole state rather than a
+pair of `insert` and `unplug` lists that could both name bank 4. On the
+command line INSERT n and UNPLUG n stay as the MOS has them, each changing
+one bank's bit, so `--configure "UNPLUG 5"` over a preset's `[4]` gives 4
+and 5.
 
 The developer encodes the vocabulary once, as data in the server (a table
 of options), and the same table drives encoding, decoding, `resolve-preset`'s
@@ -305,11 +314,6 @@ them.
 
 ## 13. Open questions
 
-- `tube_position` wants a better key. `tube_socket`? The MOS says INTUBE and
-  EXTUBE; the manual says internal and external Tube.
-- Whether `insert`/`unplug` should be one key `roms` with sixteen booleans, or
-  the two lists. Two lists read like `*CONFIGURE`; the resolved form writes
-  only `unplug`, since every ROM inserted is the seed.
 - Whether a vocabulary may be chosen by a preset (`"vocabulary": "none"`) for
   a machine running another operating system, so that `resolve-preset` shows
   bytes only and `configure` is refused. Cheap, and honest; not needed for
