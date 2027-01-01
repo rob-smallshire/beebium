@@ -260,14 +260,36 @@ configuration is the guest's `*STATUS`.
 
 ## 10. Other stores
 
-**Integra-B.** IBOS keeps its configuration in the same chip from CMOS byte 0
-with its own layout, and its seed already carries TUBE when a coprocessor is
-fitted. The store abstraction covers it at once (50 bytes, IBOS's seed). A
-vocabulary `integra-b-ibos` is worth having for BOOT, FILE, LANG, MODE and
-TUBE, which are the cases Class Warfare's presets need, once the bit
-positions are measured against IBOS as the TUBE bit was (`IntegraBBatterySeed.hpp`);
-until then the Integra-B has the store and the `bytes` form, and
-`--auto-boot` is refused there with a sentence until `boot` is measured.
+**Integra-B.** IBOS keeps its configuration in the same chip's CMOS RAM from
+byte 0, with its own layout, and its seed already carries TUBE when a
+coprocessor is fitted (`IntegraBBatterySeed.hpp`). Its store is larger than
+the chip, though: the user guide (section 1, "RTC Memory", and the
+`*FX162,127,X` command of section 9-4) says the fifty clock bytes "in
+conjunction with seventy-eight bytes in the Private Ram" hold the
+configuration, and OSBYTE &A1/&A2 address all 128 of them, the upper 78 in
+the board's battery-backed private RAM (unit `integra-b-board-ram`). So the
+Integra-B's store is 128 bytes spanning two units, and the store seam must
+allow that: a store is a byte count and a mapping of each address to a unit
+and offset, not a unit. Byte 127 is the sideways RAM fitted mask the start-up
+banner reads.
+
+IBOS 1.20's `*CONFIGURE` vocabulary, from the guide's section 3-1, is the
+`integra-b-ibos` table. Parameter options: ALARM 0-63 (the alarm's period,
+pitch and volume as `%vpptta`), BAUD 1-8, DATA 0-7, DELAY 0-255, FDRIVE 0-3,
+FILE 0-15 with an optional D or N for the DNFS, IGNORE 0-255, LANG 0-15,
+MODE 0-7 or 128-135, OSMODE 0-5 (the operating system it presents: B, B with
+shadow, B+ 128, Master 128, B+, Compact), PRINTER 0-4, REPEAT 0-255, TV
+0-255,0-1. Text options: BOOT/NOBOOT, CAPS/NOCAPS/SHCAPS, SHX/NOSHX (the
+main-to-shadow memory exchange on a mode change), TUBE/NOTUBE. IBOS 1.26,
+the bundled ROM, is the community rebuild of 1.20 and adds no option the
+guide lacks that we know of. The guide gives no byte layout: it comes from
+the IBOS source, which is public, checked as the TUBE bit was (`*CONFIGURE`
+then read the registers back through `DeviceInspection`). Until the table
+exists the Integra-B has the store and the `bytes` form, and `--auto-boot`
+is refused there with a sentence. The keys follow the Master table's where
+the words are shared (`boot`, `caps`, `tube`, `file`, `lang`, `mode`, `tv`,
+`baud`, `data`, `delay`, `repeat`, `ignore`, `fdrive`) and add `alarm`,
+`osmode`, `printer` (IBOS's word for the Master's PRINT) and `shx`.
 
 **Master Compact.** Not modelled. When it is, its store is the EEPROM, 128 or
 256 bytes, and the vocabulary `acorn-mos-5` is this table with byte 18's
