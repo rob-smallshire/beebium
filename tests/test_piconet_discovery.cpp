@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -60,8 +60,8 @@ SerialPortInfo non_usb_port(const std::string& path) {
 
 // A prober that confirms a fixed set of paths.
 beebium::piconet::PortProber confirming(std::vector<std::string> ok) {
-    return [ok = std::move(ok)](const std::string& path) {
-        return std::find(ok.begin(), ok.end(), path) != ok.end();
+    return [ok = std::move(ok)](const std::string& path) -> beebium::piconet::PortProbe {
+        return {std::find(ok.begin(), ok.end(), path) != ok.end(), {}};
     };
 }
 
@@ -74,7 +74,7 @@ TEST_CASE("discovery honours an explicit device_path without probing",
     auto result = discover_piconet_device(
         "/dev/cu.usbmodem101",
         [&] { enumerated = true; return std::vector<SerialPortInfo>{}; },
-        [&](const std::string&) { probed = true; return false; });
+        [&](const std::string&) { probed = true; return beebium::piconet::PortProbe{}; });
 
     CHECK(result.ok);
     CHECK(result.device_path == "/dev/cu.usbmodem101");
@@ -107,7 +107,7 @@ TEST_CASE("discovery selects the unique confirmed Pico-VID port",
         [&] { return ports; },
         [&](const std::string& path) {
             probed.push_back(path);
-            return path == "/dev/cu.usbmodem101";
+            return beebium::piconet::PortProbe{path == "/dev/cu.usbmodem101", {}};
         });
 
     CHECK(result.ok);
@@ -144,6 +144,20 @@ TEST_CASE("discovery fails when a Pico-VID port does not answer the probe",
     CHECK_THAT(result.message, ContainsSubstring("/dev/cu.usbmodem101"));
     CHECK_THAT(result.message, ContainsSubstring("STATUS probe"));
     CHECK_THAT(result.message, ContainsSubstring("device_path"));
+}
+
+TEST_CASE("discovery says why a Pico-VID port could not be opened",
+          "[piconet][discovery]") {
+    std::vector<SerialPortInfo> ports{pico_port("/dev/cu.usbmodem101")};
+    auto result = discover_piconet_device(
+        "", [&] { return ports; }, [](const std::string&) {
+            return beebium::piconet::PortProbe{false, "it is in use by another program"};
+        });
+
+    CHECK_FALSE(result.ok);
+    CHECK(result.ui_message ==
+          "Cannot open /dev/cu.usbmodem101: it is in use by another program.");
+    CHECK_THAT(result.message, ContainsSubstring(result.ui_message));
 }
 
 TEST_CASE("discovery refuses to guess when several Piconets are confirmed",
@@ -223,7 +237,7 @@ TEST_CASE("discovery caps how many candidates it probes",
     int probes = 0;
     auto result = discover_piconet_device(
         "", [&] { return ports; },
-        [&](const std::string&) { ++probes; return false; });
+        [&](const std::string&) { ++probes; return beebium::piconet::PortProbe{}; });
     CHECK_FALSE(result.ok);
     CHECK(probes <= 8);  // MAX_PROBE_CANDIDATES
 }

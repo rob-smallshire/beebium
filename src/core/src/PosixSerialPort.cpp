@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -18,6 +18,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <iostream>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/select.h>
 #include <termios.h>
@@ -44,6 +45,22 @@ speed_t baud_to_speed(int baud) {
         case 115200: return B115200;
         default:     return B115200;
     }
+}
+
+constexpr const char* IN_USE = "it is in use by another program";
+
+// Take a tty for this process alone, since two readers of one port each take
+// bytes the other is waiting for. False if another process has it.
+//
+// The lock is what another Beebium meets: it holds whoever the user is, and
+// two processes opening at once cannot both get it. TIOCEXCL has the system
+// refuse programs that take no lock, though not one running as root, nor, on
+// macOS, on a pseudo-terminal.
+bool claim(int fd) {
+    if (!::isatty(fd)) return true;  // /dev/null, in tests
+    if (::flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) return false;
+    (void)::ioctl(fd, TIOCEXCL);
+    return true;
 }
 
 // Configure a tty fd for raw <baud> 8N1 (cfmakeraw + cfsetspeed), with
@@ -85,9 +102,17 @@ PosixSerialPort::PosixSerialPort(const std::string& device_path, int baud_rate)
     : device_path_(device_path) {
     int fd = ::open(device_path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
     if (fd < 0) {
-        open_error_ = std::strerror(errno);
+        // EBUSY is another process's exclusive open.
+        open_error_ = errno == EBUSY ? IN_USE
+                                     : std::strerror(errno);
         std::cerr << "PosixSerialPort: open(" << device_path
                   << ") failed: " << open_error_ << "\n";
+        return;
+    }
+    if (!claim(fd)) {
+        open_error_ = IN_USE;
+        std::cerr << "PosixSerialPort: " << device_path << ": " << open_error_ << "\n";
+        ::close(fd);
         return;
     }
     configure_tty(fd, device_path, baud_rate);
@@ -163,6 +188,9 @@ WriteResult PosixSerialPort::write(std::span<const std::uint8_t> bytes) {
 void PosixSerialPort::close() {
     int fd = fd_.exchange(-1, std::memory_order_relaxed);
     if (fd >= 0) {
+        // Linux keeps a pseudo-terminal exclusive after its slave is closed,
+        // for as long as the master is open.
+        (void)::ioctl(fd, TIOCNXCL);
         ::close(fd);
     }
 }

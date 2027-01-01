@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -39,6 +39,12 @@
 #include <vector>
 #include "test_env.hpp"
 #include "test_temp_paths.hpp"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <stdlib.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -2595,6 +2601,42 @@ TEST_CASE("start: a preset with three independent errors names all three and exi
     CHECK(result.stderr_output.find("'screen_mode'") != std::string::npos);
     CHECK(result.stderr_output.find("between 1 and 254") != std::string::npos);
 }
+
+#ifndef _WIN32
+// A capture opens no serial port and sends an adapter nothing: every server
+// build captures the Piconet preset's thumbnail, beside a server that may be
+// using the real one.
+TEST_CASE("capture-screenshot leaves the Piconet its preset names alone",
+          "[integration][preset][capture-screenshot][piconet]") {
+    const int master_fd = ::posix_openpt(O_RDWR | O_NOCTTY | O_NONBLOCK);
+    REQUIRE(master_fd >= 0);
+    REQUIRE(::grantpt(master_fd) == 0);
+    REQUIRE(::unlockpt(master_fd) == 0);
+    const std::string device_path = ::ptsname(master_fd);
+    // Held open here, so that what a capture writes is still there to read.
+    const int slave_fd = ::open(device_path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
+    REQUIRE(slave_fd >= 0);
+
+    TempDirectory temp_dir;
+    auto preset_filepath = temp_dir.path() / "piconet.preset.beebium";
+    std::ofstream(preset_filepath)
+        << R"({"model": "model-b", "name": "Piconet", "econet": {"station": 81,
+              "transport": {"name": "piconet", "parameters": {"device_path": ")"
+        << device_path << R"("}}}})";
+    auto result = run_command(EXECUTABLE + " capture-screenshot --duration 1 --preset \"" +
+                              preset_filepath.string() + "\" --output \"" +
+                              (temp_dir.path() / "screen.png").string() + "\"");
+    INFO(result.stdout_output << result.stderr_output);
+    CHECK(result.exit_code == 0);
+    CHECK(result.stdout_output.find("Econet station 81 (isolated") != std::string::npos);
+
+    char buffer[256];
+    const auto count = ::read(master_fd, buffer, sizeof(buffer));
+    CHECK(std::string(buffer, count > 0 ? static_cast<std::size_t>(count) : 0) == "");
+    ::close(slave_fd);
+    ::close(master_fd);
+}
+#endif
 
 // The save-as round trip: a resolved preset, saved through create-preset,
 // resolves to itself. Run over every shipped preset.

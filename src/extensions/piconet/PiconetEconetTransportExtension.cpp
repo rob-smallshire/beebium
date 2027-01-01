@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -84,14 +84,15 @@ piconet::DiscoveryResult PiconetEconetTransportExtension::run_discovery() {
     return piconet::discover_piconet_device(
         explicit_path,
         [] { return serial::enumerate_serial_ports(); },
-        [](const std::string& candidate) {
+        [](const std::string& candidate) -> piconet::PortProbe {
             auto candidate_serial = make_platform_serial(candidate);
             if (!candidate_serial->is_open()) {
-                return false;
+                return {false, std::string(candidate_serial->open_error())};
             }
-            return piconet::probe_status(*candidate_serial,
-                                         std::chrono::milliseconds(500))
-                .has_value();
+            return {piconet::probe_status(*candidate_serial,
+                                          std::chrono::milliseconds(500))
+                        .has_value(),
+                    {}};
         });
 }
 

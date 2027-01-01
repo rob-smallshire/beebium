@@ -1393,7 +1393,9 @@ Removes the `subnets` entry for `net`. Exits `0` whether or not an entry was pre
 Run the emulator headlessly for a short time and write the framebuffer to a PNG
 (used to generate preset thumbnails). Accepts all `start` options (`--preset`,
 `--fdc`, `--sideways`, `--tube-65c02`, ...), so it runs any coprocessor the
-configuration installs, exactly as `start` would.
+configuration installs, exactly as `start` would. The one exception is the
+network: a station with `--aun` or `--piconet` is captured on a network of its
+own, and no socket or serial port is opened.
 
 ```bash
 beebium-model-b capture-screenshot --output <filepath> [options]

@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -416,19 +416,32 @@ std::optional<int> resolve_auto_station(
     return std::nullopt;
 }
 
+// Whether an assembled machine joins the network its Econet transport names.
+enum class EconetNetwork {
+    // `start`: the transport opens its socket or its adapter.
+    Join,
+    // Everything that builds a machine only to look at it (capture-screenshot,
+    // a library listing): no socket, no serial port. The station is on a
+    // network of its own, with a clock and nobody else, so the guest starts
+    // as it would on a real one.
+    Isolated,
+};
+
 // Install Econet hardware for an already-resolved station number (-1 = Econet
 // not fitted), on machines with an Econet socket. transport_registry holds the
 // econet-transport extension instances (--aun, --piconet, or the preset's
 // econet.transport); with one, its create_backend supplies the backend, and
-// with none the hardware is fitted with no network. `auto_assigned` only tunes
-// the log line. --station auto is resolved by resolve_auto_station beforehand,
+// with none the hardware is fitted with no network. With `network` Isolated the
+// transport is never asked for a backend. `auto_assigned` only tunes the log
+// line. --station auto is resolved by resolve_auto_station beforehand,
 // so this does no network I/O beyond the transport's own bring-up. Returns an
 // exit code on error, nullopt on success.
 template<typename MachineType>
 std::optional<int> install_econet(MachineType& machine,
                                    const ServerConfig<MachineType>& config,
                                    beebium::EconetTransportRegistry& transport_registry,
-                                   int resolved_station, bool auto_assigned) {
+                                   int resolved_station, bool auto_assigned,
+                                   EconetNetwork network) {
     using Memory = typename MachineType::Memory;
 
     if constexpr (HasEconetSocket<Memory>) {
@@ -453,6 +466,15 @@ std::optional<int> install_econet(MachineType& machine,
                     return 1;
                 }
                 auto& transport = *transport_registry.extensions().front();
+                if (network == EconetNetwork::Isolated) {
+                    machine.state().memory.econet_socket.enable(
+                        station, std::make_unique<beebium::TestBackend>(),
+                        true);  // FourWayHandshake active
+                    std::cout << "Econet station " << resolved_station << auto_note
+                              << " (isolated: transport '" << transport.name()
+                              << "' is not opened)\n";
+                    return std::nullopt;
+                }
                 auto backend = transport.create_backend(station);
                 if (backend) {
                     // A transport may hand back a backend that is present but
@@ -1415,7 +1437,7 @@ inline void add_machine_library(const std::filesystem::path& machine_dirpath,
 template<typename MachineType>
 AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
                                               bool with_audio,
-                                              bool defer_auto_station = false) {
+                                              EconetNetwork network = EconetNetwork::Isolated) {
     using Memory = typename MachineType::Memory;
 
     std::cout << "Initializing " << Memory::MACHINE_DISPLAY_NAME << "...\n";
@@ -1529,13 +1551,13 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
     }
 
     // Install Econet hardware. --station auto is resolved to a concrete number
-    // first. On the `start` path we DEFER that resolution (it may browse mDNS
+    // first. On the `start` path (Join) we DEFER that resolution (it may browse mDNS
     // for a few seconds) until the gRPC server is listening and its port is
     // printed, so a launcher's port-wait never times out; Econet is enabled
     // then, before the machine runs. Off that path (capture-screenshot), or for
     // a fixed station, resolve now -- offline (no browse/announce) so build-time
     // boots stay deterministic.
-    if (config.machine.station_auto_range.has_value() && defer_auto_station) {
+    if (config.machine.station_auto_range.has_value() && network == EconetNetwork::Join) {
         am->pending_auto_station = config.machine.station_auto_range;
     } else {
         int resolved_station = config.machine.station_number;
@@ -1546,7 +1568,7 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
             return {nullptr, *exit_code};
         }
         if (auto exit_code = install_econet(machine, config, am->transport_registry,
-                                            resolved_station, auto_assigned)) {
+                                            resolved_station, auto_assigned, network)) {
             return {nullptr, *exit_code};
         }
     }

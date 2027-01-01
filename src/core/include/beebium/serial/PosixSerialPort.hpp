@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 // Copyright 2026 Mark J. Fisher
 //
 // This file is part of Beebium.
@@ -30,7 +30,8 @@ class PosixSerialPort : public HostSerialPort {
 public:
     // Opens device_path as a non-blocking, raw, <baud_rate> 8N1 serial port.
     // If the open or termios configuration fails, is_open() returns false and
-    // open_error() carries the strerror() text. The constructor does not throw.
+    // open_error() says why. The constructor does not throw. A serial port is
+    // opened exclusively: until it is closed, another open of it is refused.
     //
     // baud_rate is applied via termios for real serial hardware; for a
     // pseudo-terminal the line speed is irrelevant to data transfer.

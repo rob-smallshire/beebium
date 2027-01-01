@@ -820,8 +820,11 @@ catch_discover_tests(test_piconet_hardware_network EXTRA_ARGS --allow-running-no
 
 if(NOT WIN32)
     # POSIX serial port wrapper (production SerialPort implementation)
-    add_executable(test_posix_serial_port test_posix_serial_port.cpp)
+    add_executable(test_posix_serial_port
+        test_posix_serial_port.cpp
+        piconet/PtyPair.cpp)
     target_link_libraries(test_posix_serial_port PRIVATE beebium_piconet_core Catch2::Catch2WithMain)
+    target_include_directories(test_posix_serial_port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     catch_discover_tests(test_posix_serial_port)
 
     # PTY-bridged FakePiconetDevice integration tests (parity with the

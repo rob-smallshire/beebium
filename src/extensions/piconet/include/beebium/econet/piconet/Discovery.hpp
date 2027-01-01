@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -48,9 +48,16 @@ struct DiscoveryResult {
 // Enumerate host serial ports (with USB identity). Injected for testing.
 using PortEnumerator = std::function<std::vector<serial::SerialPortInfo>()>;
 
-// Probe one port path: return true iff it is confirmed to be a Piconet.
-// Injected for testing; production opens the port and runs probe_status().
-using PortProber = std::function<bool(const std::string& path)>;
+// What probing one port found: whether it is a Piconet, and why it could not
+// be opened, where it could not ("it is in use by another program").
+struct PortProbe {
+    bool confirmed = false;
+    std::string open_error;
+};
+
+// Probe one port path. Injected for testing; production opens the port and
+// runs probe_status().
+using PortProber = std::function<PortProbe(const std::string& path)>;
 
 // Resolve the device path for a Piconet transport.
 //
@@ -59,7 +66,8 @@ using PortProber = std::function<bool(const std::string& path)>;
 //   * otherwise: enumerate, keep ports whose USB vendor id is the Pico's
 //     (0x2E8A), probe each, and decide:
 //       - exactly one confirmed  -> ok=true, device_path set, message names it
-//       - zero confirmed         -> ok=false, message names what was searched
+//       - zero confirmed         -> ok=false, message names what was searched,
+//                                   and why a candidate could not be opened
 //       - more than one confirmed-> ok=false, message lists them
 DiscoveryResult discover_piconet_device(const std::string& explicit_path,
                                         const PortEnumerator& enumerate,

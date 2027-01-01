@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -72,9 +72,13 @@ DiscoveryResult discover_piconet_device(const std::string& explicit_path,
 
     // Probe each candidate; STATUS is read-only and state-preserving.
     std::vector<std::string> confirmed;
+    std::string unopened;  // the first candidate that could not be opened
     for (const auto& path : vid_candidates) {
-        if (probe(path)) {
+        const auto found = probe(path);
+        if (found.confirmed) {
             confirmed.push_back(path);
+        } else if (!found.open_error.empty() && unopened.empty()) {
+            unopened = "Cannot open " + path + ": " + found.open_error + ".";
         }
     }
 
@@ -90,6 +94,11 @@ DiscoveryResult discover_piconet_device(const std::string& explicit_path,
     }
 
     if (confirmed.empty()) {
+        if (!unopened.empty()) {
+            result.message = "No Piconet found. " + unopened;
+            result.ui_message = unopened;
+            return result;
+        }
         if (vid_candidates.empty()) {
             result.message =
                 "No Piconet found: no serial port with the Raspberry Pi "

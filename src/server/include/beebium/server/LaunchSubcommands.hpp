@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -127,7 +127,7 @@ public:
             }
 
             auto assembly = assemble_machine<MachineType>(
-                config, /*with_audio=*/true, /*defer_auto_station=*/true);
+                config, /*with_audio=*/true, EconetNetwork::Join);
             if (!assembly.assembled) {
                 return assembly.exit_code;
             }
@@ -395,7 +395,8 @@ public:
                     resolved_station, auto_assigned);
                 if (!exit_code) {
                     exit_code = install_econet(machine, config, transport_registry,
-                                               resolved_station, auto_assigned);
+                                               resolved_station, auto_assigned,
+                                               EconetNetwork::Join);
                 }
                 // Always release a waiting Run(), even on error, so the RPC
                 // never hangs on a selection that failed.
@@ -611,7 +612,9 @@ public:
             // `start` does. This installs any --tube-* coprocessor and every
             // other extension the config carries -- the old screenshot path
             // built its own extension-less machine, so a Tube preset rendered
-            // the host-only banner. Screenshots need video but not audio.
+            // the host-only banner. Screenshots need video but not audio, and
+            // no network: Econet is isolated, so a thumbnail never opens a
+            // Piconet or a socket.
             auto assembly = assemble_machine<MachineType>(config, /*with_audio=*/false);
             if (!assembly.assembled) {
                 return assembly.exit_code;

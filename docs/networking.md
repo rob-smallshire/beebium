@@ -475,6 +475,8 @@ The transport panel is rendered through the **Extension UI framework** (see [`do
 
 The sidebar's peer editing is over the map file. The per-process `Api` layer has no sidebar control; scripts manipulate it via `AunService.AddPeer` / `RemovePeer` / `SetConnected` / `ListPeers`.
 
+A Piconet belongs to one server at a time: its serial port is opened exclusively, and a second server is told that it is in use by another program.
+
 When the device is unplugged mid-session, Piconet transitions to the offline state; it does not reconnect by itself when the device returns, but `Retry` brings it back without a restart. Automatic re-attachment is discussed in [`docs/discussion/piconet-device-discovery.md`](discussion/piconet-device-discovery.md).
 
 ## Econet Across the Stack

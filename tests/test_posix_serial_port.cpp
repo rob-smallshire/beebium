@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "beebium/econet/piconet/PosixSerialPort.hpp"
+#include "piconet/PtyPair.hpp"
 
 #include <array>
 #include <chrono>
@@ -107,6 +108,23 @@ TEST_CASE("PosixSerialPort read on a tty-less device with no data returns within
     // Should be near-instant for /dev/null EOF; allow generous slack
     // for CI noise.
     CHECK(elapsed < std::chrono::milliseconds(150));
+}
+
+TEST_CASE("PosixSerialPort opens a port exclusively, until it is closed",
+          "[piconet][serial]") {
+    test::PtyPair pty;
+    REQUIRE(pty.is_open());
+
+    PosixSerialPort first(pty.slave_path());
+    REQUIRE(first.is_open());
+    PosixSerialPort second(pty.slave_path());
+    CHECK_FALSE(second.is_open());
+    CHECK(second.open_error() == "it is in use by another program");
+    CHECK(first.is_open());
+
+    first.close();
+    PosixSerialPort third(pty.slave_path());
+    CHECK(third.is_open());
 }
 
 #endif  // !_WIN32
