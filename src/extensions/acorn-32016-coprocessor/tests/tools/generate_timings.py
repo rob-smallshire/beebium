@@ -70,6 +70,8 @@ def main() -> None:
     keys = sorted(TIMINGS)
     for _, chips, _ in REVISIONS:
         assert sorted(chips.timings()) == keys, f"{chips} has other keys than TIMINGS"
+    # kRevisionKD is TIMINGS itself, the table the 3,067-loop oracle and CONFORM were run with.
+    assert Chips("K", "D").timings() == TIMINGS, "the Rev. K and Rev. D table is no longer TIMINGS"
     out += ["", "#pragma once", "", "#include <array>", "#include <cstdint>", "",
             "namespace ns32k::clocks {", "",
             "// Which operands are in memory, in the order of Form.",
