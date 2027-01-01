@@ -1,10 +1,10 @@
 # Non-Volatile Configuration: the Master's CMOS, in Bytes and in Words
 
-Status: designed and built, 1 January 2027, rounds 1 and 2 on the branch
-`nvram-configuration`. Issues #332 (a preset carries an initial CMOS
-configuration) and #308 (the Master does not accept `--auto-boot`). For the
-release after v0.30.0. Section 14 records where the build departs from the
-text above.
+Status: designed and built, 1 January 2027; all four rounds are on master.
+Issues #332 (a preset carries an initial CMOS configuration) and #308 (the
+Master does not accept `--auto-boot`). Shipped in the release after v0.30.0.
+Section 14 records where the build departs from the text above, which is
+kept as the design that was argued for.
 
 ## 1. The problem
 
@@ -260,7 +260,9 @@ schema's order, with the seed's defaults shown; `bytes` is not edited in the
 GUI this round. It takes the place the "Keyboard links" section has on the
 Model B. The Linux and Windows clients follow in their own rounds from the
 same schema. The sidebar shows nothing new this round; a running machine's
-configuration is the guest's `*STATUS`.
+configuration is the guest's `*STATUS`. The section as built, and the rule
+that makes the seed rather than the resolved document its baseline, are
+specified in `docs/client-specification.md`, section 5.11.
 
 ## 10. Other stores
 
@@ -341,8 +343,8 @@ No test types `*CONFIGURE` through the keyboard.
    `"boot": true` and the filing system it needs, and its thumbnail is
    recaptured.
 
-Rounds 1 and 2 are the release gate; 3 and 4 follow if the release waits for
-them.
+All four rounds are built. Round 4 needed no change: no shipped Master or
+Integra-B preset carries a bootable disc.
 
 ## 13. Open questions
 
@@ -353,9 +355,8 @@ them.
 
 ## 14. As built
 
-Rounds 1 and 2 landed on 1 January 2027 (commits on `nvram-configuration`,
-to be merged). Where the build differs from the sections above, the build is
-right and this records it:
+All four rounds landed on master on 1 January 2027. Where the build differs
+from the sections above, the build is right and this records it:
 
 - **The Integra-B table exists**, measured against IBOS 1.26 by typing each
   `*CONFIGURE` and comparing the store, not read from the source. Addresses
@@ -376,8 +377,11 @@ right and this records it:
 - **Schema.** Each option also carries `label`, `occupies` (the bytes and
   bits), `preset_key` where another key owns it (station: `econet.station`,
   and `station` is refused under `nvram.configure`), `ranges` or `numbers`
-  for the kinds with several, and `one_for_all` for `lang`. The section's
-  `label` is "Configuration".
+  for the kinds with several, and `one_for_all` for `lang`. Each choice of
+  a `choice` option carries a `label` a user reads ("Hard disc", "Floppy
+  disc"; "Shift reverses Caps Lock"; "Internal Tube"), and `ignore`'s `none`
+  is labelled "None"; the configurators show the label and write the value.
+  The section's `label` is "Configuration".
 - **`resolve-preset`'s `bytes`** holds only bytes that were given, or that
   no word can express, not every undefined byte.
 - **Overlap** between words and bytes is a warning, and only when they
@@ -392,8 +396,22 @@ right and this records it:
 - **Python client:** `get_nvram`, `set_nvram_bytes` and `configure` are
   methods of `Beebium`; refusals raise `NvramError`. The TypeScript client
   has the generated stubs only.
-- **Still open:** `--links` and a preset's `startup` are accepted on the
-  Integra-B, though IBOS ignores the links; they should be refused with a
-  sentence as on the Master, since the guide says the links "are no longer
-  effective after installing" the board.
+- **`--links` and a preset's `startup` are refused** on the Integra-B as on
+  the Master, with a sentence naming `--auto-boot`, `--screen-mode`,
+  `--configure` and `nvram` instead: the Integra-B's memory no longer
+  satisfies `HasStartupLinks`, since IBOS ignores the keyboard links.
+- **The macOS Configuration section** (round 3) is built from the schema:
+  flags as switches, choices as pop-ups showing the labels, numbers as
+  fields checked against `ranges`, `numbers` as one field per number, and
+  `banks` as sixteen check boxes in two rows of eight, ticked meaning
+  unplugged. Its baseline is the seed, not the resolved document: the client
+  resolves the draft once more without its `nvram` to learn the seed of the
+  machine being built (the Integra-B's seed turns TUBE on only with a
+  coprocessor fitted), shows that as each default, and writes into
+  `nvram.configure` only what differs, re-learning the seed when the
+  extensions change. Keyboard links and Configuration share one sidebar
+  mode, since a machine has one or the other. `station` is not shown (it
+  belongs to the Econet section) and `bytes` passes through unedited.
+- **The TypeScript client** has the generated stubs only; the Linux and
+  Windows configurators do not yet have the section.
 

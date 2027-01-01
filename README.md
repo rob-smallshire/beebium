@@ -34,6 +34,7 @@ Moreover, this architecture also facilitates native GUIs with first-class host p
   - *Pointing devices* -- the AMX Mouse and the Marconi RB2 Tracker Ball on the user port, raw quadrature driven in emulated time, the host pointer followed by the guest's own with no capture mode, with the other mice to follow ([docs/pointing-devices.md](docs/pointing-devices.md))
   - *Sound* -- Hybrid Music 5000 synthesiser and Music 3000 expander on the 1 MHz bus, with the board's own analogue output filter ([docs/music-5000.md](docs/music-5000.md))
   - *Analogue port* -- the uPD7002 converter with its measured conversion timing, a joystick, and the Voltmace Delta 14B/1 adapter with two Delta 14B handsets in the analogue and user ports together; a client sets their sticks and buttons through `ControllerService` ([docs/analogue-port.md](docs/analogue-port.md))
+- **Non-volatile configuration** — the Master 128's CMOS and the Integra-B's IBOS settings as the firmware's own `*CONFIGURE` words: in a preset, on the command line (`--configure "BOOT, FILE 13"`, `--auto-boot`, `--screen-mode`), over gRPC, and in the macOS New Machine dialog, with the raw bytes underneath for any other operating system ([docs/master-128.md](docs/master-128.md))
 - **Headless core** — deterministic, UI-free emulation server
 - **Process separation** — core and frontends communicate via gRPC
 - **Platform-native frontends** — native UI using Cocoa and Metal on macOS
