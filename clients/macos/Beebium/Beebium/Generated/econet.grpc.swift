@@ -354,6 +354,16 @@ extension Beebium_EconetServiceAsyncClientProtocol {
     )
   }
 
+  internal func makeSetStationIdCall(
+    _ request: Beebium_SetStationIdRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_SetStationIdRequest, Beebium_SetStationIdResponse> {
+    return self.makeSetStationIDCall(
+      request,
+      callOptions: callOptions
+    )
+  }
+
   internal func makeSubscribeEconetEventsCall(
     _ request: Beebium_SubscribeEconetEventsRequest,
     callOptions: CallOptions? = nil

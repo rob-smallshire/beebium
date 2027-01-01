@@ -36,7 +36,10 @@ extension Beebium_LibraryServiceClientProtocol {
     return "beebium.LibraryService"
   }
 
-  /// The library's items of one kind, or of every kind, sorted by title.
+  /// The library's items of one kind, or of every kind: the machine's own
+  /// library's first (origin PRESET), then the built-in library's (origin
+  /// BUILTIN), each sorted by title. A built-in kind the machine's preset
+  /// hides (library.hide_builtin) is not listed.
   ///
   /// - Parameters:
   ///   - request: Request to send to ListLibrary.
@@ -223,7 +226,10 @@ internal enum Beebium_LibraryServiceClientMetadata {
 internal protocol Beebium_LibraryServiceProvider: CallHandlerProvider {
   var interceptors: Beebium_LibraryServiceServerInterceptorFactoryProtocol? { get }
 
-  /// The library's items of one kind, or of every kind, sorted by title.
+  /// The library's items of one kind, or of every kind: the machine's own
+  /// library's first (origin PRESET), then the built-in library's (origin
+  /// BUILTIN), each sorted by title. A built-in kind the machine's preset
+  /// hides (library.hide_builtin) is not listed.
   func listLibrary(request: Beebium_ListLibraryRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_ListLibraryResponse>
 }
 
@@ -269,7 +275,10 @@ internal protocol Beebium_LibraryServiceAsyncProvider: CallHandlerProvider, Send
   static var serviceDescriptor: GRPCServiceDescriptor { get }
   var interceptors: Beebium_LibraryServiceServerInterceptorFactoryProtocol? { get }
 
-  /// The library's items of one kind, or of every kind, sorted by title.
+  /// The library's items of one kind, or of every kind: the machine's own
+  /// library's first (origin PRESET), then the built-in library's (origin
+  /// BUILTIN), each sorted by title. A built-in kind the machine's preset
+  /// hides (library.hide_builtin) is not listed.
   func listLibrary(
     request: Beebium_ListLibraryRequest,
     context: GRPCAsyncServerCallContext

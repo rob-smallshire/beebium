@@ -118,6 +118,11 @@ extension Beebium_DiscServiceClientProtocol {
   /// the server never gives up on its own. Giving up is the caller's
   /// decision, made by ejecting again with immediate set, or abandoned
   /// with CancelEject.
+  /// A safe eject never loses what the guest wrote. While the image file
+  /// cannot be written (DriveStatus.write_failure) it is refused, with
+  /// WRITE_FAILED, and one already pending is cancelled when the last write
+  /// fails (EJECT_CANCELLED, carrying write_failure). An immediate eject
+  /// always takes the disc, and says what was lost in its response.
   ///
   /// - Parameters:
   ///   - request: Request to send to EjectDisc.
@@ -990,6 +995,11 @@ internal protocol Beebium_DiscServiceProvider: CallHandlerProvider {
   /// the server never gives up on its own. Giving up is the caller's
   /// decision, made by ejecting again with immediate set, or abandoned
   /// with CancelEject.
+  /// A safe eject never loses what the guest wrote. While the image file
+  /// cannot be written (DriveStatus.write_failure) it is refused, with
+  /// WRITE_FAILED, and one already pending is cancelled when the last write
+  /// fails (EJECT_CANCELLED, carrying write_failure). An immediate eject
+  /// always takes the disc, and says what was lost in its response.
   func ejectDisc(request: Beebium_EjectDiscRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_EjectDiscResponse>
 
   /// Abandon a pending safe eject, leaving the disc in the drive
@@ -1200,6 +1210,11 @@ internal protocol Beebium_DiscServiceAsyncProvider: CallHandlerProvider, Sendabl
   /// the server never gives up on its own. Giving up is the caller's
   /// decision, made by ejecting again with immediate set, or abandoned
   /// with CancelEject.
+  /// A safe eject never loses what the guest wrote. While the image file
+  /// cannot be written (DriveStatus.write_failure) it is refused, with
+  /// WRITE_FAILED, and one already pending is cancelled when the last write
+  /// fails (EJECT_CANCELLED, carrying write_failure). An immediate eject
+  /// always takes the disc, and says what was lost in its response.
   func ejectDisc(
     request: Beebium_EjectDiscRequest,
     context: GRPCAsyncServerCallContext
