@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -104,7 +104,7 @@ namespace {
 grpc::Status no_links_status() {
     return {grpc::StatusCode::FAILED_PRECONDITION,
             "This machine's keyboard has no start-up links; its start-up options are "
-            "configured in CMOS with *CONFIGURE."};
+            "configured in its non-volatile memory, as *CONFIGURE does."};
 }
 
 }  // namespace

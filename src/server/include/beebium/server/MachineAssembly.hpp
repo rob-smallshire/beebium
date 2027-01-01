@@ -797,7 +797,8 @@ std::optional<int> load_disc_images(MachineType& machine, const ServerConfig<Mac
 template<typename MachineType>
 void apply_startup_options(MachineType& machine, const ServerConfig<MachineType>& config) {
     // A keyboard without links (the Master's) has none to set; validation
-    // has already refused options for them.
+    // has already refused --links, and --screen-mode and --auto-boot went to
+    // the non-volatile configuration.
     if constexpr (!HasStartupLinks<typename MachineType::Memory>) {
         (void)machine;
         (void)config;
@@ -1486,8 +1487,23 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
     // A saved machine's battery-backed units take back what they kept,
     // over the preset's sideways loads (the template) and before power-on.
     if (!am->machine_directory->transient()) {
-        restore_battery_units(machine.battery_units(),
-                              am->machine_directory->dirpath() / machine_layout::NVRAM_DIRNAME);
+        const auto restored =
+            restore_battery_units(machine.battery_units(),
+                                  am->machine_directory->dirpath() / machine_layout::NVRAM_DIRNAME);
+        if constexpr (HasNonvolatileStore<Memory>) {
+            if (config.nvram_on_command_line &&
+                std::find(restored.begin(), restored.end(), Memory::NVRAM_UNIT_NAME) !=
+                    restored.end()) {
+                std::cerr << "Warning: this saved machine keeps its own configuration, so the "
+                             "command line's is not used; reset-battery returns it to what its "
+                             "preset and the command line give.\n";
+            }
+        }
+    }
+    // The configuration the preset and command line give lies over the
+    // store's seed, and gives way to what a saved machine kept.
+    if constexpr (HasNonvolatileStore<Memory>) {
+        machine.state().memory.configure_nvram(config.machine.nvram.overlay());
     }
 
     // Install disc controller

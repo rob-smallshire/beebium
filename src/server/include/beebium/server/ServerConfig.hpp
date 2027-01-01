@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -23,6 +23,7 @@
 #include "beebium/extension/ExtensionManifest.hpp"
 #include "beebium/extension/ExtensionResolver.hpp"
 #include "beebium/server/CliArgParsers.hpp"
+#include "beebium/server/NvramVocabulary.hpp"
 #include "beebium/server/PresetLoader.hpp"
 
 #include <array>
@@ -123,6 +124,12 @@ struct MachineDescription {
     int raw_links = -1;
     bool screen_mode_set = false;
     bool auto_boot_set = false;
+
+    // The non-volatile configuration (a model with a store; see
+    // NvramVocabulary.hpp), laid over the store's seed until the machine has
+    // saved its own. --auto-boot and --screen-mode set it, not the links
+    // above, where the store's vocabulary has them.
+    NvramConfiguration nvram;
 
     // Optional runtime speed override applied before PacingClock construction.
     std::optional<double> speed_multiplier_override;
@@ -250,9 +257,16 @@ struct ServerConfig {
 
     // A preset's values that merge into `machine` after the CLI's, which win:
     // its sideways slots (folded per slot at the end of
-    // parse_start_arguments) and its startup links (merge_preset_startup).
+    // parse_start_arguments), its startup links (merge_preset_startup) and its
+    // non-volatile configuration (merge_preset_nvram).
     std::vector<SidewaysConfig> preset_sideways_configs;
     std::optional<PresetStartupConfig> preset_startup;
+    std::optional<PresetNvramConfig> preset_nvram;
+    // With a saved machine as the preset a new preset or machine is made
+    // from: what its store holds, which is its configuration.
+    std::optional<std::vector<std::uint8_t>> saved_nvram;
+    // The command line gave non-volatile configuration of its own.
+    bool nvram_on_command_line = false;
 };
 
 } // namespace beebium::server

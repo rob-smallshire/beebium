@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -368,7 +368,8 @@ public:
                   << "Forgets everything the battery-backed units of the saved machine at\n"
                   << "<dirpath> kept (board RAM, a clock's CMOS RAM and time, an extension's\n"
                   << "clock), as taking out the battery does: at its next run each starts\n"
-                  << "from the contents of a newly set up board. The machine must not be\n"
+                  << "from the contents of a newly set up board, with the configuration the\n"
+                  << "machine's preset and that run's command line give. The machine must not be\n"
                   << "running; exits "
                   << ExitCode::TEMPFAIL << ",\n"
                   << "naming the process, when it is.\n";

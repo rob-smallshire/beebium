@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -82,6 +82,15 @@ struct PresetStartupConfig {
     std::optional<int> links;                     // 0-255, the whole byte
 };
 
+// The non-volatile configuration, as the preset writes it: option values by
+// key, and bytes by address. What they may be depends on the model's store
+// and its vocabulary, so they are checked against it when folded in
+// (merge_preset_nvram).
+struct PresetNvramConfig {
+    std::vector<std::pair<std::string, nlohmann::json>> configure;
+    std::map<int, std::uint8_t> bytes;
+};
+
 struct PresetConfig {
     std::string name;  // empty when the preset gives none (see preset_display_name)
     std::optional<std::string> description;       // One-line description shown in the picker
@@ -95,6 +104,7 @@ struct PresetConfig {
     std::vector<SidewaysConfig> sideways{};       // sideways_bank.slots (slot/type/image)
     std::optional<double> speed;                  // multiplier; 0.0 = unlimited (as --speed)
     std::optional<PresetStartupConfig> startup;
+    std::optional<PresetNvramConfig> nvram;
     std::optional<std::string> mos_image_uri;     // MOS ROM name or path, as --mos
     // library.hide_builtin: the built-in library's kinds the machine does
     // not offer (see normalise_library_hide_builtin).
@@ -206,6 +216,7 @@ enum class PresetKey {
     MachineDescription,
     Speed,
     Startup,
+    Nvram,
     MosImageUri,
     Storage,
     SidewaysBank,
@@ -227,7 +238,7 @@ struct PresetKeyInfo {
                               // section label and a diagnostic's location
 };
 
-inline constexpr std::array<PresetKeyInfo, 15> kPresetKeys{{
+inline constexpr std::array<PresetKeyInfo, 16> kPresetKeys{{
     {PresetKey::Model, "model", "string", "", "(checked against the executable)", true, "Model"},
     {PresetKey::Name, "name", "string", "", "launch.preset_name", true, "Name"},
     {PresetKey::ReleaseDate, "release_date", "string", "", "", true, "Release date"},
@@ -238,6 +249,9 @@ inline constexpr std::array<PresetKeyInfo, 15> kPresetKeys{{
      "machine.speed_multiplier_override", true, "Speed"},
     {PresetKey::Startup, "startup", "object", "--screen-mode, --auto-boot, --links",
      "machine.screen_mode, auto_boot, raw_links", true, "Keyboard links"},
+    {PresetKey::Nvram, "nvram", "object",
+     "--configure, --nvram-byte, --auto-boot, --screen-mode", "machine.nvram", true,
+     "Configuration"},
     {PresetKey::MosImageUri, "mos_image_uri", "string", "--mos", "machine.mos_filepath", true,
      "MOS ROM"},
     {PresetKey::Storage, "storage", "object", "--fdc, --floppy, --tape",
@@ -334,6 +348,47 @@ parse_startup_section(const nlohmann::json& startup_json) {
     }
     if (!errors.empty()) return {std::nullopt, std::move(errors)};
     return {startup, {}};
+}
+
+// Parse the nvram section's shape: an object with an object `configure` and an
+// object `bytes` of values 0-255 by decimal address. Returns the config, or
+// nullopt with every error found.
+inline std::pair<std::optional<PresetNvramConfig>, std::vector<Diagnostic>> parse_nvram_section(
+    const nlohmann::json& nvram_json) {
+    PresetNvramConfig nvram;
+    std::vector<Diagnostic> errors;
+    for (const auto& [key, value] : nvram_json.items()) {
+        if (key != "configure" && key != "bytes") {
+            errors.push_back({"/nvram/" + key, "nvram takes 'configure' and 'bytes', not '" + key +
+                                                   "'"});
+        } else if (!value.is_object()) {
+            errors.push_back({"/nvram/" + key, "nvram '" + key + "' must be an object"});
+        } else if (key == "configure") {
+            for (const auto& [option, setting] : value.items()) {
+                nvram.configure.emplace_back(option, setting);
+            }
+        } else {
+            for (const auto& [address, byte] : value.items()) {
+                const std::string path = "/nvram/bytes/" + address;
+                const bool decimal =
+                    !address.empty() && address.size() <= 4 &&
+                    address.find_first_not_of("0123456789") == std::string::npos &&
+                    (address.size() == 1 || address[0] != '0');
+                if (!decimal) {
+                    errors.push_back({path, "nvram 'bytes' names each byte by its address, a "
+                                            "decimal number, not '" + address + "'"});
+                } else if (!byte.is_number_integer() || byte.get<int64_t>() < 0 ||
+                           byte.get<int64_t>() > 255) {
+                    errors.push_back({path, "nvram byte " + address +
+                                                " must be a number from 0 to 255"});
+                } else {
+                    nvram.bytes[std::stoi(address)] = byte.get<std::uint8_t>();
+                }
+            }
+        }
+    }
+    if (!errors.empty()) return {std::nullopt, std::move(errors)};
+    return {std::move(nvram), {}};
 }
 
 // A floppy image reference as a preset records it: a URI or a bare name as
@@ -727,6 +782,16 @@ inline PresetLoadResult load_preset(const PresetSource& source) {
                 auto [startup, errors] = parse_startup_section(value);
                 for (const auto& e : errors) error(e.path, "Preset " + e.message);
                 config.startup = startup;
+                break;
+            }
+            case PresetKey::Nvram: {
+                if (!value.is_object()) {
+                    error("/nvram", "Preset 'nvram' must be an object");
+                    break;
+                }
+                auto [nvram, errors] = parse_nvram_section(value);
+                for (const auto& e : errors) error(e.path, "Preset " + e.message);
+                config.nvram = std::move(nvram);
                 break;
             }
             case PresetKey::MosImageUri:

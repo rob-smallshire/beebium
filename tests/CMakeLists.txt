@@ -2396,6 +2396,16 @@ if(BEEBIUM_BUILD_SERVICE)
     catch_discover_tests(test_image_resample)
 
     # The preset machinery without the server: PresetResolution.hpp alone.
+    # The non-volatile configuration vocabularies (#332), on their own.
+    add_executable(test_nvram_vocabulary test_nvram_vocabulary.cpp)
+    target_link_libraries(test_nvram_vocabulary PRIVATE
+        beebium_server_headers
+        beebium_core
+        nlohmann_json::nlohmann_json
+        Catch2::Catch2WithMain
+    )
+    catch_discover_tests(test_nvram_vocabulary)
+
     add_executable(test_preset_resolution test_preset_resolution.cpp)
     target_link_libraries(test_preset_resolution PRIVATE
         beebium_server_headers

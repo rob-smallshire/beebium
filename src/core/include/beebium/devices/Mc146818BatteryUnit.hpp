@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -19,6 +19,7 @@
 #pragma once
 
 #include "beebium/BatteryBackedUnit.hpp"
+#include "beebium/NonvolatileStore.hpp"
 #include "beebium/devices/Mc146818Rtc.hpp"
 
 #include <algorithm>
@@ -52,6 +53,7 @@ public:
 
     void seed() override {
         seed_(rtc_);
+        apply_configuration();
         rtc_.set_clock_offset(std::chrono::seconds(0));
         restored_ = false;
     }
@@ -80,16 +82,44 @@ public:
         return true;
     }
 
+    // The CMOS RAM as a configuration store: its bytes by address, 0 being the
+    // first RAM register.
+    static constexpr int STORE_SIZE =
+        Mc146818Rtc::REGISTER_COUNT - Mc146818Rtc::FIRST_RAM_REGISTER;
+    std::uint8_t peek_store(std::uint8_t address) const {
+        return address < STORE_SIZE ? rtc_.peek_register(register_of(address)) : 0xFF;
+    }
+    void poke_store(std::uint8_t address, std::uint8_t value) {
+        if (address < STORE_SIZE) rtc_.poke_ram(register_of(address), value);
+    }
+
+    // What the launch configures: part of the seed from now on, and laid over
+    // the store at once unless it holds what a saved machine kept.
+    void configure(NvramOverlay configuration) {
+        configuration_ = std::move(configuration);
+        if (!restored_) apply_configuration();
+    }
+
     // Whether the clock holds what a saved machine kept, rather than the seed.
     bool restored() const { return restored_; }
 
 private:
     static constexpr int OFFSET_SIZE = 8;
 
+    static constexpr std::uint8_t register_of(std::uint8_t address) {
+        return static_cast<std::uint8_t>(Mc146818Rtc::FIRST_RAM_REGISTER + address);
+    }
+    void apply_configuration() {
+        for (const auto& [address, bits] : configuration_) {
+            poke_store(address, bits.over(peek_store(address)));
+        }
+    }
+
     Mc146818Rtc& rtc_;
     std::string name_;
     std::string hardware_descriptor_;
     Seed seed_;
+    NvramOverlay configuration_;
     bool restored_ = false;
 };
 

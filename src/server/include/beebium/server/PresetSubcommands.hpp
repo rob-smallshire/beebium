@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -19,6 +19,7 @@
 #include "beebium/server/ExtensionSubcommands.hpp"
 #include "beebium/KeyboardMatrix.hpp"
 #include "beebium/MachineModels.hpp"
+#include "beebium/server/MachineDocument.hpp"
 #include "beebium/server/PresetFacets.hpp"
 #include "beebium/server/PresetWriter.hpp"
 #include "beebium/server/RomPaths.hpp"
@@ -226,6 +227,10 @@ public:
             {"links", startup_links_schema()},
             {"description", "The startup keyboard links: screen_mode and auto_boot, or the "
                             "whole links byte"}};
+
+        if (const auto* model = nvram_model<Memory>()) {
+            section_for[PresetKey::Nvram] = nvram_schema(*model);
+        }
 
         section_for[PresetKey::MosImageUri] = ojson{
             {"type", "mos_image_uri"},
@@ -529,6 +534,7 @@ private:
         switch (key) {
             case PresetKey::Speed:
             case PresetKey::Startup:
+            case PresetKey::Nvram:
             case PresetKey::MosImageUri:
             case PresetKey::Storage:
             case PresetKey::SidewaysBank:
@@ -1001,7 +1007,19 @@ std::vector<zip::ZipMember> carried_preset_members(const ServerConfig<MachineTyp
     // a preset's.
     const std::string working_copies_prefix = std::string(PRESET_LIBRARY_DIRNAME) + "/" +
                                               std::string(LIBRARY_WORKING_COPIES_DIRNAME) + "/";
+    // Nor is anything else a saved machine's directory holds of its own: its
+    // identity, and what its batteries keep, which its configuration is read
+    // from (ServerConfig::saved_nvram).
+    const bool saved_machine =
+        config.launch.preset->container().has_file(config.launch.preset->container().dirpath() /
+                                                   machine_layout::RECORD_FILENAME);
     for (auto& member : preset_members(*config.launch.preset)) {
+        if (saved_machine && member.name != PresetSource::THUMBNAIL_FILENAME) {
+            const auto top = *std::filesystem::path(member.name).begin();
+            if (top != machine_layout::LIBRARY_DIRNAME && machine_layout::is_core_entry(top)) {
+                continue;
+            }
+        }
         if (member.name == PresetSource::DOCUMENT_FILENAME ||
             (!with_thumbnail && member.name == PresetSource::THUMBNAIL_FILENAME) ||
             member.name.starts_with(working_copies_prefix)) {
@@ -1065,7 +1083,8 @@ public:
                   << "                        the deck may name them by id\n"
                   << "\n"
                   << "Machine options, as for 'start' (see 'start --help'):\n"
-                  << "  --machine-description, --speed, --screen-mode, --auto-boot, --links, --mos,\n"
+                  << "  --machine-description, --speed, --screen-mode, --auto-boot, --links,\n"
+                  << "  --configure and --nvram-byte (recorded as nvram), --mos,\n"
                   << "  --language-rom (recorded as the model's language slot), --fdc,\n"
                   << "  --floppy (a relative path is taken from the working directory),\n"
                   << "  --sideways, --station, --hide-builtin-library, and --<extension>\n"

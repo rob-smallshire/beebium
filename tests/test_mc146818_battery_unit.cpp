@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -112,4 +112,31 @@ TEST_CASE("Mc146818BatteryUnit: contents of the wrong size are refused, changing
 
     CHECK_FALSE(unit.restored());
     CHECK(unit.serialise() == before);
+}
+
+TEST_CASE("Mc146818BatteryUnit: a configuration is part of the seed and yields to a saved machine's",
+          "[battery][rtc][nvram]") {
+    Mc146818Rtc rtc(fixed_host_time);
+    Mc146818BatteryUnit unit(rtc, "board-rtc", "Board: MC146818", [](Mc146818Rtc& clock) {
+        auto image = clock.battery_image();
+        image[Mc146818Rtc::FIRST_RAM_REGISTER + 16] = 0x82;
+        clock.load_battery_image(image);
+    });
+    unit.seed();
+    const auto kept = unit.serialise();
+
+    unit.configure({{16, {0x10, 0x10}}});
+    CHECK(unit.peek_store(16) == 0x92);
+    unit.poke_store(16, 0);
+    unit.seed();
+    CHECK(unit.peek_store(16) == 0x92);
+
+    REQUIRE(unit.restore(kept));
+    unit.configure({{16, {0x10, 0x10}}});
+    CHECK(unit.peek_store(16) == 0x82);
+
+    // Beyond the RAM there is nothing to reach.
+    CHECK(Mc146818BatteryUnit::STORE_SIZE == 50);
+    unit.poke_store(50, 1);
+    CHECK(unit.peek_store(50) == 0xFF);
 }

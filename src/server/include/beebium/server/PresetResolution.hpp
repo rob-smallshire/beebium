@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -54,6 +54,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -268,6 +269,9 @@ void apply_preset(ServerConfig<MachineType>& config, const PresetConfig& preset)
             case PresetKey::Startup:
                 config.preset_startup = preset.startup;
                 break;
+            case PresetKey::Nvram:
+                config.preset_nvram = preset.nvram;
+                break;
             case PresetKey::MosImageUri:
                 if (preset.mos_image_uri) config.machine.mos_filepath = *preset.mos_image_uri;
                 break;
@@ -403,6 +407,84 @@ void merge_preset_startup(ServerConfig<MachineType>& config) {
         config.machine.auto_boot = *preset.auto_boot;
         config.machine.auto_boot_set = true;
     }
+}
+
+// Fold the preset's non-volatile configuration in under the command line's:
+// its words, its bytes over them, and both beneath the command line's words
+// and bytes. Returns an error for each thing the model's store or vocabulary
+// does not have, and a warning for each byte that overrides an option the
+// preset gives another value.
+template<typename MachineType>
+std::vector<Diagnostic> merge_preset_nvram(ServerConfig<MachineType>& config) {
+    std::vector<Diagnostic> found;
+    const NvramModel* model = nvram_model<typename MachineType::Memory>();
+    NvramOverlay baseline;
+    if (config.preset_nvram) {
+        if (!model) return {{"/nvram", std::string(NO_NVRAM_MESSAGE)}};
+        const auto* vocabulary = model->vocabulary;
+        std::vector<const NvramOption*> given;
+        std::map<const NvramOption*, NvramOverlay> option_bits;
+        for (const auto& [key, value] : config.preset_nvram->configure) {
+            const std::string path = "/nvram/configure/" + key;
+            if (!vocabulary) {
+                found.push_back({path, "Beebium has no names for this model's configuration "
+                                       "options, so give nvram as 'bytes'."});
+                break;
+            }
+            const auto* option = vocabulary->find(key);
+            if (!option) {
+                found.push_back({path, unknown_nvram_option(*vocabulary, key)});
+            } else if (!option->preset_key.empty()) {
+                found.push_back({path, "'" + key + "' is given by the preset's " +
+                                           std::string(option->preset_key) +
+                                           ", not by nvram."});
+            } else if (auto encoded = encode_nvram_option(*option, value); !encoded.ok()) {
+                found.push_back({path, encoded.error});
+            } else {
+                lay_over(baseline, encoded.bits);
+                given.push_back(option);
+                option_bits[option] = encoded.bits;
+            }
+        }
+        for (const auto& [address, value] : config.preset_nvram->bytes) {
+            const std::string path = "/nvram/bytes/" + std::to_string(address);
+            auto encoded = parse_nvram_byte(
+                *model, std::to_string(address) + "=" + std::to_string(value));
+            if (!encoded.ok()) {
+                found.push_back({path, encoded.error});
+                continue;
+            }
+            for (const auto* option : given) {
+                // A byte that says what the option does is no conflict.
+                const auto it = option_bits.at(option).find(static_cast<std::uint8_t>(address));
+                if (it == option_bits.at(option).end() ||
+                    it->second.over(value) == value) {
+                    continue;
+                }
+                found.push_back({path,
+                                 "Byte " + std::to_string(address) + " holds '" +
+                                     std::string(option->key) +
+                                     "', which configure sets differently; the byte is used.",
+                                 Diagnostic::Severity::Warning});
+            }
+            lay_over(baseline, encoded.bits);
+        }
+    }
+    if (model && config.saved_nvram) {
+        // What the machine keeps, where it differs from the seed or the
+        // preset says something.
+        for (std::size_t i = 0; i < model->seed.size() && i < config.saved_nvram->size(); ++i) {
+            const auto address = static_cast<std::uint8_t>(i);
+            const std::uint8_t kept = (*config.saved_nvram)[i];
+            const auto changed = static_cast<std::uint8_t>(kept ^ model->seed[i]);
+            const auto it = baseline.find(address);
+            const auto mask = static_cast<std::uint8_t>(
+                changed | (it == baseline.end() ? 0 : it->second.mask));
+            if (mask != 0) baseline[address] = {mask, kept};
+        }
+    }
+    config.machine.nvram.lay_over_baseline(baseline);
+    return found;
 }
 
 // The JSON pointer of one of a preset extension instance's parameters: under
@@ -897,7 +979,8 @@ std::optional<std::string> fit_rom_library_ids(ServerConfig<MachineType>& config
 
 // Fold the preset staged by apply_preset in under the command line, once both
 // are known and the extension resolver is populated: the sideways slots and
-// startup links as baselines the CLI overrides, then the extensions --
+// startup links and the non-volatile configuration as baselines the CLI
+// overrides, then the extensions --
 // normalised as the CLI's were, merged with the CLI's (#150), named
 // (assign_extension_ids), checked for somewhere to attach, and checked by
 // their own plugins (validate_extension_configs). Returns the problems found,
@@ -909,20 +992,26 @@ template<typename MachineType>
 std::vector<Diagnostic> fold_in_preset(ServerConfig<MachineType>& config) {
     merge_preset_sideways_configs(config);
     merge_preset_startup(config);
+    auto found = merge_preset_nvram(config);
+    auto with = [&](std::vector<Diagnostic> more) {
+        found.insert(found.end(), std::make_move_iterator(more.begin()),
+                     std::make_move_iterator(more.end()));
+        return std::move(found);
+    };
     if (auto errors = normalise_preset_extensions(config); !errors.empty()) {
-        return errors;
+        return with(std::move(errors));
     }
     merge_preset_extensions(config);
     assign_extension_ids(config);
     // After the extensions are merged, so that a cartridge the preset places
     // counts its socket as free for a ROM set's parts.
     if (auto error = fit_rom_library_ids(config)) {
-        return {Diagnostic{"/sideways_bank", *error, Diagnostic::Severity::Error}};
+        return with({Diagnostic{"/sideways_bank", *error, Diagnostic::Severity::Error}});
     }
     if (auto errors = check_extension_attachments(config); !errors.empty()) {
-        return errors;
+        return with(std::move(errors));
     }
-    return validate_extension_configs(config);
+    return with(validate_extension_configs(config));
 }
 
 // The startup links: --links excludes the semantic options.
@@ -931,9 +1020,10 @@ std::optional<std::string> validate_startup_links(const ServerConfig<MachineType
     if constexpr (!HasStartupLinks<typename MachineType::Memory>) {
         if (config.machine.raw_links >= 0 || config.machine.screen_mode_set
             || config.machine.auto_boot_set) {
-            return "This machine's keyboard has no start-up links, so --links, --screen-mode "
-                   "and --auto-boot do not apply; its start-up options are configured in CMOS "
-                   "with *CONFIGURE.";
+            return "This machine's keyboard has no start-up links, so --links and a preset's "
+                   "startup do not apply. Its start-up options are in its non-volatile "
+                   "configuration: --auto-boot, --screen-mode and --configure, or a preset's "
+                   "nvram.";
         }
     }
     if (config.machine.raw_links >= 0 && (config.machine.screen_mode_set || config.machine.auto_boot_set)) {
@@ -1213,6 +1303,21 @@ void apply_rom_defaults(ServerConfig<MachineType>& config) {
     }
 }
 
+// Whether `machine` has a coprocessor on its Tube.
+inline bool has_tube_coprocessor(const MachineDescription& machine,
+                                 const beebium::ExtensionResolver& resolver) {
+    return std::any_of(
+        machine.extension_instances.begin(), machine.extension_instances.end(),
+        [&](const ExtensionInstance& inst) {
+            const auto* manifest = resolver.find_by_name(inst.name);
+            if (!manifest) return false;
+            const auto at = inst.config.find("at");
+            const auto points =
+                manifest->points_for(at == inst.config.end() ? std::string_view{} : at->second);
+            return std::find(points.begin(), points.end(), "tube") != points.end();
+        });
+}
+
 // Which keys preset_document writes.
 enum class DocumentKeys {
     // Only what was given: a setting left at its default, an extension
@@ -1351,6 +1456,14 @@ std::optional<nlohmann::ordered_json> preset_document(const MachineDescription& 
                     if (machine.screen_mode_set) startup["screen_mode"] = machine.screen_mode;
                     if (machine.auto_boot_set) startup["auto_boot"] = machine.auto_boot;
                     doc[key] = std::move(startup);
+                }
+                break;
+            case PresetKey::Nvram:
+                if (const auto* model = nvram_model<Memory>(
+                        has_tube_coprocessor(machine, resolver))) {
+                    auto nvram = nvram_document(*model, machine.nvram.overlay(), every,
+                                                has_station);
+                    if (every || !nvram.empty()) doc[key] = std::move(nvram);
                 }
                 break;
             case PresetKey::MosImageUri:

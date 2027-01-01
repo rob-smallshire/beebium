@@ -94,6 +94,519 @@
       "description": "The startup keyboard links: screen_mode and auto_boot, or the whole links byte"
     },
     {
+      "type": "nvram",
+      "label": "Configuration",
+      "size": 50,
+      "vocabulary": "integra-b-ibos",
+      "options": [
+        {
+          "key": "file",
+          "label": "Filing system ROM",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 15
+            }
+          ],
+          "configure": [
+            "FILE n"
+          ],
+          "default": 15,
+          "occupies": [
+            {
+              "byte": 17,
+              "bits": [
+                0,
+                1,
+                2,
+                3
+              ]
+            }
+          ],
+          "description": "The ROM bank whose filing system the machine starts in."
+        },
+        {
+          "key": "lang",
+          "label": "Language ROM",
+          "kind": "numbers",
+          "one_for_all": true,
+          "numbers": [
+            {
+              "name": "alone",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 15
+                }
+              ]
+            },
+            {
+              "name": "with_coprocessor",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 15
+                }
+              ]
+            }
+          ],
+          "configure": [
+            "LANG alone,with_coprocessor"
+          ],
+          "default": [
+            3,
+            3
+          ],
+          "occupies": [
+            {
+              "byte": 5,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The ROM bank whose language the machine starts in: without a coprocessor, then with one. One number sets both."
+        },
+        {
+          "key": "unplug",
+          "label": "Unplugged ROMs",
+          "kind": "banks",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 15
+            }
+          ],
+          "configure": [
+            "INSERT n",
+            "UNPLUG n"
+          ],
+          "default": [],
+          "occupies": [
+            {
+              "byte": 6,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            },
+            {
+              "byte": 7,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The ROM banks IBOS passes over as if their sockets were empty, as its *INSERT and *UNPLUG set them."
+        },
+        {
+          "key": "mode",
+          "label": "Screen mode",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 7
+            },
+            {
+              "min": 128,
+              "max": 135
+            }
+          ],
+          "configure": [
+            "MODE n"
+          ],
+          "default": 7,
+          "occupies": [
+            {
+              "byte": 10,
+              "bits": [
+                0,
+                1,
+                2,
+                3
+              ]
+            }
+          ],
+          "description": "The screen mode after a reset; 128 to 135 are the shadow modes."
+        },
+        {
+          "key": "tv",
+          "label": "TV position and interlace",
+          "kind": "numbers",
+          "numbers": [
+            {
+              "name": "x",
+              "ranges": [
+                {
+                  "min": -4,
+                  "max": 3
+                }
+              ]
+            },
+            {
+              "name": "y",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 1
+                }
+              ]
+            }
+          ],
+          "configure": [
+            "TV x,y"
+          ],
+          "default": [
+            0,
+            1
+          ],
+          "occupies": [
+            {
+              "byte": 10,
+              "bits": [
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "How many lines up the picture is moved, and its interlace: 0 on, 1 off, as *TV x,y."
+        },
+        {
+          "key": "fdrive",
+          "label": "Floppy drive timing",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 7
+            }
+          ],
+          "configure": [
+            "FDRIVE n"
+          ],
+          "default": 0,
+          "occupies": [
+            {
+              "byte": 11,
+              "bits": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "description": "The floppy drives' step rate and settling times, as the filing systems read it."
+        },
+        {
+          "key": "caps",
+          "label": "Caps Lock",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "lock",
+              "configure": "CAPS"
+            },
+            {
+              "value": "none",
+              "configure": "NOCAPS"
+            },
+            {
+              "value": "shift",
+              "configure": "SHCAPS"
+            }
+          ],
+          "configure": [
+            "CAPS",
+            "NOCAPS",
+            "SHCAPS"
+          ],
+          "default": "lock",
+          "occupies": [
+            {
+              "byte": 11,
+              "bits": [
+                3,
+                4,
+                5
+              ]
+            }
+          ],
+          "description": "The keyboard's lock after a reset: Caps Lock, none, or Caps Lock reversed by SHIFT."
+        },
+        {
+          "key": "delay",
+          "label": "Keyboard repeat delay",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "configure": [
+            "DELAY n"
+          ],
+          "default": 25,
+          "occupies": [
+            {
+              "byte": 12,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "How long a key is held before it repeats, in hundredths of a second."
+        },
+        {
+          "key": "repeat",
+          "label": "Keyboard repeat rate",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "configure": [
+            "REPEAT n"
+          ],
+          "default": 5,
+          "occupies": [
+            {
+              "byte": 13,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The time between repeats of a held key, in hundredths of a second."
+        },
+        {
+          "key": "ignore",
+          "label": "Printer ignore character",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "configure": [
+            "IGNORE n"
+          ],
+          "default": 10,
+          "occupies": [
+            {
+              "byte": 14,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The code of the character not sent to the printer."
+        },
+        {
+          "key": "tube",
+          "label": "Use the Tube",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "TUBE"
+            },
+            {
+              "value": false,
+              "configure": "NOTUBE"
+            }
+          ],
+          "configure": [
+            "TUBE",
+            "NOTUBE"
+          ],
+          "default": false,
+          "occupies": [
+            {
+              "byte": 15,
+              "bits": [
+                0
+              ]
+            }
+          ],
+          "description": "Whether a coprocessor on the Tube is used."
+        },
+        {
+          "key": "baud",
+          "label": "Serial speed",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 1,
+              "max": 8
+            }
+          ],
+          "configure": [
+            "BAUD n"
+          ],
+          "default": 4,
+          "occupies": [
+            {
+              "byte": 15,
+              "bits": [
+                2,
+                3,
+                4
+              ]
+            }
+          ],
+          "description": "The serial port's receive and transmit speed, as *FX7 and *FX8 number them."
+        },
+        {
+          "key": "printer",
+          "label": "Printer",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 4
+            }
+          ],
+          "configure": [
+            "PRINTER n"
+          ],
+          "default": 1,
+          "occupies": [
+            {
+              "byte": 15,
+              "bits": [
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "Where printed output goes, as *FX5 numbers it: 0 nowhere, 1 the printer port, 2 the serial port, 3 a user routine, 4 the network printer."
+        },
+        {
+          "key": "boot",
+          "label": "Auto-boot",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "BOOT"
+            },
+            {
+              "value": false,
+              "configure": "NOBOOT"
+            }
+          ],
+          "configure": [
+            "BOOT",
+            "NOBOOT"
+          ],
+          "default": false,
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                4
+              ]
+            }
+          ],
+          "description": "Whether a reset or Break boots the disc and with SHIFT does not, the reverse of usual."
+        },
+        {
+          "key": "data",
+          "label": "Serial data format",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 7
+            }
+          ],
+          "configure": [
+            "DATA n"
+          ],
+          "default": 5,
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The serial port's word length, parity and stop bits, as *FX156 numbers them."
+        }
+      ],
+      "undefined_bytes": [
+        {
+          "first": 0,
+          "last": 4,
+          "label": "No *CONFIGURE option"
+        },
+        {
+          "first": 8,
+          "last": 9,
+          "label": "No *CONFIGURE option"
+        },
+        {
+          "first": 18,
+          "last": 49,
+          "label": "No *CONFIGURE option"
+        }
+      ],
+      "description": "The battery-backed memory the firmware reads its start-up options from at a reset. configure sets options by name; bytes sets whole bytes by address, over them"
+    },
+    {
       "type": "mos_image_uri",
       "label": "MOS ROM",
       "default": "acorn-mos_1_20.rom",

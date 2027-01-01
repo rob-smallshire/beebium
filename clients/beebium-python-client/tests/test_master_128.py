@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -110,9 +110,9 @@ def test_configure_survives_save_and_relaunch(installation: ServerInstallation,
 
 
 def test_keyboard_links_do_not_apply(master_command: list[str]) -> None:
-    """The Master's keyboard has no start-up links: its boot options are in
-    CMOS, so the server refuses the options that set links."""
-    result = subprocess.run([*master_command, "start", "--auto-boot"],
+    """The Master's keyboard has no start-up links, so the server refuses the
+    option that sets them all at once."""
+    result = subprocess.run([*master_command, "start", "--links", "7"],
                             capture_output=True, text=True, timeout=60)
     assert result.returncode != 0
     assert "no start-up links" in result.stderr

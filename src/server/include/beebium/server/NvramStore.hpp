@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -117,6 +117,16 @@ inline void save_battery_units(const std::vector<BatteryBackedUnit*>& units,
         file.append(contents.begin(), contents.end());
         write_text_atomically(nvram_detail::filepath_of(dirpath, *unit), file);
     }
+}
+
+// Gives `unit` what it kept in `dirpath`, and changes nothing there. False when
+// it kept nothing, or nothing that fits.
+inline bool read_battery_unit(BatteryBackedUnit& unit, const std::filesystem::path& dirpath) {
+    std::ifstream in(nvram_detail::filepath_of(dirpath, unit), std::ios::binary);
+    if (!in) return false;
+    const std::vector<std::uint8_t> data(std::istreambuf_iterator<char>(in), {});
+    std::vector<std::uint8_t> contents;
+    return nvram_detail::misfit(data, unit, contents).empty() && unit.restore(contents);
 }
 
 // Restores every unit that has a file in `dirpath` from it; one without keeps

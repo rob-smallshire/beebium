@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -1232,11 +1232,26 @@ private:
 
     // The clock and its CMOS RAM: one chip, one battery-backed unit.
     Mc146818BatteryUnit clock_unit_{
-        rtc, "master-128-cmos", "Master 128: MC146818",
+        rtc, std::string(NVRAM_UNIT_NAME), "Master 128: MC146818",
         [](Mc146818Rtc& clock) { master_128_cmos_seed::apply_to_clock(clock); }};
 
 public:
     std::vector<BatteryBackedUnit*> battery_units() { return {&clock_unit_}; }
+
+    // The non-volatile configuration store (NonvolatileStore.hpp): the clock's
+    // 50 bytes of CMOS RAM, by OSBYTE &A1's address.
+    // The clock's time and control registers are not part of it.
+    static constexpr int NVRAM_SIZE = Mc146818BatteryUnit::STORE_SIZE;
+    static constexpr std::string_view NVRAM_UNIT_NAME = "master-128-cmos";
+    static constexpr std::array<uint8_t, NVRAM_SIZE> nvram_seed() {
+        return master_128_cmos_seed::welcome_guide();
+    }
+    uint8_t peek_nvram(uint8_t address) const { return clock_unit_.peek_store(address); }
+    void poke_nvram(uint8_t address, uint8_t value) { clock_unit_.poke_store(address, value); }
+    // Call before power-on, once any saved state has been restored.
+    void configure_nvram(const NvramOverlay& configuration) {
+        clock_unit_.configure(configuration);
+    }
 
 private:
     MemoryMapType memory_map_;

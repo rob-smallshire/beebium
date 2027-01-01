@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <set>
 #include <string_view>
 
@@ -601,4 +602,104 @@ TEST_CASE("every Model B family machine offers the analogue-port attachment poin
     CHECK(offers_analogue_port<beebium::ModelBAtplSidewiseHardware>());
     CHECK(offers_analogue_port<beebium::ModelBWatfordRomRamHardware>());
     CHECK(offers_analogue_port<beebium::ModelBIntegraBHardware>());
+}
+
+namespace {
+
+using MasterConfig = ServerConfig<beebium::Master128>;
+
+// The problems folding in a Master preset with this nvram section gives.
+std::vector<Diagnostic> fold_nvram(MasterConfig& config, const std::string& nvram) {
+    beebium::test::ScopedTempDir dir("beebium-preset-resolution-");
+    apply_preset(config, load(dir, R"({"nvram": )" + nvram + "}"));
+    return fold_in_preset(config);
+}
+
+nlohmann::ordered_json nvram_of(const MasterConfig& config, DocumentKeys keys) {
+    PresetDocumentHeader header;
+    header.name = "X";
+    std::string error;
+    auto document = preset_document<beebium::Master128>(
+        config.machine, config.launch.extension_resolver, header, keys, error);
+    REQUIRE(document.has_value());
+    return document->value("nvram", nlohmann::ordered_json());
+}
+
+}  // namespace
+
+TEST_CASE("a preset's nvram is laid under the command line's, words then bytes",
+          "[preset-resolution][nvram]") {
+    MasterConfig config;
+    const auto& words = *nvram_model<beebium::Master128Hardware>()->vocabulary;
+    config.machine.nvram.words = parse_configure_words(words, "FILE 9, UNPLUG 5").bits;
+    config.machine.nvram.bytes = {{46, {0xFF, 2}}};
+
+    CHECK(fold_nvram(config, R"({"configure": {"boot": true, "file": 13, "unplug": [4]},
+                                 "bytes": {"46": 1, "30": 7}})").empty());
+
+    const auto given = nvram_of(config, DocumentKeys::Given);
+    CHECK(given == nlohmann::ordered_json{
+                       {"configure", {{"file", 9}, {"unplug", {4, 5}}, {"boot", true}}},
+                       {"bytes", {{"30", 7}, {"46", 2}}}});
+    const auto every = nvram_of(config, DocumentKeys::Every);
+    CHECK(every.at("configure").size() == words.options.size() - 1);  // all but the station
+    CHECK(every.at("configure").at("lang") == 12);
+
+    // Written and read again, it is the same.
+    MasterConfig again;
+    CHECK(fold_nvram(again, every.dump()).empty());
+    CHECK(nvram_of(again, DocumentKeys::Every) == every);
+}
+
+TEST_CASE("a preset byte that contradicts an option is used, with a warning",
+          "[preset-resolution][nvram]") {
+    MasterConfig config;
+    auto problems = fold_nvram(config, R"({"configure": {"boot": true, "loud": true},
+                                           "bytes": {"16": 130}})");
+    REQUIRE(problems.size() == 1);
+    CHECK_FALSE(problems[0].is_error());
+    CHECK(problems[0].path == "/nvram/bytes/16");
+    CHECK_THAT(problems[0].message, ContainsSubstring("'boot'"));
+    CHECK(nvram_of(config, DocumentKeys::Given).at("configure").at("boot") == false);
+}
+
+TEST_CASE("a preset's nvram faults are errors at their keys", "[preset-resolution][nvram]") {
+    MasterConfig config;
+    auto problems = fold_nvram(config, R"({"configure": {"boots": true, "mode": 9, "station": 3},
+                                           "bytes": {"50": 1}})");
+    std::map<std::string, std::string> messages;
+    for (const auto& p : problems) {
+        CHECK(p.is_error());
+        messages[p.path] = p.message;
+    }
+    REQUIRE(messages.size() == 4);
+    CHECK_THAT(messages.at("/nvram/configure/boots"),
+               ContainsSubstring("is not one of this model's configuration options"));
+    CHECK_THAT(messages.at("/nvram/configure/mode"), ContainsSubstring("from 0 to 7"));
+    CHECK_THAT(messages.at("/nvram/configure/station"), ContainsSubstring("econet.station"));
+    CHECK_THAT(messages.at("/nvram/bytes/50"), ContainsSubstring("bytes 0 to 49"));
+}
+
+TEST_CASE("nvram is refused on a model with no store", "[preset-resolution][nvram]") {
+    beebium::test::ScopedTempDir dir("beebium-preset-resolution-");
+    Config config;
+    apply_preset(config, load(dir, R"({"nvram": {}})"));
+    const auto problems = fold_in_preset(config);
+    REQUIRE(problems.size() == 1);
+    CHECK(problems[0].path == "/nvram");
+    CHECK(problems[0].message == NO_NVRAM_MESSAGE);
+}
+
+TEST_CASE("what a saved machine keeps becomes the configuration made from it",
+          "[preset-resolution][nvram]") {
+    MasterConfig config;
+    auto store = nvram_model<beebium::Master128Hardware>()->seed;
+    store[16] |= 0x10;  // *CONFIGURE BOOT
+    store[46] = 9;
+    config.saved_nvram = store;
+    // The preset's own MODE 3 has been changed back since.
+    CHECK(fold_nvram(config, R"({"configure": {"mode": 3}})").empty());
+    CHECK(nvram_of(config, DocumentKeys::Given) ==
+          nlohmann::ordered_json{{"configure", {{"mode", 7}, {"boot", true}}},
+                                 {"bytes", {{"46", 9}}}});
 }

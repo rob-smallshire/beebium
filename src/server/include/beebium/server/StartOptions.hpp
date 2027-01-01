@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -21,6 +21,7 @@
 #include "beebium/server/BuiltinExtensions.hpp"
 #include "beebium/server/LibraryLoader.hpp"
 #include "beebium/server/MachineDocument.hpp"
+#include "beebium/server/NvramStore.hpp"
 #include "beebium/server/ServerConfig.hpp"
 #include "beebium/server/PresetLoader.hpp"
 #include "beebium/server/PresetResolution.hpp"
@@ -123,11 +124,29 @@ void print_usage(const char* program_name) {
     }
 
 
-    std::cerr << "  --screen-mode <0-7>      Startup screen mode (default: 7)\n"
+    std::cerr << "  --screen-mode <n>        Startup screen mode, 0-7 (default: 7)"
+              << (HasStartupLinks<Memory> ? "\n" : " or 128-135\n")
               << "  --auto-boot              A reset or BREAK boots the disc and SHIFT+reset\n"
-              << "                           or SHIFT+BREAK does not (the reverse of usual)\n"
-              << "  --links <0-255>          Raw startup options byte (mutually exclusive\n"
-              << "                           with --screen-mode and --auto-boot)\n";
+              << "                           or SHIFT+BREAK does not (the reverse of usual)\n";
+    if constexpr (HasStartupLinks<Memory>) {
+        std::cerr << "  --links <0-255>          Raw startup options byte (mutually exclusive\n"
+                  << "                           with --screen-mode and --auto-boot)\n";
+    }
+    if (const auto* model = nvram_model<Memory>()) {
+        if (model->vocabulary) {
+            std::cerr << "  --configure <options>    Start-up options as *CONFIGURE takes them,\n"
+                      << "                           separated by commas: \"BOOT, FILE 13\"\n"
+                      << "                           (repeatable; a later one wins; see\n"
+                      << "                           describe-preset-schema). Once a saved machine\n"
+                      << "                           keeps its own configuration, that is used\n";
+        }
+        std::cerr << "  --nvram-byte <address>=<value>\n"
+                  << "                           Set a byte of the non-volatile configuration\n"
+                  << "                           memory, 0 to " << model->size - 1
+                  << " (repeatable; laid over\n"
+                  << "                           --configure). As in --configure, a number is\n"
+                  << "                           decimal, or hex with a letter A-F, & or 0x\n";
+    }
 
     // --motherboard-link KEY=VALUE: only relevant on machines whose slot
     // mapping depends on physical jumpers (Model B+ S13 today; others to
@@ -504,7 +523,12 @@ OptionParse parse_board_option(const std::string& arg, int& i, int argc, char* a
 inline OptionParse parse_machine_option(
         const std::string& arg, int& i, int argc, char* argv[], MachineDescription& machine,
         const std::map<std::string, const beebium::ExtensionManifest*>& cli_name_to_manifest,
-        const ReferenceContainer& container) {
+        const ReferenceContainer& container, const NvramModel* nvram) {
+    // The option `key` of the non-volatile configuration, for a machine whose
+    // store has it; nullptr for one whose keyboard links do its work.
+    auto nvram_option = [&](std::string_view key) {
+        return nvram && nvram->vocabulary ? nvram->vocabulary->find(key) : nullptr;
+    };
     auto reference = [&](const std::string& value) {
         return command_line_reference(value, container);
     };
@@ -551,6 +575,32 @@ inline OptionParse parse_machine_option(
         const std::string value = argv[++i];
         machine.tape_filepath = value.find("://") == std::string::npos ? reference(value) : value;
         machine.tape_play = true;
+    } else if (arg == "--configure" && i + 1 < argc) {
+        const std::string words = argv[++i];
+        if (!nvram) return usage_error("--configure: " + std::string(NO_NVRAM_MESSAGE));
+        if (!nvram->vocabulary) {
+            return usage_error("--configure: Beebium has no names for this model's "
+                               "configuration options; give bytes with --nvram-byte.");
+        }
+        const auto encoded = parse_configure_words(*nvram->vocabulary, words);
+        if (!encoded.ok()) return usage_error("--configure: " + encoded.error);
+        lay_over(machine.nvram.words, encoded.bits);
+    } else if (arg == "--nvram-byte" && i + 1 < argc) {
+        const std::string byte = argv[++i];
+        if (!nvram) return usage_error("--nvram-byte: " + std::string(NO_NVRAM_MESSAGE));
+        const auto encoded = parse_nvram_byte(*nvram, byte);
+        if (!encoded.ok()) return usage_error("--nvram-byte: " + encoded.error);
+        lay_over(machine.nvram.bytes, encoded.bits);
+    } else if (arg == "--screen-mode" && i + 1 < argc && nvram_option("mode")) {
+        const auto& option = *nvram_option("mode");
+        const auto encoded =
+            encode_nvram_option(option, nvram_value_from_text(option, argv[++i]));
+        if (!encoded.ok()) {
+            return usage_error("--screen-mode must be " + nvram_value_text(option));
+        }
+        lay_over(machine.nvram.words, encoded.bits);
+    } else if (arg == "--auto-boot" && nvram_option("boot")) {
+        lay_over(machine.nvram.words, encode_nvram_option(*nvram_option("boot"), true).bits);
     } else if (arg == "--screen-mode" && i + 1 < argc) {
         try {
             machine.screen_mode = parse_int(argv[++i], "--screen-mode");
@@ -651,6 +701,29 @@ inline OptionParse parse_machine_option(
         });
     }
     return {true, std::nullopt};
+}
+
+// What the non-volatile store of the saved machine `source` is holds, or
+// nullopt when it is not one or its store has kept nothing.
+template<typename Memory>
+std::optional<std::vector<std::uint8_t>> saved_nvram_of(const PresetSource& source) {
+    const auto& dirpath = source.container().dirpath();
+    std::error_code ec;
+    if (source.form() != PresetSource::Form::Directory ||
+        !std::filesystem::is_regular_file(dirpath / machine_layout::RECORD_FILENAME, ec)) {
+        return std::nullopt;
+    }
+    const auto memory = std::make_unique<Memory>();
+    for (auto* unit : memory->battery_units()) {
+        if (unit->name() != Memory::NVRAM_UNIT_NAME) continue;
+        if (!read_battery_unit(*unit, dirpath / machine_layout::NVRAM_DIRNAME)) return std::nullopt;
+        std::vector<std::uint8_t> store;
+        for (int address = 0; address < Memory::NVRAM_SIZE; ++address) {
+            store.push_back(memory->peek_nvram(static_cast<std::uint8_t>(address)));
+        }
+        return store;
+    }
+    return std::nullopt;
 }
 
 template<typename MachineType>
@@ -768,6 +841,13 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
             if (auto exit_code = apply_baseline(*config.launch.preset, /*saved_machine=*/false)) {
                 return exit_code;
             }
+            if constexpr (HasNonvolatileStore<Memory>) {
+                // A preset or machine made from a saved machine takes the
+                // configuration it keeps.
+                if (scope == StartOptionScope::MachineOnly) {
+                    config.saved_nvram = saved_nvram_of<Memory>(*config.launch.preset);
+                }
+            }
         }
     }
 
@@ -824,7 +904,8 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
         }
         auto machine = parse_machine_option(arg, i, argc, argv, config.machine,
                                             cli_name_to_manifest,
-                                            config.launch.reference_container());
+                                            config.launch.reference_container(),
+                                            nvram_model<Memory>());
         if (machine.exit_code) return machine.exit_code;
         if (!machine.recognised) {
             std::cerr << "Unknown argument: " << arg << "\n";
@@ -838,6 +919,8 @@ std::optional<int> parse_start_arguments(int argc, char* argv[], int start_index
                   << saved_machine_uuid << ")\n";
         return ExitCode::USAGE;
     }
+
+    config.nvram_on_command_line = !config.machine.nvram.empty();
 
     // Fold preset-supplied sideways slots in as a baseline now that all CLI
     // --sideways flags have been parsed (CLI wins per slot).
