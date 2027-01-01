@@ -1,0 +1,316 @@
+# Non-Volatile Configuration: the Master's CMOS, in Bytes and in Words
+
+Status: design, 1 January 2027. Issues #332 (a preset carries an initial CMOS
+configuration) and #308 (the Master does not accept `--auto-boot`). For the
+release after v0.30.0.
+
+## 1. The problem
+
+A Model B's start-up options are eight keyboard links, and Beebium gives them
+three ways: `--auto-boot`, `--screen-mode` and `--links` on the command line,
+and `startup` in a preset. The Master series has no links. Its start-up
+options, and much else, live in non-volatile memory: on the Master 128 the
+50 bytes of CMOS RAM in the MC146818 clock, on the Master Compact a 128- or
+256-byte serial EEPROM, and on a Model B with the Integra-B board the CMOS RAM
+of IBOS's own clock. The MOS reads that memory at every reset, and
+`*CONFIGURE` writes it.
+
+Today Beebium seeds the Master's CMOS from one fixed image, the Welcome
+Guide's configuration (`Master128CmosSeed.hpp`), keeps it across Break, Save
+and relaunch in the battery-backed unit `master-128-cmos`
+(`nvram/master-128-cmos.bin`, `docs/machine-directory.md`), writes byte 0 for
+`--station`, and refuses `--auto-boot`, `--screen-mode`, `--links` and a
+preset's `startup` with a sentence (`docs/master-128.md`, "The keyboard").
+So a Master preset cannot boot its disc, a test cannot start a Master booted,
+and a preset's thumbnail shows the MOS prompt.
+
+## 2. The principle: bytes underneath, words on top
+
+The memory itself has no meaning. Somebody may run a Master with another
+operating system that lays the bytes out differently, and a ROM may keep its
+own settings in the bytes allocated to it. So the bottom layer is bytes, and
+nothing in the emulation depends on what they mean.
+
+Nearly every user, though, runs MOS 3.20 or 3.50 and thinks in
+`*CONFIGURE`'s words: BOOT, LANG 12, FILE 13, MODE 7. So above the bytes is a
+vocabulary: a named list of options, each a rule for reading and writing some
+bits of some byte. A vocabulary belongs to a firmware, not to a machine. The
+Master 128's two MOS releases share one; the Compact's MOS 5 shares most of it
+with a different byte count; IBOS has its own. Beebium ships the vocabularies
+it knows and applies a model's default one; the byte form is always there for
+everything else.
+
+Three consequences:
+
+- A preset, the command line and the API may each speak either form, and the
+  two compose: words are encoded to bytes, then bytes are laid over them.
+- The emulation core changes not at all. The clock already holds a 64-byte
+  register image and gives `poke_ram`; the vocabulary is a table in the server
+  and the clients, never in `Master128Hardware`.
+- The store's size and its seed are the model's; the vocabulary's table says
+  which of those bytes it uses.
+
+## 3. Concepts
+
+**Store.** A machine's non-volatile configuration memory: a byte count, a
+seed, and the battery-backed unit that persists it. The Master 128's store is
+the 50 CMOS RAM bytes, addressed 0 to 49 as OSBYTE &A1 and &A2 address them
+(clock register 14 + n); the clock's time and control registers are not part
+of the store, they are the clock's. The Integra-B's store is IBOS's CMOS RAM
+through the same chip. The Compact's, when modelled, is its EEPROM. A model
+has at most one store.
+
+**Seed.** What the store holds before anything has been written: the Welcome
+Guide's configuration on the Master, IBOS's full-reset state on the
+Integra-B. Unchanged by this design. A seed that depends on what is fitted
+(the Integra-B's TUBE when a coprocessor is present) stays as it is.
+
+**Vocabulary.** A named table of options over a store. Each option has a name
+in the firmware's own words, a kind (flag, choice, number, pair of numbers),
+the byte and bits it occupies, and its encoding. The Master 128's is
+`acorn-mos-3` (section 5). A vocabulary also names the bytes it does not
+define (reserved, a ROM's own, the user's), so that a client can show them as
+bytes without pretending to understand them.
+
+**Configuration.** A set of option values in a vocabulary, possibly partial.
+**Bytes.** A sparse set of byte values, possibly partial. A preset's,
+the command line's and the API's input is one or both of these; the output is
+a full store image laid over the seed.
+
+## 4. Where the configuration is applied
+
+The same rule #332 states and the machine directory already follows for
+battery-backed state: the seed, then the preset, then the command line, is
+what a store holds **until it has saved anything**. So:
+
+- every start of a transient machine applies seed, preset, command line;
+- the first start of a saved machine does the same, and from then on the
+  machine's own `nvram/<unit>.bin` wins, exactly as today;
+- `reset-battery` and `SystemService.ResetBattery` return to seed plus preset
+  plus command line, not to the bare seed, since that is what "as new" means
+  for a machine made from that preset;
+- `capture-screenshot` applies it too, so a preset's thumbnail shows the
+  booted game;
+- `--station` keeps writing byte 0; it is an option of the vocabulary too
+  (STATION is not a `*CONFIGURE` word, but byte 0 is the station), and the
+  econet key stays the one place a preset gives it.
+
+Order within a start: seed; the preset's `configure` words; the preset's
+`bytes`; the command line's words; the command line's bytes. A later layer
+that touches bits an earlier one set wins, and `resolve-preset` reports each
+such overlap as a note, since a preset author who writes both `"boot": true`
+and byte 16 probably meant one of them.
+
+## 5. The Master 128 vocabulary, `acorn-mos-3`
+
+From the New Advanced User Guide, 19.5, with the encodings settled against
+MOS 3.20's `*STATUS` (`docs/master-128.md`, "The seed"). Byte addresses are
+OSBYTE &A1 addresses. `*CONFIGURE` words are given as the preset writes them,
+lower case, with paired words (BOOT/NOBOOT) as one key.
+
+| Key | `*CONFIGURE` | Kind | Byte, bits | Encoding |
+|-----|--------------|------|------------|----------|
+| `station` | (none) | 0-254 | 0 | as is; the econet key's `station` |
+| `file` | FILE n | 0-15 | 5, d0-3 | n |
+| `lang` | LANG n | 0-15 | 5, d4-7 | n |
+| `insert` / `unplug` | INSERT n, UNPLUG n | list of 0-15 | 6 (ROMs 0-7), 7 (ROMs 8-15) | bit set = inserted |
+| `mode` | MODE n | 0-7 or 128-135 | 10, d0-2 and d3 | d0-2 = n mod 8; d3 = 1 for a shadow mode (MOS 3.50 writes MODE 128+n) |
+| `interlace` | (none) | `on` / `off` | 10, d4 | 0 = on, 1 = off |
+| `tv` | TV x,y | -4..3, 0/1 | 10, d5-7 and d4 | d5-7 = x in three-bit two's complement; y is the interlace bit, so `tv` and `interlace` overlap, and `tv` is the one `*STATUS` prints |
+| `fdrive` | FDRIVE n | 0-7 | 11, d0-2 | n |
+| `caps` | CAPS / NOCAPS / SHCAPS | `lock` / `none` / `shift` | 11, d3-5 | d5 = CAPS, d4 = NOCAPS, d3 = SHCAPS, one set |
+| `dir` | DIR / NODIR | bool | 11, d6 | 0 = load DIR, 1 = no |
+| `drive` | HARD / FLOPPY | `hard` / `floppy` | 11, d7 | 1 = FLOPPY |
+| `delay` | DELAY n | 0-255 | 12 | n |
+| `repeat` | REPEAT n | 0-255 | 13 | n |
+| `ignore` | IGNORE n / NOIGNORE | 0-255 or `none` | 14, and 15 d1 | 15 d1 = 1 for NOIGNORE |
+| `tube` | TUBE / NOTUBE | bool | 15, d0 | 1 = TUBE |
+| `baud` | BAUD n | 1-8 | 15, d2-4 | n - 1 |
+| `print` | PRINT n | 0-4 | 15, d5-7 | n |
+| `loud` | LOUD / QUIET | bool | 16, d1 | 1 = LOUD |
+| `tube_position` | INTUBE / EXTUBE | `internal` / `external` | 16, d2 | 1 = EXTUBE |
+| `scroll` | SCROLL / NOSCROLL | bool | 16, d3 | 0 = SCROLL |
+| `boot` | BOOT / NOBOOT | bool | 16, d4 | 1 = BOOT |
+| `data` | DATA n | 0-7 | 16, d5-7 | n |
+
+Bytes the vocabulary does not define, which a preset reaches only as bytes:
+1-4 (file and printer server stations and networks, the filing system's), 8
+(Edit's), 9 (telecommunications), 17 (ANFS), 18 (the Compact's joystick), 19
+to 29 (reserved), 30 to 45 (one per sideways ROM), 46 to 49 (the user's).
+
+The keys are named for what a user types, not for the bits: `boot`, not
+`autoboot`, because `*CONFIGURE BOOT` is the word, and `drive` rather than
+`hard` because the pair is a choice. `tube_position` is the one invented
+name, because INTUBE/EXTUBE has no noun; it is open to a better one.
+
+The developer encodes the vocabulary once, as data in the server (a table
+of options), and the same table drives encoding, decoding, `resolve-preset`'s
+display, `describe-preset-schema` and the error messages. The clients read
+the table from `describe-preset-schema`; they do not copy it.
+
+## 6. Preset form
+
+A new top-level key, `nvram`, on any model with a store:
+
+```json
+"nvram": {
+  "configure": { "boot": true, "drive": "hard", "file": 13, "mode": 7, "tv": [0, 1] },
+  "bytes": { "30": 1, "46": 255 }
+}
+```
+
+- `configure` is a configuration in the model's vocabulary; unknown keys and
+  out-of-range values stop the launch with a sentence naming the key and the
+  words it accepts.
+- `bytes` is a sparse map of byte address to value 0-255, addresses as strings
+  because JSON keys are; an address beyond the store's size stops the launch.
+- Either may be absent. Options and bytes left out keep the seed's values.
+- On a model without a store, `nvram` is refused as `startup` is on the
+  Master: "this model keeps no non-volatile configuration".
+- `startup` stays refused on the Master. It is the links, and the Master has
+  none; `--auto-boot` (section 7) is how the shared meaning is carried.
+
+`resolve-preset` writes the key with the seed's defaults filled in as it does
+for `startup`, in the vocabulary's key order, `bytes` sorted by address and
+holding only the bytes the vocabulary does not define (a byte the words cover
+is written as words). A preset made `create-preset --from` a saved machine
+carries the machine's store decoded the same way: its words, and the bytes
+the words do not cover that differ from the seed. The clock's time offset is
+not configuration and is not carried.
+
+`describe-preset-schema` gains a section `nvram`: `size`, `vocabulary` (its
+name), `options` (each key with its `configure` word or words, kind, range or
+choices, default from the seed, byte and bits, and a one-sentence
+description), and `undefined_bytes` (ranges, each with a label: "Filing
+system", "Edit", "Sideways ROM n", "User"). That is what the clients build a
+configurator section from.
+
+## 7. Command line
+
+- `--auto-boot` is accepted on every model. On a machine with links it sets
+  the link, as now; on a machine with a store it sets the vocabulary's `boot`.
+  Likewise `--screen-mode n` sets `mode`. They are the same affordances on
+  every model, which is what #308 asks for. `--links` stays a links-only
+  option and is refused on the Master as now.
+- `--configure "<words>"` takes `*CONFIGURE`'s own argument text, one option
+  per occurrence or several comma-separated: `--configure "BOOT, FILE 13,
+  HARD"`. The server parses it with the vocabulary's words exactly as the MOS
+  spells them, case-insensitively. This is the form a user who knows the
+  Master already knows, and the form a script pastes from the README.
+- `--nvram-byte <address>=<value>` sets one byte, repeatable; value decimal or
+  `0x` hex.
+- Precedence follows section 4: the command line lays over the preset per
+  option and per byte. `--auto-boot` and `--configure BOOT` are the same
+  option; the last given wins, without an error.
+- `create-preset` accepts the same three and writes them into `nvram`.
+
+## 8. Running machine
+
+The store is readable and writable on a running machine through a small new
+service, `NonvolatileService` (`nvram.proto`):
+
+- `GetStore`: `present`, `size`, `vocabulary`, `bytes` (the whole store as a
+  read would return it), plus `configuration` decoded as a map of key to
+  value text, so a client need not decode.
+- `SetBytes`: a sparse map; applied through `poke_ram` under the emulation
+  pause, as `EconetService` writes byte 0 today.
+- `SetConfiguration`: a map of key to value text in the vocabulary; encoded by
+  the server and applied the same way. Unknown key or bad value:
+  INVALID_ARGUMENT with a sentence.
+- A machine without a store: `present` false, and the setters return
+  FAILED_PRECONDITION.
+
+A write takes effect when the MOS next reads the store, which for the
+start-up options is the next Break, as it is on a real Master; the response
+says so in one sentence, and the macOS client's sidebar can say the same.
+Writing byte 0 by either setter also updates Econet's station, through the
+existing `adopt_cmos_station` path, so the two never disagree.
+
+`DeviceInspection`'s `GetRealTimeClockState` already gives the whole chip for
+the debugger; it stays as it is.
+
+## 9. The clients
+
+For this release the server, the presets, the CLI and the Python client
+carry the feature; the Python client gets `get_nvram`, `set_nvram_bytes` and
+`configure` on the machine object, and `beebium-console` needs nothing. The
+macOS New Machine configurator gains a "Configuration" section for a model
+whose `describe-preset-schema` has `nvram`, built from the section's
+`options`: flags as switches, choices as pop-ups, numbers as fields, in the
+schema's order, with the seed's defaults shown; `bytes` is not edited in the
+GUI this round. It takes the place the "Keyboard links" section has on the
+Model B. The Linux and Windows clients follow in their own rounds from the
+same schema. The sidebar shows nothing new this round; a running machine's
+configuration is the guest's `*STATUS`.
+
+## 10. Other stores
+
+**Integra-B.** IBOS keeps its configuration in the same chip from CMOS byte 0
+with its own layout, and its seed already carries TUBE when a coprocessor is
+fitted. The store abstraction covers it at once (50 bytes, IBOS's seed). A
+vocabulary `integra-b-ibos` is worth having for BOOT, FILE, LANG, MODE and
+TUBE, which are the cases Class Warfare's presets need, once the bit
+positions are measured against IBOS as the TUBE bit was (`IntegraBBatterySeed.hpp`);
+until then the Integra-B has the store and the `bytes` form, and
+`--auto-boot` is refused there with a sentence until `boot` is measured.
+
+**Master Compact.** Not modelled. When it is, its store is the EEPROM, 128 or
+256 bytes, and the vocabulary `acorn-mos-5` is this table with byte 18's
+joystick settings and whatever else MOS 5 adds; OSBYTE &A1 with X=255 reports
+the size, which the store's `size` answers. Nothing here has to change.
+
+## 11. Tests
+
+- The vocabulary table: every option encodes into the bits the table says
+  and decodes back; the seed decodes to the `*STATUS` text in
+  `docs/master-128.md`, word for word, which pins the encodings.
+- Presets: a Master preset with `"boot": true` starts booted (the existing
+  `test_boot_*` pattern: a disc whose `!BOOT` writes the screen, read with the
+  screen text library); words then bytes overlap yields the note; an unknown
+  word and a byte out of range stop the launch with the sentence; `nvram` on
+  a Model B is refused; `resolve-preset` round-trips a preset with both forms;
+  `create-preset --from` a saved Master whose CMOS was changed by `*CONFIGURE`
+  writes the change as words.
+- The saved-machine rule: a saved machine's `nvram/` beats the preset on its
+  second start; `reset-battery` returns to seed plus preset.
+- CLI: `--auto-boot` on the Master boots; `--configure "BOOT, FILE 13"`
+  equals the preset form; `--nvram-byte 16=0x12` lays over `--configure`.
+- Service: Get after Set returns the bytes; Set of byte 0 changes Econet's
+  station; FAILED_PRECONDITION on a Model B.
+- Python client: the three calls, against a transient Master.
+
+No test types `*CONFIGURE` through the keyboard.
+
+## 12. Rounds
+
+1. **Store and vocabulary in the server.** The store seam over the existing
+   unit, the `acorn-mos-3` table, encode and decode, the seed's `*STATUS`
+   test. The preset key, `resolve-preset`, `describe-preset-schema`,
+   `create-preset`, the command line, and the apply-order rule including
+   `reset-battery` and `capture-screenshot`. Docs: `preset-schema.md`
+   (the key, the schema section, "Which models accept what", the CLI table),
+   `master-128.md` ("The keyboard" paragraph and a new "Configuration"
+   paragraph), `machine-directory.md` (the reset rule), `deployment.md` if
+   the CLI table lives there. Closes #332 and #308.
+2. **The service and the Python client.** `nvram.proto`, the three calls, the
+   Python methods, `grpc-server.md`.
+3. **The macOS configurator section.** From the schema; the spec 7.x
+   paragraph for New Machine gains the section as platform-latitude in form.
+4. **Shipped presets.** Any Master preset that carries a bootable disc gains
+   `"boot": true` and the filing system it needs, and its thumbnail is
+   recaptured.
+
+Rounds 1 and 2 are the release gate; 3 and 4 follow if the release waits for
+them.
+
+## 13. Open questions
+
+- `tube_position` wants a better key. `tube_socket`? The MOS says INTUBE and
+  EXTUBE; the manual says internal and external Tube.
+- Whether `insert`/`unplug` should be one key `roms` with sixteen booleans, or
+  the two lists. Two lists read like `*CONFIGURE`; the resolved form writes
+  only `unplug`, since every ROM inserted is the seed.
+- Whether a vocabulary may be chosen by a preset (`"vocabulary": "none"`) for
+  a machine running another operating system, so that `resolve-preset` shows
+  bytes only and `configure` is refused. Cheap, and honest; not needed for
+  the release.
