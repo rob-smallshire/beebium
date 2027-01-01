@@ -84,6 +84,10 @@ beebium_linux_add_test(test_structured_item
     SOURCES test_structured_item.cpp
     LIBRARIES beebium_linux_preset)
 
+beebium_linux_add_test(test_nvram_schema
+    SOURCES test_nvram_schema.cpp
+    LIBRARIES beebium_linux_preset)
+
 beebium_linux_add_test(test_startup_links
     SOURCES test_startup_links.cpp
     LIBRARIES beebium_linux_preset)

@@ -168,6 +168,7 @@ add_library(beebium_linux_preset STATIC
     src/preset/EconetStation.cpp
     src/preset/ExtensionsDraft.cpp
     src/preset/HardDiscsDraft.cpp
+    src/preset/NvramSchema.cpp
     src/preset/SidewaysDraft.cpp
     src/preset/StartupLinks.cpp
     src/preset/StructuredItem.cpp
