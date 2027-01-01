@@ -24,7 +24,7 @@ steps at the keyboard are in `coprocessors-getting-started.md`.
 | Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with ADFS 1.40 in slot 11 above its 1770 DFS 2.26 in slot 9 (so the hard disc is current after any Break), 1 MB and Pandora V2.00, and a 30 MB hard disc with Panos 1.40 installed |
 | Processor | NS32016 Rev. K at 6 MHz (the board's 12 MHz crystal halved) by default, or 8 or 10 MHz (`clock`, a 16 or 20 MHz crystal), or with a Rev. R's timing (`chip_revision`), no memory management unit |
 | Floating point | NS32081 Rev. D on the coprocessor bus, with the faults that revision has, or with a Rev. E's timing (`chip_revision`) |
-| Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default |
+| Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default; no wait state on the ROM by default, or one or two (`rom_wait`) |
 | Firmware | Pandora V2.00 by default; V1.00 and V0.61 also ship (`rom`) |
 | Debugger name | `32016`, through `CoprocessorDebuggerControl` and the Python client's `connect_coprocessor()` |
 
@@ -48,7 +48,8 @@ them rather than repeating them:
 - **ns32k-probe** (https://github.com/rob-smallshire/ns32k-probe): the
   measurement programs run on a real board, their results by date under
   `results/`, the fitted timing model (`src/ns32k_probe/timing/`), the
-  3,067-loop timing oracle (`results/timing-oracle.tsv`), CONFORM
+  3,067-loop timing oracle (`results/timing-oracle.tsv`) and the 10 MHz
+  board's 3,681-loop one (`results/timing-oracle-10mhz.tsv`), CONFORM
   (`docs/conform.md`) and `QUESTIONS.md`, which records every question
   asked of the hardware and where the line was drawn.
 - **panasm** (https://rob-smallshire.github.io/panasm/): the assembler, and
@@ -179,7 +180,11 @@ replays the model's recorded steps through our bus and timing with the
 start and end clock of every loop exact, and then runs the probes' programs
 through the core itself and requires the same clock after every
 instruction and the same steps and results as the model's interpreter. So
-the model's figures are ours. The guide describes the oracle under
+the model's figures are ours. A second oracle, 3,681 loops timed on a
+10 MHz board with an NS32016 Rev. R, an NS32081 Rev. E and one wait state on
+the ROM, reads of the ROM and the links among them, is held the same way:
+with `chip_revision=R/E` and `rom_wait=1` the core equals the model, whose
+error against that board is 0.72 % mean. The guide describes the oracle under
 [testing times](https://rob-smallshire.github.io/ns32000-guide/emulation/test-data/#testing-times)
 and what the model does not explain under
 [its limits](https://rob-smallshire.github.io/ns32000-guide/timing/full-model/#what-it-doesn-t-explain).
@@ -224,12 +229,17 @@ CPU clocks, still hold, but the board's figures are inferred, not measured:
 the refresh counter stays 64 CPU clocks because it runs on the board's
 clock (so a refresh comes every 8 or 6.4 us instead of 10.7), the Tube
 access penalty is taken as the measured 150 ns rounded up to whole clocks
-(two at 8 and 10 MHz, one at 6), and no wait state is added to RAM or ROM,
-which an owner's faster parts may or may not have needed.
+(two at 8 and 10 MHz, one at 6), and no wait state is added to RAM, nor to
+the ROM unless `rom_wait` asks for it.
 
 A second board has since been timed, at 10 MHz with an NS32016 Rev. R and
 an NS32081 Rev. E: its RAM has no wait state and its refresh comes every 64
-clocks, as modelled. The two pairs of chips behave the same, and most
+clocks, as modelled, and its ROM has one wait state, from link LK3 at PW1.
+`rom_wait=1` adds it to every bus cycle, fetch or data, that the board
+decodes to the ROM, including the low addresses where the ROM answers while
+the board boots, until the first write; with it the model meets that board's
+reads of the ROM to within 0.15 clocks a read. Whether LK3's wait follows
+the ROM's select while booting is read from the diagram, not traced. The two pairs of chips behave the same, and most
 instructions take the same clocks on both; the string instructions, `CHECK`,
 `DEI`, `MEI`, `SAVE`, `RESTORE`, `ENTER`, `EXIT` and the floating-point
 instructions differ by a few clocks each. `chip_revision=R/E` takes the
@@ -345,9 +355,11 @@ and in the guide's
 | `ram` | `128`, `256`, `512`, `1024` | `1024` | Kilobytes of dynamic RAM, as the board's link and bank count allow |
 | `clock` | `6`, `8`, `10` | `6` | The CPU clock in MHz: 6 as most boards were sold and as measured, 8 as a few were sold, 10 as some owners have upgraded theirs; the board timing at 8 and 10 is inferred (see Fidelity) |
 | `chip_revision` | `K/D`, `R/E` | `K/D` | The revisions printed on the NS32016 and NS32081, which choose the instructions' fitted clocks: a Rev. K with a Rev. D, or a Rev. R with a Rev. E (see Fidelity) |
+| `rom_wait` | `0`, `1`, `2` | `0` | Wait states on every access to the ROM, as link LK3 gives them (PW1 one, PW2 two): none on the measured 6 MHz board, one on the 10 MHz board (see Fidelity) |
 
 On the command line: `--tube-32016 ram=512`, `--tube-32016 rom=/path/to/pandora.rom`,
-`--tube-32016 clock=10`, `--tube-32016 chip_revision=R/E`. The macOS, Linux and Windows apps offer the same settings where
+`--tube-32016 clock=10`, `--tube-32016 chip_revision=R/E`, and for the 10 MHz board as it was
+timed, `--tube-32016 clock=10:chip_revision=R/E:rom_wait=1`. The macOS, Linux and Windows apps offer the same settings where
 New Machine configures the Tube, from the manifest.
 
 #### Why four memory sizes
@@ -409,6 +421,10 @@ beebium-model-b-plus start --tube-acw-32016 clock=8 ram=1024    # the 8 MHz buil
 | `chip_revision` | `K/D`, `R/E` | `K/D` | The NS32016 and NS32081 revisions whose fitted clocks the core takes, as on the co-processor; which the Workstation's boards carried is not known |
 | `refresh` | `64`, `128` | `64` | The refresh interval in CPU clocks, link S12; 64 as the drawing is linked |
 | `wait` | `auto`, `on`, `off` | `auto` | One TCU wait state on every bus cycle, link MLW1A; `auto` fits it at 10 MHz and not at 8, as the manual's rule says |
+
+The co-processor's `rom_wait` is not offered: this board's wait state is the
+TCU's, on every bus cycle, ROM and RAM alike, and its diagram has no link for
+the ROM alone, so the server refuses `rom_wait` here as an unknown parameter.
 
 What differs from the co-processor, all from the diagram: RAM once at
 000000-3FFFFF with nothing from 400000 to EFFFFF (a write there is lost and a
@@ -476,9 +492,17 @@ MOS) drives the board as it drives any coprocessor.
 - **Regenerating the oracle data.** `results/timing-oracle.tsv` is copied
   unchanged; `generate_timing_steps.py` writes the recorded steps and
   `copy_timing_programs.py` the probe programs and row tables; then the
-  loop count in the oracle test is updated. `tests/data/SOURCES.md` records
-  provenance. The oracle's interpreter has one stack pointer and is wrong
-  for six rows the test lists.
+  loop count in the oracle test is updated. With `--ten`, the two write the
+  10 MHz board's files instead (`timing-steps-10mhz.txt`,
+  `timing-programs-10mhz.tsv`, `timing-rows-10mhz.tsv`, `timingB.bin` and
+  `timingC.bin`), for `results/timing-oracle-10mhz.tsv`, which is copied
+  unchanged too. `tests/data/SOURCES.md` records provenance. The oracle's
+  interpreter has one stack pointer and is wrong for six cases the test
+  lists by row, in both oracles.
+- **The bus model is ported by hand too.** `ns32k/Bus.cpp` is
+  `bus.py`: refresh, the prefetch queue, the ROM's wait states and the
+  booting flag that `is_rom` reads. A change there is ported to it, and
+  both oracles then say whether the port is exact.
 - **Fitted constants move together.** Only totals are measured, so the
   split between two constants is arbitrary and some are negative; a trap
   and `RETT` were fitted apart only by PROBE9 and must change together or
@@ -498,9 +522,9 @@ MOS) drives the board as it drives any coprocessor.
 
 | Where | What |
 |---|---|
-| `src/extensions/acorn-32016-coprocessor/tests/` (`test_ns32016_core`, 43 cases) | The core alone: decoding and every instruction family's results, the clocks table against the fitted model, the 3,067-loop timing oracle in replay and through the core with the registers checked against the model's interpreter, the board-measured cases (memory bits within 1.5 %; traps, returns, `SETCFG`, `CHECK` above the bound and conversions of zero within 0.5 to 3.5 %), interrupts, cycle-level deferral at the Tube, the NS32081 against the hardware's PROBE records |
-| `tests/board/` (`test_ns32016_board`, 24) | The board: decoding, the boot latch, the links, RAM sizes and Pandora's size probe, the Tube window |
-| `tests/machine/` (`ns32016_machine`, 8) | An in-process Model B+ with the plugin: Pandora boots to its banner, the unmeasured paths a boot touches, the debugger's sequence contract |
+| `src/extensions/acorn-32016-coprocessor/tests/` (`test_ns32016_core`, 56 cases) | The core alone: decoding and every instruction family's results, the clocks tables against the fitted model, the ROM's wait states and the booting flag, the 3,067-loop and 3,681-loop timing oracles in replay and through the core with the registers checked against the model's interpreter, the board-measured cases (memory bits within 1.5 %; traps, returns, `SETCFG`, `CHECK` above the bound and conversions of zero within 0.5 to 3.5 %), interrupts, cycle-level deferral at the Tube, the NS32081 against the hardware's PROBE records |
+| `tests/board/` (`test_ns32016_board`, 32) | The board: decoding, the boot latch, the links, RAM sizes and Pandora's size probe, the Tube window, the settings and what the board's profile gives the core |
+| `tests/machine/` (`ns32016_machine`, 10) | An in-process Model B+ with the plugin: Pandora boots to its banner, the unmeasured paths a boot touches, the debugger's sequence contract |
 | `clients/beebium-python-client/tests/ns32016/` | Through a real server: the plugin loads, Pandora boots on all three hosts, the Tube status row, the clock ratio, the entry stack pointer by both launch paths (slow, needs panasm and oaknut), the debugger and the disassembler, the ROM digests, Panos on the preset's hard disc |
 
 The PROBE, PROBE5 and PROBE6 comparisons against the hardware's result files
