@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -26,15 +26,22 @@
 
 #include "beebium/econet/FourWayHandshake.hpp"
 #include "beebium/econet/PiconetBackend.hpp"
+#include "beebium/econet/piconet/Base64.hpp"
 #include "beebium/econet/piconet/Mode.hpp"
 #include "beebium/econet/piconet/PosixSerialPort.hpp"
 
 #include "piconet/FakePiconetDeviceOnPty.hpp"
+#include "piconet/PtyPair.hpp"
 
+#include <poll.h>
+#include <unistd.h>
+
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -204,6 +211,45 @@ TEST_CASE("Piconet PTY integration: on_station_id_changed reaches the fake via P
 
     chain.backend->on_station_id_changed(99);
     REQUIRE(wait_for([&]() { return fake.station() == 99; }));
+}
+
+TEST_CASE("Piconet PTY integration: long commands reach an adapter that reads slowly intact",
+          "[piconet][pty][integration]") {
+    // The adapter stops reading its USB port while it transmits on the wire.
+    // Four data frames of a file server's full size are more than any
+    // pseudo-terminal buffers, so the writes have to wait for the reader.
+    beebium::piconet::test::PtyPair pty;
+    REQUIRE(pty.is_open());
+    auto serial = std::make_unique<PosixSerialPort>(pty.slave_path());
+    REQUIRE(serial->is_open());
+    PiconetBackend backend(PiconetConfig{pty.slave_path(), /*initial_station=*/32},
+                           std::move(serial));
+
+    std::string expected = "SET_STATION 32\rSET_MODE LISTEN\r";
+    for (int n = 0; n < 4; ++n) {
+        NetworkFrame frame;
+        frame.type = FrameType::Unicast;
+        frame.dest_stn = 254;
+        frame.port = 0x99;
+        frame.data.assign(1280, static_cast<std::uint8_t>(0x30 + n));
+        backend.send_frame(frame);
+        expected += "TX 254 0 128 153 " + encode_base64(frame.data) + "\r";
+    }
+    backend.on_station_id_changed(33);
+    expected += "SET_STATION 33\r";
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::string received;
+    std::array<char, 200> chunk{};
+    while (received.size() < expected.size()) {
+        pollfd ready{pty.master_fd(), POLLIN, 0};
+        if (::poll(&ready, 1, 2000) <= 0) break;
+        const auto count = ::read(pty.master_fd(), chunk.data(), chunk.size());
+        if (count <= 0) break;
+        received.append(chunk.data(), static_cast<std::size_t>(count));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(received == expected);
 }
 
 #endif  // !_WIN32

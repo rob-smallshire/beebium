@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -17,8 +17,12 @@
 
 #include "piconet/MockPiconetSerial.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string>
+#include <thread>
 #include <vector>
 
 using namespace beebium;
@@ -41,6 +45,7 @@ Wired make_backend() {
     // The constructor sends SET_STATION + SET_MODE LISTEN; tests in this
     // file are concerned with what send_frame() does on top of that, so
     // discard the construction-time writes from the mock's history.
+    REQUIRE(mock->wait_for_writes(2));
     mock->clear_writes();
     return {mock, std::move(backend)};
 }
@@ -60,6 +65,28 @@ NetworkFrame make_unicast(std::uint8_t dest_stn, std::uint8_t dest_net,
     return f;
 }
 
+// Poll receive_frame() until a frame arrives or timeout elapses. The
+// backend's own threads produce them.
+std::optional<NetworkFrame> wait_for_frame(PiconetBackend& backend) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (auto frame = backend.receive_frame()) {
+            return frame;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return std::nullopt;
+}
+
+// True if the backend has written nothing since the mock was last cleared. A
+// SET_STATION sent now goes out behind anything already queued, so once it has
+// been written there is nothing still to come.
+bool nothing_was_written(Wired& w) {
+    w.backend->on_station_id_changed(77);
+    return w.mock->wait_for_writes(1) &&
+           w.mock->all_writes_concatenated() == "SET_STATION 77\r";
+}
+
 }  // namespace
 
 TEST_CASE("PiconetBackend: send_frame(Unicast, FILES ctrl) issues TX without scout-extra",
@@ -72,6 +99,7 @@ TEST_CASE("PiconetBackend: send_frame(Unicast, FILES ctrl) issues TX without sco
     const std::vector<std::uint8_t> payload{0xAA, 0xBB, 0xCC, 0xDD};
     w.backend->send_frame(make_unicast(0x32, 0, /*ctrl=*/0x00, 0x99, payload));
 
+    REQUIRE(w.mock->wait_for_writes(1));
     REQUIRE(w.mock->write_count() == 1);
     const std::string expected =
         "TX 50 0 128 153 " + encode_base64(payload) + "\r";
@@ -89,6 +117,7 @@ TEST_CASE("PiconetBackend: send_frame(Unicast, USERPROC ctrl) splits scout-extra
     };
     w.backend->send_frame(make_unicast(254, 0, /*ctrl=*/0x04, 0, nf_data));
 
+    REQUIRE(w.mock->wait_for_writes(1));
     REQUIRE(w.mock->write_count() == 1);
     const std::vector<std::uint8_t> expected_scout{0x11, 0x22, 0x33, 0x44};
     const std::vector<std::uint8_t> expected_data{0xDE, 0xAD, 0xBE, 0xEF};
@@ -109,6 +138,7 @@ TEST_CASE("PiconetBackend: send_frame(Unicast, POKE ctrl) splits 8 scout-extra b
     };
     w.backend->send_frame(make_unicast(1, 0, /*ctrl=*/0x02, 0, nf_data));
 
+    REQUIRE(w.mock->wait_for_writes(1));
     REQUIRE(w.mock->write_count() == 1);
     const std::vector<std::uint8_t> expected_scout{
         0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
@@ -137,6 +167,7 @@ TEST_CASE("PiconetBackend: send_frame(Broadcast) prepends ctrl and port to data"
 
     w.backend->send_frame(f);
 
+    REQUIRE(w.mock->wait_for_writes(1));
     REQUIRE(w.mock->write_count() == 1);
     const std::vector<std::uint8_t> expected_wire{
         0x82, 0x9C, 0xCA, 0xFE, 0xBA, 0xBE};
@@ -159,6 +190,7 @@ TEST_CASE("PiconetBackend: send_frame(Immediate) issues TX with port 0 and no sc
 
     w.backend->send_frame(f);
 
+    REQUIRE(w.mock->wait_for_writes(1));
     REQUIRE(w.mock->write_count() == 1);
     CHECK(w.mock->write_as_string(0) == "TX 5 0 136 0 \r");
 }
@@ -177,7 +209,7 @@ TEST_CASE("PiconetBackend: send_frame(Ack) is dropped silently",
     f.port = 0x99;
 
     w.backend->send_frame(f);
-    CHECK(w.mock->write_count() == 0);
+    CHECK(nothing_was_written(w));
 }
 
 TEST_CASE("PiconetBackend: send_frame(ImmReply) is dropped silently",
@@ -194,7 +226,7 @@ TEST_CASE("PiconetBackend: send_frame(ImmReply) is dropped silently",
     f.data = {0x55, 0x4A, 0x00, 0x05};  // Pretend MachinePeek-style reply
 
     w.backend->send_frame(f);
-    CHECK(w.mock->write_count() == 0);
+    CHECK(nothing_was_written(w));
 }
 
 TEST_CASE("PiconetBackend: send_frame(RawFrame) is dropped silently",
@@ -207,7 +239,7 @@ TEST_CASE("PiconetBackend: send_frame(RawFrame) is dropped silently",
     f.data = {0x01, 0x02, 0x03};
 
     w.backend->send_frame(f);
-    CHECK(w.mock->write_count() == 0);
+    CHECK(nothing_was_written(w));
 }
 
 TEST_CASE("PiconetBackend: send_frame after close drops silently",
@@ -236,4 +268,61 @@ TEST_CASE("PiconetBackend: is_connected reflects the SerialPort state",
     CHECK_FALSE(w.backend->is_connected());
     w.mock->set_open(true);
     CHECK(w.backend->is_connected());
+}
+
+TEST_CASE("PiconetBackend: a command the port takes in parts arrives whole and in order",
+          "[piconet][backend][tx]") {
+    auto w = make_backend();
+    const std::vector<std::uint8_t> payload(1280, 0x5A);
+    w.mock->set_write_room(1024);
+    w.backend->send_frame(make_unicast(0x32, 0, 0x00, 0x99, payload));
+    w.backend->on_station_id_changed(7);
+    REQUIRE(w.mock->wait_for_writes(1));
+
+    // The port is full part of the way through the TX, and nothing overtakes it.
+    const std::string expected = "TX 50 0 128 153 " + encode_base64(payload) + "\r";
+    CHECK(w.mock->all_writes_concatenated() == expected.substr(0, 1024));
+
+    w.mock->set_write_room(1 << 20);
+    REQUIRE(w.mock->wait_for_writes(3));
+    CHECK(w.mock->all_writes_concatenated() == expected + "SET_STATION 7\r");
+}
+
+TEST_CASE("PiconetBackend: a transmission whose write fails is reported as failed",
+          "[piconet][backend][tx]") {
+    auto w = make_backend();
+    w.mock->set_write_error(true);
+    w.backend->send_frame(make_unicast(0x32, 0, 0x00, 0x99, {0xAA}));
+
+    auto frame = wait_for_frame(*w.backend);
+    REQUIRE(frame.has_value());
+    CHECK(frame->type == FrameType::Nack);
+
+    // The adapter may hold part of a command, so the port is given up.
+    CHECK_FALSE(w.backend->is_connected());
+}
+
+TEST_CASE("PiconetBackend: a transmission still queued when the port closes is reported as failed",
+          "[piconet][backend][tx]") {
+    auto w = make_backend();
+    w.mock->set_write_room(0);
+    w.backend->send_frame(make_unicast(0x32, 0, 0x00, 0x99, {0xAA}));
+    w.backend->send_frame(make_unicast(0x33, 0, 0x00, 0x99, {0xBB}));
+    w.mock->close();
+
+    for (int i = 0; i < 2; ++i) {
+        auto frame = wait_for_frame(*w.backend);
+        REQUIRE(frame.has_value());
+        CHECK(frame->type == FrameType::Nack);
+    }
+}
+
+TEST_CASE("PiconetBackend: destruction does not wait for a port that takes nothing",
+          "[piconet][backend][tx]") {
+    auto w = make_backend();
+    w.mock->set_write_room(0);
+    w.backend->send_frame(make_unicast(0x32, 0, 0x00, 0x99, {0xAA}));
+    const auto start = std::chrono::steady_clock::now();
+    w.backend.reset();
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
 }

@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -59,18 +59,9 @@ bool trace_enabled() {
     return on;
 }
 
-void write_to_serial(piconet::SerialPort& serial, std::string_view line) {
-    auto bytes = std::span<const std::uint8_t>{
-        reinterpret_cast<const std::uint8_t*>(line.data()), line.size()};
-    auto result = serial.write(bytes);
-    if (result.error || result.bytes != line.size()) {
-        if (trace_enabled()) {
-            std::cerr << "PiconetBackend: serial write incomplete ("
-                      << result.bytes << "/" << line.size()
-                      << ", error=" << result.error << ")\n";
-        }
-    }
-}
+// How long the writer waits before it offers the port the rest of a command
+// that did not fit in the kernel's buffer.
+constexpr auto WRITE_RETRY_INTERVAL = std::chrono::milliseconds(2);
 
 // Construct a typed Unicast/Immediate NetworkFrame from a Piconet
 // RX_TRANSMIT or RX_IMMEDIATE event. Returns nullopt on malformed input
@@ -185,11 +176,12 @@ PiconetBackend::PiconetBackend(piconet::PiconetConfig config,
     // Initial handshake: tell the device our station, then put it in LISTEN
     // mode. Failures are logged via trace but do not abort -- the next
     // operation will observe the failure.
-    write_to_serial(*serial_, piconet::format_set_station(config_.initial_station));
-    write_to_serial(*serial_, piconet::format_set_mode(piconet::Mode::Listen));
+    start_io_threads();
+    enqueue_command({Command::Kind::Configure,
+                     piconet::format_set_station(config_.initial_station)});
+    enqueue_command({Command::Kind::Configure,
+                     piconet::format_set_mode(piconet::Mode::Listen)});
     current_mode_.store(piconet::Mode::Listen, std::memory_order_release);
-
-    reader_thread_ = std::thread([this] { reader_loop(); });
 }
 
 PiconetBackend::~PiconetBackend() {
@@ -200,6 +192,29 @@ PiconetBackend::~PiconetBackend() {
     // is still running and about to be joined below.
     fire_destroyed_callback();
     shutdown_.store(true, std::memory_order_relaxed);
+    stop_io_threads();
+    // Drop any reopen request the emulation thread never got to.
+    delete pending_reopen_.exchange(nullptr, std::memory_order_acq_rel);
+}
+
+void PiconetBackend::start_io_threads() {
+    {
+        std::lock_guard<std::mutex> lock(tx_mutex_);
+        accepting_commands_ = true;
+    }
+    writer_stop_.store(false, std::memory_order_relaxed);
+    reader_thread_ = std::thread([this] { reader_loop(); });
+    writer_thread_ = std::thread([this] { writer_loop(); });
+}
+
+void PiconetBackend::stop_io_threads() {
+    {
+        // Under the lock, so the writer cannot miss it between testing its
+        // condition and waiting.
+        std::lock_guard<std::mutex> lock(tx_mutex_);
+        writer_stop_.store(true, std::memory_order_relaxed);
+    }
+    tx_cv_.notify_all();
     if (serial_) {
         // Closing the serial port unblocks the reader's timed read by
         // returning ReadResult{error=true}, which lets the loop exit
@@ -209,8 +224,104 @@ PiconetBackend::~PiconetBackend() {
     if (reader_thread_.joinable()) {
         reader_thread_.join();
     }
-    // Drop any reopen request the emulation thread never got to.
-    delete pending_reopen_.exchange(nullptr, std::memory_order_acq_rel);
+    if (writer_thread_.joinable()) {
+        writer_thread_.join();
+    }
+}
+
+void PiconetBackend::writer_loop() {
+    while (true) {
+        Command command;
+        {
+            std::unique_lock<std::mutex> lock(tx_mutex_);
+            tx_cv_.wait(lock, [this] {
+                return writer_stop_.load(std::memory_order_relaxed) || !commands_.empty();
+            });
+            if (writer_stop_.load(std::memory_order_relaxed)) {
+                return;
+            }
+            command = std::move(commands_.front());
+            commands_.pop_front();
+        }
+        if (write_fully(command.line)) {
+            continue;
+        }
+        if (command.kind == Command::Kind::Transmit) {
+            std::lock_guard<std::mutex> lock(tx_mutex_);
+            push_result_locked(make_nack());
+        }
+        if (writer_stop_.load(std::memory_order_relaxed)) {
+            return;
+        }
+        // The adapter may have been left with part of a command, so nothing
+        // more can be written to it. Closing the port also tells the reader,
+        // which reports the change of state.
+        if (trace_enabled()) {
+            std::cerr << "PiconetBackend: serial write failed -- closing serial port\n";
+        }
+        serial_->close();
+        fail_all_commands();
+        return;
+    }
+}
+
+bool PiconetBackend::write_fully(std::string_view line) {
+    std::span<const std::uint8_t> rest{
+        reinterpret_cast<const std::uint8_t*>(line.data()), line.size()};
+    while (true) {
+        const auto result = serial_->write(rest);
+        if (result.error) {
+            return false;
+        }
+        rest = rest.subspan(result.bytes);
+        if (rest.empty()) {
+            return true;
+        }
+        std::unique_lock<std::mutex> lock(tx_mutex_);
+        if (tx_cv_.wait_for(lock, WRITE_RETRY_INTERVAL, [this] {
+                return writer_stop_.load(std::memory_order_relaxed);
+            })) {
+            return false;
+        }
+    }
+}
+
+void PiconetBackend::enqueue_command(Command command) {
+    {
+        std::lock_guard<std::mutex> lock(tx_mutex_);
+        const bool room = command.kind == Command::Kind::Configure ||
+                          commands_.size() < MAX_QUEUED_COMMANDS;
+        if (!accepting_commands_ || !room) {
+            if (trace_enabled()) {
+                std::cerr << "PiconetBackend: command refused: "
+                          << (accepting_commands_ ? "too many are waiting"
+                                                  : "the serial port is closed")
+                          << "\n";
+            }
+            if (command.kind == Command::Kind::Transmit) {
+                push_result_locked(make_nack());
+            }
+            return;
+        }
+        commands_.push_back(std::move(command));
+    }
+    tx_cv_.notify_all();
+}
+
+void PiconetBackend::fail_all_commands() {
+    std::lock_guard<std::mutex> lock(tx_mutex_);
+    accepting_commands_ = false;
+    for (const auto& command : commands_) {
+        if (command.kind == Command::Kind::Transmit) {
+            push_result_locked(make_nack());
+        }
+    }
+    commands_.clear();
+}
+
+void PiconetBackend::push_result_locked(NetworkFrame result) {
+    results_.push_back(std::move(result));
+    results_waiting_.store(true, std::memory_order_release);
 }
 
 void PiconetBackend::reader_loop() {
@@ -241,6 +352,7 @@ void PiconetBackend::reader_loop() {
                           << " -- closing serial port\n";
             }
             serial_->close();
+            fail_all_commands();
             // is_connected() just flipped to false; kick
             // WatchEconetStatus subscribers (sequence bump) and the
             // per-extension View stream (UI mark_dirty via the
@@ -308,6 +420,7 @@ void PiconetBackend::reader_loop() {
                                       << " no longer resolves -- treating as hot-unplug\n";
                         }
                         serial_->close();
+                        fail_all_commands();
                         notify_state_changed();
                         return;
                     }
@@ -322,6 +435,7 @@ void PiconetBackend::reader_loop() {
                                   << " no longer exists -- treating as hot-unplug\n";
                     }
                     serial_->close();
+                    fail_all_commands();
                     notify_state_changed();
                     return;
                 }
@@ -364,15 +478,15 @@ void PiconetBackend::reader_loop() {
                     // anything else abandons the transaction there, so the
                     // line falls idle and the guest learns the transmission
                     // failed rather than being told it succeeded.
-                    if (ev.result == piconet::TxResult::Ok) {
-                        rx_queue_.try_enqueue(make_ack());
-                    } else {
+                    const bool delivered = ev.result == piconet::TxResult::Ok;
+                    if (!delivered) {
                         if (trace_enabled()) {
                             std::cerr << "PiconetBackend: TX failed: "
                                       << piconet::to_string(ev.result) << "\n";
                         }
-                        rx_queue_.try_enqueue(make_nack());
                     }
+                    std::lock_guard<std::mutex> lock(tx_mutex_);
+                    push_result_locked(delivered ? make_ack() : make_nack());
                 } else if constexpr (std::is_same_v<T, piconet::ErrorEvent>) {
                     if (trace_enabled()) {
                         std::cerr << "PiconetBackend: device ERROR: " << ev.message << "\n";
@@ -420,11 +534,11 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
                           << " scout-extra bytes but data has only "
                           << all.size() << "; sending all as data field\n";
             }
-            write_to_serial(*serial_, piconet::format_tx(
+            enqueue_command({Command::Kind::Transmit, piconet::format_tx(
                 frame.dest_stn, frame.dest_net,
                 static_cast<std::uint8_t>(frame.control_byte | WIRE_CTRL_HIGH_BIT),
                 frame.port,
-                data, scout_extra));
+                data, scout_extra)});
             break;
         }
 
@@ -432,12 +546,12 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
             // Immediates do not carry scout-extra (FourWayHandshake handles
             // ctrl 0x02-0x05 as Unicast scouts, not Immediates). Send via
             // TX with port=0 and an empty scout_extra field.
-            write_to_serial(*serial_, piconet::format_tx(
+            enqueue_command({Command::Kind::Transmit, piconet::format_tx(
                 frame.dest_stn, frame.dest_net,
                 static_cast<std::uint8_t>(frame.control_byte | WIRE_CTRL_HIGH_BIT),
                 /*port=*/0,
                 std::span<const std::uint8_t>{frame.data.data(), frame.data.size()},
-                {}));
+                {})});
             break;
         }
 
@@ -456,7 +570,7 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
             if (!frame.data.empty()) {
                 std::memcpy(wire_data.data() + 2, frame.data.data(), frame.data.size());
             }
-            write_to_serial(*serial_, piconet::format_bcast(wire_data));
+            enqueue_command({Command::Kind::Broadcast, piconet::format_bcast(wire_data)});
             break;
         }
 
@@ -501,6 +615,13 @@ std::optional<NetworkFrame> PiconetBackend::receive_frame() {
     process_pending_reopen();
 
     NetworkFrame frame;
+    if (results_waiting_.load(std::memory_order_acquire)) {
+        std::lock_guard<std::mutex> lock(tx_mutex_);
+        frame = std::move(results_.front());
+        results_.pop_front();
+        results_waiting_.store(!results_.empty(), std::memory_order_release);
+        return frame;
+    }
     if (rx_queue_.try_dequeue(frame)) {
         return frame;
     }
@@ -512,14 +633,19 @@ void PiconetBackend::on_station_id_changed(std::uint8_t new_station_id) {
         return;
     }
     config_.initial_station = new_station_id;  // Keep config in sync for diagnostics.
-    write_to_serial(*serial_, piconet::format_set_station(new_station_id));
+    enqueue_command({Command::Kind::Configure, piconet::format_set_station(new_station_id)});
 }
 
 void PiconetBackend::set_mode(piconet::Mode mode) {
-    if (!is_serial_writable()) {
-        return;
+    {
+        // Called on a gRPC thread, while the emulation thread may be
+        // replacing serial_.
+        std::lock_guard<std::mutex> lock(ui_mutex_);
+        if (!is_serial_writable()) {
+            return;
+        }
     }
-    write_to_serial(*serial_, piconet::format_set_mode(mode));
+    enqueue_command({Command::Kind::Configure, piconet::format_set_mode(mode)});
     const piconet::Mode prev = current_mode_.exchange(mode, std::memory_order_acq_rel);
     // is_connected() flips when we cross the Listen boundary in either
     // direction, so WatchEconetStatus subscribers need to be kicked.
@@ -578,12 +704,8 @@ PiconetBackend::take_pending_reopen() {
 }
 
 void PiconetBackend::tear_down_active_serial() {
-    if (serial_) {
-        serial_->close();
-    }
-    if (reader_thread_.joinable()) {
-        reader_thread_.join();
-    }
+    stop_io_threads();
+    fail_all_commands();
 }
 
 void PiconetBackend::install_failed_serial(
@@ -615,16 +737,17 @@ void PiconetBackend::install_open_serial(
     // A manual device-path re-point lands in Stop: the user is re-pointing
     // a disabled adapter and Enable is a deliberate next step. A discovery
     // Retry passes Listen so the station comes up live in the one action.
-    write_to_serial(*serial_, piconet::format_set_station(config_.initial_station));
-    write_to_serial(*serial_, piconet::format_set_mode(target_mode));
-    current_mode_.store(target_mode, std::memory_order_release);
-
+    //
     // shutdown_ is not touched by tear_down_active_serial (that
     // sequence drives the reader out via read-error, not via the
-    // shutdown flag) but reset defensively before spawning a fresh
-    // reader.
+    // shutdown flag) but reset defensively before spawning fresh threads.
     shutdown_.store(false, std::memory_order_relaxed);
-    reader_thread_ = std::thread([this] { reader_loop(); });
+    start_io_threads();
+    enqueue_command({Command::Kind::Configure,
+                     piconet::format_set_station(config_.initial_station)});
+    enqueue_command({Command::Kind::Configure,
+                     piconet::format_set_mode(target_mode)});
+    current_mode_.store(target_mode, std::memory_order_release);
 }
 
 PiconetBackend::UiSnapshot PiconetBackend::ui_snapshot() const {

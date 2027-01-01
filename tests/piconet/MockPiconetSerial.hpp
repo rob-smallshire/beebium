@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -14,6 +14,8 @@
 
 #include "beebium/econet/piconet/SerialPort.hpp"
 
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -72,7 +74,17 @@ public:
         if (!open_) {
             return WriteResult{0, true};
         }
-        writes_.emplace_back(bytes.begin(), bytes.end());
+        if (write_error_) {
+            return WriteResult{0, true};
+        }
+        if (bytes.size() > write_room_) {
+            bytes = bytes.first(write_room_);
+        }
+        write_room_ -= bytes.size();
+        if (!bytes.empty()) {
+            writes_.emplace_back(bytes.begin(), bytes.end());
+            written_.notify_all();
+        }
         return WriteResult{bytes.size(), false};
     }
 
@@ -128,7 +140,30 @@ public:
         open_error_ = std::move(err);
     }
 
+    // ---- Test control: outbound flow ----
+
+    // How many more bytes the port takes before it is full, as a kernel
+    // buffer is when the device has stopped reading. Unlimited by default.
+    void set_write_room(std::size_t bytes) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        write_room_ = bytes;
+    }
+
+    // Makes every write() fail, with the port still open.
+    void set_write_error(bool error) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        write_error_ = error;
+    }
+
     // ---- Test inspection: captured writes ----
+
+    // PiconetBackend writes on a thread of its own: waits until at least
+    // `count` writes have been captured. False if they never come.
+    bool wait_for_writes(std::size_t count) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        return written_.wait_for(lock, std::chrono::seconds(5),
+                                 [&] { return writes_.size() >= count; });
+    }
 
     // Number of write() calls observed.
     std::size_t write_count() const {
@@ -162,7 +197,10 @@ public:
 
 private:
     mutable std::mutex mutex_;
+    std::condition_variable written_;
     bool open_ = true;
+    bool write_error_ = false;
+    std::size_t write_room_ = static_cast<std::size_t>(-1);
     std::string open_error_;
     std::deque<std::vector<std::uint8_t>> read_chunks_;
     std::vector<std::vector<std::uint8_t>> writes_;

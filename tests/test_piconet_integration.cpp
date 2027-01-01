@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -93,10 +93,9 @@ TEST_CASE("Piconet integration: PiconetBackend constructor sets fake's station a
                            std::move(fake_owner));
 
     // Constructor sends SET_STATION 32 then SET_MODE LISTEN to the fake.
-    // Both writes are synchronous on the construction thread, so the fake
-    // has already processed them by the time the constructor returns.
+    // The backend's writer thread carries them, in that order.
+    REQUIRE(wait_for([&] { return fake->mode() == Mode::Listen; }));
     CHECK(fake->station() == 32);
-    CHECK(fake->mode() == Mode::Listen);
 }
 
 TEST_CASE("Piconet integration: scout+data from the Beeb produces a correct TX at the fake",
@@ -132,8 +131,8 @@ TEST_CASE("Piconet integration: scout+data from the Beeb produces a correct TX a
 
     // FourWayHandshake packs scout+data into a Unicast NetworkFrame and
     // calls PiconetBackend.send_frame, which writes the TX command to the
-    // fake synchronously.
-    REQUIRE(fake->tx_command_count() == 1);
+    // fake on its writer thread.
+    REQUIRE(wait_for([&] { return fake->tx_command_count() == 1; }));
     CHECK(fake->last_tx_dest_stn() == 254);
     CHECK(fake->last_tx_dest_net() == 0);
     CHECK(fake->last_tx_ctrl() == 0x80);  // PiconetBackend ORed back the high bit
@@ -159,7 +158,7 @@ TEST_CASE("Piconet integration: TX_RESULT OK from the fake closes the handshake 
     tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
     REQUIRE(hs.receive_frame().has_value());
     hs.send_frame(make_raw_frame({254, 0, 32, 0, 'H', 'I'}));
-    REQUIRE(fake->tx_command_count() == 1);
+    REQUIRE(wait_for([&] { return fake->tx_command_count() == 1; }));
 
     // The fake produced TX_RESULT OK; PiconetBackend's reader picks it up
     // asynchronously and enqueues an Ack. Poll until it arrives.
@@ -181,7 +180,7 @@ TEST_CASE("Piconet integration: broadcast from the Beeb produces BCAST at the fa
     // Wire broadcast: [0xFF, 0xFF, src_stn, src_net, ctrl, port, payload...]
     hs.send_frame(make_raw_frame({0xFF, 0xFF, 32, 0, 0x9C, 0x80, 'B', 'C'}));
 
-    REQUIRE(fake->bcast_command_count() == 1);
+    REQUIRE(wait_for([&] { return fake->bcast_command_count() == 1; }));
     // BCAST data is [ctrl|0x80, port, payload]; the ctrl high bit is
     // restored by PiconetBackend before format_bcast.
     const auto& bcast = fake->last_bcast_data();
@@ -205,6 +204,9 @@ TEST_CASE("Piconet integration: inbound RX_TRANSMIT becomes a scout for the Beeb
         std::move(fake_owner));
     auto* backend = backend_owner.get();
     FourWayHandshake hs(*backend);
+
+    // The fake discards traffic until it is told to listen.
+    REQUIRE(wait_for([&] { return fake->mode() == Mode::Listen; }));
 
     // Inject a unicast addressed to us (station 32).
     fake->inject_inbound_unicast(/*src_stn=*/254, /*src_net=*/0,
@@ -252,11 +254,11 @@ TEST_CASE("Piconet integration: SET_STATION via EconetSocket reaches the fake",
         std::move(fake_owner));
     auto* backend = backend_owner.get();
 
-    REQUIRE(fake->station() == 32);
+    REQUIRE(wait_for([&] { return fake->station() == 32; }));
 
     // Direct call (avoiding EconetSocket setup boilerplate -- the hook is
     // a thin call from set_station_id to backend->on_station_id_changed,
     // which is what we want to verify).
     backend->on_station_id_changed(99);
-    CHECK(fake->station() == 99);
+    CHECK(wait_for([&] { return fake->station() == 99; }));
 }

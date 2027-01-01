@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -55,6 +55,7 @@ Wired make_backend(std::uint8_t initial_station = 0x02) {
     auto* mock = mock_owner.get();
     auto backend = std::make_unique<PiconetBackend>(
         PiconetConfig{"/dev/null", initial_station}, std::move(mock_owner));
+    REQUIRE(mock->wait_for_writes(2));
     mock->clear_writes();
     return {mock, std::move(backend)};
 }

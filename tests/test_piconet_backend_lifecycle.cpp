@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -34,6 +34,7 @@ TEST_CASE("PiconetBackend constructor sends SET_STATION then SET_MODE LISTEN in 
     PiconetBackend backend(PiconetConfig{"/dev/null", /*initial_station=*/32},
                            std::move(mock_owner));
 
+    REQUIRE(mock->wait_for_writes(2));
     REQUIRE(mock->write_count() == 2);
     CHECK(mock->write_as_string(0) == "SET_STATION 32\r");
     CHECK(mock->write_as_string(1) == "SET_MODE LISTEN\r");
@@ -59,13 +60,16 @@ TEST_CASE("PiconetBackend on_station_id_changed re-issues SET_STATION",
     auto mock_owner = std::make_unique<MockPiconetSerial>();
     auto* mock = mock_owner.get();
     PiconetBackend backend(PiconetConfig{"/dev/null", 32}, std::move(mock_owner));
+    REQUIRE(mock->wait_for_writes(2));
     mock->clear_writes();  // Forget the construction-time handshake.
 
     backend.on_station_id_changed(42);
+    REQUIRE(mock->wait_for_writes(1));
     REQUIRE(mock->write_count() == 1);
     CHECK(mock->write_as_string(0) == "SET_STATION 42\r");
 
     backend.on_station_id_changed(254);
+    REQUIRE(mock->wait_for_writes(2));
     REQUIRE(mock->write_count() == 2);
     CHECK(mock->write_as_string(1) == "SET_STATION 254\r");
 }
@@ -75,6 +79,7 @@ TEST_CASE("PiconetBackend on_station_id_changed is a no-op after the port closes
     auto mock_owner = std::make_unique<MockPiconetSerial>();
     auto* mock = mock_owner.get();
     PiconetBackend backend(PiconetConfig{"/dev/null", 32}, std::move(mock_owner));
+    REQUIRE(mock->wait_for_writes(2));
     mock->clear_writes();
     mock->close();
     backend.on_station_id_changed(99);
@@ -186,6 +191,7 @@ TEST_CASE("PiconetBackend::request_reopen swaps serial and sends SET_STATION + S
     // followed by SET_MODE STOP. The factory's mock is freshly created,
     // so write_count reflects only the reopen-time writes.
     REQUIRE(replacement != nullptr);
+    REQUIRE(replacement->wait_for_writes(2));
     REQUIRE(replacement->write_count() == 2);
     CHECK(replacement->write_as_string(0) == "SET_STATION 64\r");
     CHECK(replacement->write_as_string(1) == "SET_MODE STOP\r");
@@ -220,6 +226,7 @@ TEST_CASE("PiconetBackend::request_reopen with Listen brings a disconnected back
     CHECK(backend.is_connected());
 
     REQUIRE(replacement != nullptr);
+    REQUIRE(replacement->wait_for_writes(2));
     REQUIRE(replacement->write_count() == 2);
     CHECK(replacement->write_as_string(0) == "SET_STATION 81\r");
     CHECK(replacement->write_as_string(1) == "SET_MODE LISTEN\r");
@@ -256,6 +263,7 @@ TEST_CASE("PiconetBackend::request_reopen is a no-op without a SerialFactory",
     auto* initial_mock = mock_owner.get();
     PiconetBackend backend(PiconetConfig{"/dev/old", 32},
                            std::move(mock_owner));
+    REQUIRE(initial_mock->wait_for_writes(2));
     const auto initial_write_count = initial_mock->write_count();
 
     backend.request_reopen("/dev/new");
@@ -532,6 +540,7 @@ TEST_CASE("PiconetBackend recovers from a closed-state initial open via request_
     // The replacement mock should have received SET_STATION 32 +
     // SET_MODE STOP from install_open_serial.
     REQUIRE(replacement != nullptr);
+    REQUIRE(replacement->wait_for_writes(2));
     REQUIRE(replacement->write_count() == 2);
     CHECK(replacement->write_as_string(0) == "SET_STATION 32\r");
     CHECK(replacement->write_as_string(1) == "SET_MODE STOP\r");
