@@ -27,6 +27,19 @@ public class SectionTests
         Assert.DoesNotContain("Keyboard", DraftSection.For(Schemas.Master128).Select(s => s.Title));
     }
 
+    [Fact]
+    public void Configuration_stands_where_the_keyboard_links_do()
+    {
+        Assert.Equal(["Storage", "Memory", "Configuration", "Processor", "Network"], DraftSection.For(Schemas.Master128Nvram).Select(s => s.Title).Where(t => t != "Peripherals"));
+        Assert.Contains("Configuration", DraftSection.For(Schemas.IntegraB).Select(s => s.Title));
+        Assert.DoesNotContain("Keyboard", DraftSection.For(Schemas.IntegraB).Select(s => s.Title));
+        var section = DraftSection.For(Schemas.Master128Nvram).Single(s => s.Kind == SectionKind.Configuration);
+        var draft = Draft("""{"model": "master-128"}""");
+        Assert.True(section.Holds(new PresetDiagnostic { Severity = "warning", Path = "/nvram/bytes/10" }, draft));
+        draft.Set("/nvram/configure/boot", true);
+        Assert.True(section.IsChanged(draft));
+    }
+
     [Theory]
     [InlineData("/storage/fdc_socket", "Storage")]
     [InlineData("/mos_image_uri", "Memory")]

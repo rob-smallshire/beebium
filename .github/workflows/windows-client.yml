@@ -25,6 +25,7 @@ on:
       - "scripts/sync_protocol_fingerprint.py"
       # The built-in mappings are embedded from here, and the tests run them.
       - "tests/assets/keyboard-mappings/**"
+      - "tests/assets/describe_preset_schema/**"
       - "packaging/windows/*client*"
       - "packaging/windows/client-licences/**"
       - "COPYING.txt"
@@ -39,6 +40,7 @@ on:
       - "scripts/sync_protocol_fingerprint.py"
       # The built-in mappings are embedded from here, and the tests run them.
       - "tests/assets/keyboard-mappings/**"
+      - "tests/assets/describe_preset_schema/**"
       - "packaging/windows/*client*"
       - "packaging/windows/client-licences/**"
       - "COPYING.txt"

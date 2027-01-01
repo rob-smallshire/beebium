@@ -18,8 +18,11 @@ namespace Beebium.Tests.Presets;
 /// <summary>The server's own schemas, and drafts to edit against them.</summary>
 internal static class Schemas
 {
-    public static PresetSchema ModelB { get; } = Load("model-b");
-    public static PresetSchema Master128 { get; } = Load("master-128");
+    public static PresetSchema ModelB { get; } = Load("describe-preset-schema-model-b");
+    public static PresetSchema Master128 { get; } = Load("describe-preset-schema-master-128");
+    /// <summary>Those with the nvram section, which have no extensions.</summary>
+    public static PresetSchema Master128Nvram { get; } = Load("master-128");
+    public static PresetSchema IntegraB { get; } = Load("model-b-integra-b");
 
     public static MachineDraft Draft(string json) => new(JsonNode.Parse(json)!.AsObject());
 
@@ -29,6 +32,6 @@ internal static class Schemas
     public static void AssertJson(string expected, JsonNode? actual) =>
         Assert.Equal(JsonNode.Parse(expected)?.ToJsonString(), actual?.ToJsonString());
 
-    private static PresetSchema Load(string model) =>
-        PresetSchema.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schemas", $"describe-preset-schema-{model}.json")))!;
+    private static PresetSchema Load(string name) =>
+        PresetSchema.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schemas", $"{name}.json")))!;
 }

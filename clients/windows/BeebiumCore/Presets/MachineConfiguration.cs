@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using System.Text.Json.Nodes;
 using Beebium.Client.Machines;
 using Beebium.Client.Servers;
 
@@ -28,9 +29,12 @@ using BlankHardDisc = Beebium.Client.Servers.BlankHardDisc;
 /// <param name="pause">How long edits are gathered before the server is asked.</param>
 public sealed class MachineConfiguration(ServerLocation servers, RunCommand run, string draftsDirpath, TimeSpan pause)
 {
+    private const string NvramKey = "nvram";
     private readonly Dictionary<string, Task<RomDescription?>> _descriptions = [];
     private string _executable = "";
     private int _edits;
+    // The extensions that the seed is for.
+    private string? _seeded;
     private Task<IReadOnlyList<BlankHardDisc>>? _blankHardDiscs;
     private Task<IReadOnlyList<string>>? _serialPorts;
 
@@ -44,6 +48,8 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
     /// <summary>Null until loaded, and for a preset the server cannot read.</summary>
     public MachineDraft? Draft { get; private set; }
     public PresetSchema? Schema { get; private set; }
+    /// <summary>What the non-volatile memory of the machine holds when new, by option. Empty for a machine with none.</summary>
+    public JsonObject NvramSeed { get; private set; } = [];
     public IReadOnlyList<PresetDiagnostic> Diagnostics { get; private set; } = [];
     /// <summary>The library's, with the server's verdict on each for the draft, or for the last it could list them for.</summary>
     public IReadOnlyList<LibraryRom> LibraryRoms { get; private set; } = [];
@@ -73,6 +79,13 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         }
         else if (resolution.Resolution is { Preset: { } resolved })
         {
+            await LearnSeed(new(resolved));
+            var nvram = NvramDraft.Reduce(resolved[NvramKey] as JsonObject, NvramSeed);
+            resolved.Remove(NvramKey);
+            if (nvram is not null)
+            {
+                resolved[NvramKey] = nvram;
+            }
             Draft = new(resolved);
             Draft.Edited += OnEdited;
             IsSettled = true;
@@ -142,6 +155,34 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         return result.IsOk ? (result.Output.Trim() is { Length: > 0 } created ? created : filepath, "") : (null, result.Failure);
     }
 
+    /// <summary>What the server says of a value that an option of the non-volatile memory does not take.</summary>
+    public async Task<string> NvramRefusal(string key, JsonNode? value)
+    {
+        // Nothing else that may be wrong with the draft is in the way.
+        var trial = new MachineDraft(new() { ["model"] = Draft!.Get("/model")?.DeepClone() });
+        trial.Set(NvramDraft.PointerTo(key), value);
+        var (resolution, failure) = await Resolve(trial);
+        return resolution?.Diagnostics.FirstOrDefault(d => d.IsAt(NvramDraft.PointerTo(key)))?.Message
+            ?? (failure.Length > 0 ? failure : "The server does not take this value.");
+    }
+
+    // The seed can depend on what is fitted, and is what the server makes of
+    // the draft with nothing said of the memory.
+    private async Task LearnSeed(MachineDraft draft)
+    {
+        var extensions = draft.Get(ExtensionsDraft.Pointer)?.ToJsonString() ?? "";
+        if (extensions == _seeded || NvramSection.From(Schema!) is null)
+        {
+            return;
+        }
+        var bare = draft.Copy();
+        bare.Set(NvramDraft.Pointer, null);
+        if ((await Resolve(bare)).Resolution?.Preset?[NvramKey]?["configure"] is JsonObject seed)
+        {
+            (_seeded, NvramSeed) = (extensions, seed.DeepClone().AsObject());
+        }
+    }
+
     private async void OnEdited()
     {
         var edit = ++_edits;
@@ -152,9 +193,7 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         {
             return;
         }
-        var filepath = Write(Draft!);
-        var answer = await Resolve(filepath);
-        File.Delete(filepath);
+        var answer = await Resolve(Draft!);
         if (edit != _edits)
         {
             return;
@@ -168,6 +207,11 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
                 Rederived?.Invoke();
                 return;
             }
+        }
+        await LearnSeed(Draft!);
+        if (edit != _edits)
+        {
+            return;
         }
         Take(answer);
         IsSettled = true;
@@ -187,6 +231,14 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
         // It answers whatever its exit code, which only says whether there are errors.
         return PresetResolution.Parse(result.Output) is { } resolution ? (resolution, "")
             : (null, result.IsOk ? "The server's answer could not be read." : result.Failure);
+    }
+
+    private async Task<(PresetResolution? Resolution, string Failure)> Resolve(MachineDraft draft)
+    {
+        var filepath = Write(draft);
+        var answer = await Resolve(filepath);
+        File.Delete(filepath);
+        return answer;
     }
 
     private async Task ListRoms()

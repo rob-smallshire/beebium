@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using System.Text.Json.Nodes;
 using Beebium.Client.Presets;
 using Beebium.Client.Servers;
 using static Beebium.Tests.Support.UiThread;
@@ -21,9 +22,10 @@ public sealed class MachineConfigurationTests : IDisposable
 {
     private readonly string _dirpath = Directory.CreateTempSubdirectory("beebium-tests-").FullName;
     private readonly List<string[]> _commands = [];
-    private readonly PresetListing _preset = new() { Id = "b", Name = "Model B", Model = "model-b", Filepath = "b.json" };
+    private PresetListing _preset = new() { Id = "b", Name = "Model B", Model = "model-b", Filepath = "b.json" };
     // What resolve-preset says of whatever it is given.
     private Func<string, string> _resolve = text => $$"""{"preset": {{text}}, "diagnostics": []}""";
+    private string _schema = "describe-preset-schema-model-b.json";
     private TaskCompletionSource? _gate;
     private Action<string> _import = _ => { };
 
@@ -37,7 +39,7 @@ public sealed class MachineConfigurationTests : IDisposable
         switch (words[0])
         {
             case "describe-preset-schema":
-                return new(0, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schemas", "describe-preset-schema-model-b.json")), "");
+                return new(0, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schemas", _schema)), "");
             case "resolve-preset":
                 var answer = _resolve(TextOf(words[1]));
                 await (_gate?.Task ?? Task.CompletedTask);
@@ -171,6 +173,75 @@ public sealed class MachineConfigurationTests : IDisposable
         Assert.Null(await configuration.SaveAsPreset("Mine"));
         Schemas.AssertJson("""{"model": "model-b", "speed": 1.0, "name": "Mine"}""", System.Text.Json.Nodes.JsonNode.Parse(kept));
         Assert.Equal("", configuration.Draft!.Text("/name"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dirpath, "drafts")));
+    });
+
+    // As the server does: every option filled in over a seed that has the Tube on when a coprocessor is fitted.
+    private async Task<MachineConfiguration> LoadIntegraB(string preset)
+    {
+        _schema = "model-b-integra-b.json";
+        _preset = _preset with { Filepath = Path.Combine(_dirpath, "preset.json") };
+        File.WriteAllText(_preset.Filepath, preset);
+        _resolve = text =>
+        {
+            var document = JsonNode.Parse(text)!.AsObject();
+            var configure = new JsonObject { ["tube"] = document["extensions"] is JsonArray { Count: > 0 }, ["mode"] = 7, ["boot"] = false };
+            var diagnostics = new JsonArray();
+            foreach (var (key, value) in document["nvram"]?["configure"]?.AsObject() ?? [])
+            {
+                if (key == "mode" && value!.ToJsonString() == "9")
+                {
+                    diagnostics.Add(JsonNode.Parse("""{"severity": "error", "path": "/nvram/configure/mode", "message": "'mode' must be a number from 0 to 7 or from 128 to 135."}"""));
+                    continue;
+                }
+                configure[key] = value!.DeepClone();
+            }
+            document["nvram"] = new JsonObject { ["configure"] = configure, ["bytes"] = document["nvram"]?["bytes"]?.DeepClone() ?? new JsonObject() };
+            return new JsonObject { ["preset"] = document, ["diagnostics"] = diagnostics }.ToJsonString();
+        };
+        return await Load();
+    }
+
+    [Fact]
+    public void Of_the_resolved_nvram_only_what_is_not_the_seed_is_kept() => Run(async () =>
+    {
+        var plain = await LoadIntegraB("""{"model": "model-b-integra-b"}""");
+        Assert.Null(plain.Draft!.Get("/nvram"));
+        Assert.False(plain.Draft.IsChanged(""));
+        Schemas.AssertJson("""{"tube": false, "mode": 7, "boot": false}""", plain.NvramSeed);
+
+        var own = await LoadIntegraB("""{"model": "model-b-integra-b", "nvram": {"configure": {"boot": true, "mode": 7}, "bytes": {"126": 255}}}""");
+        Schemas.AssertJson("""{"configure": {"boot": true}, "bytes": {"126": 255}}""", own.Draft!.Get("/nvram"));
+        Assert.False(own.Draft.IsChanged(""));
+    });
+
+    [Fact]
+    public void The_seed_is_learned_again_when_the_extensions_change_and_only_then() => Run(async () =>
+    {
+        var configuration = await LoadIntegraB("""{"model": "model-b-integra-b"}""");
+        bool IsTubeOn() => configuration.NvramSeed["tube"]!.GetValue<bool>();
+        configuration.Draft!.Set("/extensions", JsonNode.Parse("""[{"name": "acorn-65c02-coprocessor"}]"""));
+        await Until(() => configuration.IsSettled, "the verdict");
+        Assert.True(IsTubeOn());
+        Assert.Null(configuration.Draft.Get("/nvram"));
+
+        _commands.Clear();
+        configuration.Draft.Set("/speed", 2);
+        await Until(() => configuration.IsSettled, "the next verdict");
+        Assert.Single(_commands, c => c[0] == "resolve-preset");
+
+        configuration.Draft.Set("/extensions", null);
+        await Until(() => configuration.IsSettled, "the last verdict");
+        Assert.False(IsTubeOn());
+    });
+
+    [Fact]
+    public void Why_a_value_is_refused_is_the_servers_to_say_and_leaves_the_draft_alone() => Run(async () =>
+    {
+        var configuration = await LoadIntegraB("""{"model": "model-b-integra-b"}""");
+        Assert.Equal("'mode' must be a number from 0 to 7 or from 128 to 135.", await configuration.NvramRefusal("mode", 9));
+        Assert.Null(configuration.Draft!.Get("/nvram"));
+        Assert.True(configuration.CanCreate);
         Assert.Empty(Directory.GetFiles(Path.Combine(_dirpath, "drafts")));
     });
 }

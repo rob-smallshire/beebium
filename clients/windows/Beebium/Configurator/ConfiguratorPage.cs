@@ -200,6 +200,7 @@ internal sealed partial class ConfiguratorPage : Grid
                 SectionKind.Memory => new MemorySection(this),
                 SectionKind.Peripherals => new PeripheralsSection(this),
                 SectionKind.Keyboard => new KeyboardSection(this),
+                SectionKind.Configuration => new NvramSectionView(this),
                 SectionKind.Processor => new ProcessorSection(this),
                 _ => new NetworkSection(this),
             };

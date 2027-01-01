@@ -15,7 +15,7 @@ using Beebium.Client.Servers;
 
 namespace Beebium.Client.Presets;
 
-public enum SectionKind { Storage, Memory, Peripherals, Keyboard, Processor, Network }
+public enum SectionKind { Storage, Memory, Peripherals, Keyboard, Configuration, Processor, Network }
 
 /// <summary>
 /// A part of the configurator, and what of the draft is edited there. In the
@@ -33,11 +33,13 @@ public sealed class DraftSection
     private DraftSection(SectionKind kind, PresetSchema schema, HardDiscKind? hardDisc)
     {
         Kind = kind;
+        Title = kind == SectionKind.Configuration && NvramSection.From(schema) is { Label.Length: > 0 } nvram ? nvram.Label : kind.ToString();
         _pointers = kind switch
         {
             SectionKind.Storage => ["/storage"],
             SectionKind.Memory => ["/sideways_bank", "/mos_image_uri"],
             SectionKind.Keyboard => ["/startup"],
+            SectionKind.Configuration => [NvramDraft.Pointer],
             SectionKind.Processor => ["/speed"],
             SectionKind.Network => ["/econet"],
             _ => [],
@@ -47,7 +49,7 @@ public sealed class DraftSection
     }
 
     public SectionKind Kind { get; }
-    public string Title => Kind.ToString();
+    public string Title { get; }
 
     public static IReadOnlyList<DraftSection> For(PresetSchema schema)
     {
@@ -58,6 +60,7 @@ public sealed class DraftSection
             SectionKind.Memory => schema.Section("sideways_bank") is not null,
             SectionKind.Peripherals => schema.Points.Any(p => p.ProvidedBy is null && !ProcessorPoints.Contains(p.Id)),
             SectionKind.Keyboard => LinksLayout.From(schema) is not null,
+            SectionKind.Configuration => NvramSection.From(schema) is not null,
             SectionKind.Network => schema.Section("econet") is not null,
             _ => true,
         }).Select(kind => new DraftSection(kind, schema, hardDisc)).ToList();

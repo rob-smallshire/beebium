@@ -20,5 +20,7 @@
     <Content Include="$(BeebiumMappingsDirpath)*.json" LinkBase="keyboard-mappings" CopyToOutputDirectory="PreserveNewest" />
     <!-- What describe-preset-schema says, shared with the Linux client's tests. -->
     <Content Include="../../linux/tests/fixtures/describe-preset-schema-*.json" LinkBase="schemas" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The same with the nvram section and no extensions, shared with the macOS client's. -->
+    <Content Include="$(BeebiumRepositoryDirpath)tests/assets/describe_preset_schema/*.json" LinkBase="schemas" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
