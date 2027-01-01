@@ -93,6 +93,20 @@ final class NvramSectionTests: XCTestCase {
         }
     }
 
+    /// A pop-up lists the schema's labels, and a choice without one by its value.
+    func testChoicesAreShownByLabelElseValue() throws {
+        let schema = try nvram("model-b-integra-b")
+        let labels = schema.editableOptions.filter { $0.kind == .choice }
+            .map { ($0.choices ?? []).compactMap(\.label) }
+        XCTAssertTrue(labels.allSatisfy { !$0.isEmpty })
+        let popUps = Self.rendered(NvramSectionView(
+            draft: .constant(MachineDraft()), schema: schema,
+            configuration: NvramConfiguration(seed: [:]))).compactMap { $0 as? NSPopUpButton }
+        XCTAssertEqual(popUps.map(\.titleOfSelectedItem), labels.map(\.first))
+
+        XCTAssertEqual(NvramSchemaSection.Choice(value: .string("hard")).displayName, "hard")
+    }
+
     private static func rendered<V: View>(_ view: V) -> [NSView] {
         let hosting = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 2000),

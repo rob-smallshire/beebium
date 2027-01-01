@@ -106,6 +106,10 @@ struct NvramSchemaSection: Codable {
 
     struct Choice: Codable {
         let value: JSONValue
+        var label: String?
+
+        /// What the user reads: the label, or the value where there is none.
+        var displayName: String { label ?? value.stringValue ?? "" }
     }
 }
 

@@ -111,8 +111,8 @@ struct NvramSectionView: View {
         Picker(option.label, selection: Binding(
             get: { value(option).stringValue ?? "" },
             set: { name in act { set(option, .string(name)) } })) {
-                ForEach((option.choices ?? []).compactMap(\.value.stringValue), id: \.self) { name in
-                    Text(name).tag(name)
+                ForEach(option.choices ?? [], id: \.value.stringValue) { choice in
+                    Text(choice.displayName).tag(choice.value.stringValue ?? "")
                 }
             }
             .labelsHidden()
@@ -129,7 +129,7 @@ struct NvramSectionView: View {
                 }
             }
             if let none = option.none {
-                Toggle(none.value.stringValue ?? "none", isOn: Binding(
+                Toggle(none.displayName, isOn: Binding(
                     get: { isNone },
                     set: { on in
                         act {
