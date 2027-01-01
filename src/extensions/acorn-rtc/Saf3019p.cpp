@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -80,6 +80,11 @@ void Saf3019p::write(uint8_t value) {
                     activity_callback_(true, reg, reg_value);
                 }
             }
+            // The pulse has loaded the word, so the next one starts afresh.
+            // Software writing several registers in a row sets DDRB once and
+            // relies on this; reset_protocol() need not come between words.
+            bit_count_ = 0;
+            command_shift_register_ = 0;
         }
     }
     last_value_ = value;

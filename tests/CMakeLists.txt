@@ -1000,6 +1000,15 @@ if(BEEBIUM_BUILD_SERVICE)
         Catch2::Catch2WithMain
     )
     catch_discover_tests(test_acorn_rtc_persistence)
+
+    # Register writes and reads as the user VIA drives them
+    add_executable(test_acorn_rtc_user_port test_acorn_rtc_user_port.cpp)
+    target_link_libraries(test_acorn_rtc_user_port PRIVATE
+        beebium_ext_acorn_rtc
+        beebium_extension_ui_proto
+        Catch2::Catch2WithMain
+    )
+    catch_discover_tests(test_acorn_rtc_user_port)
 endif()
 
 # SN76489 sound chip tests
