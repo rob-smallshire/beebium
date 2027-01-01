@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -10,7 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
-// The co-processor's table of switches, by name: its own three, which are Beebium settings
+// The co-processor's table of switches, by name: its own four, which are Beebium settings
 // (manifest.json), then the chips' (OptionTable.hpp), which change by editing a default.
 
 #include "Options.hpp"
@@ -27,6 +27,7 @@ const std::vector<OptionRow>& option_table() {
             choice<O, int>("ram", FIELD(ram_kbytes), {{"128", 128}, {"256", 256}, {"512", 512}, {"1024", 1024}}),
             path<O>("rom"),
             choice<O, int>("clock", FIELD(clock_mhz), {{"6", 6}, {"8", 8}, {"10", 10}}),
+            choice<O, int>("rom_wait", FIELD(rom_wait), {{"0", 0}, {"1", 1}, {"2", 2}}),
         };
         append_chip_rows(rows);
         return rows;

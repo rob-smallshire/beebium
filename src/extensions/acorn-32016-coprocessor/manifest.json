@@ -114,6 +114,31 @@
             ],
             "required": false,
             "description": "The revisions printed on the NS32016 and NS32081, which change how many clocks some instructions take."
+        },
+        {
+            "key": "rom_wait",
+            "label": "ROM wait states",
+            "type": "string",
+            "default": "0",
+            "choices": [
+                {
+                    "value": "0",
+                    "label": "None",
+                    "description": "No wait state on the ROM, as on a 6 MHz board."
+                },
+                {
+                    "value": "1",
+                    "label": "One",
+                    "description": "One wait state on the ROM: LK3 at PW1, as on a 10 MHz board."
+                },
+                {
+                    "value": "2",
+                    "label": "Two",
+                    "description": "Two wait states on the ROM: LK3 at PW2."
+                }
+            ],
+            "required": false,
+            "description": "The wait states that link LK3 adds to every access to the ROM."
         }
     ]
 }

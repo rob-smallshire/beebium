@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -39,10 +39,13 @@ Board::Board(const Options& options, TubePort& tube)
 }
 
 // The clock, the bus timing and the chips' switches. Refresh every 64 CPU clocks at any clock, the
-// counter running on the board's clock [T, design 3.5]; no wait state on any cycle [M at 6 MHz, G
-// at 8 and 10]; the FPU fitted, link H made as drawn, and Pandora runs SETCFG [T, R] (design 3.3).
+// counter running on the board's clock [T, design 3.5]; no wait state on RAM [M at 6 and 10 MHz], and
+// rom_wait's on the ROM; the FPU fitted, link H made as drawn, and Pandora runs SETCFG [T, R]
+// (design 3.3).
 BoardProfile Board::profile() const {
-    return {opt_.clock_mhz, ns32k::kAcorn32016Board, opt_.cpu_options(kLinkFpu)};
+    ns32k::BoardTiming timing = ns32k::kAcorn32016Board;
+    timing.rom_wait = opt_.rom_wait;
+    return {opt_.clock_mhz, timing, opt_.cpu_options(kLinkFpu)};
 }
 
 void Board::power_on() {

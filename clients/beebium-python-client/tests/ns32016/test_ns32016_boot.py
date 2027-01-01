@@ -106,12 +106,13 @@ def test_the_coprocessor_clock_keeps_its_clocks_to_the_host_cycle(clock_mhz):
         assert copro_ran / host_ran == pytest.approx(clock_mhz / 2, abs=0.002)
 
 
-def test_pandora_boots_with_the_rev_r_and_rev_e_chips():
-    """The chip_revision setting reaches the board: with the Rev R and Rev E clocks, Pandora boots."""
+def test_pandora_boots_on_a_10mhz_board_with_its_chips_and_rom_wait():
+    """The chip_revision and rom_wait settings reach the board: as a 10 MHz board is, with the Rev R and
+    Rev E chips and one wait state on the ROM, Pandora boots."""
     host.need_extension()
     if not host.dfs_filepath().is_file():
         host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
-    with host.launch(host.host_args() + host.tube_args("chip_revision=R/E")) as bbc:
+    with host.launch(host.host_args() + host.tube_args("clock=10", "chip_revision=R/E", "rom_wait=1")) as bbc:
         booted = bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
                                           emulated_seconds=BOOT_SECONDS)
         assert booted, "\n".join(read_mode7_screen(bbc))

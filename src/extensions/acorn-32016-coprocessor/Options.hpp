@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -16,7 +16,7 @@
 // measured on hardware, [R] read from the Pandora ROM, [T] traced on the circuit diagram, [D]
 // documented by Acorn or National, [I] inferred, [G] a guess to fill a gap.
 //
-// Beebium offers three of these as settings in manifest.json, rom, ram and clock, filled in through
+// Beebium offers four of these as settings in manifest.json, rom, ram, clock and rom_wait, filled in through
 // set_option when the machine is built. To change any other, edit its default here and rebuild;
 // the test options_defaults_are_in_range checks the edit, because Beebium does not see these.
 // The switches that belong to the chips and the Tube rather than this board (NMI nesting, the Tube
@@ -43,12 +43,19 @@ struct Options : ChipOptions {
     //     10.7 us at 6 MHz, 8 us at 8 and 6.4 us at 10 [I];
     //   - the Tube access penalty is a time, so it is more clocks on a faster board
     //     (ChipOptions::tube_access_ns);
-    //   - no wait state is added to RAM or ROM at 8 or 10 MHz [G]. Whether a faster board needs one
-    //     depends on the parts its owner fitted; a timing loop run from RAM and from ROM on an 8 or
-    //     10 MHz board would settle it.
-    // The 3,067-loop oracle and CONFORM were run at 6 MHz; at 8 and 10 the board figures are
-    // inferred, not measured.
+    //   - no wait state is added to RAM at any clock: a 10 MHz board's RAM has none [M, 2027-01-01].
+    //     Its ROM has one, from LK3, which rom_wait sets.
+    // The 3,067-loop oracle and CONFORM were run at 6 MHz, and a 3,681-loop oracle on a 10 MHz board
+    // with rom_wait 1 and the R/E chips; at 8 MHz the board figures are inferred, not measured.
     int clock_mhz = 6;
+
+    // Wait states on every bus cycle, fetch or data, that reaches the ROM: 0, 1 or 2, from LK3 (PW1
+    // gives 1, PW2 gives 2) [T]. None on the measured 6 MHz board, whose ROM costs the same as RAM
+    // [M, PROBE9]; one on a 10 MHz board, with LK3 at PW1, where the model then meets its reads of the
+    // ROM to within 0.15 clocks a read [M, PROBEB, 2027-01-01]. Whether the wait follows the ROM's
+    // select while the board boots, when the ROM answers at low addresses, is read from the
+    // diagram, not traced [I].
+    int rom_wait = 0;
 
     // RAM fitted, in kilobytes: 128, 256, 512 or 1024. LK1 and the bank count choose it; Pandora's
     // size probe (Board.cpp) must find the right answer for each [R, F0018E to F001E2].
@@ -62,8 +69,8 @@ struct Options : ChipOptions {
 };
 
 // One row per switch, named by its dotted name (tube.access_ns): how to set it from text and
-// read it back. See OptionTable.hpp for why the switches are a table. Three are also in
-// manifest.json.
+// read it back. See OptionTable.hpp for why the switches are a table. Four, and the chips'
+// chip_revision, are also in manifest.json.
 using OptionRow = BasicOptionRow<Options>;
 // The table of every switch, built on first use.
 const std::vector<OptionRow>& option_table();

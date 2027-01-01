@@ -58,6 +58,15 @@ def test_described():
     assert "links.byte" not in text
 
 
+def test_there_is_no_rom_wait_on_this_board():
+    """The co-processor's rom_wait is not a setting here: this board's one wait state, wait, is on
+    every bus cycle, and its diagram has no link for the ROM alone."""
+    _need_acw()
+    done = host.server(*host.host_args(), *_acw_args("rom_wait=1"))
+    assert done.returncode != 0
+    assert "unknown parameter 'rom_wait'" in done.stdout + done.stderr
+
+
 def test_the_bundled_pandora_is_the_co_processors_v2_00():
     """The bill of materials lists the V2.00 part numbers, so the same image ships with both."""
     ours = ACW_PLUGIN_DIRPATH / "roms" / host.DEFAULT_PANDORA
