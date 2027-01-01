@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -14,6 +14,7 @@
 
 #include "beebium/econet/piconet/Constants.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 
@@ -26,6 +27,13 @@ namespace beebium::piconet {
 struct PiconetConfig {
     std::string  device_path;                       // POSIX device path, e.g. /dev/tty.usbmodem101
     std::uint8_t initial_station = DEFAULT_STATION; // Station to send to the device at startup
+
+    // How long a transmission may take, once the adapter has nothing before it
+    // to finish, before its TX_RESULT is taken to be lost. Longer than the
+    // firmware's slowest answer, 24.4s (see FourWayHandshake's
+    // DELIVERY_REPORT_TIMEOUT), and shorter than that timeout, so that a lost
+    // result is out of the way before the guest is told and tries again.
+    std::chrono::milliseconds result_timeout{25000};
 };
 
 }  // namespace beebium::piconet

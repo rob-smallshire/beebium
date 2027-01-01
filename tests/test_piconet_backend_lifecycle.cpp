@@ -433,9 +433,9 @@ TEST_CASE("PiconetBackend status_sequence advances on reopen success and failure
     }
 }
 
-TEST_CASE("PiconetBackend rx_queue contents survive a reopen",
+TEST_CASE("PiconetBackend results already received survive a reopen",
           "[piconet][backend][lifecycle][reopen]") {
-    // The rx_queue_ is a member of PiconetBackend, not of SerialPort,
+    // The queues are members of PiconetBackend, not of SerialPort,
     // so a SerialPort swap during reopen must not lose enqueued
     // frames. A regression that re-created the queue on reopen would
     // silently drop pending bytes the reader had already parsed.
@@ -456,6 +456,13 @@ TEST_CASE("PiconetBackend rx_queue contents survive a reopen",
     PiconetBackend backend(PiconetConfig{"/dev/initial", 32},
                            std::move(initial_owner),
                            factory);
+
+    // Two transmissions, for the two results below to answer.
+    NetworkFrame transmission;
+    transmission.type = FrameType::Unicast;
+    backend.send_frame(transmission);
+    backend.send_frame(transmission);
+    REQUIRE(initial_mock->wait_for_writes(4));
 
     // Sanity check: drain a synthesised Ack to confirm the reader
     // pipeline is wired up before relying on it for the survives-

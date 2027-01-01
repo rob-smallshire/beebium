@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -49,13 +49,17 @@ struct NetworkFrame {
     uint8_t src_stn = 0;
     std::vector<uint8_t> data;
 
-    // The AUN transaction handle, for transports that have one.
+    // Identifies one transaction, for transports that need to.
     //
-    // Populated on receive; a peer that retransmits an unacknowledged frame
-    // reuses the handle, which is what distinguishes a retransmission from a
-    // fresh transaction carrying the same bytes. Zero for transports with no
-    // such concept (Piconet, whose firmware owns the wire handshake) and on
-    // the send path, where AunBackend assigns the handle itself.
+    // On an AUN frame received, the peer's transaction handle: a peer that
+    // retransmits an unacknowledged frame reuses it, which is what
+    // distinguishes a retransmission from a fresh transaction carrying the
+    // same bytes. Zero where there is no such concept, as on the frames
+    // Piconet receives.
+    //
+    // On a Unicast or Immediate sent, the number FourWayHandshake gave it. A
+    // backend that reports delivery returns that number in the Ack or Nack for
+    // the frame. AunBackend assigns a handle of its own instead.
     uint32_t handle = 0;
 };
 
@@ -116,6 +120,14 @@ public:
     virtual bool is_reachable(uint8_t /*net*/, uint8_t /*stn*/) const {
         return true;
     }
+
+    // Whether this backend says what became of every Unicast and Immediate it
+    // is given: exactly one Ack or Nack each, carrying the frame's handle, and
+    // a Nack if it could not even send it. The four-way handshake then tells
+    // the guest that outcome and nothing before it. Without the promise, as
+    // for AUN, where an old peer may not acknowledge, the handshake supplies
+    // the final acknowledgement itself after a short wait.
+    virtual bool reports_delivery() const { return false; }
 
     // Notify the backend that EconetSocket's station ID has changed. The
     // initial station ID is communicated via the backend's constructor or

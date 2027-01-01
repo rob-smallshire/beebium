@@ -115,29 +115,7 @@ std::optional<NetworkFrame> make_broadcast_frame(const std::vector<std::uint8_t>
     return nf;
 }
 
-// Construct a bare Ack NetworkFrame for FourWayHandshake to consume on
-// TX_RESULT OK. FourWayHandshake's handler at handle_incoming() Stage::DataSent
-// branch ignores Ack addressing and uses its own saved_* values, so an
-// empty Ack suffices to short-circuit the synthetic final-ack timer and
-// complete the handshake immediately. Without this, every TX would wait
-// for FINAL_ACK_TIMEOUT (5ms) or the watchdog (250ms).
-NetworkFrame make_ack() {
-    NetworkFrame nf;
-    nf.type = FrameType::Ack;
-    return nf;
-}
-
-// Construct a bare Nack for FourWayHandshake to consume when the firmware
-// reports a transmission failed on the wire. Without it the handshake's timer
-// synthesises a successful final ack and the guest is told a frame arrived
-// that never did. Piconet cannot know a station is absent in advance -- its
-// firmware runs the wire handshake and reports afterwards -- so reporting
-// after the fact is the only honest option available to it.
-NetworkFrame make_nack() {
-    NetworkFrame nf;
-    nf.type = FrameType::Nack;
-    return nf;
-}
+const char* describe(bool delivered) { return delivered ? "delivered" : "failed"; }
 
 }  // namespace
 
@@ -242,13 +220,34 @@ void PiconetBackend::writer_loop() {
             }
             command = std::move(commands_.front());
             commands_.pop_front();
+
+            if (command.kind != Command::Kind::Configure) {
+                if (has_timed_out(command.queued_at)) {
+                    // The guest has long since given up on it, and would be
+                    // surprised to have it arrive now.
+                    if (trace_enabled()) {
+                        std::cerr << "PiconetBackend: a transmission waited too long "
+                                     "for the adapter and was not sent\n";
+                    }
+                    push_result_locked(command.kind, command.handle, false);
+                    continue;
+                }
+                while (!outstanding_.empty() && has_timed_out(outstanding_.front().since)) {
+                    if (trace_enabled()) {
+                        std::cerr << "PiconetBackend: the adapter never reported on a "
+                                     "transmission\n";
+                    }
+                    const auto lost = pop_outstanding_locked();
+                    push_result_locked(lost.kind, lost.handle, false);
+                }
+                // Before the first byte goes out, so the answer cannot arrive
+                // ahead of the entry it belongs to.
+                outstanding_.push_back({command.kind, command.handle,
+                                        std::chrono::steady_clock::now()});
+            }
         }
         if (write_fully(command.line)) {
             continue;
-        }
-        if (command.kind == Command::Kind::Transmit) {
-            std::lock_guard<std::mutex> lock(tx_mutex_);
-            push_result_locked(make_nack());
         }
         if (writer_stop_.load(std::memory_order_relaxed)) {
             return;
@@ -298,11 +297,10 @@ void PiconetBackend::enqueue_command(Command command) {
                                                   : "the serial port is closed")
                           << "\n";
             }
-            if (command.kind == Command::Kind::Transmit) {
-                push_result_locked(make_nack());
-            }
+            push_result_locked(command.kind, command.handle, false);
             return;
         }
+        command.queued_at = std::chrono::steady_clock::now();
         commands_.push_back(std::move(command));
     }
     tx_cv_.notify_all();
@@ -311,17 +309,59 @@ void PiconetBackend::enqueue_command(Command command) {
 void PiconetBackend::fail_all_commands() {
     std::lock_guard<std::mutex> lock(tx_mutex_);
     accepting_commands_ = false;
+    for (const auto& command : outstanding_) {
+        push_result_locked(command.kind, command.handle, false);
+    }
+    outstanding_.clear();
     for (const auto& command : commands_) {
-        if (command.kind == Command::Kind::Transmit) {
-            push_result_locked(make_nack());
-        }
+        push_result_locked(command.kind, command.handle, false);
     }
     commands_.clear();
 }
 
-void PiconetBackend::push_result_locked(NetworkFrame result) {
+void PiconetBackend::on_tx_result(bool delivered) {
+    std::lock_guard<std::mutex> lock(tx_mutex_);
+    if (outstanding_.empty()) {
+        if (trace_enabled()) {
+            std::cerr << "PiconetBackend: ignoring a TX_RESULT with nothing outstanding\n";
+        }
+        return;
+    }
+    const bool late = has_timed_out(outstanding_.front().since);
+    const auto answered = pop_outstanding_locked();
+    if (trace_enabled()) {
+        std::cerr << "PiconetBackend: "
+                  << (answered.kind == Command::Kind::Broadcast ? "broadcast"
+                                                                : "transmission")
+                  << " " << answered.handle << " " << describe(delivered)
+                  << (late ? ", reported too late" : "") << "\n";
+    }
+    push_result_locked(answered.kind, answered.handle, delivered && !late);
+}
+
+void PiconetBackend::push_result_locked(Command::Kind kind, std::uint32_t handle,
+                                        bool delivered) {
+    if (kind != Command::Kind::Transmit) {
+        return;
+    }
+    NetworkFrame result;
+    result.type = delivered ? FrameType::Ack : FrameType::Nack;
+    result.handle = handle;
     results_.push_back(std::move(result));
     results_waiting_.store(true, std::memory_order_release);
+}
+
+PiconetBackend::Outstanding PiconetBackend::pop_outstanding_locked() {
+    const Outstanding oldest = outstanding_.front();
+    outstanding_.pop_front();
+    if (!outstanding_.empty()) {
+        outstanding_.front().since = std::chrono::steady_clock::now();
+    }
+    return oldest;
+}
+
+bool PiconetBackend::has_timed_out(std::chrono::steady_clock::time_point since) const {
+    return std::chrono::steady_clock::now() - since > config_.result_timeout;
 }
 
 void PiconetBackend::reader_loop() {
@@ -473,20 +513,11 @@ void PiconetBackend::reader_loop() {
                         rx_queue_.try_enqueue(std::move(*nf));
                     }
                 } else if constexpr (std::is_same_v<T, piconet::TxResultEvent>) {
-                    // OK short-circuits the synthetic final-ack timer in
-                    // FourWayHandshake (handle_incoming() Stage::DataSent);
-                    // anything else abandons the transaction there, so the
-                    // line falls idle and the guest learns the transmission
-                    // failed rather than being told it succeeded.
-                    const bool delivered = ev.result == piconet::TxResult::Ok;
-                    if (!delivered) {
-                        if (trace_enabled()) {
-                            std::cerr << "PiconetBackend: TX failed: "
-                                      << piconet::to_string(ev.result) << "\n";
-                        }
+                    if (ev.result != piconet::TxResult::Ok && trace_enabled()) {
+                        std::cerr << "PiconetBackend: TX failed: "
+                                  << piconet::to_string(ev.result) << "\n";
                     }
-                    std::lock_guard<std::mutex> lock(tx_mutex_);
-                    push_result_locked(delivered ? make_ack() : make_nack());
+                    on_tx_result(ev.result == piconet::TxResult::Ok);
                 } else if constexpr (std::is_same_v<T, piconet::ErrorEvent>) {
                     if (trace_enabled()) {
                         std::cerr << "PiconetBackend: device ERROR: " << ev.message << "\n";
@@ -508,10 +539,8 @@ void PiconetBackend::reader_loop() {
 }
 
 void PiconetBackend::send_frame(const NetworkFrame& frame) {
-    if (!is_serial_writable()) {
-        return;  // Disconnected: drop silently. FourWayHandshake's watchdog cleans up.
-    }
-
+    // Nothing here asks whether the port is open. enqueue_command() refuses a
+    // transmission when it is not, and reports it as failed.
     switch (frame.type) {
         case FrameType::Unicast: {
             // FourWayHandshake packs nf.data as:
@@ -538,7 +567,7 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
                 frame.dest_stn, frame.dest_net,
                 static_cast<std::uint8_t>(frame.control_byte | WIRE_CTRL_HIGH_BIT),
                 frame.port,
-                data, scout_extra)});
+                data, scout_extra), frame.handle});
             break;
         }
 
@@ -551,7 +580,7 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
                 static_cast<std::uint8_t>(frame.control_byte | WIRE_CTRL_HIGH_BIT),
                 /*port=*/0,
                 std::span<const std::uint8_t>{frame.data.data(), frame.data.size()},
-                {})});
+                {}), frame.handle});
             break;
         }
 

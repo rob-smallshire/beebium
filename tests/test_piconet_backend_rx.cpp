@@ -60,6 +60,19 @@ Wired make_backend(std::uint8_t initial_station = 0x02) {
     return {mock, std::move(backend)};
 }
 
+// Sends a data frame, so that the next TX_RESULT has something to answer.
+void send_unicast(Wired& w, std::uint32_t handle) {
+    NetworkFrame f;
+    f.type = FrameType::Unicast;
+    f.dest_stn = 254;
+    f.port = 0x99;
+    f.data = {0xAA};
+    f.handle = handle;
+    w.mock->clear_writes();
+    w.backend->send_frame(f);
+    REQUIRE(w.mock->wait_for_writes(1));
+}
+
 }  // namespace
 
 TEST_CASE("PiconetBackend reader thread parses RX_TRANSMIT into a Unicast NetworkFrame",
@@ -204,18 +217,16 @@ TEST_CASE("PiconetBackend reader handles RX_IMMEDIATE", "[piconet][backend][rx]"
     CHECK(frame->port == 0);
 }
 
-TEST_CASE("PiconetBackend reader emits a bare Ack on TX_RESULT OK",
+TEST_CASE("PiconetBackend reader emits an Ack for the frame on TX_RESULT OK",
           "[piconet][backend][rx]") {
-    // FourWayHandshake's Stage::DataSent handler accepts any FrameType::Ack
-    // to short-circuit the synthetic final-ack timer (it ignores the Ack's
-    // addressing fields). Without this short-circuit, every successful TX
-    // would wait the full 5ms FINAL_ACK_TIMEOUT or 250ms watchdog.
     auto w = make_backend();
+    send_unicast(w, 41);
     w.mock->stage_read_chunk("TX_RESULT OK\n");
 
     auto frame = wait_for_frame(*w.backend);
     REQUIRE(frame.has_value());
     CHECK(frame->type == FrameType::Ack);
+    CHECK(frame->handle == 41);
 }
 
 TEST_CASE("PiconetBackend reader emits a Nack, not an Ack, on TX_RESULT failures",
@@ -232,21 +243,13 @@ TEST_CASE("PiconetBackend reader emits a Nack, not an Ack, on TX_RESULT failures
     CAPTURE(codes);
 
     auto w = make_backend();
+    send_unicast(w, 42);
     w.mock->stage_read_chunk(std::string("TX_RESULT ") + codes + "\n");
 
     auto frame = wait_for_frame(*w.backend, std::chrono::milliseconds(250));
     REQUIRE(frame.has_value());
     CHECK(frame->type == FrameType::Nack);
-}
-
-TEST_CASE("PiconetBackend reader emits an Ack on TX_RESULT OK",
-          "[piconet][backend][rx]") {
-    auto w = make_backend();
-    w.mock->stage_read_chunk("TX_RESULT OK\n");
-
-    auto frame = wait_for_frame(*w.backend, std::chrono::milliseconds(250));
-    REQUIRE(frame.has_value());
-    CHECK(frame->type == FrameType::Ack);
+    CHECK(frame->handle == 42);
 }
 
 TEST_CASE("PiconetBackend reader ignores STATUS / ERROR / unknown lines without crashing",
@@ -276,6 +279,7 @@ TEST_CASE("PiconetBackend reader tolerates a trailing CR before the LF",
     // The firmware emits just '\n', but some serial setups translate
     // the line terminator into '\r\n'. Either should parse cleanly.
     auto w = make_backend();
+    send_unicast(w, 43);
     w.mock->stage_read_chunk("TX_RESULT OK\r\n");
 
     auto frame = wait_for_frame(*w.backend);

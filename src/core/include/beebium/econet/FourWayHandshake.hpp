@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -40,7 +40,7 @@ public:
         Idle,               // No transaction
         ScoutSent,          // TX: scout held, waiting for timeout to fake ack
         ScoutAckReceived,   // TX: fake scout ack delivered, waiting for data from Beeb
-        DataSent,           // TX: AUN Unicast sent, waiting for remote AUN Ack
+        DataSent,           // TX: Unicast sent, waiting to hear that it was delivered
         WaitForIdle,        // Transaction finishing, draining buffers
         ScoutReceived,      // RX: scout delivered to Beeb, waiting for Beeb's ack
         ScoutAckSent,       // RX: Beeb's ack swallowed, waiting for timeout to deliver data
@@ -55,6 +55,17 @@ public:
     static constexpr int WATCHDOG_TIMEOUT  = 500000;    // ~250ms — force-reset hung transactions
     static constexpr int FLAG_FILL_TIMEOUT = 500000;    // ~250ms — assume peer finished
     static constexpr int IDLE_COOLDOWN     = 5000;      // ~2.5ms — gap between handshakes
+
+    // How long to wait for a backend that reports delivery to say what became
+    // of a data frame, before telling the guest it failed. ~30s.
+    //
+    // This is a guard against a report that never comes, not a judgement that
+    // the transmission has taken too long, so it must outlast the slowest
+    // answer. The Piconet firmware gives up on a jammed line after 10s, waits
+    // 200ms for an acknowledgement to start and 2s for it to end, and does each
+    // of those for the scout and again for the data: 24.4s in all. An ordinary
+    // failure, where nobody answers, is reported within half a second.
+    static constexpr int DELIVERY_REPORT_TIMEOUT = 60000000;
 
     // How long a frame that did not fit the current stage may wait to be
     // re-offered before it is discarded. Generous next to a handshake (which
@@ -360,8 +371,13 @@ public:
     uint32_t unreachable_tx_count() const { return unreachable_tx_count_; }
 
     // Transmissions abandoned because the transport reported them failed
-    // after the fact, by delivering a Nack.
+    // after the fact, by delivering a Nack, or never reported on.
     uint32_t failed_tx_count() const { return failed_tx_count_; }
+
+    // Delivery reports for frames no longer in flight, which were ignored.
+    uint32_t stale_reports_dropped_count() const {
+        return stale_reports_dropped_count_;
+    }
 
     // Retransmitted data frames acknowledged on the guest's behalf rather
     // than delivered to it a second time.
@@ -446,6 +462,7 @@ private:
             if (data.size() > FRAME_DATA) {
                 nf.data.assign(data.begin() + FRAME_DATA, data.end());
             }
+            nf.handle = tx_handle_ = allocate_tx_handle();
             backend_.send_frame(nf);
             save_addressing(dest_stn, dest_net, src_stn, src_net, ctrl, port);
             arm_watchdog();
@@ -500,10 +517,17 @@ private:
             nf.data.insert(nf.data.end(), data.begin() + 4, data.end());
         }
 
+        nf.handle = tx_handle_ = allocate_tx_handle();
         backend_.send_frame(nf);
         saved_scout_.clear();
-        arm_final_ack_timer();
-        arm_watchdog();
+        if (backend_.reports_delivery()) {
+            // The guest waits for the truth, however long that takes, as it
+            // would on a real wire.
+            watchdog_timer_ = DELIVERY_REPORT_TIMEOUT;
+        } else {
+            arm_final_ack_timer();
+            arm_watchdog();
+        }
         stage_ = Stage::DataSent;
     }
 
@@ -560,6 +584,19 @@ private:
 
     // Route an incoming AUN packet based on current handshake stage.
     bool handle_incoming(const NetworkFrame& packet) {
+        // A backend that reports delivery answers every frame, including one
+        // the guest gave up on long ago. An answer to anything but the frame
+        // in flight is of no use now or later, so it is never held.
+        if ((packet.type == FrameType::Ack || packet.type == FrameType::Nack) &&
+            backend_.reports_delivery()) {
+            if (packet.handle != 0 && packet.handle == tx_handle_) {
+                handle_delivery_report(packet.type == FrameType::Ack);
+            } else {
+                ++stale_reports_dropped_count_;
+            }
+            return true;
+        }
+
         // A retransmission is recognised before anything else, because what
         // to do about it does not depend on the stage.
         //
@@ -611,31 +648,11 @@ private:
 
             case Stage::DataSent:
                 if (packet.type == FrameType::Nack) {
-                    // The peer, or the transport on its behalf, says the
-                    // transmission failed. Abandon the transaction rather than
-                    // letting the timer synthesise an acknowledgement: the
-                    // line falls idle instead, and the guest reaches the same
-                    // conclusion it would on a real wire.
-                    //
-                    // This is the route by which a transport that cannot know
-                    // in advance whether a station exists -- Piconet, whose
-                    // firmware performs the wire handshake and reports
-                    // afterwards -- gets to tell the truth.
-                    ++failed_tx_count_;
-                    clear_flag_fill();
-                    reset_handshake();
-                    begin_line_busy();
+                    fail_transmission();
                     return true;
                 }
                 if (packet.type == FrameType::Ack) {
-                    // Remote acknowledged our data — generate fake final ack for Beeb
-                    enqueue_rx_frame({
-                        saved_src_stn_, saved_src_net_,     // dest of ack = us
-                        saved_dest_stn_, saved_dest_net_    // src of ack = them
-                    });
-                    clear_flag_fill();
-                    watchdog_timer_ = 0;  // Cancel watchdog -- handshake completing
-                    stage_ = Stage::WaitForIdle;
+                    complete_transmission();
                     return true;
                 }
                 return false;
@@ -659,6 +676,54 @@ private:
             default:
                 return false;
         }
+    }
+
+    // The backend says what became of the frame in flight.
+    void handle_delivery_report(bool delivered) {
+        switch (stage_) {
+            case Stage::DataSent:
+                if (delivered) {
+                    complete_transmission();
+                } else {
+                    fail_transmission();
+                }
+                break;
+            case Stage::ImmediateSent:
+                // The guest is waiting for a reply, not for an
+                // acknowledgement, so news of delivery changes nothing.
+                // Failure means no reply will come.
+                if (!delivered) fail_transmission();
+                break;
+            default:
+                break;
+        }
+    }
+
+    // The data frame was delivered: give the guest its final ack.
+    void complete_transmission() {
+        enqueue_rx_frame({
+            saved_src_stn_, saved_src_net_,     // dest of ack = us
+            saved_dest_stn_, saved_dest_net_    // src of ack = them
+        });
+        clear_flag_fill();
+        handshake_timer_ = 0;
+        watchdog_timer_ = 0;
+        tx_handle_ = 0;
+        stage_ = Stage::WaitForIdle;
+    }
+
+    // The peer, or the transport on its behalf, says the transmission failed.
+    // Abandon the transaction rather than synthesising an acknowledgement:
+    // the line falls idle instead, and the guest reaches the same conclusion
+    // it would on a real wire.
+    //
+    // This is the route by which a transport that cannot know in advance
+    // whether a station exists -- Piconet, whose firmware performs the wire
+    // handshake and reports afterwards -- gets to tell the truth.
+    void fail_transmission() {
+        ++failed_tx_count_;
+        reset_handshake();
+        begin_line_busy();
     }
 
     // Handle a received frame when the handshake is idle.
@@ -780,13 +845,8 @@ private:
                 // watchdogs either side of the handshake, but not inside it.
                 // If a real AUN Ack arrived first (handle_incoming), the stage
                 // already transitioned to WaitForIdle and this case won't fire.
-                enqueue_rx_frame({
-                    saved_src_stn_, saved_src_net_,     // dest of ack = us
-                    saved_dest_stn_, saved_dest_net_    // src of ack = them
-                });
-                clear_flag_fill();
-                watchdog_timer_ = 0;  // Cancel watchdog — handshake completing
-                stage_ = Stage::WaitForIdle;
+                // The timer is not armed for a backend that reports delivery.
+                complete_transmission();
                 break;
             }
             default:
@@ -796,6 +856,12 @@ private:
 
     void on_watchdog_timeout() {
         ++watchdog_timeout_count_;
+        if (stage_ == Stage::DataSent && backend_.reports_delivery()) {
+            // The report never came. Nothing says the frame arrived, so the
+            // guest is not told that it did.
+            fail_transmission();
+            return;
+        }
         reset_handshake();
     }
 
@@ -895,6 +961,12 @@ private:
         backend_.send_frame(ack);
     }
 
+    // A number for the next frame sent, never zero, which means none.
+    uint32_t allocate_tx_handle() {
+        if (++last_tx_handle_ == 0) ++last_tx_handle_;
+        return last_tx_handle_;
+    }
+
     void enqueue_rx_frame(std::vector<uint8_t> data) {
         NetworkFrame frame;
         frame.type = FrameType::RawFrame;
@@ -949,6 +1021,7 @@ private:
         handshake_timer_ = 0;
         watchdog_timer_ = 0;
         idle_cooldown_ = 0;
+        tx_handle_ = 0;
         clear_flag_fill();
         saved_scout_.clear();
         cached_rx_data_.clear();
@@ -998,6 +1071,7 @@ private:
     uint32_t held_frames_dropped_count_ = 0;
     uint32_t unreachable_tx_count_ = 0;
     uint32_t failed_tx_count_ = 0;
+    uint32_t stale_reports_dropped_count_ = 0;
     uint32_t duplicate_frames_acked_count_ = 0;
 
     // Inbound data frames the guest has acknowledged, most recent last, so a
@@ -1014,6 +1088,12 @@ private:
     };
     std::deque<AckedHandle> acked_handles_;
     uint32_t in_flight_handle_ = 0;
+
+    // The handle stamped on the frame the guest is waiting to hear about, or
+    // zero, and the last one given out. Numbering carries on across a reset:
+    // a report for a frame sent before it may still be on its way.
+    uint32_t tx_handle_ = 0;
+    uint32_t last_tx_handle_ = 0;
 
     uint8_t saved_dest_stn_ = 0;
     uint8_t saved_dest_net_ = 0;

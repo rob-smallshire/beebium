@@ -145,8 +145,7 @@ TEST_CASE("Piconet integration: TX_RESULT OK from the fake closes the handshake 
           "[piconet][integration]") {
     // Same scout+data as above, then verify the fake's TX_RESULT OK comes
     // back through PiconetBackend's reader thread as a bare Ack
-    // NetworkFrame which FourWayHandshake consumes to short-circuit the
-    // synthetic final-ack timer.
+    // NetworkFrame, on which FourWayHandshake gives the Beeb its final ack.
     auto fake_owner = std::make_unique<FakePiconetDevice>();
     auto* fake = fake_owner.get();
     auto backend_owner = std::make_unique<PiconetBackend>(
@@ -163,9 +162,28 @@ TEST_CASE("Piconet integration: TX_RESULT OK from the fake closes the handshake 
     // The fake produced TX_RESULT OK; PiconetBackend's reader picks it up
     // asynchronously and enqueues an Ack. Poll until it arrives.
     REQUIRE(wait_for([&]() { return hs.receive_frame().has_value(); }));
-    // Note: the previous receive_frame consumed the Ack (or the synthetic
-    // final-ack via timer -- both produce a frame to the Beeb). Either way,
-    // the handshake completes promptly.
+    CHECK(hs.failed_tx_count() == 0);
+}
+
+TEST_CASE("Piconet integration: a failed TX_RESULT from the fake ends the handshake as a failure",
+          "[piconet][integration]") {
+    auto fake_owner = std::make_unique<FakePiconetDevice>();
+    auto* fake = fake_owner.get();
+    fake->set_next_tx_result(TxResult::NoDataAck);
+    PiconetBackend backend(PiconetConfig{"/dev/null", 32}, std::move(fake_owner));
+    FourWayHandshake hs(backend);
+
+    hs.send_frame(make_raw_frame({254, 0, 32, 0, 0x80, 0x99}));
+    tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
+    REQUIRE(hs.receive_frame().has_value());
+    hs.send_frame(make_raw_frame({254, 0, 32, 0, 'H', 'I'}));
+
+    bool guest_given_a_frame = false;
+    REQUIRE(wait_for([&] {
+        guest_given_a_frame |= hs.receive_frame().has_value();
+        return hs.failed_tx_count() == 1;
+    }));
+    CHECK_FALSE(guest_given_a_frame);
 }
 
 TEST_CASE("Piconet integration: broadcast from the Beeb produces BCAST at the fake",

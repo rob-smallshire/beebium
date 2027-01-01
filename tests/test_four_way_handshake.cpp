@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -12,8 +12,16 @@
 
 #include <beebium/econet/EconetSocket.hpp>
 #include <beebium/econet/FourWayHandshake.hpp>
+#include <beebium/econet/ObservableBackend.hpp>
+#include <beebium/econet/SpeedGate.hpp>
 #include <beebium/econet/TestBackend.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <atomic>
+#include <memory>
+#include <optional>
+#include <vector>
 
 using namespace beebium;
 
@@ -1640,4 +1648,190 @@ TEST_CASE("FourWayHandshake: handle memory is bounded",
 
     CHECK(hs.remembered_handle_count()
           <= static_cast<std::size_t>(FourWayHandshake::MAX_REMEMBERED_HANDLES));
+}
+
+// =============================================================================
+// Backends that report delivery (#398)
+// =============================================================================
+//
+// A Piconet's firmware runs the wire's own handshake and answers each
+// transmission when it is over, which for a full data frame is about 84 ms
+// after it was sent. The guest must hear that answer and nothing before it.
+
+namespace {
+
+class ReportingBackend : public TestBackend {
+public:
+    bool reports_delivery() const override { return true; }
+
+    void report(FrameType type, uint32_t handle) {
+        NetworkFrame nf;
+        nf.type = type;
+        nf.handle = handle;
+        inject_rx_network_frame(nf);
+    }
+};
+
+constexpr int TICKS_PER_MS = 2000;
+
+// Takes a transmission from station 1 to 254 as far as the data frame, and
+// returns the handle it was sent with.
+uint32_t send_data_frame(FourWayHandshake& hs, TestBackend& backend) {
+    hs.send_frame(make_raw_frame({254, 0, 1, 0, 0x80, 0x99}));
+    tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
+    REQUIRE(hs.receive_frame().has_value());
+    hs.send_frame(make_raw_frame({254, 0, 1, 0, 0xAA}));
+    REQUIRE(hs.stage() == FourWayHandshake::Stage::DataSent);
+    return backend.sent_network_frames().back().handle;
+}
+
+// Ticks and polls as the ADLC does. Returns the first frame the guest is given.
+std::optional<NetworkFrame> run_for(FourWayHandshake& hs, int ticks) {
+    return drain_until_frame(hs, ticks);
+}
+
+}  // namespace
+
+TEST_CASE("FourWayHandshake: a reported delivery is acknowledged when reported, not before",
+          "[econet][handshake][delivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    const auto handle = send_data_frame(hs, backend);
+    CHECK(handle != 0);
+
+    CHECK_FALSE(run_for(hs, 84 * TICKS_PER_MS).has_value());
+    CHECK(hs.stage() == FourWayHandshake::Stage::DataSent);
+    CHECK(hs.is_expecting_frame());  // the line is not idle while it waits
+
+    backend.report(FrameType::Ack, handle);
+    const auto ack = hs.receive_frame();
+    REQUIRE(ack.has_value());
+    CHECK(ack->data == std::vector<uint8_t>{1, 0, 254, 0});
+    CHECK(hs.failed_tx_count() == 0);
+}
+
+TEST_CASE("FourWayHandshake: a reported failure is told to the guest as an idle line",
+          "[econet][handshake][delivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    const auto handle = send_data_frame(hs, backend);
+    CHECK_FALSE(run_for(hs, 84 * TICKS_PER_MS).has_value());
+
+    backend.report(FrameType::Nack, handle);
+    CHECK_FALSE(hs.receive_frame().has_value());
+    CHECK(hs.failed_tx_count() == 1);
+    CHECK(hs.stage() == FourWayHandshake::Stage::Idle);
+    CHECK(hs.is_expecting_frame());
+    tick_n(hs, FourWayHandshake::LINE_BUSY_AFTER_TX);
+    CHECK_FALSE(hs.is_expecting_frame());
+}
+
+TEST_CASE("FourWayHandshake: a report for another frame does not touch the one in flight",
+          "[econet][handshake][delivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    const auto abandoned = send_data_frame(hs, backend);
+
+    // The guest resets and starts again before the adapter has answered.
+    hs.reset();
+    const auto handle = send_data_frame(hs, backend);
+    REQUIRE(handle != abandoned);
+
+    const auto other = GENERATE_COPY(as<uint32_t>{}, abandoned, 0u);
+    const auto type = GENERATE(FrameType::Ack, FrameType::Nack);
+    backend.report(type, other);
+    CHECK_FALSE(run_for(hs, TICKS_PER_MS).has_value());
+    CHECK(hs.stage() == FourWayHandshake::Stage::DataSent);
+    CHECK(hs.held_frame_count() == 0);
+    CHECK(hs.stale_reports_dropped_count() == 1);
+
+    backend.report(FrameType::Ack, handle);
+    CHECK(hs.receive_frame().has_value());
+}
+
+TEST_CASE("FourWayHandshake: a report that never comes is a failure, not a delivery",
+          "[econet][handshake][delivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    send_data_frame(hs, backend);
+
+    CHECK_FALSE(run_for(hs, FourWayHandshake::DELIVERY_REPORT_TIMEOUT - 1).has_value());
+    CHECK(hs.stage() == FourWayHandshake::Stage::DataSent);
+    hs.tick();
+    CHECK(hs.stage() == FourWayHandshake::Stage::Idle);
+    CHECK(hs.failed_tx_count() == 1);
+    CHECK_FALSE(hs.receive_frame().has_value());
+}
+
+TEST_CASE("FourWayHandshake: reports on an immediate operation",
+          "[econet][handshake][delivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    hs.send_frame(make_raw_frame({254, 0, 1, 0, 0x88, 0x00}));
+    REQUIRE(hs.stage() == FourWayHandshake::Stage::ImmediateSent);
+    const auto handle = backend.sent_network_frames().back().handle;
+
+    SECTION("a failure ends it") {
+        backend.report(FrameType::Nack, handle);
+        CHECK_FALSE(hs.receive_frame().has_value());
+        CHECK(hs.failed_tx_count() == 1);
+        CHECK(hs.stage() == FourWayHandshake::Stage::Idle);
+    }
+    SECTION("delivery leaves it waiting for the reply") {
+        backend.report(FrameType::Ack, handle);
+        CHECK_FALSE(hs.receive_frame().has_value());
+        CHECK(hs.stage() == FourWayHandshake::Stage::ImmediateSent);
+    }
+    SECTION("one that comes after it was given up leaves the next frame alone") {
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        REQUIRE(hs.stage() == FourWayHandshake::Stage::Idle);
+        const auto next = send_data_frame(hs, backend);
+        backend.report(FrameType::Ack, handle);
+        CHECK_FALSE(hs.receive_frame().has_value());
+        CHECK(hs.held_frame_count() == 0);
+        backend.report(FrameType::Ack, next);
+        CHECK(hs.receive_frame().has_value());
+    }
+}
+
+TEST_CASE("FourWayHandshake: hears of delivery through the decorators a Piconet is fitted with",
+          "[econet][handshake][delivery]") {
+    auto backend = std::make_shared<ReportingBackend>();
+    backend->set_connected(true);
+    ObservableBackend observable(backend);
+    std::atomic<bool> gated{false};
+    SpeedGate gate(observable, gated);
+    FourWayHandshake hs(gate);
+    CHECK(gate.reports_delivery());
+
+    const auto handle = send_data_frame(hs, *backend);
+    CHECK_FALSE(run_for(hs, 2 * FourWayHandshake::FINAL_ACK_TIMEOUT).has_value());
+    backend->report(FrameType::Ack, handle);
+    CHECK(hs.receive_frame().has_value());
+}
+
+TEST_CASE("FourWayHandshake: a frame the speed gate drops is a failure",
+          "[econet][handshake][delivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    std::atomic<bool> gated{false};
+    SpeedGate gate(backend, gated);
+    FourWayHandshake hs(gate);
+
+    // The emulation leaves real time between the scout and the data.
+    hs.send_frame(make_raw_frame({254, 0, 1, 0, 0x80, 0x99}));
+    tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
+    REQUIRE(hs.receive_frame().has_value());
+    gated.store(true);
+    hs.send_frame(make_raw_frame({254, 0, 1, 0, 0xAA}));
+    CHECK_FALSE(hs.receive_frame().has_value());
+
+    CHECK(hs.stage() == FourWayHandshake::Stage::Idle);
+    CHECK(hs.failed_tx_count() == 1);
+    CHECK(backend.sent_network_frames().empty());
 }

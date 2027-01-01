@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -70,7 +70,7 @@ public:
         std::uint8_t dest_stn = 0;
         std::uint8_t src_net = 0;
         std::uint8_t src_stn = 0;
-        std::uint32_t handle = 0;        // AUN transaction handle, if any
+        std::uint32_t handle = 0;        // transaction handle, if any
         std::uint32_t data_length = 0;   // true length, before truncation
         std::uint8_t data[MAX_PAYLOAD] = {};
         std::uint8_t data_captured = 0;  // bytes actually retained
@@ -124,6 +124,10 @@ public:
 
     bool is_reachable(std::uint8_t net, std::uint8_t stn) const override {
         return wrapped_.is_reachable(net, stn);
+    }
+
+    bool reports_delivery() const override {
+        return wrapped_.reports_delivery();
     }
 
     void on_station_id_changed(std::uint8_t new_station_id) override {

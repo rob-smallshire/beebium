@@ -20,6 +20,7 @@
 #include <moodycamel/readerwriterqueue.h>
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -51,6 +52,16 @@ namespace beebium {
 // the kernel's buffer fills in ordinary use and a long command goes out in
 // several parts; the writer waits for room and finishes each command before it
 // starts the next, without holding up the emulation thread.
+//
+// Delivery: the adapter answers every TX and every BCAST with one TX_RESULT,
+// in order and with nothing in it to say which command it answers. The writer
+// therefore notes each of them in outstanding_ as it goes out, and each result
+// answers the oldest. The result of a TX goes to the handshake with the handle
+// of the frame it answers; that of a BCAST goes no further. The handshake
+// ignores a result for a frame the guest has given up on, so it does not say
+// when it gives up. A result lost on the way would leave every later one
+// answering the wrong command, so an entry is dropped once its result can no
+// longer be expected (PiconetConfig::result_timeout).
 class PiconetBackend : public NetworkBackend {
 public:
     // Factory that opens a fresh SerialPort for a given device path. Used
@@ -92,6 +103,10 @@ public:
     ~PiconetBackend() override;
 
     void send_frame(const NetworkFrame& frame) override;
+
+    // The firmware runs the wire's four-way handshake and says how it ended,
+    // and a frame that never reaches the adapter is reported as failed here.
+    bool reports_delivery() const override { return true; }
 
     // Non-blocking. Returns the result of a transmission if one is waiting,
     // otherwise the next NetworkFrame from the reader thread's queue, or
@@ -199,6 +214,17 @@ private:
         };
         Kind kind = Kind::Configure;
         std::string line;
+        std::uint32_t handle = 0;  // the frame's, for a Transmit
+        std::chrono::steady_clock::time_point queued_at{};
+    };
+
+    // A TX or BCAST the adapter has been given and has not answered.
+    struct Outstanding {
+        Command::Kind kind;
+        std::uint32_t handle;
+        // When the adapter could start on it: when it was written, or when
+        // the one before it was answered, whichever is later.
+        std::chrono::steady_clock::time_point since;
     };
 
     void reader_loop();
@@ -212,14 +238,24 @@ private:
     // is reported as failed.
     void enqueue_command(Command command);
 
-    // The port can no longer be written: discards every queued command,
-    // reports the transmissions among them as failed, and refuses any more
-    // until start_io_threads().
+    // The port can no longer be used: discards every command queued or
+    // unanswered, reports the transmissions among them as failed, and refuses
+    // any more until start_io_threads().
     void fail_all_commands();
 
-    // Makes the result of a transmission available to receive_frame().
-    // tx_mutex_ must be held.
-    void push_result_locked(NetworkFrame result);
+    // A TX_RESULT has arrived: answers the oldest outstanding command.
+    void on_tx_result(bool delivered);
+
+    // The _locked functions need tx_mutex_ held.
+
+    // Makes the result of a transmission available to receive_frame(). Does
+    // nothing for other kinds of command, whose results nobody waits for.
+    void push_result_locked(Command::Kind kind, std::uint32_t handle, bool delivered);
+
+    // Removes the oldest outstanding command; the next one's turn starts now.
+    Outstanding pop_outstanding_locked();
+
+    bool has_timed_out(std::chrono::steady_clock::time_point since) const;
 
     void start_io_threads();
 
@@ -293,11 +329,12 @@ private:
     // behind an adapter that has stopped reading.
     static constexpr std::size_t MAX_QUEUED_COMMANDS = 32;
 
-    // Guards the command queue and the results, which the emulation, gRPC,
+    // Guards the commands, queued and outstanding, and the results, which the emulation, gRPC,
     // reader and writer threads all touch. Never held across a write.
     std::mutex tx_mutex_;
     std::condition_variable tx_cv_;
     std::deque<Command> commands_;
+    std::deque<Outstanding> outstanding_;
     bool accepting_commands_ = false;
     std::atomic<bool> writer_stop_{false};
 

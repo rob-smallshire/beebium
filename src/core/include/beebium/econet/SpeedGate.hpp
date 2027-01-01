@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace beebium {
 
@@ -40,11 +41,24 @@ public:
         : wrapped_(wrapped), gated_(gated) {}
 
     void send_frame(const NetworkFrame& frame) override {
-        if (gated()) return;  // wire severed: drop outgoing traffic
+        if (gated()) {
+            // Wire severed: drop outgoing traffic. A backend that reports
+            // delivery never sees the frame, so the report is made here.
+            if (wrapped_.reports_delivery() &&
+                (frame.type == FrameType::Unicast ||
+                 frame.type == FrameType::Immediate)) {
+                NetworkFrame failure;
+                failure.type = FrameType::Nack;
+                failure.handle = frame.handle;
+                failure_ = std::move(failure);
+            }
+            return;
+        }
         wrapped_.send_frame(frame);
     }
 
     std::optional<NetworkFrame> receive_frame() override {
+        if (failure_) return std::exchange(failure_, std::nullopt);
         if (gated()) return std::nullopt;
         return wrapped_.receive_frame();
     }
@@ -65,6 +79,10 @@ public:
         return !gated() && wrapped_.is_reachable(net, stn);
     }
 
+    bool reports_delivery() const override {
+        return wrapped_.reports_delivery();
+    }
+
     void on_station_id_changed(uint8_t new_station_id) override {
         // Station identity is configuration, not wire traffic -- always forward.
         wrapped_.on_station_id_changed(new_station_id);
@@ -75,6 +93,10 @@ private:
 
     NetworkBackend& wrapped_;
     const std::atomic<bool>& gated_;
+
+    // The report for a frame dropped while gated. One is enough: the guest
+    // sends nothing more that is reported until it has heard about the last.
+    std::optional<NetworkFrame> failure_;
 };
 
 }  // namespace beebium

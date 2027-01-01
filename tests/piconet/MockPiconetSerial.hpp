@@ -54,6 +54,9 @@ public:
             return ReadResult{0, false, true};
         }
         if (read_chunks_.empty()) {
+            // Back for more, so everything staged earlier has been dealt with.
+            drained_ = true;
+            changed_.notify_all();
             return ReadResult{0, true, false};  // would_block
         }
         auto& chunk = read_chunks_.front();
@@ -83,7 +86,7 @@ public:
         write_room_ -= bytes.size();
         if (!bytes.empty()) {
             writes_.emplace_back(bytes.begin(), bytes.end());
-            written_.notify_all();
+            changed_.notify_all();
         }
         return WriteResult{bytes.size(), false};
     }
@@ -118,11 +121,21 @@ public:
     // partial-line conditions.
     void stage_read_chunk(std::string_view text) {
         const std::lock_guard<std::mutex> lock(mutex_);
+        drained_ = false;
         read_chunks_.emplace_back(text.begin(), text.end());
     }
     void stage_read_chunk(std::span<const std::uint8_t> bytes) {
         const std::lock_guard<std::mutex> lock(mutex_);
+        drained_ = false;
         read_chunks_.emplace_back(bytes.begin(), bytes.end());
+    }
+
+    // Waits until the reader has taken every staged chunk and come back for
+    // more, which it does only once it has acted on them.
+    bool wait_until_read() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        return changed_.wait_for(lock, std::chrono::seconds(5),
+                                 [&] { return drained_; });
     }
 
     // ---- Test control: connection state ----
@@ -161,7 +174,7 @@ public:
     // `count` writes have been captured. False if they never come.
     bool wait_for_writes(std::size_t count) {
         std::unique_lock<std::mutex> lock(mutex_);
-        return written_.wait_for(lock, std::chrono::seconds(5),
+        return changed_.wait_for(lock, std::chrono::seconds(5),
                                  [&] { return writes_.size() >= count; });
     }
 
@@ -197,9 +210,10 @@ public:
 
 private:
     mutable std::mutex mutex_;
-    std::condition_variable written_;
+    std::condition_variable changed_;
     bool open_ = true;
     bool write_error_ = false;
+    bool drained_ = false;
     std::size_t write_room_ = static_cast<std::size_t>(-1);
     std::string open_error_;
     std::deque<std::vector<std::uint8_t>> read_chunks_;
