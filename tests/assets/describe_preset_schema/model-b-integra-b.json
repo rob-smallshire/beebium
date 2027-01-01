@@ -96,7 +96,7 @@
     {
       "type": "nvram",
       "label": "Configuration",
-      "size": 50,
+      "size": 128,
       "vocabulary": "integra-b-ibos",
       "options": [
         {
@@ -125,6 +125,35 @@
             }
           ],
           "description": "The ROM bank whose filing system the machine starts in."
+        },
+        {
+          "key": "dnfs",
+          "label": "DNFS filing system",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "dfs",
+              "configure": "D"
+            },
+            {
+              "value": "nfs",
+              "configure": "N"
+            }
+          ],
+          "configure": [
+            "FILE nD",
+            "FILE nN"
+          ],
+          "default": "dfs",
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                0
+              ]
+            }
+          ],
+          "description": "Which of its filing systems an Acorn DNFS ROM starts in, when it is the filing system ROM."
         },
         {
           "key": "lang",
@@ -585,6 +614,90 @@
             }
           ],
           "description": "The serial port's word length, parity and stop bits, as *FX156 numbers them."
+        },
+        {
+          "key": "osmode",
+          "label": "Operating system mode",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 5
+            }
+          ],
+          "configure": [
+            "OSMODE n"
+          ],
+          "default": 4,
+          "occupies": [
+            {
+              "byte": 50,
+              "bits": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "description": "The machine IBOS answers as: 0 Model B, 1 Model B with shadow RAM, 2 Model B+ 128K, 3 Master 128, 4 Model B+, 5 Master Compact."
+        },
+        {
+          "key": "shx",
+          "label": "Shadow memory exchange",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "SHX"
+            },
+            {
+              "value": false,
+              "configure": "NOSHX"
+            }
+          ],
+          "configure": [
+            "SHX",
+            "NOSHX"
+          ],
+          "default": false,
+          "occupies": [
+            {
+              "byte": 50,
+              "bits": [
+                3
+              ]
+            }
+          ],
+          "description": "Whether main memory is copied to shadow memory, and back, when the screen mode changes between a shadow mode and another."
+        },
+        {
+          "key": "alarm",
+          "label": "Alarm sound",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 63
+            }
+          ],
+          "configure": [
+            "ALARM n"
+          ],
+          "default": 0,
+          "occupies": [
+            {
+              "byte": 51,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          ],
+          "description": "The alarm's periods, pitch and volume, as the bits of one number in the IBOS user guide."
         }
       ],
       "undefined_bytes": [
@@ -602,6 +715,16 @@
           "first": 18,
           "last": 49,
           "label": "No *CONFIGURE option"
+        },
+        {
+          "first": 52,
+          "last": 126,
+          "label": "No *CONFIGURE option"
+        },
+        {
+          "first": 127,
+          "last": 127,
+          "label": "Sideways RAM fitted: a bit for each pair of banks from bank 0"
         }
       ],
       "description": "The battery-backed memory the firmware reads its start-up options from at a reset. configure sets options by name; bytes sets whole bytes by address, over them"

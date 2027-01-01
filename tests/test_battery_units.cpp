@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -163,4 +163,37 @@ TEST_CASE("battery_units: a clock restored from a saved machine keeps its NOTUBE
     REQUIRE(unit_named(machine->battery_units(), "integra-b-rtc").restore(kept));
     machine->state().memory.seed_with_tube_coprocessor();
     CHECK(ibos_user_register(*machine, TUBE_REGISTER) == 0x2D);
+}
+
+TEST_CASE("the Integra-B's configuration store spans its clock and its board RAM",
+          "[battery][integra_b][nvram]") {
+    auto machine = std::make_unique<ModelBIntegraBHardware>();
+    const auto seed = ModelBIntegraBHardware::nvram_seed();
+    for (int address = 0; address < ModelBIntegraBHardware::NVRAM_SIZE; ++address) {
+        INFO(address);
+        CHECK(machine->peek_nvram(static_cast<uint8_t>(address)) == seed[address]);
+    }
+    CHECK(ModelBIntegraBHardware::nvram_unit_name(49) == "integra-b-rtc");
+    CHECK(ModelBIntegraBHardware::nvram_unit_name(50) == "integra-b-board-ram");
+
+    const NvramOverlay configured{{49, {0xFF, 0x12}}, {50, {0x08, 0x08}}, {127, {0xFF, 0x1F}}};
+    machine->configure_nvram(configured);
+    CHECK(machine->peek_nvram(49) == 0x12);
+    CHECK(machine->peek_nvram(50) == (seed[50] | 0x08));
+    CHECK(machine->peek_nvram(127) == 0x1F);
+    CHECK(machine->peek_region("private_ram", 0x83FF) == 0x1F);
+
+    // Each unit keeps its part: one that took back a saved machine's keeps
+    // that, and the other takes the configuration.
+    auto& ram = unit_named(machine->battery_units(), "integra-b-board-ram");
+    machine->poke_nvram(127, 0x3F);
+    const auto kept = ram.serialise();
+    auto other = std::make_unique<ModelBIntegraBHardware>();
+    auto& other_ram = unit_named(other->battery_units(), "integra-b-board-ram");
+    REQUIRE(other_ram.restore(kept));
+    other->configure_nvram(configured);
+    CHECK(other->peek_nvram(127) == 0x3F);
+    CHECK(other->peek_nvram(49) == 0x12);
+    other_ram.seed();
+    CHECK(other->peek_nvram(127) == 0x1F);
 }

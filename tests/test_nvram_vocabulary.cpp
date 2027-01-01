@@ -274,7 +274,7 @@ TEST_CASE("a model without a store has none, and the Integra-B has one", "[nvram
     CHECK(nvram_model<ModelBHardware>() == nullptr);
     CHECK(nvram_model<ModelBPlusHardware>() == nullptr);
     REQUIRE(nvram_model<ModelBIntegraBHardware>() != nullptr);
-    CHECK(nvram_model<ModelBIntegraBHardware>()->size == 50);
+    CHECK(nvram_model<ModelBIntegraBHardware>()->size == 128);
 }
 
 TEST_CASE("the Integra-B's encodings are what IBOS 1.26 writes", "[nvram][vocabulary][integra_b]") {
@@ -305,6 +305,17 @@ TEST_CASE("the Integra-B's encodings are what IBOS 1.26 writes", "[nvram][vocabu
     CHECK(byte_after("BOOT", 16) == 0xB1);
     CHECK(byte_after("DATA 7", 16) == 0xE1);
     CHECK(byte_after("FILE 1", 17) == 0xF1);
+    CHECK(byte_after("FILE 3N", 17) == 0xF3);
+    CHECK(byte_after("FILE 3N", 16) == 0xA0);
+    CHECK(byte_after("file 3 n, FILE 15 D", 16) == 0xA1);
+    CHECK(byte_after("FILE D", 17) == 0xFD);  // one digit, a bank in hexadecimal
+    CHECK(byte_after("OSMODE 1", 50) == 0x01);
+    CHECK(byte_after("SHX", 50) == 0x0C);
+    CHECK(byte_after("ALARM 63", 51) == 0x3F);
+
+    CHECK(model.size == 128);
+    CHECK(model.seed[127] == 0x0F);  // banks 0 to 7, as the start-up banner reads it
+    CHECK_FALSE(parse_configure_words(*model.vocabulary, "D").ok());
 
     const auto& lang = *model.vocabulary->find("lang");
     CHECK(encode_nvram_option(lang, 4).bits == encode_nvram_option(lang, {4, 4}).bits);

@@ -1491,9 +1491,12 @@ AssemblyOutcome<MachineType> assemble_machine(ServerConfig<MachineType>& config,
             restore_battery_units(machine.battery_units(),
                                   am->machine_directory->dirpath() / machine_layout::NVRAM_DIRNAME);
         if constexpr (HasNonvolatileStore<Memory>) {
+            const auto configured = config.machine.nvram.overlay();
             if (config.nvram_on_command_line &&
-                std::find(restored.begin(), restored.end(), Memory::NVRAM_UNIT_NAME) !=
-                    restored.end()) {
+                std::any_of(configured.begin(), configured.end(), [&](const auto& byte) {
+                    return std::find(restored.begin(), restored.end(),
+                                     Memory::nvram_unit_name(byte.first)) != restored.end();
+                })) {
                 std::cerr << "Warning: this saved machine keeps its own configuration, so the "
                              "command line's is not used; reset-battery returns it to what its "
                              "preset and the command line give.\n";

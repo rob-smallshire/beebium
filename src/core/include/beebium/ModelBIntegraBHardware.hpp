@@ -1005,7 +1005,7 @@ private:
         BoardRamUnit(const BoardRamUnit&) = delete;
         BoardRamUnit& operator=(const BoardRamUnit&) = delete;
 
-        std::string_view name() const override { return "integra-b-board-ram"; }
+        std::string_view name() const override { return BOARD_RAM_UNIT_NAME; }
         std::uint32_t layout_version() const override { return 1; }
         std::string hardware_descriptor() const override {
             return "Integra-B: 32K shadow and private RAM, sideways RAM banks 4-7";
@@ -1016,6 +1016,8 @@ private:
             for (uint8_t slot = FIRST_BOARD_RAM_SLOT; slot <= LAST_BOARD_RAM_SLOT; ++slot) {
                 board_.sideways.load_sideways_data(slot, empty.data(), empty.size());
             }
+            apply_configuration();
+            restored_ = false;
         }
         std::vector<uint8_t> serialise() const override {
             const auto* ram = board_.shadow_and_private_ram.data();
@@ -1035,21 +1037,38 @@ private:
                 board_.sideways.load_sideways_data(slot, bank, BANK_SIZE);
                 bank += BANK_SIZE;
             }
+            restored_ = true;
             return true;
+        }
+        // What the launch configures in this RAM, as
+        // Mc146818BatteryUnit::configure does in the clock's.
+        void configure(NvramOverlay configuration) {
+            configuration_ = std::move(configuration);
+            if (!restored_) apply_configuration();
         }
 
     private:
+        void apply_configuration() {
+            for (const auto& [address, bits] : configuration_) {
+                board_.poke_nvram(address, bits.over(board_.peek_nvram(address)));
+            }
+        }
         static constexpr std::size_t BANK_SIZE = 16384;
         static constexpr std::size_t SIZE =
             32768 + BANK_SIZE * (LAST_BOARD_RAM_SLOT - FIRST_BOARD_RAM_SLOT + 1);
         ModelBIntegraBHardware& board_;
+        NvramOverlay configuration_;
+        bool restored_ = false;
     };
+
+    static constexpr std::string_view BOARD_RAM_UNIT_NAME = "integra-b-board-ram";
+    static constexpr std::string_view CLOCK_UNIT_NAME = "integra-b-rtc";
 
     BoardRamUnit board_ram_unit_{*this};
     // The board's clock, kept by its battery. Its seed is the board's,
     // set up with a Tube coprocessor when one is attached.
     Mc146818BatteryUnit clock_unit_{
-        rtc, std::string(NVRAM_UNIT_NAME), "Integra-B: CDP6818", [this](Mc146818Rtc& clock) {
+        rtc, std::string(CLOCK_UNIT_NAME), "Integra-B: CDP6818", [this](Mc146818Rtc& clock) {
             integra_b_battery_seed::apply_to_clock(clock, seed_with_tube_coprocessor_);
         }};
 
@@ -1060,11 +1079,17 @@ public:
     // The board's battery-backed units: its RAM and its clock.
     std::vector<BatteryBackedUnit*> battery_units() { return {&board_ram_unit_, &clock_unit_}; }
 
-    // The non-volatile configuration store (NonvolatileStore.hpp): the clock's
-    // 50 bytes of CMOS RAM, byte N being IBOS's user register N.
-    // The clock's time and control registers are not part of it.
-    static constexpr int NVRAM_SIZE = Mc146818BatteryUnit::STORE_SIZE;
-    static constexpr std::string_view NVRAM_UNIT_NAME = "integra-b-rtc";
+    // The non-volatile configuration store (NonvolatileStore.hpp): IBOS's 128
+    // user registers, by OSBYTE &A1's address. The first 50 are the clock's
+    // CMOS RAM and the rest are in the private RAM. The clock's time and
+    // control registers are not part of it.
+    static constexpr int NVRAM_SIZE = 128;
+    static constexpr bool nvram_in_clock(uint8_t address) {
+        return address < Mc146818BatteryUnit::STORE_SIZE;
+    }
+    static constexpr std::string_view nvram_unit_name(uint8_t address) {
+        return nvram_in_clock(address) ? CLOCK_UNIT_NAME : BOARD_RAM_UNIT_NAME;
+    }
     static constexpr std::array<uint8_t, NVRAM_SIZE> nvram_seed(bool tube_coprocessor = false) {
         std::array<uint8_t, NVRAM_SIZE> seed{};
         std::copy(std::begin(integra_b_battery_seed::CMOS_RAM),
@@ -1073,13 +1098,30 @@ public:
             seed[integra_b_battery_seed::TUBE_USER_REGISTER] &=
                 static_cast<uint8_t>(~integra_b_battery_seed::NOTUBE_BIT);
         }
+        for (const auto& byte : integra_b_battery_seed::PRIVATE_RAM) {
+            const int address = byte.address - integra_b_battery_seed::USER_REGISTER_BASE;
+            if (address >= Mc146818BatteryUnit::STORE_SIZE && address < NVRAM_SIZE) {
+                seed[address] = byte.value;
+            }
+        }
         return seed;
     }
-    uint8_t peek_nvram(uint8_t address) const { return clock_unit_.peek_store(address); }
-    void poke_nvram(uint8_t address, uint8_t value) { clock_unit_.poke_store(address, value); }
+    uint8_t peek_nvram(uint8_t address) const {
+        if (nvram_in_clock(address)) return clock_unit_.peek_store(address);
+        return address < NVRAM_SIZE ? shadow_and_private_ram.read(nvram_ram_address(address)) : 0xFF;
+    }
+    void poke_nvram(uint8_t address, uint8_t value) {
+        if (nvram_in_clock(address)) {
+            clock_unit_.poke_store(address, value);
+        } else if (address < NVRAM_SIZE) {
+            shadow_and_private_ram.write(nvram_ram_address(address), value);
+        }
+    }
     // Call before power-on, once any saved state has been restored.
     void configure_nvram(const NvramOverlay& configuration) {
-        clock_unit_.configure(configuration);
+        const auto in_board_ram = configuration.lower_bound(Mc146818BatteryUnit::STORE_SIZE);
+        clock_unit_.configure({configuration.begin(), in_board_ram});
+        board_ram_unit_.configure({in_board_ram, configuration.end()});
     }
 
     // A Tube coprocessor is attached, so the board's seed is one set up with
@@ -1093,6 +1135,11 @@ public:
     }
 
 private:
+    // Where user register `address`, 50 or more, is in the 32K chip, which
+    // the private RAM at &8000 starts.
+    static constexpr uint16_t nvram_ram_address(uint8_t address) {
+        return static_cast<uint16_t>(integra_b_battery_seed::USER_REGISTER_BASE - 0x8000 + address);
+    }
 
     // Unchecked accessors - caller must validate region and address first
     uint8_t peek_region_unchecked(std::string_view name, uint32_t address) const {

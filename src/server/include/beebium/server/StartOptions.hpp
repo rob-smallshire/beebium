@@ -125,7 +125,7 @@ void print_usage(const char* program_name) {
 
 
     std::cerr << "  --screen-mode <n>        Startup screen mode, 0-7 (default: 7)"
-              << (HasStartupLinks<Memory> ? "\n" : " or 128-135\n")
+              << (nvram_model<Memory>() == nullptr ? "\n" : " or 128-135\n")
               << "  --auto-boot              A reset or BREAK boots the disc and SHIFT+reset\n"
               << "                           or SHIFT+BREAK does not (the reverse of usual)\n";
     if constexpr (HasStartupLinks<Memory>) {
@@ -714,16 +714,22 @@ std::optional<std::vector<std::uint8_t>> saved_nvram_of(const PresetSource& sour
         return std::nullopt;
     }
     const auto memory = std::make_unique<Memory>();
+    bool kept = false;
     for (auto* unit : memory->battery_units()) {
-        if (unit->name() != Memory::NVRAM_UNIT_NAME) continue;
-        if (!read_battery_unit(*unit, dirpath / machine_layout::NVRAM_DIRNAME)) return std::nullopt;
-        std::vector<std::uint8_t> store;
+        bool holds_store = false;
         for (int address = 0; address < Memory::NVRAM_SIZE; ++address) {
-            store.push_back(memory->peek_nvram(static_cast<std::uint8_t>(address)));
+            holds_store |= unit->name() ==
+                           Memory::nvram_unit_name(static_cast<std::uint8_t>(address));
         }
-        return store;
+        kept |= holds_store &&
+                read_battery_unit(*unit, dirpath / machine_layout::NVRAM_DIRNAME);
     }
-    return std::nullopt;
+    if (!kept) return std::nullopt;
+    std::vector<std::uint8_t> store;
+    for (int address = 0; address < Memory::NVRAM_SIZE; ++address) {
+        store.push_back(memory->peek_nvram(static_cast<std::uint8_t>(address)));
+    }
+    return store;
 }
 
 template<typename MachineType>

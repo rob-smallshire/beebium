@@ -1231,8 +1231,9 @@ private:
     }
 
     // The clock and its CMOS RAM: one chip, one battery-backed unit.
+    static constexpr std::string_view CMOS_UNIT_NAME = "master-128-cmos";
     Mc146818BatteryUnit clock_unit_{
-        rtc, std::string(NVRAM_UNIT_NAME), "Master 128: MC146818",
+        rtc, std::string(CMOS_UNIT_NAME), "Master 128: MC146818",
         [](Mc146818Rtc& clock) { master_128_cmos_seed::apply_to_clock(clock); }};
 
 public:
@@ -1242,7 +1243,7 @@ public:
     // 50 bytes of CMOS RAM, by OSBYTE &A1's address.
     // The clock's time and control registers are not part of it.
     static constexpr int NVRAM_SIZE = Mc146818BatteryUnit::STORE_SIZE;
-    static constexpr std::string_view NVRAM_UNIT_NAME = "master-128-cmos";
+    static constexpr std::string_view nvram_unit_name(uint8_t) { return CMOS_UNIT_NAME; }
     static constexpr std::array<uint8_t, NVRAM_SIZE> nvram_seed() {
         return master_128_cmos_seed::welcome_guide();
     }

@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -60,6 +60,10 @@ struct PrivateRamByte {
     uint16_t address;
     uint8_t value;
 };
+
+// IBOS user registers 50 to 127, its OSBYTE &A1 and &A2 addresses, continue
+// the clock's 50 here: register N is at this address plus N.
+inline constexpr uint16_t USER_REGISTER_BASE = 0x8380;
 
 inline constexpr PrivateRamByte PRIVATE_RAM[] = {
     {0x8201, 0x90}, {0x8204, 0x90}, {0x8207, 0x20}, {0x820A, 0x20},

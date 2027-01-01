@@ -110,6 +110,9 @@ struct NvramOption {
     // The preset key that gives this instead of nvram ("" for none), and so
     // the option's place in a preset and a client's configurator.
     std::string_view preset_key{};
+    // Choice: *CONFIGURE has no word for this option, but takes its choices'
+    // letters after the number of the option with this key: FILE 15N.
+    std::string_view suffix_of{};
 };
 
 // Bytes no option covers, which only the byte form reaches.
@@ -234,9 +237,9 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
 }
 
 // IBOS on the Computech Integra-B, measured against IBOS 1.26: each option's
-// *CONFIGURE was typed and the clock's registers compared. Not options here:
-// SHX, OSMODE and ALARM, which IBOS keeps in the board's private RAM, and
-// FILE's D or N for the DNFS ROM (byte 16 bit 0, set for D).
+// *CONFIGURE was typed and the store compared. The ranges are what it takes:
+// FDRIVE to 7 where the user guide says 3, and the guide's OSMODE 5, which
+// IBOS 1.26's own help leaves out.
 inline const NvramVocabulary& integra_b_ibos_vocabulary() {
     using Kind = NvramOption::Kind;
     static const NvramVocabulary vocabulary{
@@ -245,6 +248,11 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",
              .description = "The ROM bank whose filing system the machine starts in.",
              .word = "FILE", .numbers = {{{17, 0, 4}, {{0, 15, 0}}}}},
+            {.key = "dnfs", .kind = Kind::Choice, .label = "DNFS filing system",
+             .description = "Which of its filing systems an Acorn DNFS ROM starts in, when it is "
+                            "the filing system ROM.",
+             .field = {16, 0, 1}, .choices = {{"D", "dfs", 1}, {"N", "nfs", 0}},
+             .suffix_of = "file"},
             {.key = "lang", .kind = Kind::Numbers, .label = "Language ROM",
              .description = "The ROM bank whose language the machine starts in: without a "
                             "coprocessor, then with one. One number sets both.",
@@ -303,11 +311,25 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
              .description = "The serial port's word length, parity and stop bits, as *FX156 "
                             "numbers them.",
              .word = "DATA", .numbers = {{{16, 5, 3}, {{0, 7, 0}}}}},
+            {.key = "osmode", .kind = Kind::Number, .label = "Operating system mode",
+             .description = "The machine IBOS answers as: 0 Model B, 1 Model B with shadow RAM, 2 "
+                            "Model B+ 128K, 3 Master 128, 4 Model B+, 5 Master Compact.",
+             .word = "OSMODE", .numbers = {{{50, 0, 3}, {{0, 5, 0}}}}},
+            {.key = "shx", .kind = Kind::Flag, .label = "Shadow memory exchange",
+             .description = "Whether main memory is copied to shadow memory, and back, when the "
+                            "screen mode changes between a shadow mode and another.",
+             .field = {50, 3, 1}, .choices = {{"SHX", "true", 1}, {"NOSHX", "false", 0}}},
+            {.key = "alarm", .kind = Kind::Number, .label = "Alarm sound",
+             .description = "The alarm's periods, pitch and volume, as the bits of one number in "
+                            "the IBOS user guide.",
+             .word = "ALARM", .numbers = {{{51, 0, 6}, {{0, 63, 0}}}}},
         },
         {
             {0, 4, "No *CONFIGURE option"},
             {8, 9, "No *CONFIGURE option"},
             {18, 49, "No *CONFIGURE option"},
+            {52, 126, "No *CONFIGURE option"},
+            {127, 127, "Sideways RAM fitted: a bit for each pair of banks from bank 0"},
         }};
     return vocabulary;
 }
@@ -716,11 +738,13 @@ inline nlohmann::json nvram_value_from_text(const NvramOption& option, std::stri
     return std::string(text);
 }
 
-// Why `key` is not an option of `vocabulary`'s, as a sentence.
-inline std::string unknown_nvram_option(const NvramVocabulary& vocabulary, std::string_view key) {
+// Why `key` is not an option of `vocabulary`'s, as a sentence. The options
+// another preset key gives are listed only when `all` is given.
+inline std::string unknown_nvram_option(const NvramVocabulary& vocabulary, std::string_view key,
+                                        bool all = false) {
     std::string keys;
     for (const auto& option : vocabulary.options) {
-        if (!option.preset_key.empty()) continue;
+        if (!all && !option.preset_key.empty()) continue;
         if (!keys.empty()) keys += ", ";
         keys += option.key;
     }
@@ -731,7 +755,14 @@ inline std::string unknown_nvram_option(const NvramVocabulary& vocabulary, std::
 // The *CONFIGURE words, each with what follows it, as the MOS spells them.
 inline std::vector<std::string> nvram_configure_words(const NvramOption& option) {
     std::vector<std::string> words;
-    for (const auto& choice : option.choices) words.emplace_back(choice.word);
+    for (const auto& choice : option.choices) {
+        if (!option.suffix_of.empty()) {
+            words.push_back(nvram_vocabulary_detail::upper(option.suffix_of) + " n" +
+                            std::string(choice.word));
+        } else {
+            words.emplace_back(choice.word);
+        }
+    }
     if (!option.word.empty()) {
         std::string word(option.word);
         if (option.numbers.size() == 1) word += " n";
@@ -771,7 +802,7 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                 return failed(word + " takes no value, so '" + std::string(part) + "' is not one.");
             };
             for (const auto& choice : option.choices) {
-                if (choice.word != word) continue;
+                if (choice.word != word || !option.suffix_of.empty()) continue;
                 if (!argument.empty()) return takes_no_value();
                 lay_over(result.bits, option.field.byte, option.field.holding(choice.bits));
                 found = true;
@@ -792,6 +823,17 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                 found = true;
             }
             if (!option.word.empty() && option.word == word) {
+                // A letter after the number is another option's value, and so
+                // not a hexadecimal digit here.
+                for (const auto& other : vocabulary.options) {
+                    if (other.suffix_of != option.key || argument.size() < 2) continue;
+                    for (const auto& choice : other.choices) {
+                        if (upper(argument.substr(argument.size() - 1)) != choice.word) continue;
+                        lay_over(result.bits, other.field.byte, other.field.holding(choice.bits));
+                        argument = trimmed(argument.substr(0, argument.size() - 1));
+                        break;
+                    }
+                }
                 // Several numbers are themselves separated by commas.
                 auto values = nlohmann::json::array();
                 std::string ranges;

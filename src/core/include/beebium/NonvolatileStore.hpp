@@ -12,11 +12,12 @@
 
 // A machine's non-volatile configuration store: the small battery-backed
 // memory a firmware keeps its start-up options in (the Master 128's 50 bytes
-// of CMOS RAM, the Integra-B's through the same chip). It is bytes and no
+// of CMOS RAM, the Integra-B's 128, in its clock and its board RAM). It is bytes and no
 // more: what they mean belongs to the firmware, and nothing here knows it.
 //
-// A hardware policy with a store names its size and battery-backed unit,
-// gives its seed, and reads and writes it by address. What a launch
+// A hardware policy with a store names its size and the battery-backed unit
+// each address is kept in (the Integra-B's store spans two), gives its seed,
+// and reads and writes it by address. What a launch
 // configures (configure_nvram) is laid over the seed, and like the seed gives
 // way to what a saved machine kept.
 
@@ -61,7 +62,7 @@ template <typename Memory>
 concept HasNonvolatileStore =
     requires(Memory& m, const Memory& cm, std::uint8_t address, const NvramOverlay& overlay) {
         { Memory::NVRAM_SIZE } -> std::convertible_to<int>;
-        { Memory::NVRAM_UNIT_NAME } -> std::convertible_to<std::string_view>;
+        { Memory::nvram_unit_name(address) } -> std::convertible_to<std::string_view>;
         Memory::nvram_seed();
         { cm.peek_nvram(address) } -> std::convertible_to<std::uint8_t>;
         m.poke_nvram(address, address);
