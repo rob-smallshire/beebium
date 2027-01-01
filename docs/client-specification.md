@@ -87,6 +87,8 @@ Section 3 states cross-cutting foundations that every later section assumes.
 | 5.7 | Names, titles and the description subtitle | Core |
 | 5.8 | The MOS ROM | Core |
 | 5.9 | Sockets a cartridge provides | Configuration editing |
+| 5.10 | Library ROM pickers in the configurator | Configuration editing |
+| 5.11 | The Configuration section: non-volatile options | Configuration editing |
 | 6.1 | Frame presentation | Core |
 | 6.2 | Display modes and aspect ratio | Core |
 | 6.3 | Scaling, pixel shape, display styles, background | Advanced display |
@@ -1282,6 +1284,76 @@ slot is the draft's own listing, fetched as the draft changes.
 Once fitted, a set's parts are ordinary ROMs in their banks: in a Memory
 list that reorders banks by dragging, each moves on its own, and the pair
 may end up apart. The set reads as a set wherever its parts sit.
+
+### 5.11 The Configuration section: non-volatile options
+
+Profile: Configuration editing. Binding documents: `preset-schema.md` (the
+`nvram` key and the `nvram` schema section), `discussion/nonvolatile-configuration.md`.
+
+Behaviour. A machine whose start-up options live in battery-backed memory
+rather than keyboard links (the Master 128, the Integra-B) has, in
+`describe-preset-schema`, a section of type `nvram` labelled "Configuration",
+and no `startup` section. The configurator shows a Configuration section in
+the place the Keyboard links section has on other models, built from the
+schema and nothing hard-coded: one row per option, in the schema's order,
+labelled by the option's `label`, its `description` shown as the other
+sections show theirs. The control follows the option's `kind`: a `flag` is a
+switch; a `choice` a pop-up of its choices, by each choice's `label` where
+the schema gives one and its value otherwise; a `number` a field checked
+against its `ranges`; `numbers` one field per named number; `banks` sixteen
+check boxes numbered 0 to 15, a ticked box meaning unplugged. An option with
+a `none` form (the Master's `ignore`) has a box beside its field that hides
+the field. An option with `preset_key` belongs to another section (`station`
+to Econet) and is not shown here. `bytes` is carried through the draft
+unchanged and not edited.
+
+The seed is the baseline, not the resolved document. `resolve-preset` fills
+every option in, but some of the seed depends on what else is in the draft
+(the Integra-B is seeded `tube: true` only when a coprocessor is fitted), so
+writing the resolved values back would freeze a default that should follow
+the hardware. The client therefore resolves the draft once more without its
+`nvram` to learn the seed of the machine being built, shows that as each
+row's default, writes into `nvram.configure` only the options whose value
+differs from it, and removes the key when an option is set back to the
+seed's value. It does this again whenever the draft's extensions change.
+This is the one section exempt from 5.2's rule that an edited value is
+written even when it equals the default: here the default is hardware, and
+a preset that says nothing about an option means "whatever this machine's
+seed is".
+
+A refused value goes back to the previous one with the server's sentence
+under the row, as 5.2 has it for every section; a blank entry goes back
+silently. An option whose `kind` the client does not know shows its label
+and a sentence saying this version cannot edit it, so a newer server's
+schema never hides an option without a word. A `bytes` entry that overlaps
+a word is the server's warning, shown in the section.
+
+Rests on (CLI): `describe-preset-schema` (the `nvram` section),
+`resolve-preset --json` (the seed, and the diagnostics).
+
+Conformance:
+
+- MANDATORY: the section present exactly when the schema has an `nvram`
+  section, and the Keyboard links section absent then; every option in the
+  schema's order, each kind editable as above; differences from the seed
+  written as `nvram.configure` by key and nothing else; the seed re-learned
+  when the extensions change; `station` not shown; `bytes` carried through;
+  the server's sentences under the row; the unknown-kind sentence.
+- LATITUDE: the controls' exact forms (a pop-up or radio buttons for a
+  choice; the banks as boxes, a grid or a list); where the description sits
+  (caption, tooltip, both); whether a changed row is marked.
+- macOS only: two rows of eight check boxes for banks; the description as
+  caption and tooltip.
+
+Scenario: New Machine, Master 128 -> the Configuration section shows Auto-boot
+off, Screen mode 7, ADFS drive Floppy, as the seed; switch Auto-boot on and
+pick Hard -> the draft gains `"nvram": {"configure": {"boot": true, "drive":
+"hard"}}` and nothing else; set Screen mode to 9 -> the value returns to 7
+with the sentence naming 0 to 7 and 128 to 135; the launched machine's
+`get_nvram` reads `boot` true and `drive` hard. New Machine, Model B with
+the Integra-B -> the section shows Use the Tube off; fit a 65C02
+coprocessor under Peripherals -> the row's default becomes on, with nothing
+written, since the seed followed the hardware.
 
 ## 6. Display
 
