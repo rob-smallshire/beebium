@@ -258,8 +258,8 @@ whose `describe-preset-schema` has `nvram`, built from the section's
 `options`: flags as switches, choices as pop-ups, numbers as fields, in the
 schema's order, with the seed's defaults shown; `bytes` is not edited in the
 GUI this round. It takes the place the "Keyboard links" section has on the
-Model B. The Linux and Windows clients follow in their own rounds from the
-same schema. The sidebar shows nothing new this round; a running machine's
+Model B. The Linux and Windows clients have the same section from the same
+schema (#404, #405; 2 January 2027). The sidebar shows nothing new this round; a running machine's
 configuration is the guest's `*STATUS`. The section as built, and the rule
 that makes the seed rather than the resolved document its baseline, are
 specified in `docs/client-specification.md`, section 5.11.
@@ -412,6 +412,11 @@ from the sections above, the build is right and this records it:
   extensions change. Keyboard links and Configuration share one sidebar
   mode, since a machine has one or the other. `station` is not shown (it
   belongs to the Econet section) and `bytes` passes through unedited.
-- **The TypeScript client** has the generated stubs only; the Linux and
-  Windows configurators do not yet have the section.
+- **The Linux and Windows clients** have the Configuration section too
+  (#404, #405): a check box for a flag, a combo box for a choice, the banks
+  as two rows of eight, the description as caption and tooltip; the seed
+  learned by resolving the draft without its `nvram` and again when the
+  extensions change, a user-set option kept when the seed comes round to it
+  (specification 5.11 as amended). The TypeScript client has the generated
+  stubs only.
 

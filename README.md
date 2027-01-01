@@ -25,7 +25,7 @@ Eight variants, each a compile-time hardware policy: the **Model B**, the **B+**
 - **Discs** — Intel 8271 and WD1770 controllers; SSD and DSD (DFS), ADFS (`.adf`/`.adl`/`.adm`/`.ads`) and HFE flux-level images, all with read/write ([docs/disc-subsystem.md](docs/disc-subsystem.md))
 - **Cassettes** — UEF and CSW tapes and WAV recordings, decoded through a model of the machine's analogue input stages and the Serial ULA; recording back to tape; live audio in ([docs/cassette.md](docs/cassette.md))
 - **Video** — every display mode, Mode 7 through a SAA5050 model with its own line counter, and screen text you can read back in any mode ([docs/video-subsystem.md](docs/video-subsystem.md), [docs/screen-text-library.md](docs/screen-text-library.md))
-- **Non-volatile configuration** — the Master 128's CMOS and the Integra-B's IBOS settings as the firmware's own `*CONFIGURE` words: in a preset, on the command line (`--configure "BOOT, FILE 13"`, `--auto-boot`, `--screen-mode`), over gRPC and in the New Machine dialog, with the raw bytes underneath for any other operating system
+- **Non-volatile configuration** — the Master 128's CMOS and the Integra-B's IBOS settings as the firmware's own `*CONFIGURE` words: in a preset, on the command line (`--configure "BOOT, FILE 13"`, `--auto-boot`, `--screen-mode`), over gRPC and in every app's New Machine dialog, with the raw bytes underneath for any other operating system
 
 ### Peripherals, as plug-ins
 
