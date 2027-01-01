@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -15,6 +15,7 @@
 // are pressed and listed in its catalogue, and not the Model B's; the
 // Master's keyboard has no start-up links to get or set.
 
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "beebium/Machines.hpp"
@@ -108,9 +109,9 @@ TEST_CASE("KeyboardService lists the keypad in the Master 128's catalogue only",
     CHECK(master_names.size() == b_names.size() + 19);
 }
 
-TEST_CASE("KeyboardService says the Master 128 has no start-up links",
-          "[grpc][keyboard][master128][links]") {
-    Fixture<beebium::Master128> fixture;
+TEMPLATE_TEST_CASE("KeyboardService refuses start-up links where the machine reads none",
+                   "[grpc][keyboard][links]", beebium::Master128, beebium::ModelBIntegraB) {
+    Fixture<TestType> fixture;
     {
         grpc::ClientContext context;
         beebium::SetLinksRequest request;

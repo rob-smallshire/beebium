@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -69,6 +69,10 @@ public:
     // The Master 128's: 13 columns, no links.
     static constexpr Layout MASTER_128_LAYOUT{13, false};
 
+    // A Model B's whose links do nothing, as with an Integra-B fitted: they
+    // stay open, and cannot be set.
+    static constexpr Layout IGNORED_LINKS_LAYOUT{NUM_COLUMNS, false};
+
     KeyboardMatrix() = default;
     explicit KeyboardMatrix(Layout layout)
         : column_count_(layout.columns <= MAX_COLUMNS ? layout.columns : MAX_COLUMNS),
@@ -77,7 +81,8 @@ public:
     // The number of columns this keyboard has.
     uint8_t column_count() const { return column_count_; }
 
-    // Whether this keyboard has start-up links in row 0, columns 2-9.
+    // Whether this keyboard has start-up links, in row 0, columns 2-9, that
+    // the machine reads.
     bool has_links() const { return has_links_; }
 
     // Set a key as pressed (thread-safe)
@@ -210,9 +215,10 @@ private:
     std::atomic<uint8_t> startup_options_{0xFF};
 };
 
-// A machine policy whose keyboard has start-up links the server can set
-// (--links, --screen-mode, --auto-boot, the preset's startup key). The
-// Master's has none: its boot options are in CMOS.
+// A machine policy whose start-up options are its keyboard's links, which the
+// server can set (--links, --screen-mode, --auto-boot, the preset's startup
+// key). Not the Master, whose keyboard has none, nor the Integra-B, whose IBOS
+// ignores them: theirs are in the non-volatile configuration.
 template <typename Memory>
 concept HasStartupLinks = requires(Memory& m, uint8_t value) {
     m.set_startup_options(value);

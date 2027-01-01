@@ -214,7 +214,10 @@ public:
 
     // System VIA peripherals
     AddressableLatch addressable_latch;
-    SystemViaPeripheral system_via_peripheral{addressable_latch, indicators};
+    // IBOS takes over what the keyboard's start-up links do (the user guide's
+    // section 3-2).
+    SystemViaPeripheral system_via_peripheral{addressable_latch, indicators,
+                                              KeyboardMatrix::IGNORED_LINKS_LAYOUT};
 
     // NEC uPD7002 analogue-to-digital converter at &FEC0-&FEDF. Its EOC pin
     // drives System VIA CB1. It has no reset pin, so Break leaves it alone.
@@ -638,31 +641,6 @@ public:
     // The analogue port's light pen strobe, for the CRTC (VideoBinding).
     uint8_t light_pen_strobe() { return system_via_peripheral.light_pen_strobe(); }
     SerialPort& serial_port() { return serial_port_; }
-
-    // Startup Options
-    void set_startup_options(uint8_t options) {
-        system_via_peripheral.keyboard().set_startup_options(options);
-    }
-
-    uint8_t startup_options() const {
-        return system_via_peripheral.keyboard().startup_options();
-    }
-
-    void set_screen_mode(uint8_t mode) {
-        system_via_peripheral.keyboard().set_screen_mode(mode);
-    }
-
-    uint8_t screen_mode() const {
-        return system_via_peripheral.keyboard().screen_mode();
-    }
-
-    void set_auto_boot(bool enabled) {
-        system_via_peripheral.keyboard().set_auto_boot(enabled);
-    }
-
-    bool auto_boot() const {
-        return system_via_peripheral.keyboard().auto_boot();
-    }
 
     // Disc Controller Management
     void install_disc_controller(std::unique_ptr<DiscControllerInterface> controller,

@@ -1020,8 +1020,8 @@ std::optional<std::string> validate_startup_links(const ServerConfig<MachineType
     if constexpr (!HasStartupLinks<typename MachineType::Memory>) {
         if (config.machine.raw_links >= 0 || config.machine.screen_mode_set
             || config.machine.auto_boot_set) {
-            return "This machine's keyboard has no start-up links, so --links and a preset's "
-                   "startup do not apply. Its start-up options are in its non-volatile "
+            return "This machine takes no start-up links from its keyboard, so --links and a "
+                   "preset's startup do not apply. Its start-up options are in its non-volatile "
                    "configuration: --auto-boot, --screen-mode and --configure, or a preset's "
                    "nvram.";
         }

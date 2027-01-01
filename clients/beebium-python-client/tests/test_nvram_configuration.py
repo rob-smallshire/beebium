@@ -121,6 +121,23 @@ def test_auto_boot_on_an_integra_b_is_its_ibos_boot(launch_bbc, boot_disc: Path)
     assert _settles_showing(bbc, BOOT_TEXT), _screen(bbc)
 
 
+def test_an_integra_b_refuses_the_links_it_ignores(run, tmp_path: Path) -> None:
+    sentence = "takes no start-up links from its keyboard"
+    links = run("start", "--links", "7", variant="model-b-integra-b")
+    assert links.returncode != 0
+    assert sentence in links.stderr
+
+    preset = tmp_path / "links.preset.beebium"
+    preset.write_text(json.dumps({"name": "Links", "model": "model-b-integra-b",
+                                  "startup": {"auto_boot": True}}))
+    started = run("start", "--preset", preset, variant="model-b-integra-b")
+    assert started.returncode != 0
+    assert sentence in started.stderr
+
+    schema = json.loads(run("describe-preset-schema", variant="model-b-integra-b").stdout)
+    assert "startup" not in [section["type"] for section in schema["sections"]]
+
+
 def test_an_integra_b_is_told_of_its_sideways_ram_by_byte_127(launch_bbc) -> None:
     """The user guide's *FX162,127,31 for a 32K chip in banks 8 and 9: the
     part of the store in the board's private RAM, which the banner reads."""

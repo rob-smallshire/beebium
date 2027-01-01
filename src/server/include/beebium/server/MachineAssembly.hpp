@@ -796,9 +796,9 @@ std::optional<int> load_disc_images(MachineType& machine, const ServerConfig<Mac
 // Must be called before machine.reset().
 template<typename MachineType>
 void apply_startup_options(MachineType& machine, const ServerConfig<MachineType>& config) {
-    // A keyboard without links (the Master's) has none to set; validation
-    // has already refused --links, and --screen-mode and --auto-boot went to
-    // the non-volatile configuration.
+    // A machine that reads no links (the Master, the Integra-B) has none to
+    // set: validation has refused --links, and --screen-mode and --auto-boot
+    // went to the non-volatile configuration.
     if constexpr (!HasStartupLinks<typename MachineType::Memory>) {
         (void)machine;
         (void)config;

@@ -99,11 +99,11 @@ grpc::Status KeyboardServiceImpl::GetState(
 
 namespace {
 
-// The start-up links RPCs on a machine whose keyboard has none (the Master,
-// whose boot options are in CMOS).
+// The start-up links RPCs on a machine that reads none (the Master and the
+// Integra-B, whose start-up options are in CMOS).
 grpc::Status no_links_status() {
     return {grpc::StatusCode::FAILED_PRECONDITION,
-            "This machine's keyboard has no start-up links; its start-up options are "
+            "This machine takes no start-up links from its keyboard; its start-up options are "
             "configured in its non-volatile memory, as *CONFIGURE does."};
 }
 
