@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -16,6 +16,7 @@
 #include "app/PresetResolver.hpp"
 #include "app/SidebarMode.hpp"
 #include "preset/MachineDraft.hpp"
+#include "preset/NvramSchema.hpp"
 #include "preset/ParameterFormModel.hpp"
 #include "preset/PresetResolution.hpp"
 #include "preset/PresetSchema.hpp"
@@ -114,6 +115,9 @@ class ConfigurationSection : public QWidget {
 public:
     using QWidget::QWidget;
     virtual SidebarMode mode() const = 0;
+    // What the section is called in the list: its mode's name, unless the
+    // schema names it (Configuration, in the Keyboard section's place).
+    virtual QString label() const;
     // Whether the part of the draft this section edits differs from the
     // preset as resolved, for its changed marker.
     virtual bool changed() const = 0;
@@ -151,6 +155,10 @@ public:
     const std::optional<PresetSchema>& schema() const { return schema_; }
     const std::optional<PresetListing>& preset() const { return preset_; }
     const std::vector<PresetDiagnostic>& diagnostics() const { return diagnostics_; }
+    // The non-volatile configuration's seed for the machine being built
+    // (5.11): learnt before the draft is shown, and again whenever its
+    // extensions change; nvram_seeded() follows each later answer.
+    const NvramConfiguration& nvram_configuration() const { return nvram_configuration_; }
     QPushButton* create_button() const { return create_; }
     QComboBox* preset_picker() const { return picker_; }
     QLineEdit* description_field() const { return description_; }
@@ -222,10 +230,17 @@ Q_SIGNALS:
     void serial_ports_listed();
     void blank_hard_discs_listed();
     void rom_library_listed();
+    void nvram_seeded();
 
 private:
     void choose_preset(int index);
     void on_resolved(const PresetResolution& resolution);
+    // The chosen preset's resolution becomes the draft, its nvram kept only
+    // where it differs from the seed.
+    void finish_load(const PresetResolution& resolution);
+    void on_seeded(const std::optional<nlohmann::ordered_json>& seed);
+    // Ask the seed again when the draft's extensions have changed since.
+    void reseed_if_extensions_changed();
     void present_diagnostics();
     void rebuild_sections();
     void update_markers();
@@ -245,6 +260,12 @@ private:
     bool blank_hard_discs_asked_ = false;
     ClientSettings* settings_;
     std::unique_ptr<PresetResolver> resolver_;
+    // Resolves the draft without its nvram, for the seed.
+    std::unique_ptr<PresetResolver> seed_resolver_;
+    NvramConfiguration nvram_configuration_;
+    // The chosen preset's resolution, while its seed is asked.
+    std::optional<PresetResolution> awaiting_seed_;
+    std::string seeded_extensions_;  // the draft's extensions the seed is for
     std::vector<PresetListing> presets_;
     std::optional<PresetListing> preset_;
     std::optional<PresetSchema> schema_;

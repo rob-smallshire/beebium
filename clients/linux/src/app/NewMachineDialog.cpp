@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -73,13 +73,18 @@ QString draft_dirpath() {
 
 }  // namespace
 
+QString ConfigurationSection::label() const {
+    return sidebar_mode_label(mode());
+}
+
 void NewMachineDialog::add_section_maker(SectionMaker maker) {
     section_makers().push_back(std::move(maker));
 }
 
 NewMachineDialog::NewMachineDialog(NewMachineHost host, ClientSettings* settings, QWidget* parent)
     : QDialog(parent), host_(std::move(host)), settings_(settings),
-      resolver_(std::make_unique<PresetResolver>(host_.resolve_runner)) {
+      resolver_(std::make_unique<PresetResolver>(host_.resolve_runner)),
+      seed_resolver_(std::make_unique<PresetResolver>(host_.resolve_runner)) {
     setWindowTitle(tr("New Machine"));
     setObjectName(QStringLiteral("newMachineDialog"));
     resize(600, 640);
@@ -170,6 +175,14 @@ NewMachineDialog::NewMachineDialog(NewMachineHost host, ClientSettings* settings
         draft_edited();
     });
     connect(resolver_.get(), &PresetResolver::resolved, this, &NewMachineDialog::on_resolved);
+    connect(seed_resolver_.get(), &PresetResolver::resolved, this,
+            [this](const PresetResolution& resolution) {
+                on_seeded(resolution.preset ? nvram_seed_of(*resolution.preset) : std::nullopt);
+            });
+    // Without a seed the draft's nvram is kept whole, over the schema's
+    // defaults.
+    connect(seed_resolver_.get(), &PresetResolver::failed, this,
+            [this](const QString&) { on_seeded(std::nullopt); });
     connect(resolver_.get(), &PresetResolver::failed, this, [this](const QString& message) {
         loading_ = false;
         settled_ = false;
@@ -303,7 +316,9 @@ void NewMachineDialog::choose_preset(int row) {
     show_launch_error({});
     loading_ = true;
     settled_ = false;
+    awaiting_seed_.reset();
     resolver_->set_executable(host_.executable ? host_.executable(preset_->model) : QString());
+    seed_resolver_->set_executable(host_.executable ? host_.executable(preset_->model) : QString());
     resolver_->resolve_preset(preset_->filepath.isEmpty() ? preset_->id : preset_->filepath);
     // The model's schema, once per model.
     const QString model = preset_->model;
@@ -329,33 +344,97 @@ void NewMachineDialog::choose_preset(int row) {
     }
 }
 
+namespace {
+
+std::string extensions_key(const MachineDraft& draft) {
+    const auto extensions = draft.get("/extensions");
+    return extensions ? extensions->dump() : std::string();
+}
+
+}  // namespace
+
 void NewMachineDialog::on_resolved(const PresetResolution& resolution) {
-    diagnostics_ = resolution.diagnostics;
     if (loading_) {
-        // The preset's own resolution: the draft starts from it.
-        loading_ = false;
-        if (resolution.preset) {
-            draft_ = MachineDraft(*resolution.preset);
+        // The preset's own resolution. On a model with non-volatile
+        // configuration, the seed first: the draft keeps only what differs
+        // from it (5.11).
+        if (resolution.preset && nvram_seed_of(*resolution.preset)) {
+            awaiting_seed_ = resolution;
+            seed_resolver_->resolve_now(MachineDraft(without_nvram(*resolution.preset)));
+            return;
         }
-        const auto description = draft_.get("/machine_description");
-        description_->setText(description && description->is_string()
-                                  ? QString::fromStdString(description->get<std::string>())
-                                  : QString());
-        rebuild_sections();
-        list_rom_library();
-    } else {
-        // The banks the server derives from the MOS follow it (5.8).
-        if (resolution.preset && follow_mos_banks(draft_, *resolution.preset)) {
-            Q_EMIT draft_rederived();
-        }
-        for (ConfigurationSection* section : sections_) {
-            section->set_diagnostics(diagnostics_);
-        }
-        list_rom_library();  // a MOS's banks may have followed it
+        nvram_configuration_ = NvramConfiguration();
+        finish_load(resolution);
+        return;
     }
+    diagnostics_ = resolution.diagnostics;
+    // The banks the server derives from the MOS follow it (5.8).
+    if (resolution.preset && follow_mos_banks(draft_, *resolution.preset)) {
+        Q_EMIT draft_rederived();
+    }
+    for (ConfigurationSection* section : sections_) {
+        section->set_diagnostics(diagnostics_);
+    }
+    list_rom_library();  // a MOS's banks may have followed it
     settled_ = true;
     present_diagnostics();
     update_markers();
+}
+
+void NewMachineDialog::finish_load(const PresetResolution& resolution) {
+    diagnostics_ = resolution.diagnostics;
+    loading_ = false;
+    if (resolution.preset) {
+        nlohmann::ordered_json document = *resolution.preset;
+        if (const auto nvram = document.find("nvram"); nvram != document.end() && nvram->is_object()) {
+            nlohmann::ordered_json reduced = nvram_configuration_.reducing(*nvram);
+            if (reduced.is_null()) {
+                document.erase(nvram);
+            } else {
+                *nvram = std::move(reduced);
+            }
+        }
+        draft_ = MachineDraft(std::move(document));
+    }
+    seeded_extensions_ = extensions_key(draft_);
+    const auto description = draft_.get("/machine_description");
+    description_->setText(description && description->is_string()
+                              ? QString::fromStdString(description->get<std::string>())
+                              : QString());
+    rebuild_sections();
+    list_rom_library();
+    settled_ = true;
+    present_diagnostics();
+    update_markers();
+}
+
+void NewMachineDialog::on_seeded(const std::optional<nlohmann::ordered_json>& seed) {
+    if (awaiting_seed_) {
+        const PresetResolution resolution = std::move(*awaiting_seed_);
+        awaiting_seed_.reset();
+        nvram_configuration_ = NvramConfiguration(seed.value_or(nlohmann::ordered_json::object()));
+        finish_load(resolution);
+        return;
+    }
+    if (loading_ || !seed) {
+        return;  // a new preset is loading, or the seed stays as it was
+    }
+    nvram_configuration_ = NvramConfiguration(*seed);
+    Q_EMIT nvram_seeded();
+    update_markers();
+}
+
+void NewMachineDialog::reseed_if_extensions_changed() {
+    if (loading_ || !schema_ || !schema_->section("nvram")) {
+        return;
+    }
+    const std::string extensions = extensions_key(draft_);
+    if (extensions == seeded_extensions_) {
+        return;
+    }
+    seeded_extensions_ = extensions;
+    // The Integra-B's tube follows a fitted coprocessor, say.
+    seed_resolver_->resolve(MachineDraft(without_nvram(draft_.json())));
 }
 
 void NewMachineDialog::draft_edited() {
@@ -364,6 +443,7 @@ void NewMachineDialog::draft_edited() {
     Q_EMIT draft_changed();
     update_markers();
     resolver_->resolve(draft_);
+    reseed_if_extensions_changed();
     list_rom_library();
 }
 
@@ -486,8 +566,7 @@ void NewMachineDialog::rebuild_sections() {
                          return static_cast<int>(a->mode()) < static_cast<int>(b->mode());
                      });
     for (ConfigurationSection* section : sections_) {
-        new QListWidgetItem(sidebar_mode_icon(section->mode()), sidebar_mode_label(section->mode()),
-                            sections_list_);
+        new QListWidgetItem(sidebar_mode_icon(section->mode()), section->label(), sections_list_);
         sections_stack_->addWidget(section);
         connect(section, &ConfigurationSection::edited, this, &NewMachineDialog::draft_edited);
         section->reload();
@@ -504,7 +583,7 @@ void NewMachineDialog::update_markers() {
          ++row) {
         ConfigurationSection* section = sections_[static_cast<std::size_t>(row)];
         const bool changed = section->changed();
-        const QString label = sidebar_mode_label(section->mode());
+        const QString label = section->label();
         sections_list_->item(row)->setText(changed ? label + QStringLiteral(" •") : label);
     }
 }

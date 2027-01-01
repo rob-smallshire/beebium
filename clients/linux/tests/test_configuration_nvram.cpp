@@ -1,0 +1,292 @@
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
+//
+// This file is part of Beebium.
+//
+// Beebium is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version. Beebium is distributed in the hope that it will
+// be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+// FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+// You should have received a copy of the GNU General Public License along with Beebium.
+// If not, see <https://www.gnu.org/licenses/>.
+
+// The configuration editor's Configuration section (client specification
+// 5.11), over the Master 128's and the Integra-B's schemas as a server
+// describes them.
+
+#include "app/configuration/KeyboardSection.hpp"
+#include "app/configuration/NvramSection.hpp"
+
+#include "ConfigurationFixture.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+
+using namespace beebium::linux_client;
+using namespace beebium::linux_client::testing;
+using nlohmann::ordered_json;
+
+namespace {
+
+std::string schema_text_of(const std::string& model) {
+    std::ifstream file(std::filesystem::path(BEEBIUM_PRESET_SCHEMA_FIXTURES_DIRPATH) / (model + ".json"));
+    std::stringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+// What resolve-preset writes for the Master's nvram: every option, the
+// seed's values filled in.
+ordered_json master_seed() {
+    return ordered_json::parse(R"({"file": 13, "lang": 12, "unplug": [], "mode": 7, "tv": [0, 1],
+        "fdrive": 3, "caps": "lock", "dir": false, "drive": "floppy", "delay": 50, "repeat": 10,
+        "ignore": 10, "tube": true, "baud": 4, "print": 1, "loud": true, "tube_location": "internal",
+        "scroll": true, "boot": false, "data": 4})");
+}
+
+ordered_json document(const std::string& model, const ordered_json& configure) {
+    ordered_json d = ordered_json::parse(R"({
+      "name": "Test", "speed": 1.0,
+      "storage": {"fdc_socket": null,
+                  "floppy_drives": [{"drive": 0, "image_uri": null}, {"drive": 1, "image_uri": null}]},
+      "sideways_bank": {"slots": []},
+      "econet": null, "extensions": []})");
+    d["model"] = model;
+    d["nvram"] = {{"configure", configure}, {"bytes", ordered_json::object()}};
+    return d;
+}
+
+// A fake server's resolution: the draft with every option filled in from a
+// seed that follows the draft's extensions, as the Integra-B's tube does.
+ordered_json resolve_over(const ordered_json& sent, ordered_json seed, const std::string& follows_tube) {
+    if (!follows_tube.empty()) {
+        seed[follows_tube] = sent.contains("extensions") && !sent["extensions"].empty();
+    }
+    ordered_json resolved = sent;
+    ordered_json configure = seed;
+    if (sent.contains("nvram") && sent["nvram"].contains("configure")) {
+        for (const auto& [key, value] : sent["nvram"]["configure"].items()) {
+            configure[key] = value;
+        }
+    }
+    ordered_json bytes = sent.contains("nvram") && sent["nvram"].contains("bytes") ? sent["nvram"]["bytes"]
+                                                                                  : ordered_json::object();
+    resolved["nvram"] = {{"configure", configure}, {"bytes", bytes}};
+    return resolved;
+}
+
+void master(ConfigurationFixture& f) {
+    f.schema_text = schema_text_of("master-128");
+    f.resolver = [](const ordered_json& sent) { return resolve_over(sent, master_seed(), {}); };
+}
+
+template <typename Widget>
+Widget* named(ConfigurationFixture& f, const QString& name) {
+    auto* found = f.dialog->findChild<Widget*>(name);
+    REQUIRE(found);
+    return found;
+}
+
+void enter(QLineEdit* field, const QString& text) {
+    field->setText(text);
+    Q_EMIT field->editingFinished();
+}
+
+}  // namespace
+
+TEST_CASE("The Master has a Configuration section, and no Keyboard links", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    CHECK(f.section_names().contains(QStringLiteral("Configuration")));
+    CHECK_FALSE(f.section_names().contains(QStringLiteral("Keyboard")));
+    CHECK_FALSE(f.dialog->findChild<KeyboardSection*>());
+    REQUIRE(f.dialog->findChild<NvramSection*>());
+}
+
+TEST_CASE("A model with links has no Configuration section", "[configuration][nvram]") {
+    ConfigurationFixture f(ordered_json::parse(R"({"model": "model-b", "name": "B", "speed": 1.0,
+        "storage": {"fdc_socket": {"id": "acorn-1770"}, "floppy_drives": []},
+        "sideways_bank": {"slots": []}, "econet": null, "extensions": [],
+        "startup": {"screen_mode": 7, "auto_boot": false}})"));
+    CHECK_FALSE(f.dialog->findChild<NvramSection*>());
+    CHECK(f.dialog->findChild<KeyboardSection*>());
+}
+
+TEST_CASE("Every option is a row in the schema's order, the station left to Econet", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    auto* section = f.section<NvramSection>();
+    QStringList labels;
+    for (QLabel* label : section->findChildren<QLabel*>()) {
+        if (label->objectName().endsWith(QStringLiteral(".label"))) {
+            labels << label->text();
+        }
+    }
+    REQUIRE(labels.size() >= 4);
+    CHECK(labels.mid(0, 4) == QStringList({QStringLiteral("Filing system ROM"), QStringLiteral("Language ROM"),
+                                           QStringLiteral("Unplugged ROMs"), QStringLiteral("Screen mode")}));
+    CHECK_FALSE(labels.contains(QStringLiteral("Econet station")));
+    CHECK_FALSE(section->findChild<QWidget*>(QStringLiteral("nvram.station")));
+    // A description is shown under its row.
+    CHECK(named<QLabel>(f, QStringLiteral("nvram.mode.description"))->text().contains(QStringLiteral("shadow")));
+}
+
+TEST_CASE("The seed is shown, and the preset's draft says nothing of it", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    CHECK_FALSE(named<QCheckBox>(f, QStringLiteral("nvram.boot"))->isChecked());
+    CHECK(named<QLineEdit>(f, QStringLiteral("nvram.mode"))->text() == QStringLiteral("7"));
+    CHECK(named<QComboBox>(f, QStringLiteral("nvram.drive"))->currentText() == QStringLiteral("Floppy disc"));
+    CHECK_FALSE(f.dialog->draft().get("/nvram"));
+    CHECK_FALSE(f.section_names().contains(QStringLiteral("Configuration \u2022")));
+    // The seed was asked of the preset without its nvram.
+    REQUIRE_FALSE(f.sent.empty());
+    CHECK_FALSE(f.sent.front().contains("nvram"));
+}
+
+TEST_CASE("Only what differs from the seed is written, and set back it goes", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    named<QCheckBox>(f, QStringLiteral("nvram.boot"))->click();
+    auto* drive = named<QComboBox>(f, QStringLiteral("nvram.drive"));
+    Q_EMIT drive->activated(drive->findText(QStringLiteral("Hard disc")));
+    CHECK(*f.dialog->draft().get("/nvram") ==
+          ordered_json::parse(R"({"configure": {"boot": true, "drive": "hard"}})"));
+    CHECK(f.section_names().contains(QStringLiteral("Configuration \u2022")));
+
+    named<QCheckBox>(f, QStringLiteral("nvram.boot"))->click();
+    Q_EMIT drive->activated(drive->findText(QStringLiteral("Floppy disc")));
+    CHECK_FALSE(f.dialog->draft().get("/nvram"));
+}
+
+TEST_CASE("A number outside its ranges goes back with a sentence naming them", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    auto* mode = named<QLineEdit>(f, QStringLiteral("nvram.mode"));
+    auto* refusal = named<QLabel>(f, QStringLiteral("nvram.mode.refusal"));
+    enter(mode, QStringLiteral("9"));
+    CHECK(mode->text() == QStringLiteral("7"));
+    CHECK_FALSE(refusal->isHidden());
+    CHECK(refusal->text().contains(QStringLiteral("from 0 to 7, or from 128 to 135")));
+    CHECK_FALSE(f.dialog->draft().get("/nvram"));
+
+    enter(mode, QStringLiteral("129"));
+    CHECK(refusal->isHidden());
+    CHECK(*f.dialog->draft().get("/nvram/configure/mode") == 129);
+
+    // A blank entry goes back silently.
+    enter(mode, QString());
+    CHECK(mode->text() == QStringLiteral("129"));
+    CHECK(refusal->isHidden());
+}
+
+TEST_CASE("An option's none box hides its field", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    auto* none = named<QCheckBox>(f, QStringLiteral("nvram.ignore.none"));
+    auto* field = named<QLineEdit>(f, QStringLiteral("nvram.ignore"));
+    CHECK(none->text() == QStringLiteral("None"));
+    CHECK_FALSE(field->isHidden());
+    none->click();
+    CHECK(field->isHidden());
+    CHECK(*f.dialog->draft().get("/nvram/configure/ignore") == "none");
+    none->click();
+    CHECK_FALSE(field->isHidden());
+    CHECK(field->text() == QStringLiteral("10"));
+    CHECK_FALSE(f.dialog->draft().get("/nvram"));
+}
+
+TEST_CASE("Several numbers are a field each, and banks a box each", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    auto* x = named<QLineEdit>(f, QStringLiteral("nvram.tv.0"));
+    auto* y = named<QLineEdit>(f, QStringLiteral("nvram.tv.1"));
+    CHECK(x->text() == QStringLiteral("0"));
+    CHECK(y->text() == QStringLiteral("1"));
+    enter(x, QStringLiteral("-2"));
+    CHECK(*f.dialog->draft().get("/nvram/configure/tv") == ordered_json::parse("[-2, 1]"));
+    enter(y, QStringLiteral("2"));
+    CHECK(named<QLabel>(f, QStringLiteral("nvram.tv.refusal"))->text().contains(QStringLiteral("(y)")));
+
+    for (int bank = 0; bank < 16; ++bank) {
+        CHECK_FALSE(named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank%1").arg(bank))->isChecked());
+    }
+    named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank3"))->click();
+    named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank1"))->click();
+    CHECK(*f.dialog->draft().get("/nvram/configure/unplug") == ordered_json::parse("[1, 3]"));
+}
+
+TEST_CASE("A preset's own options and bytes are kept, and nothing of the seed", "[configuration][nvram]") {
+    ordered_json configure = master_seed();
+    configure["boot"] = true;
+    ordered_json preset = document("master-128", configure);
+    preset["nvram"]["bytes"] = {{"46", 255}};
+    ConfigurationFixture f(preset, master);
+    CHECK(*f.dialog->draft().get("/nvram") ==
+          ordered_json::parse(R"({"configure": {"boot": true}, "bytes": {"46": 255}})"));
+    CHECK(named<QCheckBox>(f, QStringLiteral("nvram.boot"))->isChecked());
+    CHECK_FALSE(f.section_names().contains(QStringLiteral("Configuration \u2022")));
+}
+
+TEST_CASE("The seed is learnt again when a coprocessor is fitted, with nothing written",
+          "[configuration][nvram]") {
+    const ordered_json seed = ordered_json::parse(R"({"file": 15, "tube": false, "boot": false, "mode": 7})");
+    ConfigurationFixture f(document("model-b-integra-b", seed), [&](ConfigurationFixture& f) {
+        f.schema_text = schema_text_of("model-b-integra-b");
+        f.resolver = [seed](const ordered_json& sent) { return resolve_over(sent, seed, "tube"); };
+    });
+    auto* tube = named<QCheckBox>(f, QStringLiteral("nvram.tube"));
+    CHECK_FALSE(tube->isChecked());
+
+    f.dialog->draft().set("/extensions", ordered_json::parse(
+                                             R"([{"name": "acorn-65c02-coprocessor", "attaches_to": "tube"}])"));
+    f.dialog->draft_edited();
+    REQUIRE(wait_until([&] { return tube->isChecked(); }));
+    CHECK_FALSE(f.dialog->draft().get("/nvram"));
+    CHECK(f.dialog->nvram_configuration().seed()["tube"] == true);
+}
+
+TEST_CASE("An option the user set stays written when the seed comes round to it", "[configuration][nvram]") {
+    const ordered_json seed = ordered_json::parse(R"({"file": 15, "tube": false, "boot": false, "mode": 7})");
+    ConfigurationFixture f(document("model-b-integra-b", seed), [&](ConfigurationFixture& f) {
+        f.schema_text = schema_text_of("model-b-integra-b");
+        f.resolver = [seed](const ordered_json& sent) { return resolve_over(sent, seed, "tube"); };
+    });
+    named<QCheckBox>(f, QStringLiteral("nvram.tube"))->click();
+    CHECK(*f.dialog->draft().get("/nvram") == ordered_json::parse(R"({"configure": {"tube": true}})"));
+
+    f.dialog->draft().set("/extensions", ordered_json::parse(
+                                             R"([{"name": "acorn-65c02-coprocessor", "attaches_to": "tube"}])"));
+    f.dialog->draft_edited();
+    REQUIRE(wait_until([&] { return f.dialog->nvram_configuration().seed()["tube"] == true; }));
+    CHECK(*f.dialog->draft().get("/nvram") == ordered_json::parse(R"({"configure": {"tube": true}})"));
+
+    // And it still holds with the coprocessor taken out again.
+    f.dialog->draft().set("/extensions", ordered_json::array());
+    f.dialog->draft_edited();
+    REQUIRE(wait_until([&] { return f.dialog->nvram_configuration().seed()["tube"] == false; }));
+    CHECK(named<QCheckBox>(f, QStringLiteral("nvram.tube"))->isChecked());
+    CHECK(*f.dialog->draft().get("/nvram") == ordered_json::parse(R"({"configure": {"tube": true}})"));
+}
+
+TEST_CASE("An option of a kind this version does not know says so", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", ordered_json::object()), [](ConfigurationFixture& f) {
+        f.schema_text = R"({"sections": [{"type": "speed"}, {"type": "nvram", "label": "Configuration",
+            "options": [{"key": "colour", "label": "Palette", "kind": "palette", "default": 3}]}]})";
+        f.resolver = [](const ordered_json& sent) { return resolve_over(sent, {{"colour", 3}}, {}); };
+    });
+    CHECK(named<QLabel>(f, QStringLiteral("nvram.colour.label"))->text() == QStringLiteral("Palette"));
+    CHECK(named<QLabel>(f, QStringLiteral("nvram.colour"))->text() ==
+          QStringLiteral("This version of Beebium cannot edit this option."));
+}
+
+TEST_CASE("The server's sentences are shown under their row, the rest in the section",
+          "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), [](ConfigurationFixture& f) {
+        master(f);
+        f.diagnostics = ordered_json::parse(R"([
+            {"severity": "warning", "path": "/nvram/configure/mode", "location": "", "message": "Mode words."},
+            {"severity": "warning", "path": "/nvram/bytes/10", "location": "", "message": "Byte 10 overlaps mode."}])");
+    });
+    auto* mode = named<QLabel>(f, QStringLiteral("nvram.mode.diagnostic"));
+    CHECK_FALSE(mode->isHidden());
+    CHECK(mode->text() == QStringLiteral("Mode words."));
+    auto* section = named<QLabel>(f, QStringLiteral("nvramDiagnostic"));
+    CHECK(section->text() == QStringLiteral("Byte 10 overlaps mode."));
+}

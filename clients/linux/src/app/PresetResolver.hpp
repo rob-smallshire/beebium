@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -50,6 +50,8 @@ public:
 
     // Resolve a draft once edits pause; a later call supersedes it.
     void resolve(const MachineDraft& draft);
+    // Resolve a draft now, superseding whatever is pending.
+    void resolve_now(const MachineDraft& draft);
     // Resolve a stored preset (an id or a file) now: where editing starts.
     void resolve_preset(const QString& id_or_filepath);
 
@@ -60,6 +62,7 @@ Q_SIGNALS:
     void failed(const QString& message);
 
 private:
+    void send_pending();
     void run(const QString& subject, std::function<void()> after);
 
     Runner runner_;

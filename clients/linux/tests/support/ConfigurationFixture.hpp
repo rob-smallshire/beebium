@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -33,6 +33,7 @@
 #include <fstream>
 #include <memory>
 #include <sstream>
+#include <vector>
 
 namespace beebium::linux_client::testing {
 
@@ -80,6 +81,10 @@ struct ConfigurationFixture {
     // A real server to judge the draft's edits; the preset's own
     // resolution stays the one given.
     QString resolving_filepath;
+    // When set, the resolution of each draft the dialog sends, as a fake
+    // server makes it from the draft; the preset's own stays the one given.
+    std::function<nlohmann::ordered_json(const nlohmann::ordered_json& sent)> resolver;
+    std::vector<nlohmann::ordered_json> sent;  // each draft the resolver was given
     // A real server to list the ROM library for the draft.
     QString listing_filepath;
     CoreCli cli;
@@ -143,6 +148,15 @@ struct ConfigurationFixture {
             ++resolutions;
             if (!resolving_filepath.isEmpty() && !arguments.contains(QStringLiteral("test"))) {
                 cli.run(resolving_filepath, arguments, std::move(done));
+                return;
+            }
+            if (resolver && arguments.size() > 1 && arguments[1] != QStringLiteral("test")) {
+                QFile draft(arguments[1]);
+                REQUIRE(draft.open(QIODevice::ReadOnly));
+                sent.push_back(nlohmann::ordered_json::parse(draft.readAll().toStdString()));
+                const nlohmann::ordered_json answer{{"preset", resolver(sent.back())},
+                                                    {"diagnostics", diagnostics}};
+                done(CliResult{true, 0, QByteArray::fromStdString(answer.dump()), {}});
                 return;
             }
             const nlohmann::ordered_json answer{{"preset", resolved}, {"diagnostics", diagnostics}};

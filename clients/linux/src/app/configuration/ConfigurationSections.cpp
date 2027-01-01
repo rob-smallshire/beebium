@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -14,6 +14,7 @@
 #include "app/configuration/KeyboardSection.hpp"
 #include "app/configuration/MemorySection.hpp"
 #include "app/configuration/NetworkSection.hpp"
+#include "app/configuration/NvramSection.hpp"
 #include "app/configuration/PeripheralsSection.hpp"
 #include "app/configuration/ProcessorSection.hpp"
 #include "app/configuration/StorageSection.hpp"
@@ -40,7 +41,15 @@ configuration_section_makers() {
         },
         [](NewMachineDialog& dialog) -> ConfigurationSection* {
             const auto& schema = dialog.schema();
-            return schema && LinksLayout::from_schema(*schema) ? new KeyboardSection(dialog) : nullptr;
+            // Keyboard links, or the non-volatile configuration in their
+            // place (5.11): never both.
+            return schema && !schema->section("nvram") && LinksLayout::from_schema(*schema)
+                       ? new KeyboardSection(dialog)
+                       : nullptr;
+        },
+        [](NewMachineDialog& dialog) -> ConfigurationSection* {
+            const auto& schema = dialog.schema();
+            return schema && schema->section("nvram") ? new NvramSection(dialog) : nullptr;
         },
         [](NewMachineDialog& dialog) -> ConfigurationSection* {
             const auto& schema = dialog.schema();

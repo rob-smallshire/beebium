@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -30,19 +30,20 @@ PresetResolver::PresetResolver(Runner runner, QObject* parent)
     }
     debounce_.setSingleShot(true);
     debounce_.setInterval(DEBOUNCE_MS);
-    connect(&debounce_, &QTimer::timeout, this, [this] {
-        // The draft goes as a file the server reads as a preset.
-        const QString filepath =
-            directory_.filePath(QStringLiteral("draft-%1.json").arg(++files_));
-        QFile file(filepath);
-        if (!file.open(QIODevice::WriteOnly)) {
-            Q_EMIT failed(tr("The draft could not be written for the server to check."));
-            return;
-        }
-        file.write(QByteArray::fromStdString(pending_.serialise()));
-        file.close();
-        run(filepath, [filepath] { QFile::remove(filepath); });
-    });
+    connect(&debounce_, &QTimer::timeout, this, &PresetResolver::send_pending);
+}
+
+void PresetResolver::send_pending() {
+    // The draft goes as a file the server reads as a preset.
+    const QString filepath = directory_.filePath(QStringLiteral("draft-%1.json").arg(++files_));
+    QFile file(filepath);
+    if (!file.open(QIODevice::WriteOnly)) {
+        Q_EMIT failed(tr("The draft could not be written for the server to check."));
+        return;
+    }
+    file.write(QByteArray::fromStdString(pending_.serialise()));
+    file.close();
+    run(filepath, [filepath] { QFile::remove(filepath); });
 }
 
 PresetResolver::~PresetResolver() = default;
@@ -51,6 +52,13 @@ void PresetResolver::resolve(const MachineDraft& draft) {
     pending_ = draft;
     ++generation_;  // whatever is in flight is now stale
     debounce_.start();
+}
+
+void PresetResolver::resolve_now(const MachineDraft& draft) {
+    debounce_.stop();
+    pending_ = draft;
+    ++generation_;
+    send_pending();
 }
 
 void PresetResolver::resolve_preset(const QString& id_or_filepath) {
