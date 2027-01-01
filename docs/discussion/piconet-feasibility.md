@@ -221,11 +221,11 @@ PiconetBackend
 
 ### Where Timing Is a Concern
 
-**End-to-end transaction latency**: A complete TX exchange (serial TX command → Piconet wire handshake → serial TX_RESULT) takes approximately 3-6ms, dominated by USB round-trip latency. Compare this to a real BBC on Econet where a file server response arrives in ~1ms. The emulated BBC will be slightly slower at bulk transfers, but this is unlikely to be noticeable for interactive use.
+**End-to-end transaction latency**: A complete TX exchange (serial TX command → Piconet wire handshake → serial TX_RESULT) takes approximately 3-6ms for a short packet, dominated by USB round-trip latency. A 1280-byte data packet takes far longer: measured at the serial port in December 2026, 75 to 111 ms from command to `TX_RESULT`, median 84 ms, most of it the wire time of the base64 command and the frame. Compare this to a real BBC on Econet where a file server response arrives in ~1ms. The emulated BBC will be slower at bulk transfers, but this is unlikely to be noticeable for interactive use. The handshake must therefore wait for the real `TX_RESULT` rather than assume delivery after a fixed short delay (#398).
 
 **FourWayHandshake's synthetic scout-ack timing**: When the emulated BBC transmits, `FourWayHandshake` generates a synthetic scout-ack after 2.5ms (`SCOUT_ACK_TIMEOUT = 5000` ticks at 2MHz). This happens *before* the real wire handshake completes. The NFS ROM receives the fake scout-ack and immediately sends data, which `FourWayHandshake` buffers and forwards to `PiconetBackend`. The real handshake then proceeds on the wire.
 
-The risk: if the real destination station doesn't respond (Piconet returns `TX_RESULT NO_SCOUT_ACK`), the BBC has already sent its data frame based on the fake scout-ack. `FourWayHandshake` can't un-deliver the scout-ack. The `FINAL_ACK_TIMEOUT` (5ms) and `WATCHDOG_TIMEOUT` (250ms) will eventually reset the handshake, but the NFS ROM sees an unexplained timeout rather than a clean "not listening" failure.
+The risk: if the real destination station doesn't respond (Piconet returns `TX_RESULT NO_SCOUT_ACK`), the BBC has already sent its data frame based on the fake scout-ack. `FourWayHandshake` can't un-deliver the scout-ack. The failed `TX_RESULT` abandons the transaction and the line falls idle, so the NFS ROM sees a timeout rather than a clean "not listening" failure. The final acknowledgement is never synthesised for a Piconet: `PiconetBackend` reports delivery (`NetworkBackend::reports_delivery()`), so the handshake waits for the real result, matched to its frame by `NetworkFrame::handle`, and tells the guest only then. The 5 ms `FINAL_ACK_TIMEOUT` remains for AUN, where an old peer may never acknowledge.
 
 This is the same trade-off that exists with `AunBackend` — AUN also has no separate scout phase, so failures manifest as timeouts rather than immediate rejections. In practice, NFS operations use `OSWORD &10/&11` with generous timeouts (measured in seconds), so the additional latency is well within tolerance.
 
@@ -276,7 +276,7 @@ This removes one capability from `PiconetBackend` relative to `AunBackend`:
 
 - **Emulated BBC as client** (NFS/ADFS/printer against real servers): standard four-way traffic. Unaffected.
 - **Emulated BBC as server** (emulated fileserver/printer serving real clients): Acorn's fileserver protocol already replies via a *fresh* four-way handshake to the scout's reply port, not an in-handshake splice. Maps cleanly to Piconet's `TX`/`RX_TRANSMIT`. Unaffected.
-- **Broadcasts**: fire-and-forget. Unaffected.
+- **Broadcasts**: fire-and-forget on the wire, though the firmware still answers a `BCAST` with a `TX_RESULT`, which `PiconetBackend` consumes so that it cannot be taken for a unicast's result. Unaffected.
 - **Inbound MachinePeek** (immediate op, control byte `0x88`): handled entirely in Piconet firmware with a canned machine-type response. The emulated BBC never sees the peek, and peers receive a valid reply — though it will be *Piconet's* advertised machine type, not one that reflects the emulated variant (Model B / B+ / Master). If station identity matters for `*STATIONS`-style enumeration, that is a Piconet firmware concern, not a `PiconetBackend` one.
 
 ### What Does Not Work
@@ -532,7 +532,7 @@ Initial scope, derived from reading the firmware:
 - `SET_STATION` round-trip: set a station, query via `STATUS`, confirm value.
 - `TX` to a non-existent station: returns `TX_RESULT NO_SCOUT_ACK` after the firmware's documented timeout.
 - `TX` with `LINE_JAMMED` precondition: results in the documented error code.
-- `BCAST` semantics: fire-and-forget, no `TX_RESULT`.
+- `BCAST` semantics: fire-and-forget on the wire, but the firmware does emit a `TX_RESULT` for it (`piconet.c`, `PICONET_CMD_BCAST`), which must not be matched to a unicast.
 - Inbound MachinePeek delivery: the host receives nothing (firmware handles it inline).
 - Mode transitions: `STOP` mode silences both TX commands and inbound events; `MONITOR` mode delivers all wire traffic regardless of station match.
 - Disconnect/reconnect: USB cable removal produces the appropriate `is_connected()` transitions.

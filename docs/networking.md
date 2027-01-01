@@ -256,7 +256,7 @@ Consequences, all following from "do we browse?":
 
 ### `FourWayHandshake` is always in the path
 
-All three backends operate behind the `FourWayHandshake` decorator (the server always enables the Econet socket with `aun_mode = true`). Econet's wire protocol is a four-way handshake (scout / scout-ack / data / data-ack). AUN's UDP protocol is two-way (Unicast / Ack). Even Piconet is *atomic* from the host's perspective — the firmware completes the wire handshake before reporting the result. `FourWayHandshake` synthesises the missing scout-ack and final-ack frames locally so the NFS ROM sees the timing it expects regardless of the transport underneath.
+All three backends operate behind the `FourWayHandshake` decorator (the server always enables the Econet socket with `aun_mode = true`). Econet's wire protocol is a four-way handshake (scout / scout-ack / data / data-ack). AUN's UDP protocol is two-way (Unicast / Ack). Even Piconet is *atomic* from the host's perspective — the firmware completes the wire handshake before reporting the result. `FourWayHandshake` synthesises the missing scout-ack locally so the NFS ROM sees the timing it expects regardless of the transport underneath. The final ack is synthesised for AUN after a short wait, but not for a backend that reports delivery (`NetworkBackend::reports_delivery()`, true for Piconet): there the guest hears the real outcome of each frame, matched by `NetworkFrame::handle`, and nothing before it (#398).
 
 ### When to use which
 
