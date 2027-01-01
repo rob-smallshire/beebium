@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -30,6 +30,7 @@ compatibility, if needed, is a separate per-extension concern).
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -51,7 +52,7 @@ def canonical_protos() -> list[str]:
 
 
 _GPL = """\
-{c} Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+{c} Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 {c}
 {c} This file is part of Beebium.
 {c}
@@ -146,6 +147,18 @@ _TARGETS = [
 ]
 
 
+_COPYRIGHT_YEAR = re.compile(r"(?<=Copyright )\d{4}")
+
+
+def rendered(path: Path, render, fp: str) -> str:
+    """The text `path` should hold. The year in its notice stays as the file has
+    it: the pre-commit hook sets that to the year of the file's last commit."""
+    text = render(fp)
+    if path.exists() and (year := _COPYRIGHT_YEAR.search(path.read_text())):
+        text = _COPYRIGHT_YEAR.sub(year.group(), text, count=1)
+    return text
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -161,8 +174,7 @@ def main() -> int:
         drift = []
         for rel, render in _TARGETS:
             path = REPO_ROOT / rel
-            expected = render(fingerprint)
-            if not path.exists() or path.read_text() != expected:
+            if not path.exists() or path.read_text() != rendered(path, render, fingerprint):
                 drift.append(rel)
         if drift:
             print(f"Protocol fingerprint is {fingerprint}", file=sys.stderr)
@@ -179,7 +191,8 @@ def main() -> int:
         return 0
 
     for rel, render in _TARGETS:
-        (REPO_ROOT / rel).write_text(render(fingerprint))
+        path = REPO_ROOT / rel
+        path.write_text(rendered(path, render, fingerprint))
     print(f"Wrote protocol fingerprint {fingerprint} to {len(_TARGETS)} files.")
     return 0
 
