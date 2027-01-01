@@ -217,7 +217,8 @@ TEST_CASE("Piconet trace: a watchdog timeout names the stage it happened in",
     }
     SECTION("after the guest has been given the data") {
         hs.send_frame(raw({1, 0, 254, 0}));
-        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        // The watchdog starts afresh when the data is given.
+        tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT + FourWayHandshake::WATCHDOG_TIMEOUT);
         REQUIRE(captured.records("handshake watchdog-timeout").size() == 1);
         CHECK(contains(captured.records("handshake watchdog-timeout").front(),
                        "stage=data_received"));
