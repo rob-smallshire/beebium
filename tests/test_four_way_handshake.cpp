@@ -1881,3 +1881,190 @@ TEST_CASE("FourWayHandshake: a transmission of the guest's own is not taken for 
         }
     }
 }
+
+// The adapter acknowledged these packets on the wire when it took them, so the
+// station that sent them will not send them again (#400).
+
+namespace {
+
+NetworkFrame request_from_station_1() {
+    NetworkFrame nf;
+    nf.type = FrameType::Unicast;
+    nf.dest_stn = 254;
+    nf.src_stn = 1;
+    nf.port = 0x99;
+    nf.data = {0xAA, 0xBB};
+    return nf;
+}
+
+// Takes a request as the guest does, and returns the data frame.
+std::vector<uint8_t> take_request(FourWayHandshake& hs) {
+    const auto scout = run_for(hs, 10 * TICKS_PER_MS);
+    REQUIRE(scout.has_value());
+    REQUIRE(scout->data == std::vector<uint8_t>{254, 0, 1, 0, 0x80, 0x99});
+    hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+    const auto data = run_for(hs, 10 * TICKS_PER_MS);
+    REQUIRE(data.has_value());
+    hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+    return data->data;
+}
+
+}  // namespace
+
+TEST_CASE("FourWayHandshake: a request the guest was slow to take is offered again",
+          "[econet][handshake][delivery][redelivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    backend.inject_rx_network_frame(request_from_station_1());
+    REQUIRE(hs.receive_frame().has_value());
+
+    SECTION("having missed the scout") {}
+    SECTION("having acknowledged the scout but not the data") {
+        hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+        tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
+        REQUIRE(hs.receive_frame().has_value());
+    }
+    // Twice the timeout, which any restart of it leaves room for.
+    tick_n(hs, 2 * FourWayHandshake::WATCHDOG_TIMEOUT - 1);
+    REQUIRE(hs.watchdog_timeout_count() == 1);
+
+    CHECK(take_request(hs) == std::vector<uint8_t>{254, 0, 1, 0, 0xAA, 0xBB});
+
+    // Once only.
+    CHECK_FALSE(run_for(hs, 1000 * TICKS_PER_MS).has_value());
+}
+
+TEST_CASE("FourWayHandshake: a request the guest never takes is not offered for ever",
+          "[econet][handshake][delivery][redelivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    backend.inject_rx_network_frame(request_from_station_1());
+
+    int offers = 0;
+    while (run_for(hs, 1000 * TICKS_PER_MS).has_value()) {
+        REQUIRE(++offers < 100);
+    }
+    // Once each watchdog timeout for the 20s, not for the 1s of other frames.
+    CHECK(offers > 50);
+    CHECK(hs.held_frame_count() == 0);
+    CHECK(hs.held_frames_expired_count() == 1);
+}
+
+TEST_CASE("FourWayHandshake: a request a peer will send again is not offered again",
+          "[econet][handshake][redelivery]") {
+    TestBackend backend;  // as AUN: no delivery reports
+    FourWayHandshake hs(backend);
+    backend.inject_rx_network_frame(request_from_station_1());
+    REQUIRE(hs.receive_frame().has_value());
+    tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+    REQUIRE(hs.watchdog_timeout_count() == 1);
+    CHECK_FALSE(run_for(hs, 1000 * TICKS_PER_MS).has_value());
+}
+
+TEST_CASE("FourWayHandshake: a machine reset forgets a request waiting to be offered again",
+          "[econet][handshake][delivery][redelivery]") {
+    ReportingBackend backend;
+    backend.set_connected(true);
+    FourWayHandshake hs(backend);
+    backend.inject_rx_network_frame(request_from_station_1());
+    REQUIRE(hs.receive_frame().has_value());
+    tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+    hs.reset();
+    CHECK_FALSE(run_for(hs, 1000 * TICKS_PER_MS).has_value());
+}
+
+TEST_CASE("FourWayHandshake: an acknowledgement just after the watchdog is still good",
+          "[econet][handshake][delivery][redelivery]") {
+    ReportingBackend backend;
+    FourWayHandshake hs(backend);
+    backend.inject_rx_network_frame(request_from_station_1());
+    REQUIRE(hs.receive_frame().has_value());
+
+    SECTION("of the scout: the data follows, and not the scout again") {
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        REQUIRE(hs.stage() == FourWayHandshake::Stage::Idle);
+        hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+        const auto data = run_for(hs, 10 * TICKS_PER_MS);
+        REQUIRE(data.has_value());
+        CHECK(data->data == std::vector<uint8_t>{254, 0, 1, 0, 0xAA, 0xBB});
+        hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+    }
+    SECTION("of the data: the request is finished with") {
+        hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+        tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
+        REQUIRE(hs.receive_frame().has_value());
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        REQUIRE(hs.stage() == FourWayHandshake::Stage::Idle);
+        hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+        REQUIRE(backend.sent_network_frames().size() == 1);
+        CHECK(backend.sent_network_frames().front().type == FrameType::Ack);
+    }
+    CHECK(hs.held_frame_count() == 0);
+    CHECK_FALSE(run_for(hs, 1000 * TICKS_PER_MS).has_value());
+}
+
+TEST_CASE("FourWayHandshake: an acknowledgement to another station resumes nothing",
+          "[econet][handshake][delivery][redelivery]") {
+    ReportingBackend backend;
+    FourWayHandshake hs(backend);
+    backend.inject_rx_network_frame(request_from_station_1());
+    REQUIRE(hs.receive_frame().has_value());
+    tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+    hs.send_frame(make_raw_frame({2, 0, 254, 0}));
+    CHECK(hs.stage() == FourWayHandshake::Stage::Idle);
+    CHECK(take_request(hs) == std::vector<uint8_t>{254, 0, 1, 0, 0xAA, 0xBB});
+}
+
+TEST_CASE("FourWayHandshake: a request the guest transmitted over is offered afterwards, in order",
+          "[econet][handshake][delivery][redelivery]") {
+    ReportingBackend backend;
+    FourWayHandshake hs(backend);
+    backend.inject_rx_network_frame(request_from_station_1());
+    REQUIRE(hs.receive_frame().has_value());
+
+    // The guest missed the scout, and sends something to station 254 itself;
+    // station 1's next request arrives meanwhile.
+    const auto handle = send_data_frame(hs, backend);
+    auto second = request_from_station_1();
+    second.data = {0xCC};
+    backend.inject_rx_network_frame(second);
+    CHECK_FALSE(run_for(hs, 84 * TICKS_PER_MS).has_value());
+    REQUIRE(hs.held_frame_count() == 2);
+    backend.report(FrameType::Ack, handle);
+    REQUIRE(run_for(hs, 10 * TICKS_PER_MS).has_value());  // the final ack
+
+    CHECK(take_request(hs) == std::vector<uint8_t>{254, 0, 1, 0, 0xAA, 0xBB});
+    CHECK(take_request(hs) == std::vector<uint8_t>{254, 0, 1, 0, 0xCC});
+}
+
+TEST_CASE("FourWayHandshake: a request the ADLC discarded is offered again",
+          "[econet][handshake][delivery][redelivery]") {
+    ReportingBackend backend;
+    FourWayHandshake hs(backend);
+    Mc6854 adlc(hs);
+    adlc.set_byte_period(4);
+    auto tick = [&] {
+        hs.tick();
+        adlc.tick_rising();
+        adlc.tick_falling();
+    };
+    adlc.write(0, 0x00);  // both sections out of reset
+    backend.inject_rx_network_frame(request_from_station_1());
+    for (int i = 0; i < 5 * adlc.byte_period(); ++i) tick();
+    REQUIRE(adlc.ovrn_stored());
+
+    // The guest finds the overrun, throws the frame away and listens again.
+    adlc.write(0, Mc6854::CR1_RX_RESET);
+    adlc.write(0, 0x00);
+    REQUIRE(adlc.rx_fifo_empty());
+
+    std::vector<uint8_t> scout;
+    for (int i = 0; i < FourWayHandshake::WATCHDOG_TIMEOUT + 1000 && scout.size() < 6; ++i) {
+        tick();
+        if (!adlc.rx_fifo_empty()) scout.push_back(adlc.read(2));
+    }
+    CHECK(hs.watchdog_timeout_count() == 1);
+    CHECK(scout == std::vector<uint8_t>{254, 0, 1, 0, 0x80, 0x99});
+}

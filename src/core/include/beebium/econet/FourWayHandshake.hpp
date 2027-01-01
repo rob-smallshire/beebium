@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,9 @@ public:
     // Handshake timeouts (in ticks — one per 2MHz rising edge)
     static constexpr int SCOUT_ACK_TIMEOUT = 5000;     // ~2.5ms — delay before faking scout ack
     static constexpr int FINAL_ACK_TIMEOUT = 10000;    // ~5ms — delay before faking final ack
+    // The watchdog also bounds how long the guest may take to read a data frame.
+    // The largest a client sends a Level 3 file server is its 1280-byte data
+    // block, about 82ms at the ADLC's 64us a byte; 250ms is about 3900 bytes.
     static constexpr int WATCHDOG_TIMEOUT  = 500000;    // ~250ms — force-reset hung transactions
     static constexpr int FLAG_FILL_TIMEOUT = 500000;    // ~250ms — assume peer finished
     static constexpr int IDLE_COOLDOWN     = 5000;      // ~2.5ms — gap between handshakes
@@ -76,6 +80,17 @@ public:
     // while it still means something or dropped before it can surface wildly
     // out of context.
     static constexpr int HELD_FRAME_TTL = 2000000;      // ~1s
+
+    // The same for a packet the backend has already acknowledged on the wire,
+    // as a Piconet does before it hands one over. ~20s.
+    //
+    // On a real Econet a server too busy to take a scout leaves it
+    // unacknowledged, and the client tries again for about 22s. The adapter's
+    // acknowledgement has ended those attempts, so the packet is kept, and
+    // offered whenever the guest is idle, for about as long as the client would
+    // have gone on trying. Delivering it late does no harm: a client that has
+    // given up discards a reply it no longer expects.
+    static constexpr int ACKNOWLEDGED_RECEIVE_TTL = 40000000;
 
     // Upper bound on frames held at once. A peer that floods us -- broken,
     // hostile, or merely very busy -- must not be able to grow our memory
@@ -152,6 +167,9 @@ public:
             send_stage_log_[send_stage_log_count_++] = stage_;
         }
         const auto& data = frame.data;
+        if (stage_ == Stage::Idle && data.size() == ACK_FRAME_SIZE) {
+            resume_receive_acknowledged_late(data);
+        }
         switch (stage_) {
             case Stage::Idle:
                 handle_tx_from_idle(data);
@@ -306,6 +324,7 @@ public:
         }
 
         age_held_frames();
+        if (receiving_) ++receiving_->age_ticks;
 
         // WaitForIdle → Idle when all queued frames have been consumed.
         // Start a cooldown to prevent the next incoming AUN packet from
@@ -325,6 +344,7 @@ public:
     // machine reset means "forget everything", and delivering pre-reset
     // traffic to a freshly booted guest would be worse than losing it.
     void reset() {
+        receiving_.reset();
         reset_handshake("machine-reset");
         held_frames_.clear();
     }
@@ -385,7 +405,8 @@ public:
         return held_frames_redelivered_count_;
     }
 
-    // Frames discarded because no stage accepted them within HELD_FRAME_TTL.
+    // Frames discarded because the guest did not take them within
+    // HELD_FRAME_TTL or ACKNOWLEDGED_RECEIVE_TTL.
     uint32_t held_frames_expired_count() const {
         return held_frames_expired_count_;
     }
@@ -573,6 +594,7 @@ private:
     void handle_tx_scout_ack_from_beeb(const std::vector<uint8_t>& /*data*/) {
         // Don't send to network — the scout was generated locally
         arm_scout_timer();
+        if (backend_.reports_delivery()) arm_watchdog();
         stage_ = Stage::ScoutAckSent;
     }
 
@@ -592,6 +614,7 @@ private:
         // recognised -- not a different client that happens to reuse the handle.
         remember_acked_handle(saved_src_net_, saved_src_stn_, in_flight_handle_);
         in_flight_handle_ = 0;
+        receiving_.reset();
         clear_flag_fill();
         watchdog_timer_ = 0;  // Cancel watchdog -- handshake completed normally
         stage_ = Stage::WaitForIdle;
@@ -621,7 +644,8 @@ private:
     // --- RX packet routing ---
 
     // Route an incoming AUN packet based on current handshake stage.
-    bool handle_incoming(const NetworkFrame& packet) {
+    // `age_ticks` is how long ago it came from the backend.
+    bool handle_incoming(const NetworkFrame& packet, int age_ticks = 0) {
         // A backend that reports delivery answers every frame, including one
         // the guest gave up on long ago. An answer to anything but the frame
         // in flight is of no use now or later, so it is never held.
@@ -673,7 +697,7 @@ private:
 
         switch (stage_) {
             case Stage::Idle:
-                return handle_rx_in_idle(packet);
+                return handle_rx_in_idle(packet, age_ticks);
 
             case Stage::WaitForIdle:
                 // The previous transaction is finishing. If the rx_queue_ has
@@ -683,7 +707,7 @@ private:
                 // the last frame from the queue and the next tick() advancing
                 // the stage to Idle.
                 if (rx_queue_.empty()) {
-                    return handle_rx_in_idle(packet);
+                    return handle_rx_in_idle(packet, age_ticks);
                 }
                 return false;
 
@@ -768,10 +792,13 @@ private:
     }
 
     // Handle a received frame when the handshake is idle.
-    bool handle_rx_in_idle(const NetworkFrame& packet) {
+    bool handle_rx_in_idle(const NetworkFrame& packet, int age_ticks) {
         switch (packet.type) {
             case FrameType::Unicast: {
                 in_flight_handle_ = packet.handle;
+                if (backend_.reports_delivery()) {
+                    receiving_ = HeldFrame{packet, age_ticks, std::nullopt};
+                }
                 // Construct scout frame for the Beeb
                 int extra = scout_payload_size(packet.control_byte);
                 int available = std::min(extra, static_cast<int>(packet.data.size()));
@@ -872,6 +899,7 @@ private:
                     cached_rx_data_.begin(), cached_rx_data_.end());
                 cached_rx_data_.clear();
                 enqueue_rx_frame(std::move(frame));
+                if (backend_.reports_delivery()) arm_watchdog();
                 stage_ = Stage::DataReceived;
                 break;
             }
@@ -921,7 +949,59 @@ private:
             held_frames_.pop_front();
             ++held_frames_dropped_count_;
         }
-        held_frames_.push_back(HeldFrame{std::move(packet), 0});
+        held_frames_.push_back(HeldFrame{std::move(packet), 0, std::nullopt});
+    }
+
+    // How long a packet may wait for the guest, from its arrival.
+    int time_to_live(const NetworkFrame& packet) const {
+        return packet.type == FrameType::Unicast && backend_.reports_delivery()
+                   ? ACKNOWLEDGED_RECEIVE_TTL
+                   : HELD_FRAME_TTL;
+    }
+
+    // Put back the packet whose delivery is being abandoned, to be offered
+    // again. Its sender believes it delivered and will not repeat it. It goes
+    // ahead of the others, having arrived before them, and is no younger for
+    // having been offered.
+    void hold_receive_in_progress() {
+        if (!receiving_) return;
+        HeldFrame held = std::move(*receiving_);
+        receiving_.reset();
+        held.abandoned_in = stage_;
+        if (held.age_ticks > time_to_live(held.packet)) {
+            trace_packet("held-expired", held.packet);
+            ++held_frames_expired_count_;
+        } else if (held_frames_.size() >= static_cast<size_t>(MAX_HELD_FRAMES)) {
+            // The oldest gives way, as in hold_frame(), and this is the oldest.
+            trace_packet("held-dropped", held.packet);
+            ++held_frames_dropped_count_;
+        } else {
+            trace_packet("held", held.packet);
+            held_frames_.push_front(std::move(held));
+        }
+    }
+
+    // An acknowledgement sent from Idle can only be for a packet whose delivery
+    // was abandoned as the guest was about to send it. While that packet has
+    // not been offered again, take its delivery up where it was left: otherwise
+    // the guest, waiting for the data, would be given the scout a second time
+    // and take it for the data.
+    void resume_receive_acknowledged_late(const std::vector<uint8_t>& ack) {
+        for (auto it = held_frames_.begin(); it != held_frames_.end(); ++it) {
+            const bool awaited_ack = it->abandoned_in == Stage::ScoutReceived ||
+                                     it->abandoned_in == Stage::DataReceived;
+            if (!awaited_ack || it->packet.src_stn != ack[FRAME_DEST_STN] ||
+                it->packet.src_net != ack[FRAME_DEST_NET]) {
+                continue;
+            }
+            const HeldFrame held = std::move(*it);
+            held_frames_.erase(it);
+            handle_rx_in_idle(held.packet, held.age_ticks);
+            rx_queue_.clear();  // the guest has the scout
+            stage_ = *held.abandoned_in;
+            trace_packet("resumed-by-late-ack", held.packet);
+            return;
+        }
     }
 
     // Re-offer held frames to the state machine, oldest first. Returns true
@@ -930,7 +1010,7 @@ private:
     // the new one rather than against the stage that has just been left.
     bool replay_held_frames() {
         for (auto it = held_frames_.begin(); it != held_frames_.end(); ++it) {
-            if (handle_incoming(it->packet)) {
+            if (handle_incoming(it->packet, it->age_ticks)) {
                 // The stage is the one it has just moved the handshake to.
                 trace_packet("held-redelivered", it->packet);
                 held_frames_.erase(it);
@@ -944,7 +1024,7 @@ private:
     // Age held frames and discard those that have waited too long.
     void age_held_frames() {
         for (auto it = held_frames_.begin(); it != held_frames_.end();) {
-            if (++it->age_ticks > HELD_FRAME_TTL) {
+            if (++it->age_ticks > time_to_live(it->packet)) {
                 trace_packet("held-expired", it->packet);
                 it = held_frames_.erase(it);
                 ++held_frames_expired_count_;
@@ -1108,6 +1188,7 @@ private:
     // `reason` is for the trace.
     void reset_handshake(const char* reason) {
         trace_stage("reset", reason);
+        hold_receive_in_progress();
         stage_ = Stage::Idle;
         handshake_timer_ = 0;
         watchdog_timer_ = 0;
@@ -1154,8 +1235,15 @@ private:
     // ordinary traffic, not an error case.
     struct HeldFrame {
         NetworkFrame packet;
-        int age_ticks;
+        int age_ticks;  // since it came from the backend
+        // The stage its delivery had reached when it was abandoned, if it had
+        // begun.
+        std::optional<Stage> abandoned_in;
     };
+    // The packet being delivered to the guest, kept as it arrived in case the
+    // guest does not take it. Only for a backend that has already acknowledged
+    // it; any other leaves the sender to send it again.
+    std::optional<HeldFrame> receiving_;
     std::deque<HeldFrame> held_frames_;
     uint32_t held_frames_redelivered_count_ = 0;
     uint32_t held_frames_expired_count_ = 0;
