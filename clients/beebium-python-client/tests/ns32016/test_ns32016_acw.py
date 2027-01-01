@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -48,11 +48,11 @@ def _acw_args(*settings):
 
 
 def test_described():
-    """describe-extension shows the board's five settings, and the manifest names them in order."""
+    """describe-extension shows the board's six settings, and the manifest names them in order."""
     _need_acw()
     text = host.server("describe-extension", "tube-acw-32016").stdout
     keys = [row["key"] for row in json.loads(ACW_MANIFEST_FILEPATH.read_text())["parameters"]]
-    assert keys == ["rom", "ram", "clock", "refresh", "wait"]
+    assert keys == ["rom", "ram", "clock", "chip_revision", "refresh", "wait"]
     for key in keys:
         assert f"\n{key}\t" in text
     assert "links.byte" not in text

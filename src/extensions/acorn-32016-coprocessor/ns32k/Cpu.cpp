@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -135,10 +135,12 @@ struct Cpu::State {
     };
 
     State(Memory& memory_, const BoardTiming& board, const CpuOptions& options_)
-        : memory(memory_), options(options_), bus_extra(board.bus_extra), core(board), start(board) {}
+        : memory(memory_), options(options_), clocks_(&chip_clocks(options_.revision)), bus_extra(board.bus_extra),
+          core(board), start(board) {}
 
     Memory& memory;
     CpuOptions options;
+    const clocks::Table* clocks_;                       // the chips' clocks, by options.revision
     int bus_extra;
     Core core, start;                                   // now, and at the start of the unit
 
@@ -213,14 +215,14 @@ struct Cpu::State {
     uint64_t read(uint32_t address, int size, BusStatus status = BusStatus::Data) {
         if (deferred) return 0;
         const uint64_t value = cycles(address, size, status, false, 0);
-        wait(static_cast<int>(core.bus.free() - clocks::read_overlap - core.bus.time()));
+        wait(static_cast<int>(core.bus.free() - clocks_->read_overlap - core.bus.time()));
         return value;
     }
 
     void write(uint32_t address, int size, uint64_t value) {
         if (deferred) return;
         cycles(address, size, BusStatus::Data, true, value);
-        wait(static_cast<int>(core.bus.free() + clocks::write_tail - core.bus.time()));
+        wait(static_cast<int>(core.bus.free() + clocks_->write_tail - core.bus.time()));
     }
 
     void note(bool is_write, uint32_t address, int size) {
@@ -248,7 +250,7 @@ struct Cpu::State {
 
     void displacement(int size) {
         core.bus.take(size);
-        if (size == 4) wait(clocks::displacement_4);
+        if (size == 4) wait(clocks_->displacement_4);
     }
 
     uint32_t base_of(Base base) const {
@@ -264,14 +266,14 @@ struct Cpu::State {
     uint32_t pointer(Operand& operand, uint32_t address) {
         operand.pointers[operand.pointer_count++] = address & kAddressMask;
         const auto value = static_cast<uint32_t>(read(address, 4, BusStatus::ReadForAddress));
-        wait(clocks::pointer);
+        wait(clocks_->pointer);
         return value;
     }
 
     // Works out where an operand is. The sum keeps all 32 bits, which ADDR can store (MEASURED: PROBE6,
     // for general registers and absolute addresses). It is cut to 24 on the bus or in a register.
     void find(size_t k) {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         const GeneralOperand& encoded = instruction.operands[k];
         Operand& operand = record.operands[k];
         operand.mode = encoded.mode;
@@ -291,13 +293,13 @@ struct Cpu::State {
                 // ADDR gives the address of the constant (MEASURED: PROBE6 operand.addr-immediate).
                 operand.address = start.pc + instruction.basic;
                 core.bus.take(operand.size);
-                wait(immediate);
-                if (operand.size >= 4) wait(immediate_4);
+                wait(c.immediate);
+                if (operand.size >= 4) wait(c.immediate_4);
                 // An index makes it read as 0 (MEASURED: PROBE6 operand.index-immediate).
                 values[k] = operand.scale ? 0 : encoded.constant;
                 return;
             case Mode::TopOfStack: {
-                wait(operand.access == Access::Write ? tos_write : tos_read);
+                wait(operand.access == Access::Write ? c.tos_write : c.tos_read);
                 uint32_t& sp = core.sp();
                 operand.address = sp;
                 if (operand.scale) break;
@@ -312,13 +314,13 @@ struct Cpu::State {
             case Mode::Relative:
             case Mode::Absolute:
                 displacement(operand.displacement_sizes[0]);
-                wait(address);
+                wait(c.address);
                 operand.address = first + (encoded.mode == Mode::Relative ? base_of(encoded.base) : 0);
                 break;
             case Mode::MemoryRelative:
             case Mode::External: {
                 displacement(operand.displacement_sizes[0]);
-                wait(address);
+                wait(c.address);
                 uint32_t found;
                 if (encoded.mode == Mode::MemoryRelative) {
                     found = pointer(operand, base_of(encoded.base) + first);
@@ -327,7 +329,7 @@ struct Cpu::State {
                     found = pointer(operand, link_table + 4 * first);
                 }
                 displacement(operand.displacement_sizes[1]);
-                wait(pointer_displacement);
+                wait(c.pointer_displacement);
                 operand.address = found + second;
                 break;
             }
@@ -337,9 +339,12 @@ struct Cpu::State {
                 break;
         }
         if (operand.scale) {
-            wait(index);
-            wait(operand.scale == 1 ? index_1 : operand.scale == 2 ? index_2 : operand.scale == 4 ? index_4 : index_8);
-            if (operand.access == Access::Address) wait(index_address);
+            wait(c.index);
+            wait(operand.scale == 1   ? c.index_1
+                 : operand.scale == 2 ? c.index_2
+                 : operand.scale == 4 ? c.index_4
+                                      : c.index_8);
+            if (operand.access == Access::Address) wait(c.index_address);
             operand.address += core.r[encoded.index] * operand.scale;
         }
     }
@@ -514,7 +519,7 @@ struct Cpu::State {
     void trace() {
         record.interrupt = Trap::TRC;
         // UNKNOWN: never timed. Taken as Trap (UND), like the interrupts.
-        wait(Cost{clocks::decode + clocks::UND_trap, UnmeasuredPath("trace")});
+        wait(Cost{clocks_->decode + clocks_->UND_trap, UnmeasuredPath("trace")});
         const uint32_t saved = core.psr & ~psr::P;
         core.psr = saved & ~(psr::S | psr::U | psr::T);
         enter(static_cast<uint32_t>(Trap::TRC), saved, core.pc);
@@ -532,7 +537,7 @@ struct Cpu::State {
                 vector = table_status(*controller, BusStatus::InterruptAcknowledgeCascaded);
             }
         }
-        wait(Cost{clocks::decode + clocks::UND_trap, is_nmi ? UnmeasuredPath("NMI") : UnmeasuredPath("INT")});
+        wait(Cost{clocks_->decode + clocks_->UND_trap, is_nmi ? UnmeasuredPath("NMI") : UnmeasuredPath("INT")});
         // A string stops between elements, at its own address. Its trace trap waits until it is done.
         if (core.in_string) core.psr &= ~psr::P;
         core.in_string = false;
@@ -623,14 +628,14 @@ struct Cpu::State {
     // A trap that needs no operands.
     void refuse(Trap which) {
         raise(which);
-        wait(clocks::decode);
-        wait(trap_cost(instruction.operation));
+        wait(clocks_->decode);
+        wait(trap_cost(*clocks_, instruction.operation));
     }
 
     // MEASURED: MULi with the undefined length 10 changes nothing (PROBE6 und.7.length). The rest of
     // format 7 is taken to do the same.
     void inert() {
-        wait(clocks::decode);
+        wait(clocks_->decode);
         for (size_t k = 0; k < record.operand_count; ++k) find(k);
         implied();
         wait(Cost{0, UnmeasuredPath("inert")});
@@ -645,7 +650,7 @@ struct Cpu::State {
 
     // The instructions that chip.py times in _control: decode, operands, displacement, then `before`.
     void begin_control(int before) {
-        wait(record.operand_count ? clocks::decode : clocks::branch_decode);
+        wait(record.operand_count ? clocks_->decode : clocks_->branch_decode);
         operands();
         implied();
         wait(before);
@@ -673,7 +678,7 @@ struct Cpu::State {
     }
 
     void execute() {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         const auto& in = instruction;
         const int n = in.size;
         const auto disp = static_cast<uint32_t>(in.displacement);
@@ -682,58 +687,58 @@ struct Cpu::State {
             case Operation::BR:
             case Operation::Bcond: {
                 const bool taken = in.operation == Operation::BR || condition(in.field);
-                wait(branch_decode);
+                wait(c.branch_decode);
                 implied();
-                wait(taken ? branch_taken : branch_not_taken);
+                wait(taken ? c.branch_taken : c.branch_not_taken);
                 if (taken) branch_to(start.pc + disp);
                 return;
             }
             case Operation::ACBi: {
-                wait(ACBi_decode);
+                wait(c.ACBi_decode);
                 operands();
                 implied();
                 const uint64_t value = (values[0] + static_cast<uint64_t>(in.quick())) & mask_of(n);
-                wait(value ? ACBi_taken : ACBi_not_taken);
+                wait(value ? c.ACBi_taken : c.ACBi_not_taken);
                 store(value);
                 if (value) branch_to(start.pc + disp);
                 return;
             }
             case Operation::BSR:
-                begin_control(BSR_before);
+                begin_control(c.BSR_before);
                 push(4, core.pc);
                 branch_to(start.pc + disp);
                 return;
             case Operation::JSR:
-                begin_control(JSR_before);
+                begin_control(c.JSR_before);
                 push(4, core.pc);
                 branch_to(record.operands[0].address);
                 return;
             case Operation::JUMP:
-                begin_control(JUMP_before);
+                begin_control(c.JUMP_before);
                 branch_to(record.operands[0].address);
                 return;
             case Operation::CASEi:
-                begin_control(in.operands[0].mode == Mode::Register ? CASEi_register : CASEi_before);
+                begin_control(in.operands[0].mode == Mode::Register ? c.CASEi_register : c.CASEi_before);
                 branch_to(start.pc + low32(sign_extend(values[0], n)));
                 return;
             case Operation::RET: {
-                begin_control(RET_before);
+                begin_control(c.RET_before);
                 const uint32_t return_address = pop(4);
-                wait(RET_after);
+                wait(c.RET_after);
                 move_sp(disp);
                 branch_to(return_address);
                 return;
             }
             case Operation::CXP:
-                begin_control(CXP_before);
+                begin_control(c.CXP_before);
                 external_call(table(core.mod + 4, 4) + 4 * disp);
                 return;
             case Operation::CXPD:
-                begin_control(CXPD_before);
+                begin_control(c.CXPD_before);
                 external_call(record.operands[0].address);
                 return;
             case Operation::RXP: {
-                begin_control(RXP_before);
+                begin_control(c.RXP_before);
                 const uint32_t return_address = pop(4), module = pop(2);
                 move_sp(2 + disp);
                 core.mod = module;
@@ -742,11 +747,11 @@ struct Cpu::State {
                 return;
             }
             case Operation::RETT:
-                begin_control(RETT_before);
+                begin_control(c.RETT_before);
                 return_from_trap(disp);
                 return;
             case Operation::RETI: {
-                begin_control(kRetiClocks);
+                begin_control(reti_clocks(c));
                 const uint32_t vector = table_status(kController, BusStatus::EndOfInterrupt);
                 if (const auto controller = cascaded(vector)) {
                     table_status(*controller, BusStatus::EndOfInterruptCascaded);
@@ -778,15 +783,15 @@ struct Cpu::State {
                 waiting = true;
                 return;
             case Operation::SETCFG:
-                wait(clocks::decode + clocks::SETCFG);
+                wait(clocks_->decode + clocks_->SETCFG);
                 core.cfg = in.field;
                 return;
             default: break;
         }
 
         const bool divides = is_divide(in.operation) || in.operation == Operation::DEIi;
-        wait(clocks::decode);
-        if (!is_trapping && is_long(in.operation) && !core.was_long) wait(long_after_short);
+        wait(clocks_->decode);
+        if (!is_trapping && is_long(in.operation) && !core.was_long) wait(c.long_after_short);
         if (in.operation == Operation::TBITi || in.operation == Operation::SBITi ||
             in.operation == Operation::SBITIi || in.operation == Operation::CBITi ||
             in.operation == Operation::CBITIi || in.operation == Operation::IBITi) {
@@ -800,14 +805,14 @@ struct Cpu::State {
         }
         if (in.operand_count == 2 && is_writable_memory(in.operands[1]) &&
             in.operands[0].mode == Mode::Register && !is_trapping &&
-            !kHasStoreClocks[static_cast<size_t>(in.operation)]) {
-            wait(register_to_memory);
+            !clocks::kHasStoreClocks[static_cast<size_t>(in.operation)]) {
+            wait(c.register_to_memory);
         }
         operands();
         if (divides && !(values[0] & mask_of(n))) {
             if (deferred) return;
             raise(Trap::DVZ);
-            if (is_trapping) wait(trap_cost(in.operation));
+            if (is_trapping) wait(trap_cost(*clocks_, in.operation));
             return;
         }
         const uint64_t source = values[0], dest = values[1];
@@ -818,7 +823,7 @@ struct Cpu::State {
             case Operation::MOVUSi: {
                 // MEASURED: with no MMU, plain moves (PROBE6).
                 const uint64_t value = read(record.operands[0].address, n);
-                wait(MOVSUi);
+                wait(c.MOVSUi);
                 write(record.operands[1].address, n, value);
                 return;
             }
@@ -904,7 +909,7 @@ struct Cpu::State {
             case Operation::ADJSPi: move_sp(0u - low32(sign_extend(values[0], n))); stores = false; break;
             default: stores = false; break;
         }
-        wait(integer_cost(record));
+        wait(integer_cost(*clocks_, record));
         if (stores) store(result);
         if (in.operation == Operation::BICPSRi || in.operation == Operation::BISPSRi) core.bus.flush(core.pc);
     }
@@ -994,7 +999,7 @@ struct Cpu::State {
     }
 
     void check() {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         const int n = instruction.size;
         const uint32_t bounds = record.operands[0].address;
         const int64_t value = sign_extend(values[1], n);
@@ -1005,7 +1010,7 @@ struct Cpu::State {
         const int64_t lower = sign_extend(lower_bits, n);
         record.facts.bound = value > upper ? 1 : value < lower ? -1 : 0;
         const int bound = record.facts.bound;
-        wait(bound > 0 ? CHECKi_high : bound < 0 ? CHECKi_low : CHECKi_inside);
+        wait(bound > 0 ? c.CHECKi_high : bound < 0 ? c.CHECKi_low : c.CHECKi_inside);
         // The bounds are compared as signed numbers, but the index is a 32-bit subtraction of the number and
         // the lower bound extended with zeros: 27 - (-100) leaves FFFFFF7F as bytes and FFFF007F as words, not
         // the 0000007F of ISR 5-38. A number that is out of bounds is no different (MEASURED: CONFORM, CONF2
@@ -1048,7 +1053,7 @@ struct Cpu::State {
 
     // In a register, the bit's number is taken modulo 32 (MEASURED: PROBE6 edge.tbitd.33).
     void bit() {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         const Operation op = instruction.operation;
         operands();
         implied();
@@ -1067,7 +1072,7 @@ struct Cpu::State {
             }
         };
         if (!base.in_memory()) {
-            wait(tests ? bit_test : op == Operation::IBITi ? bit_invert : bit_set);
+            wait(tests ? c.bit_test : op == Operation::IBITi ? c.bit_invert : c.bit_set);
             const uint32_t bit = 1u << (number & 31);
             if (base.mode == Mode::Register) {
                 uint32_t& target = core.r[base.register_number];
@@ -1076,12 +1081,12 @@ struct Cpu::State {
             return;
         }
         record.facts.address = (base.address + low32(number >> 3)) & kAddressMask;
-        wait(bit_memory);
+        wait(c.bit_memory);
         const auto value = static_cast<uint32_t>(
             read(record.facts.address, 1, tests ? BusStatus::Data : BusStatus::ReadForModify));
         // A constant bit number takes 1 to 2.4 clocks less than this on the board (MEASURED: PROBE9). Why is not
         // known, and it is not modelled.
-        wait(tests ? bit_memory_test : op == Operation::IBITi ? bit_memory_invert : bit_memory_set);
+        wait(tests ? c.bit_memory_test : op == Operation::IBITi ? c.bit_memory_invert : c.bit_memory_set);
         const uint32_t result = changed(value, 1u << (number & 7));
         if (!tests) write(record.facts.address, 1, result);
     }
@@ -1089,7 +1094,7 @@ struct Cpu::State {
     // A field is in one double word: what runs off its end is not read, and not written (MEASURED: PROBE6
     // edge.extsd.* and edge.inssd.long-memory). In its place come copies of the top bit.
     void field() {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         const Operation op = instruction.operation;
         const bool extracts = op == Operation::EXTi || op == Operation::EXTSi;
         const bool is_short = op == Operation::EXTSi || op == Operation::INSSi;
@@ -1103,26 +1108,26 @@ struct Cpu::State {
         // UNKNOWN: a length that is not from 1 to 32.
         const uint32_t mask = length >= 32 ? ~0u : length <= 0 ? 0 : (1u << length) - 1;
         record.facts.offset = position;
-        wait(op == Operation::EXTi    ? EXTi_base
-             : op == Operation::EXTSi ? EXTSi_base
-             : op == Operation::INSi  ? INSi_base
-                                      : INSSi_base);
+        wait(op == Operation::EXTi    ? c.EXTi_base
+             : op == Operation::EXTSi ? c.EXTSi_base
+             : op == Operation::INSi  ? c.INSi_base
+                                      : c.INSSi_base);
         uint32_t whole = base.mode == Mode::Register ? core.r[base.register_number] : 0;
         if (in_memory) {
             record.facts.address = (base.address + static_cast<uint32_t>(position >> 3)) & kAddressMask;
-            wait(field_memory);
+            wait(c.field_memory);
             whole = static_cast<uint32_t>(
                 read(record.facts.address, 4, extracts ? BusStatus::Data : BusStatus::ReadForModify));
-            if (extracts) wait(op == Operation::EXTi ? EXTi_memory : EXTSi_memory);
+            if (extracts) wait(op == Operation::EXTi ? c.EXTi_memory : c.EXTSi_memory);
         }
-        if (offset) wait(extracts ? extract_some + extract_bit * offset : insert_some + insert_bit * offset);
+        if (offset) wait(extracts ? c.extract_some + c.extract_bit * offset : c.insert_some + c.insert_bit * offset);
         if (extracts) {
             store(static_cast<uint32_t>(static_cast<int32_t>(whole) >> offset) & mask);
             return;
         }
         whole = (whole & ~(mask << offset)) | (static_cast<uint32_t>(values[0]) & mask) << offset;
         if (in_memory) {
-            wait(op == Operation::INSi ? INSi_memory : INSSi_memory);
+            wait(op == Operation::INSi ? c.INSi_memory : c.INSSi_memory);
             write(record.facts.address, 4, whole);
         } else if (base.mode == Mode::Register) {
             core.r[base.register_number] = whole;
@@ -1130,29 +1135,29 @@ struct Cpu::State {
     }
 
     void register_list() {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         implied();
         const uint8_t list = instruction.constant;
         record.facts.registers = static_cast<uint8_t>(std::popcount(list));
         const auto push_one = [&](uint32_t value) {
             push(4, value);
-            wait(registers_write);
+            wait(c.registers_write);
         };
         const auto pop_one = [&] {
             const uint32_t value = pop(4);
-            wait(registers_read);
+            wait(c.registers_read);
             return value;
         };
         switch (instruction.operation) {
             case Operation::ENTER:
-                wait(ENTER_base + (list ? ENTER_some : 0));
+                wait(c.ENTER_base + (list ? c.ENTER_some : 0));
                 push_one(core.fp);
                 core.fp = core.sp();
                 move_sp(0u - static_cast<uint32_t>(instruction.displacement));
                 break;
-            case Operation::EXIT: wait(EXIT_base + (list ? EXIT_some : 0)); break;
-            case Operation::SAVE: wait(SAVE_base + (list ? SAVE_some : 0)); break;
-            default: wait(RESTORE_base + (list ? RESTORE_some : 0)); break;
+            case Operation::EXIT: wait(c.EXIT_base + (list ? c.EXIT_some : 0)); break;
+            case Operation::SAVE: wait(c.SAVE_base + (list ? c.SAVE_some : 0)); break;
+            default: wait(c.RESTORE_base + (list ? c.RESTORE_some : 0)); break;
         }
         if (instruction.operation == Operation::ENTER || instruction.operation == Operation::SAVE) {
             for (size_t n = 0; n < 8; ++n) {
@@ -1171,21 +1176,21 @@ struct Cpu::State {
     }
 
     void block() {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         const bool moves = instruction.operation == Operation::MOVMi;
         const int n = instruction.size;
-        wait(clocks::decode);
+        wait(clocks_->decode);
         operands();
         implied();
-        wait(moves ? MOVMi_base : CMPMi_base);
-        if (n == 1) wait(block_bytes);
+        wait(moves ? c.MOVMi_base : c.CMPMi_base);
+        if (n == 1) wait(c.block_bytes);
         // MEASURED: only the low four bits of the length count (PROBE6 edge.movmd-6).
         const uint32_t elements = (static_cast<uint32_t>(instruction.displacement) & 15) / static_cast<uint32_t>(n) + 1;
         uint32_t k = 0;
         for (bool is_over = false; k < elements && !is_over && !deferred; ++k) {
             const uint32_t offset = k * static_cast<uint32_t>(n);
             const uint64_t first = read(record.operands[0].address + offset, n);
-            wait(moves ? MOVMi_middle : CMPMi_middle);
+            wait(moves ? c.MOVMi_middle : c.CMPMi_middle);
             if (moves) {
                 write(record.operands[1].address + offset, n, first);
             } else {
@@ -1193,7 +1198,7 @@ struct Cpu::State {
                 compare(first, second, n);
                 is_over = first != second;
             }
-            wait(moves ? MOVMi_element : CMPMi_element);
+            wait(moves ? c.MOVMi_element : c.CMPMi_element);
         }
         record.facts.elements = k;
     }
@@ -1207,7 +1212,7 @@ struct Cpu::State {
     bool until_match() const { return instruction.field >> 2 == 3; }
     bool while_match() const { return instruction.field >> 2 == 1; }
     StringCosts costs() const {
-        return string_costs(instruction.operation, goes_backwards() || until_match() || while_match());
+        return string_costs(*clocks_, instruction.operation, goes_backwards() || until_match() || while_match());
     }
     bool compares() const {
         return instruction.operation == Operation::CMPSi || instruction.operation == Operation::CMPST;
@@ -1278,21 +1283,21 @@ struct Cpu::State {
     // The CPU passes the operands to the NS32081 and waits for it. Those slave-processor cycles have
     // statuses of their own, which BusStatus leaves out, as they reach no device on the board.
     void floating() {
-        using namespace clocks;
+        const clocks::Table& c = *clocks_;
         const Operation op = instruction.operation;
         const bool loads_integer = op == Operation::MOVif || op == Operation::LFSR;
         for (size_t k = 0; k < record.operand_count; ++k) {
             fetch_operand(k);
             const Operand& operand = record.operands[k];
             if (!operand.in_memory() || operand.access == Access::Write) continue;
-            wait(loads_integer ? slave_load_integer : slave_load + slave_load_more * (operand.size / 8));
+            wait(loads_integer ? c.slave_load_integer : c.slave_load + c.slave_load_more * (operand.size / 8));
         }
         if (op == Operation::LFSR || op == Operation::SFSR) {
-            wait(float_cost(record));
+            wait(float_cost(*clocks_, record));
             if (op == Operation::LFSR) {
                 core.fsr = static_cast<uint32_t>(values[0]) & 0xFFFF;       // the NS32081 has no more
             } else {
-                if (record.operands[0].in_memory()) wait(SFSR_store);
+                if (record.operands[0].in_memory()) wait(c.SFSR_store);
                 store(core.fsr);
             }
             return;
@@ -1311,13 +1316,13 @@ struct Cpu::State {
             record.facts.source_bits = timed(in.source, source.size);
             if (dest.access != Access::Write) record.facts.dest_bits = timed(in.dest, dest.size);
         }
-        wait(float_cost(record));
+        wait(float_cost(*clocks_, record));
         if (deferred) return;                       // the operands were not all read
         core.fsr = result.fsr;
         if (result.traps) {
             // INFERRED: the usual time of the operation, then that of Trap (UND) (DOC: the Guide's cost model).
             raise(Trap::FPU);
-            wait(Cost{UND_trap, UnmeasuredPath("FPU.trap")});
+            wait(Cost{c.UND_trap, UnmeasuredPath("FPU.trap")});
             return;
         }
         if (op == Operation::CMPf) {
@@ -1329,9 +1334,9 @@ struct Cpu::State {
         if (dest.in_memory()) {
             const bool stores_integer =
                 op == Operation::ROUNDfi || op == Operation::TRUNCfi || op == Operation::FLOORfi;
-            wait(stores_integer ? slave_store_integer
-                                : (op == Operation::MOVif ? MOVif_store : slave_store) +
-                                      slave_store_more * (dest.size / 8));
+            wait(stores_integer ? c.slave_store_integer
+                                : (op == Operation::MOVif ? c.MOVif_store : c.slave_store) +
+                                      c.slave_store_more * (dest.size / 8));
         }
         store(result.value);
     }

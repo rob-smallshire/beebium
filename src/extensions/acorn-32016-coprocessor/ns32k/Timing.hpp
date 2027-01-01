@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -71,21 +71,22 @@ bool is_divide(Operation operation);
 
 // An integer instruction's own work, between its last operand and its store. Not for bits, fields,
 // CHECKi, MOVSUi, blocks, strings, or anything that breaks the sequence.
-Cost integer_cost(const Step& step);
+Cost integer_cost(const clocks::Table& c, const Step& step);
 
 // What the NS32081 takes over an operation, without the passing of operands.
-Cost float_cost(const Step& step);
+Cost float_cost(const clocks::Table& c, const Step& step);
 
 // RETI's work besides its bus cycles. The Python model leaves out what RETI reads of the interrupt
 // controllers, so its RETI_before has those clocks as well. INFERRED: nothing answers on Acorn's board, and
 // the vector is FF, which names a cascaded controller. So there are two end-of-interrupt cycles and a
 // double word of the table: four bus cycles. What is left is four clocks more than RETT's, the difference in
 // ISR Appendix B.
-inline constexpr int kRetiClocks = clocks::RETI_before - 4 * 4;
-static_assert(kRetiClocks == clocks::RETT_before + 4);
+constexpr int reti_clocks(const clocks::Table& c) { return c.RETI_before - 4 * 4; }
+static_assert(reti_clocks(clocks::kRevisionKD) == clocks::kRevisionKD.RETT_before + 4);
+static_assert(reti_clocks(clocks::kRevisionRE) == clocks::kRevisionRE.RETT_before + 4);
 
 // The trap that an instruction takes before it has changed anything, up to its first push.
-Cost trap_cost(Operation operation);
+Cost trap_cost(const clocks::Table& c, Operation operation);
 
 // The costs of a string instruction. `next` follows each element but one that ends the string early.
 struct StringCosts {
@@ -95,6 +96,6 @@ struct StringCosts {
     Cost stopped;
     int zero;           // in place of everything, when R0 is 0
 };
-StringCosts string_costs(Operation operation, bool has_options);
+StringCosts string_costs(const clocks::Table& c, Operation operation, bool has_options);
 
 }  // namespace ns32k

@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -27,7 +27,10 @@ public:
     // RETI's accesses in the Python model: the three that it pops, and the module's SB.
     static constexpr int kRetiAccesses = 4;
 
-    explicit Replay(const BoardTiming& board, uint32_t start_address = 0) : bus_(board, start_address) {}
+    // `table` is the chips' clocks: kRevisionKD, or another revision's.
+    explicit Replay(const BoardTiming& board, uint32_t start_address = 0,
+                    const clocks::Table& table = clocks::kRevisionKD)
+        : bus_(board, start_address), clocks_(&table) {}
 
     void run(const Step& step);
     Clock time() const { return bus_.time(); }
@@ -56,6 +59,7 @@ private:
     void floating(const Step& step);
 
     Bus bus_;
+    const clocks::Table* clocks_;
     bool was_long_ = false;
     int unmeasured_ = 0;
 };

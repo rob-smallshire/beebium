@@ -4,7 +4,7 @@
 |---|---|---|
 | `timing-oracle.tsv` | ns32k-probe 030e141 | `results/timing-oracle.tsv`, unchanged |
 | `timing-steps.txt` | ns32k-probe 030e141 | Written by `tools/generate_timing_steps.py`, from `results/*/programN-HASH.zip` and `kernelsN-HASH.json` |
-| `../../ns32k/Timings.hpp` | ns32k-probe 030e141 | Written by `tools/generate_timings.py` |
+| `../../ns32k/Timings.hpp` | ns32k-probe 9612a04 | Written by `tools/generate_timings.py`: a table for each pair of chip revisions |
 | `timing2.bin`, `timing3.bin`, `timing4.bin`, `timing7.bin`, `timing9.bin` | ns32k-probe 030e141 | The programs of `results/*/programN-HASH.zip` |
 | `timing-programs.tsv`, `timing-rows.tsv` | ns32k-probe 030e141 | Written by `tools/copy_timing_programs.py`, from the manifests and `kernelsN-HASH.json` |
 | `encodings.tsv` | panasm 0.1.0 | Written by `tools/generate_instructions.py`, as are those below |

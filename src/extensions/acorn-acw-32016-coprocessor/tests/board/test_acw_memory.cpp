@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -190,4 +190,20 @@ TEST_CASE("The board's profile carries the clock, refresh and wait state to the 
     CHECK(board.traits(0xFFFFF0, BusStatus::Data, false).extra_clocks == 0);  // booting: ROM.
     clear_boot_latch(board);
     CHECK(board.traits(0xFFFFF0, BusStatus::Data, false).extra_clocks == 2);  // 150 ns at 8 or 10.
+}
+
+TEST_CASE("The chip revision is offered on this board too, and reaches the core", "[acw][options][revision]") {
+    AcwOptions o;
+    CHECK(o.revision == ns32k::ChipRevision::KD);
+    REQUIRE(set_acw_option(o, "chip_revision", "R/E"));
+    CHECK(o.revision == ns32k::ChipRevision::RE);
+    FakeTube tube;
+    AcwBoard board(o, tube);
+    CHECK(board.profile().cpu.revision == ns32k::ChipRevision::RE);
+}
+
+// Its waits come from the TCU on every cycle (wait); the manual shows no link for the ROM alone.
+TEST_CASE("This board has no ROM wait setting", "[acw][options]") {
+    AcwOptions o;
+    CHECK_FALSE(set_acw_option(o, "rom_wait", "1"));
 }

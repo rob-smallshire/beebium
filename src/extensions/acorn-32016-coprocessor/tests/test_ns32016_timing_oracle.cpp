@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -302,15 +302,19 @@ TEST_CASE("ns32016_timing: traps, returns, SETCFG, CHECK and conversions take th
 
 // The programs on the core, as ns32k_probe.timing.kernels runs them on its interpreter: every loop in
 // order, since they share two buffers, for four passes. At each instruction the core's clock must be that
-// of the Replay of what it did. What it did on the third pass must be what the oracle was made from, and
-// take as long.
+// of the Replay of what it did, for either revision of the chips. What it did on the third pass must be
+// what the oracle was made from, and, with the revision the oracle was measured on, take as long.
 TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]") {
     constexpr int kPasses = 4;
     const auto hex = [](const Row& row, const std::string& column) {
         return static_cast<uint32_t>(std::stoul(row.at(column), nullptr, 16));
     };
     const BoardTiming board = GENERATE(kAcorn32016Board, kIdealBoard, BoardTiming{64, 1});
-    INFO("refresh " << board.refresh_count << ", wait states " << board.bus_extra);
+    const ChipRevision revision = GENERATE(ChipRevision::KD, ChipRevision::RE);
+    INFO("refresh " << board.refresh_count << ", wait states " << board.bus_extra << ", revision "
+                    << (revision == ChipRevision::KD ? "K/D" : "R/E"));
+    CpuOptions options;
+    options.revision = revision;
     const auto rows = read_table("timing-rows.tsv");
     std::map<RowKey, std::string> bodies;
     for (const Row& row : read_table("timing-oracle.tsv")) bodies[{row.at("probe"), row.at("row")}] = row.at("body");
@@ -324,7 +328,7 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             if (row.at("probe") != probe) continue;
             INFO("PROBE" << probe << " row " << row.at("row"));
             const std::string& body = bodies.at({probe, row.at("row")});
-            Cpu cpu(memory, board);
+            Cpu cpu(memory, board, options);
             Step step;
             cpu.record_to(&step);
             cpu.set(Register::CFG, 2);
@@ -339,7 +343,7 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             cpu.set(Register::PSR, hex(row, "psr"));
             memory.poke(hex(program, "counter"), 4, kPasses);
             cpu.set(Register::PC, hex(row, "start"));
-            Replay chip(board, hex(row, "start"));
+            Replay chip(board, hex(row, "start"), chip_clocks(revision));
             int pass = 0;
             Loop actual, with_cycles;
             for (int steps = 0; cpu.get(Register::PC) != hex(program, "end"); ++steps) {
@@ -387,15 +391,16 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             for (size_t k = 0; k < wanted.steps.size(); ++k) {
                 REQUIRE(describe(actual.steps[k]) == describe(wanted.steps[k]));
             }
+            CHECK(cpu.unmeasured_paths().empty());
+            ++compared;
+            if (revision != ChipRevision::KD) continue;
             const Passes time = replay(actual, kAcorn32016Board, wanted.acorn.count, unmeasured);
             CHECK(time.start == wanted.acorn.start);
             CHECK(time.end == wanted.acorn.end);
-            CHECK(cpu.unmeasured_paths().empty());
             if (body.find("RETI") != std::string::npos) {
                 // On the board that was timed, they make no difference to the total.
                 CHECK(replay(with_cycles, kAcorn32016Board, wanted.acorn.count, unmeasured).mean() == time.mean());
             }
-            ++compared;
         }
     }
     CHECK(compared == 3067);

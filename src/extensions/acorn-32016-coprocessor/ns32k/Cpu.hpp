@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -20,6 +20,7 @@
 
 #include "Bus.hpp"
 #include "Step.hpp"
+#include "Timings.hpp"
 
 namespace ns32k {
 
@@ -48,9 +49,22 @@ inline constexpr uint32_t C = 1u << 0, T = 1u << 1, L = 1u << 2, F = 1u << 5, Z 
                           U = 1u << 8, S = 1u << 9, P = 1u << 10, I = 1u << 11;
 }
 
+// The revisions of the NS32016 and NS32081, as printed on the chips, for which there are fitted clocks. The
+// instructions behave the same on both; only their clocks differ.
+enum class ChipRevision : uint8_t {
+    KD,     // an NS32016 Rev. K and an NS32081 Rev. D: the 6 MHz board that was measured
+    RE,     // an NS32016 Rev. R and an NS32081 Rev. E: a 10 MHz board's
+};
+
+constexpr const clocks::Table& chip_clocks(ChipRevision revision) {
+    return revision == ChipRevision::RE ? clocks::kRevisionRE : clocks::kRevisionKD;
+}
+
 // Behaviour on which chips or opinions differ. The defaults are the board that was measured:
 // an NS32016 Rev. K with an NS32081 Rev. D and no MMU.
 struct CpuOptions {
+    // Whose clocks the instructions take.
+    ChipRevision revision = ChipRevision::KD;
     // Without one, every floating-point instruction takes Trap (UND), whatever CFG says.
     bool has_fpu = true;
     // MOVLF looks at no more than its source's exponent: all ones is an overflow, and all zeros an underflow,

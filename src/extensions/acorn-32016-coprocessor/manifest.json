@@ -94,6 +94,26 @@
             ],
             "required": false,
             "description": "The speed of the NS32016 and NS32081."
+        },
+        {
+            "key": "chip_revision",
+            "label": "Chip revisions",
+            "type": "string",
+            "default": "K/D",
+            "choices": [
+                {
+                    "value": "K/D",
+                    "label": "Rev K and Rev D",
+                    "description": "An NS32016 Rev K with an NS32081 Rev D."
+                },
+                {
+                    "value": "R/E",
+                    "label": "Rev R and Rev E",
+                    "description": "An NS32016 Rev R with an NS32081 Rev E, as fitted to some 10 MHz boards."
+                }
+            ],
+            "required": false,
+            "description": "The revisions printed on the NS32016 and NS32081, which change how many clocks some instructions take."
         }
     ]
 }

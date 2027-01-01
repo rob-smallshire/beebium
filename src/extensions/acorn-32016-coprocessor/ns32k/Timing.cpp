@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -33,9 +33,8 @@ constexpr uint8_t kUpsr = 0, kPsr = 13, kIntbase = 14;
 // Bits after the point in the NS32081's divider: 54 fits the measurements as well, and 56 doesn't.
 constexpr int kDividerFraction = 55;
 
-Cost by_form(const Step& step) {
-    const int clocks =
-        clocks::kFormClocks[static_cast<size_t>(step.operation)][static_cast<size_t>(form(step))];
+Cost by_form(const clocks::Table& c, const Step& step) {
+    const int clocks = c.form[static_cast<size_t>(step.operation)][static_cast<size_t>(form(step))];
     return clocks == clocks::kUnmeasured ? Cost{0, UnmeasuredPath("operation.form")} : Cost{clocks};
 }
 
@@ -57,18 +56,17 @@ bool has_decimal_carry(const Step& step) {
     return false;
 }
 
-int divide_clocks(const Step& step) {
+int divide_clocks(const clocks::Table& c, const Step& step) {
     const int64_t dividend = step.facts.dest, divisor = step.facts.source;
     const int signs = (dividend < 0 ? 2 : 0) + (divisor < 0 ? 1 : 0);
     // INT64_MIN cannot arise: both are sign-extended from 32 bits at most.
     const bool exact = dividend % divisor == 0;
-    using namespace clocks;
-    static constexpr int kQuo[] = {QUOi_pp, QUOi_pm, QUOi_mp, QUOi_mm};
-    static constexpr int kRem[] = {REMi_pp, REMi_pm, REMi_mp, REMi_mm};
-    static constexpr int kDiv[][2] = {{DIVi_pp_inexact, DIVi_pp_exact}, {DIVi_pm_inexact, DIVi_pm_exact},
-                                      {DIVi_mp_inexact, DIVi_mp_exact}, {DIVi_mm_inexact, DIVi_mm_exact}};
-    static constexpr int kMod[][2] = {{MODi_pp_inexact, MODi_pp_exact}, {MODi_pm_inexact, MODi_pm_exact},
-                                      {MODi_mp_inexact, MODi_mp_exact}, {MODi_mm_inexact, MODi_mm_exact}};
+    const int kQuo[] = {c.QUOi_pp, c.QUOi_pm, c.QUOi_mp, c.QUOi_mm};
+    const int kRem[] = {c.REMi_pp, c.REMi_pm, c.REMi_mp, c.REMi_mm};
+    const int kDiv[][2] = {{c.DIVi_pp_inexact, c.DIVi_pp_exact}, {c.DIVi_pm_inexact, c.DIVi_pm_exact},
+                                      {c.DIVi_mp_inexact, c.DIVi_mp_exact}, {c.DIVi_mm_inexact, c.DIVi_mm_exact}};
+    const int kMod[][2] = {{c.MODi_pp_inexact, c.MODi_pp_exact}, {c.MODi_pm_inexact, c.MODi_pm_exact},
+                                      {c.MODi_mp_inexact, c.MODi_mp_exact}, {c.MODi_mm_inexact, c.MODi_mm_exact}};
     switch (step.operation) {
         case Operation::QUOi: return kQuo[signs];
         case Operation::REMi: return kRem[signs];
@@ -97,22 +95,21 @@ double fraction(double value) {
 // How long the NS32081 takes to shift: whole bytes, then single bits.
 int shift_clocks(int bits) { return bits % 8 + bits / 8; }
 
-int add_clocks(double a, double b) {
-    using namespace clocks;
-    if (a == 0 || b == 0) return ADDf_zero;
+int add_clocks(const clocks::Table& c, double a, double b) {
+    if (a == 0 || b == 0) return c.ADDf_zero;
     const int ea = exponent(a), eb = exponent(b), align = std::abs(ea - eb), high = std::max(ea, eb);
     const double result = a + b;
     if ((a < 0) == (b < 0)) {
-        return ADDf_add + shift_clocks(align) + (exponent(result) > high ? ADDf_carry : 0) +
-               (align ? 0 : ADDf_aligned);
+        return c.ADDf_add + shift_clocks(align) + (exponent(result) > high ? c.ADDf_carry : 0) +
+               (align ? 0 : c.ADDf_aligned);
     }
-    if (result == 0) return ADDf_cancel;
+    if (result == 0) return c.ADDf_cancel;
     const int normalise = high - exponent(result);
-    if (normalise == 0) return ADDf_subtract + shift_clocks(align);
+    if (normalise == 0) return c.ADDf_subtract + shift_clocks(align);
     if (align == 0) {
-        return ADDf_normalise + shift_clocks(normalise) + (std::fabs(b) > std::fabs(a) ? ADDf_reversed : 0);
+        return c.ADDf_normalise + shift_clocks(normalise) + (std::fabs(b) > std::fabs(a) ? c.ADDf_reversed : 0);
     }
-    return ADDf_both + shift_clocks(normalise == 1 ? align : normalise);
+    return c.ADDf_both + shift_clocks(normalise == 1 ? align : normalise);
 }
 
 // Whether the NS32081's divider ends with a negative remainder, so that its quotient is one too high
@@ -138,40 +135,36 @@ bool overshoots(double dividend, double divisor, int size) {
     return static_cast<int64_t>(total + carry) < 0;
 }
 
-int float_divide_clocks(double dividend, double divisor, int size) {
-    using namespace clocks;
-    if (dividend == 0) return DIVf_zero;
+int float_divide_clocks(const clocks::Table& c, double dividend, double divisor, int size) {
+    if (dividend == 0) return c.DIVf_zero;
     const bool below = fraction(std::fabs(dividend)) < fraction(std::fabs(divisor));
-    return (size == 8 ? DIVf_long : 0) + (below ? DIVf_below : 0) +
-           (overshoots(dividend, divisor, size) ? DIVf_correct : 0);
+    return (size == 8 ? c.DIVf_long : 0) + (below ? c.DIVf_below : 0) +
+           (overshoots(dividend, divisor, size) ? c.DIVf_correct : 0);
 }
 
-int compare_clocks(double a, double b) {
-    using namespace clocks;
-    if (a == 0 || b == 0) return CMPf_zero;
-    if ((a < 0) != (b < 0)) return CMPf_signs;
-    if (a == b) return CMPf_equal;
-    return exponent(a) == exponent(b) ? CMPf_mantissa : 0;
+int compare_clocks(const clocks::Table& c, double a, double b) {
+    if (a == 0 || b == 0) return c.CMPf_zero;
+    if ((a < 0) != (b < 0)) return c.CMPf_signs;
+    if (a == b) return c.CMPf_equal;
+    return exponent(a) == exponent(b) ? c.CMPf_mantissa : 0;
 }
 
-int from_integer_clocks(int64_t value, int size) {
-    using namespace clocks;
-    const int length = size < 4 ? MOVif_short : 0;
-    if (value == 0) return length + MOVif_zero;
+int from_integer_clocks(const clocks::Table& c, int64_t value, int size) {
+    const int length = size < 4 ? c.MOVif_short : 0;
+    if (value == 0) return length + c.MOVif_zero;
     const int bits = std::bit_width(static_cast<uint64_t>(value < 0 ? -value : value));
-    return length + shift_clocks(32 - bits) + (value < 0 ? MOVif_negative : 0);
+    return length + shift_clocks(32 - bits) + (value < 0 ? c.MOVif_negative : 0);
 }
 
-int to_integer_clocks(Operation operation, double value) {
-    using namespace clocks;
-    if (value == 0) return integer_zero;
+int to_integer_clocks(const clocks::Table& c, Operation operation, double value) {
+    if (value == 0) return c.integer_zero;
     int result = shift_clocks(std::max(36 - (exponent(value) - 1), 0));
     // The host rounds to nearest, ties to even, as the chip does here.
     if (operation == Operation::ROUNDfi && std::fabs(std::nearbyint(value)) > std::fabs(value)) {
-        result += ROUNDfi_up;
+        result += c.ROUNDfi_up;
     }
     if (operation == Operation::FLOORfi && value < 0) {
-        result += FLOORfi_negative + (value != std::floor(value) ? FLOORfi_adjust : 0);
+        result += c.FLOORfi_negative + (value != std::floor(value) ? c.FLOORfi_adjust : 0);
     }
     return result;
 }
@@ -205,57 +198,56 @@ bool is_long(Operation operation) {
            operation == Operation::MEIi || operation == Operation::DEIi || operation == Operation::FFSi;
 }
 
-Cost integer_cost(const Step& step) {
-    using namespace clocks;
+Cost integer_cost(const clocks::Table& c, const Step& step) {
     const Facts& facts = step.facts;
     const bool stores = stores_to_memory(step);
     int total = 0;
     if ((is_shift(step.operation) || is_divide(step.operation) || step.operation == Operation::MULi) &&
         step.operands[0].in_memory()) {
-        total += long_memory_source;
+        total += c.long_memory_source;
     }
     if (is_shift(step.operation)) {
-        total += stores ? shift_memory : shift_base;
+        total += stores ? c.shift_memory : c.shift_base;
         if (facts.count) {
-            total += shift_some + shift_bit * std::abs(facts.count) + (facts.count < 0 ? shift_right : 0);
+            total += c.shift_some + c.shift_bit * std::abs(facts.count) + (facts.count < 0 ? c.shift_right : 0);
         }
         return {total};
     }
     if (is_divide(step.operation)) {
-        return {total + divide_clocks(step) + multiply_byte * step.size + (stores ? divide_memory : 0)};
+        return {total + divide_clocks(c, step) + c.multiply_byte * step.size + (stores ? c.divide_memory : 0)};
     }
     switch (step.operation) {
         case Operation::FFSi:
-            total += facts.position < 0 ? FFSi_none : FFSi_found + FFSi_bit * (facts.position - facts.start);
-            return {total + (facts.start ? FFSi_start + shift_bit * facts.start : 0)};
+            total += facts.position < 0 ? c.FFSi_none : c.FFSi_found + c.FFSi_bit * (facts.position - facts.start);
+            return {total + (facts.start ? c.FFSi_start + c.shift_bit * facts.start : 0)};
         case Operation::ADDPi:
         case Operation::SUBPi:
-            return {(has_decimal_carry(step) ? decimal_carry : decimal) + (stores ? decimal_memory : 0)};
+            return {(has_decimal_carry(step) ? c.decimal_carry : c.decimal) + (stores ? c.decimal_memory : 0)};
         default: break;
     }
-    Cost cost = by_form(step);
+    Cost cost = by_form(c, step);
     cost.clocks += total;
     switch (step.operation) {
         case Operation::MULi:
         case Operation::MEIi:
-        case Operation::DEIi: cost.clocks += multiply_byte * step.size; break;
-        case Operation::ABSi: cost.clocks += facts.source < 0 ? ABSi_negative : 0; break;
-        case Operation::Scondi: cost.clocks += facts.condition && !stores ? Scondi_true : 0; break;
+        case Operation::DEIi: cost.clocks += c.multiply_byte * step.size; break;
+        case Operation::ABSi: cost.clocks += facts.source < 0 ? c.ABSi_negative : 0; break;
+        case Operation::Scondi: cost.clocks += facts.condition && !stores ? c.Scondi_true : 0; break;
         case Operation::SPRi:
-            cost.clocks += facts.processor_register == kPsr       ? SPRi_PSR
-                           : facts.processor_register == kUpsr    ? SPRi_UPSR
-                           : facts.processor_register == kIntbase ? SPRi_INTBASE
+            cost.clocks += facts.processor_register == kPsr       ? c.SPRi_PSR
+                           : facts.processor_register == kUpsr    ? c.SPRi_UPSR
+                           : facts.processor_register == kIntbase ? c.SPRi_INTBASE
                                                                   : 0;
             break;
         case Operation::LPRi:
-            cost.clocks += facts.processor_register == kPsr       ? LPRi_PSR
-                           : facts.processor_register == kUpsr    ? LPRi_UPSR
-                           : facts.processor_register == kIntbase ? LPRi_INTBASE
+            cost.clocks += facts.processor_register == kPsr       ? c.LPRi_PSR
+                           : facts.processor_register == kUpsr    ? c.LPRi_UPSR
+                           : facts.processor_register == kIntbase ? c.LPRi_INTBASE
                                                                   : 0;
             break;
         case Operation::BICPSRi:
         case Operation::BISPSRi:
-            cost.clocks += step.size == 1 ? BICPSRi_1 : BICPSRi_2;
+            cost.clocks += step.size == 1 ? c.BICPSRi_1 : c.BICPSRi_2;
             // UNKNOWN: a double word was never timed. Taken as a word.
             if (step.size == 4) cost.unmeasured = UnmeasuredPath("BICPSRi.4");
             break;
@@ -264,72 +256,74 @@ Cost integer_cost(const Step& step) {
     return cost;
 }
 
-Cost float_cost(const Step& step) {
-    using namespace clocks;
+Cost float_cost(const clocks::Table& c, const Step& step) {
     const int size = step.float_size;
     const double source = size ? to_double(step.facts.source_bits, size) : 0;
     const double dest = size ? to_double(step.facts.dest_bits, size) : 0;
     switch (step.operation) {
-        case Operation::ADDf: return {ADDf_base + add_clocks(dest, source)};
-        case Operation::SUBf: return {SUBf_base + add_clocks(dest, -source)};
+        case Operation::ADDf: return {c.ADDf_base + add_clocks(c, dest, source)};
+        case Operation::SUBf: return {c.SUBf_base + add_clocks(c, dest, -source)};
         case Operation::MULf:
-            return {MULf_base + (source == 0 || dest == 0 ? MULf_zero : size == 8 ? MULf_long : 0)};
-        case Operation::DIVf: return {DIVf_base + float_divide_clocks(dest, source, size)};
-        case Operation::CMPf: return {CMPf_base + compare_clocks(source, dest)};
-        case Operation::MOVif: return {MOVif_base + from_integer_clocks(step.facts.source, step.size)};
+            return {c.MULf_base + (source == 0 || dest == 0 ? c.MULf_zero : size == 8 ? c.MULf_long : 0)};
+        case Operation::DIVf: return {c.DIVf_base + float_divide_clocks(c, dest, source, size)};
+        case Operation::CMPf: return {c.CMPf_base + compare_clocks(c, source, dest)};
+        case Operation::MOVif: return {c.MOVif_base + from_integer_clocks(c, step.facts.source, step.size)};
         case Operation::ROUNDfi:
         case Operation::TRUNCfi:
         case Operation::FLOORfi:
             // The base is the same for all three.
-            return {ROUNDfi_base + (step.size < 4 ? integer_short : 0) + to_integer_clocks(step.operation, source)};
-        case Operation::MOVf: return {MOVf};
-        case Operation::NEGf: return {NEGf};
-        case Operation::ABSf: return {ABSf};
-        case Operation::MOVLF: return {MOVLF};
-        case Operation::MOVFL: return {MOVFL};
-        case Operation::LFSR: return {LFSR};
-        case Operation::SFSR: return {SFSR};
+            return {c.ROUNDfi_base + (step.size < 4 ? c.integer_short : 0) +
+                    to_integer_clocks(c, step.operation, source)};
+        case Operation::MOVf: return {c.MOVf};
+        case Operation::NEGf: return {c.NEGf};
+        case Operation::ABSf: return {c.ABSf};
+        case Operation::MOVLF: return {c.MOVLF};
+        case Operation::MOVFL: return {c.MOVFL};
+        case Operation::LFSR: return {c.LFSR};
+        case Operation::SFSR: return {c.SFSR};
         default: return {0, UnmeasuredPath("float.operation")};
     }
 }
 
-Cost trap_cost(Operation operation) {
-    using namespace clocks;
+Cost trap_cost(const clocks::Table& c, Operation operation) {
     switch (operation) {
-        case Operation::SVC: return {SVC_trap};
-        case Operation::BPT: return {BPT_trap};
-        case Operation::FLAG: return {FLAG_trap};
-        case Operation::Undefined: return {UND_trap};
-        case Operation::QUOi: return {QUOi_trap};
-        case Operation::DEIi: return {DEIi_trap};
+        case Operation::SVC: return {c.SVC_trap};
+        case Operation::BPT: return {c.BPT_trap};
+        case Operation::FLAG: return {c.FLAG_trap};
+        case Operation::Undefined: return {c.UND_trap};
+        case Operation::QUOi: return {c.QUOi_trap};
+        case Operation::DEIi: return {c.DEIi_trap};
         // UNKNOWN: these divides by zero were never timed. Taken as QUOi's.
         case Operation::REMi:
         case Operation::DIVi:
-        case Operation::MODi: return {QUOi_trap, UnmeasuredPath("divide.trap")};
-        default: return {UND_trap, UnmeasuredPath("trap")};
+        case Operation::MODi: return {c.QUOi_trap, UnmeasuredPath("divide.trap")};
+        default: return {c.UND_trap, UnmeasuredPath("trap")};
     }
 }
 
-StringCosts string_costs(Operation operation, bool has_options) {
-    using namespace clocks;
+StringCosts string_costs(const clocks::Table& c, Operation operation, bool has_options) {
     // UNKNOWN: where a string that ends early was never timed, the cost of going on stands in.
     switch (operation) {
         case Operation::MOVSi:
             if (has_options) {
-                return {MOVSi_options_base, MOVSi_options_element, MOVSi_options_next,
-                        {MOVSi_options_next, UnmeasuredPath("MOVSi.options.stopped")}, MOVSi_zero};
+                return {c.MOVSi_options_base, c.MOVSi_options_element, c.MOVSi_options_next,
+                        {c.MOVSi_options_next, UnmeasuredPath("MOVSi.options.stopped")}, c.MOVSi_zero};
             }
-            return {MOVSi_base, MOVSi_element, MOVSi_next, {MOVSi_next, UnmeasuredPath("MOVSi.stopped")}, MOVSi_zero};
+            return {c.MOVSi_base, c.MOVSi_element, c.MOVSi_next, {c.MOVSi_next, UnmeasuredPath("MOVSi.stopped")},
+                    c.MOVSi_zero};
         case Operation::MOVST:
-            return {MOVST_base, MOVST_element, MOVST_next, {MOVST_next, UnmeasuredPath("MOVST.stopped")}, MOVSi_zero};
+            return {c.MOVST_base, c.MOVST_element, c.MOVST_next, {c.MOVST_next, UnmeasuredPath("MOVST.stopped")},
+                    c.MOVSi_zero};
         case Operation::CMPSi:
-            return {CMPSi_base, CMPSi_element, CMPSi_next, {CMPSi_stopped}, CMPSi_zero};
+            return {c.CMPSi_base, c.CMPSi_element, c.CMPSi_next, {c.CMPSi_stopped}, c.CMPSi_zero};
         case Operation::CMPST:
-            return {CMPST_base, CMPST_element, CMPST_next, {CMPST_next, UnmeasuredPath("CMPST.stopped")}, CMPSi_zero};
+            return {c.CMPST_base, c.CMPST_element, c.CMPST_next, {c.CMPST_next, UnmeasuredPath("CMPST.stopped")},
+                    c.CMPSi_zero};
         case Operation::SKPSi:
-            return {SKPSi_base, SKPSi_element, SKPSi_next, {SKPSi_stopped}, SKPSi_zero};
+            return {c.SKPSi_base, c.SKPSi_element, c.SKPSi_next, {c.SKPSi_stopped}, c.SKPSi_zero};
         default:
-            return {SKPST_base, SKPST_element, SKPST_next, {SKPST_next, UnmeasuredPath("SKPST.stopped")}, SKPSi_zero};
+            return {c.SKPST_base, c.SKPST_element, c.SKPST_next, {c.SKPST_next, UnmeasuredPath("SKPST.stopped")},
+                    c.SKPSi_zero};
     }
 }
 

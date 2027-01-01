@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -104,3 +104,14 @@ def test_the_coprocessor_clock_keeps_its_clocks_to_the_host_cycle(clock_mhz):
         copro_ran = copro.debugger.cycle_count - copro_start
         assert host_ran >= 1_900_000  # the host really advanced about a second.
         assert copro_ran / host_ran == pytest.approx(clock_mhz / 2, abs=0.002)
+
+
+def test_pandora_boots_with_the_rev_r_and_rev_e_chips():
+    """The chip_revision setting reaches the board: with the Rev R and Rev E clocks, Pandora boots."""
+    host.need_extension()
+    if not host.dfs_filepath().is_file():
+        host.missing(f"no DFS ROM at {host.dfs_filepath()}: set BEEBIUM_ROM_DIR")
+    with host.launch(host.host_args() + host.tube_args("chip_revision=R/E")) as bbc:
+        booted = bbc.run_until_or_timeout(lambda: screen_contains(bbc, "Pandora 32000 V2.00"),
+                                          emulated_seconds=BOOT_SECONDS)
+        assert booted, "\n".join(read_mode7_screen(bbc))

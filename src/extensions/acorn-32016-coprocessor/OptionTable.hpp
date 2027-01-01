@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -35,6 +35,13 @@
 
 // The switches that belong to the chips and the Tube, not to one board's decoding.
 struct ChipOptions {
+    // Which revisions of the NS32016 and NS32081 are fitted, as printed on the chips: whose fitted
+    // clocks the instructions take. K/D, an NS32016 Rev. K with an NS32081 Rev. D, is the 6 MHz board
+    // the timing was measured on [M]; R/E, a Rev. R with a Rev. E, is a 10 MHz board's [M, 2027-01-01].
+    // The instructions behave the same on both [M]: only their clocks differ, the strings, CHECK, DEI,
+    // MEI, SAVE, RESTORE, ENTER, EXIT and the floating-point instructions by a few clocks.
+    ns32k::ChipRevision revision = ns32k::ChipRevision::KD;
+
     // The path of the Pandora ROM image (32 KB, two 27128 EPROMs), read when the machine starts.
     // Beebium always passes one (the manifest default acorn-pandora_2_00.rom), and every test names
     // its own, so there is no built-in fallback name here.
@@ -90,6 +97,7 @@ struct ChipOptions {
     // The CpuOptions the core wants, for a board with or without its FPU.
     ns32k::CpuOptions cpu_options(bool has_fpu) const {
         ns32k::CpuOptions cpu;
+        cpu.revision = revision;
         cpu.has_fpu = has_fpu;
         cpu.fpu_movlf_checks_exponent_only = fpu_movlf_checks_exponent_only;
         cpu.fpu_false_inexact = fpu_false_inexact;
@@ -197,6 +205,9 @@ BasicOptionRow<O> path(const std::string& key) {
 template <class O>
 void append_chip_rows(std::vector<BasicOptionRow<O>>& table) {
 #define CHIP_FIELD(name) [](O& o) -> auto& { return o.name; }
+    using ns32k::ChipRevision;
+    table.push_back(choice<O, ChipRevision>("chip_revision", CHIP_FIELD(revision),
+                                            {{"K/D", ChipRevision::KD}, {"R/E", ChipRevision::RE}}));
     table.push_back(boolean<O>("nmi.nesting", CHIP_FIELD(nmi_nesting)));
     table.push_back(number<O>("tube.access_ns", CHIP_FIELD(tube_access_ns), 0, 10000));
     table.push_back(byte_number<O>("undriven.byte", CHIP_FIELD(undriven_byte)));

@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -45,51 +45,54 @@ Clock Replay::data(uint32_t address, int size) {
 
 void Replay::read(uint32_t address, int size) {
     const Clock end = data(address, size);
-    bus_.wait(end - clocks::read_overlap - bus_.time());
+    bus_.wait(end - clocks_->read_overlap - bus_.time());
 }
 
 void Replay::write(uint32_t address, int size) {
     const Clock end = data(address, size);
-    bus_.wait(end + clocks::write_tail - bus_.time());
+    bus_.wait(end + clocks_->write_tail - bus_.time());
 }
 
 void Replay::displacement(int length) {
     bus_.take(length);
-    if (length == 4) wait(clocks::displacement_4);
+    if (length == 4) wait(clocks_->displacement_4);
 }
 
 void Replay::address(const Operand& operand) {
-    using namespace clocks;
+    const clocks::Table& c = *clocks_;
     switch (operand.mode) {
         case Mode::Register: return;
         case Mode::Immediate:
             bus_.take(operand.size);
-            wait(immediate);
-            if (operand.size >= 4) wait(immediate_4);
+            wait(c.immediate);
+            if (operand.size >= 4) wait(c.immediate_4);
             return;
-        case Mode::TopOfStack: wait(operand.access == Access::Write ? tos_write : tos_read); break;
+        case Mode::TopOfStack: wait(operand.access == Access::Write ? c.tos_write : c.tos_read); break;
         case Mode::Relative:
         case Mode::Absolute:
             displacement(operand.displacement_sizes[0]);
-            wait(clocks::address);
+            wait(clocks_->address);
             break;
         case Mode::MemoryRelative:
         case Mode::External:
             displacement(operand.displacement_sizes[0]);
-            wait(clocks::address);
+            wait(clocks_->address);
             for (size_t k = 0; k < operand.pointer_count; ++k) {
                 read(operand.pointers[k], 4);
-                wait(pointer);
+                wait(c.pointer);
             }
             displacement(operand.displacement_sizes[1]);
-            wait(pointer_displacement);
+            wait(c.pointer_displacement);
             break;
         case Mode::IndexedRegister: break;
     }
     if (operand.scale) {
-        wait(index);
-        wait(operand.scale == 1 ? index_1 : operand.scale == 2 ? index_2 : operand.scale == 4 ? index_4 : index_8);
-        if (operand.access == Access::Address) wait(index_address);
+        wait(c.index);
+        wait(operand.scale == 1   ? c.index_1
+             : operand.scale == 2 ? c.index_2
+             : operand.scale == 4 ? c.index_4
+                                  : c.index_8);
+        if (operand.access == Access::Address) wait(c.index_address);
     }
 }
 
@@ -182,80 +185,81 @@ void Replay::run(const Step& step) {
 }
 
 void Replay::control(const Step& step) {
-    using namespace clocks;
+    const clocks::Table& c = *clocks_;
     const Operation op = step.operation;
     if (op == Operation::ACBi) {
-        wait(ACBi_decode);
+        wait(c.ACBi_decode);
         operands(step);
         implied(step);
-        wait(step.taken ? ACBi_taken : ACBi_not_taken);
+        wait(step.taken ? c.ACBi_taken : c.ACBi_not_taken);
         store(step);
         return;
     }
     if (op == Operation::BR || op == Operation::Bcond) {
-        wait(branch_decode);
+        wait(c.branch_decode);
         implied(step);
-        wait(step.taken ? branch_taken : branch_not_taken);
+        wait(step.taken ? c.branch_taken : c.branch_not_taken);
         return;
     }
-    wait(step.operand_count ? decode : branch_decode);
+    wait(step.operand_count ? c.decode : c.branch_decode);
     operands(step);
     implied(step);
     switch (op) {
-        case Operation::BSR: wait(BSR_before); break;
-        case Operation::JSR: wait(JSR_before); break;
-        case Operation::JUMP: wait(JUMP_before); break;
+        case Operation::BSR: wait(c.BSR_before); break;
+        case Operation::JSR: wait(c.JSR_before); break;
+        case Operation::JUMP: wait(c.JUMP_before); break;
         case Operation::CASEi:
-            wait(step.operands[0].mode == Mode::Register ? CASEi_register : CASEi_before);
+            wait(step.operands[0].mode == Mode::Register ? c.CASEi_register : c.CASEi_before);
             break;
-        case Operation::CXP: wait(CXP_before); break;
-        case Operation::CXPD: wait(CXPD_before); break;
-        case Operation::RXP: wait(RXP_before); break;
-        case Operation::RET: wait(RET_before); break;
-        case Operation::RETT: wait(RETT_before); break;
+        case Operation::CXP: wait(c.CXP_before); break;
+        case Operation::CXPD: wait(c.CXPD_before); break;
+        case Operation::RXP: wait(c.RXP_before); break;
+        case Operation::RET: wait(c.RET_before); break;
+        case Operation::RETT: wait(c.RETT_before); break;
         // The core has accesses that the Python leaves out: those of the interrupt controllers.
-        case Operation::RETI: wait(step.access_count > kRetiAccesses ? kRetiClocks : RETI_before); break;
+        case Operation::RETI: wait(step.access_count > kRetiAccesses ? reti_clocks(c) : c.RETI_before); break;
         default: throw std::logic_error("no timing for a taken " + std::string(name(op)));
     }
-    static_assert(module_access == 0, "each access of CXP, CXPD and RXP would need this wait");
+    static_assert(clocks::kRevisionKD.module_access == 0 && clocks::kRevisionRE.module_access == 0,
+                  "each access of CXP, CXPD and RXP would need this wait");
     accesses(step);
-    if (op == Operation::RET) wait(RET_after);
+    if (op == Operation::RET) wait(c.RET_after);
 }
 
 void Replay::trap(const Step& step) {
-    wait(clocks::decode);
+    wait(clocks_->decode);
     operands(step);
-    wait(trap_cost(step.operation));
+    wait(trap_cost(*clocks_, step.operation));
     accesses(step);
 }
 
 void Replay::registers(const Step& step) {
-    using namespace clocks;
+    const clocks::Table& c = *clocks_;
     implied(step);
     const bool some = step.facts.registers != 0;
     switch (step.operation) {
-        case Operation::ENTER: wait(ENTER_base + (some ? ENTER_some : 0)); break;
-        case Operation::EXIT: wait(EXIT_base + (some ? EXIT_some : 0)); break;
-        case Operation::SAVE: wait(SAVE_base + (some ? SAVE_some : 0)); break;
-        default: wait(RESTORE_base + (some ? RESTORE_some : 0)); break;
+        case Operation::ENTER: wait(c.ENTER_base + (some ? c.ENTER_some : 0)); break;
+        case Operation::EXIT: wait(c.EXIT_base + (some ? c.EXIT_some : 0)); break;
+        case Operation::SAVE: wait(c.SAVE_base + (some ? c.SAVE_some : 0)); break;
+        default: wait(c.RESTORE_base + (some ? c.RESTORE_some : 0)); break;
     }
     for (size_t k = 0; k < step.access_count; ++k) {
         const ImpliedAccess& access = step.accesses[k];
         if (access.is_write) {
             write(access.address, access.size);
-            wait(registers_write);
+            wait(c.registers_write);
         } else {
             read(access.address, access.size);
-            wait(registers_read);
+            wait(c.registers_read);
         }
     }
 }
 
 void Replay::integer(const Step& step) {
-    using namespace clocks;
+    const clocks::Table& c = *clocks_;
     const Operation op = step.operation;
-    wait(decode);
-    if (is_long(op) && !was_long_) wait(long_after_short);
+    wait(c.decode);
+    if (is_long(op) && !was_long_) wait(c.long_after_short);
     switch (op) {
         case Operation::TBITi:
         case Operation::SBITi:
@@ -272,30 +276,30 @@ void Replay::integer(const Step& step) {
             const uint32_t bounds = step.operands[0].address;
             read(bounds, step.size);
             read(bounds + step.size, step.size);
-            wait(step.facts.bound > 0 ? CHECKi_high : step.facts.bound < 0 ? CHECKi_low : CHECKi_inside);
+            wait(step.facts.bound > 0 ? c.CHECKi_high : step.facts.bound < 0 ? c.CHECKi_low : c.CHECKi_inside);
             return;
         }
         case Operation::MOVSUi:
         case Operation::MOVUSi:
             operands(step);
             read(step.operands[0].address, step.size);
-            wait(MOVSUi);
+            wait(c.MOVSUi);
             write(step.operands[1].address, step.size);
             return;
         default: break;
     }
     const size_t count = step.operand_count;
     if (count == 2 && step.operands[1].in_memory() && step.operands[1].access != Access::Read &&
-        step.operands[0].mode == Mode::Register && !kHasStoreClocks[static_cast<size_t>(op)]) {
-        wait(register_to_memory);
+        step.operands[0].mode == Mode::Register && !clocks::kHasStoreClocks[static_cast<size_t>(op)]) {
+        wait(c.register_to_memory);
     }
     operands(step);
-    wait(integer_cost(step));
+    wait(integer_cost(*clocks_, step));
     store(step);
 }
 
 void Replay::bits(const Step& step) {
-    using namespace clocks;
+    const clocks::Table& c = *clocks_;
     const Operation op = step.operation;
     const Facts& facts = step.facts;
     operands(step);
@@ -307,28 +311,28 @@ void Replay::bits(const Step& step) {
     if (!extracts && !inserts) {
         const bool tests = op == Operation::TBITi;
         if (!base.in_memory()) {
-            wait(tests ? bit_test : op == Operation::IBITi ? bit_invert : bit_set);
+            wait(tests ? c.bit_test : op == Operation::IBITi ? c.bit_invert : c.bit_set);
             return;
         }
-        wait(bit_memory);
+        wait(c.bit_memory);
         read(facts.address, 1);
-        wait(tests ? bit_memory_test : op == Operation::IBITi ? bit_memory_invert : bit_memory_set);
+        wait(tests ? c.bit_memory_test : op == Operation::IBITi ? c.bit_memory_invert : c.bit_memory_set);
         if (!tests) write(facts.address, 1);
         return;
     }
     const int offset = facts.offset & (base.in_memory() ? 7 : 31);
-    wait(op == Operation::EXTi    ? EXTi_base
-         : op == Operation::EXTSi ? EXTSi_base
-         : op == Operation::INSi  ? INSi_base
-                                  : INSSi_base);
+    wait(op == Operation::EXTi    ? c.EXTi_base
+         : op == Operation::EXTSi ? c.EXTSi_base
+         : op == Operation::INSi  ? c.INSi_base
+                                  : c.INSSi_base);
     if (base.in_memory()) {
-        wait(field_memory);
+        wait(c.field_memory);
         read(facts.address, 4);
-        if (extracts) wait(op == Operation::EXTi ? EXTi_memory : EXTSi_memory);
+        if (extracts) wait(op == Operation::EXTi ? c.EXTi_memory : c.EXTSi_memory);
     }
-    if (offset) wait(extracts ? extract_some + extract_bit * offset : insert_some + insert_bit * offset);
+    if (offset) wait(extracts ? c.extract_some + c.extract_bit * offset : c.insert_some + c.insert_bit * offset);
     if (base.in_memory() && inserts) {
-        wait(op == Operation::INSi ? INSi_memory : INSSi_memory);
+        wait(op == Operation::INSi ? c.INSi_memory : c.INSSi_memory);
         write(facts.address, 4);
     } else if (extracts) {
         store(step);
@@ -336,20 +340,20 @@ void Replay::bits(const Step& step) {
 }
 
 void Replay::block(const Step& step) {
-    using namespace clocks;
+    const clocks::Table& c = *clocks_;
     const bool moves = step.operation == Operation::MOVMi;
     const uint32_t n = step.size;
-    wait(decode);
+    wait(c.decode);
     operands(step);
     implied(step);
-    wait(moves ? MOVMi_base : CMPMi_base);
-    if (n == 1) wait(block_bytes);
+    wait(moves ? c.MOVMi_base : c.CMPMi_base);
+    if (n == 1) wait(c.block_bytes);
     for (uint32_t k = 0; k < step.facts.elements; ++k) {
         read(step.operands[0].address + k * n, step.size);
-        wait(moves ? MOVMi_middle : CMPMi_middle);
+        wait(moves ? c.MOVMi_middle : c.CMPMi_middle);
         const uint32_t second = step.operands[1].address + k * n;
         moves ? write(second, step.size) : read(second, step.size);
-        wait(moves ? MOVMi_element : CMPMi_element);
+        wait(moves ? c.MOVMi_element : c.CMPMi_element);
     }
 }
 
@@ -360,7 +364,7 @@ void Replay::string(const Step& step) {
     const bool moves = op == Operation::MOVSi || op == Operation::MOVST;
     const bool compares = op == Operation::CMPSi || op == Operation::CMPST;
     const uint32_t n = translates ? 1 : step.size;
-    const StringCosts costs = string_costs(op, facts.backward || facts.match);
+    const StringCosts costs = string_costs(*clocks_, op, facts.backward || facts.match);
     if (!facts.limit) {
         wait(costs.zero);
         return;
@@ -382,7 +386,7 @@ void Replay::string(const Step& step) {
 }
 
 void Replay::floating(const Step& step) {
-    using namespace clocks;
+    const clocks::Table& c = *clocks_;
     const Operation op = step.operation;
     for (size_t k = 0; k < step.operand_count; ++k) {
         const Operand& operand = step.operands[k];
@@ -390,20 +394,20 @@ void Replay::floating(const Step& step) {
         if (!operand.in_memory() || operand.access == Access::Write) continue;
         read(operand.address, operand.size);
         if (op == Operation::MOVif || op == Operation::LFSR) {
-            wait(slave_load_integer);
+            wait(c.slave_load_integer);
         } else {
-            wait(slave_load + slave_load_more * (operand.size / 8));
+            wait(c.slave_load + c.slave_load_more * (operand.size / 8));
         }
     }
-    wait(float_cost(step));
+    wait(float_cost(*clocks_, step));
     const Operand& last = step.operands[step.operand_count - 1u];
     if (!last.in_memory() || last.access == Access::Read) return;
     if (op == Operation::ROUNDfi || op == Operation::TRUNCfi || op == Operation::FLOORfi) {
-        wait(slave_store_integer);
+        wait(c.slave_store_integer);
     } else if (op == Operation::SFSR) {
-        wait(SFSR_store);
+        wait(c.SFSR_store);
     } else {
-        wait((op == Operation::MOVif ? MOVif_store : slave_store) + slave_store_more * (last.size / 8));
+        wait((op == Operation::MOVif ? c.MOVif_store : c.slave_store) + c.slave_store_more * (last.size / 8));
     }
     write(last.address, last.size);
 }

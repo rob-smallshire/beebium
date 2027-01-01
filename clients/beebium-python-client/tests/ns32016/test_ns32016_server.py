@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -26,12 +26,12 @@ def test_listed():
 
 
 def test_described():
-    """Beebium guide section 8: describe-extension shows the three settings, rom, ram and clock,
-    and no behaviour switch (those are edited in Options.hpp, not on the command line)."""
+    """Beebium guide section 8: describe-extension shows the settings, rom, ram, clock and
+    chip_revision, and no behaviour switch (those are edited in Options.hpp, not on the command line)."""
     host.need_extension()
     text = host.server("describe-extension", "tube-32016").stdout
     keys = [row["key"] for row in json.loads(host.MANIFEST.read_text())["parameters"]]
-    assert keys == ["rom", "ram", "clock"]
+    assert keys == ["rom", "ram", "clock", "chip_revision"]
     for key in keys:
         assert f"\n{key}\t" in text
     assert "tube.access_ns" not in text
