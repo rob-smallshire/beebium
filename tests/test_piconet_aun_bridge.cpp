@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -186,7 +186,7 @@ TEST_CASE("Piconet AUN bridge: A's Unicast reaches B's emulated NFS as a scout",
 
     // Deliver the data frame: B sends scout-ack, FourWayHandshake holds
     // until the data-frame timer fires.
-    hs_b.send_frame(make_raw_frame({254, 0, 32, 0, 0x80 | 0x80, 0x99}));
+    hs_b.send_frame(make_raw_frame({32, 0, 254, 0}));
     tick_n(hs_b, FourWayHandshake::SCOUT_ACK_TIMEOUT);
     auto data = hs_b.receive_frame();
     REQUIRE(data.has_value());

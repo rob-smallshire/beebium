@@ -121,6 +121,9 @@ public:
     static constexpr int FRAME_PORT     = 5;
     static constexpr int FRAME_DATA     = 6;
 
+    // An acknowledgement is the two addresses and nothing more.
+    static constexpr size_t ACK_FRAME_SIZE = 4;
+
     // Econet control byte values — classify port-0 operations.
     // Control bytes 0x02-0x05 carry extra scout payload and use the
     // full four-way handshake (Unicast). Other port-0 control bytes
@@ -157,10 +160,18 @@ public:
                 handle_tx_data_after_scout_ack(data);
                 break;
             case Stage::ScoutReceived:
-                handle_tx_scout_ack_from_beeb(data);
+                if (data.size() > ACK_FRAME_SIZE) {
+                    abandon_receive_to_transmit(data);
+                } else {
+                    handle_tx_scout_ack_from_beeb(data);
+                }
                 break;
             case Stage::DataReceived:
-                handle_tx_final_ack_from_beeb(data);
+                if (data.size() > ACK_FRAME_SIZE) {
+                    abandon_receive_to_transmit(data);
+                } else {
+                    handle_tx_final_ack_from_beeb(data);
+                }
                 break;
             case Stage::ImmediateReceived:
                 handle_tx_immediate_reply(data);
@@ -548,6 +559,14 @@ private:
             arm_watchdog();
         }
         stage_ = Stage::DataSent;
+    }
+
+    // The guest owes an acknowledgement and has sent something else: it missed
+    // the frame it was offered, and has begun a transmission of its own.
+    void abandon_receive_to_transmit(const std::vector<uint8_t>& data) {
+        ++unexpected_tx_reset_count_;
+        reset_handshake("guest-transmitting");
+        handle_tx_from_idle(data);
     }
 
     // Beeb sends scout ack after receiving a locally-constructed scout.

@@ -246,7 +246,7 @@ TEST_CASE("Piconet integration: inbound RX_TRANSMIT becomes a scout for the Beeb
 
     // The Beeb would now write a scout-ack to the ADLC; FourWayHandshake
     // swallows it, arms the data-frame delivery timer.
-    hs.send_frame(make_raw_frame({254, 0, 32, 0, 0x80 | 0x80, 0x99}));  // scout-ack
+    hs.send_frame(make_raw_frame({254, 0, 32, 0}));  // scout-ack
     tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
     auto data = hs.receive_frame();
     REQUIRE(data.has_value());

@@ -1482,11 +1482,11 @@ NetworkFrame make_unicast_with_handle(std::uint32_t handle,
 void complete_inbound_transaction(FourWayHandshake& hs) {
     auto scout = drain_until_frame(hs, 200);
     REQUIRE(scout.has_value());
-    hs.send_frame(make_raw_frame({1, 0, 254, 0, 0x00}));   // guest's scout ack
+    hs.send_frame(make_raw_frame({1, 0, 254, 0}));   // guest's scout ack
     tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
     auto data = drain_until_frame(hs, 200);
     REQUIRE(data.has_value());
-    hs.send_frame(make_raw_frame({1, 0, 254, 0, 0x00}));   // guest's final ack
+    hs.send_frame(make_raw_frame({1, 0, 254, 0}));   // guest's final ack
 }
 
 // As above but for an inbound transaction whose sender is `src_stn` (the
@@ -1495,11 +1495,11 @@ void complete_inbound_transaction_from(FourWayHandshake& hs,
                                        std::uint8_t src_stn) {
     auto scout = drain_until_frame(hs, 200);
     REQUIRE(scout.has_value());
-    hs.send_frame(make_raw_frame({1, 0, src_stn, 0, 0x00}));
+    hs.send_frame(make_raw_frame({1, 0, src_stn, 0}));
     tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
     auto data = drain_until_frame(hs, 200);
     REQUIRE(data.has_value());
-    hs.send_frame(make_raw_frame({1, 0, src_stn, 0, 0x00}));
+    hs.send_frame(make_raw_frame({1, 0, src_stn, 0}));
 }
 
 }  // namespace
@@ -1834,4 +1834,50 @@ TEST_CASE("FourWayHandshake: a frame the speed gate drops is a failure",
     CHECK(hs.stage() == FourWayHandshake::Stage::Idle);
     CHECK(hs.failed_tx_count() == 1);
     CHECK(backend.sent_network_frames().empty());
+}
+
+// =============================================================================
+// A guest that transmits when it owes an acknowledgement (#400)
+// =============================================================================
+
+TEST_CASE("FourWayHandshake: a transmission of the guest's own is not taken for an acknowledgement",
+          "[econet][handshake][rx-then-tx]") {
+    TestBackend plain;
+    ReportingBackend reporting;
+    for (TestBackend* backend : {&plain, static_cast<TestBackend*>(&reporting)}) {
+        for (const bool data_offered : {false, true}) {
+            CAPTURE(backend == &plain, data_offered);
+            backend->clear_sent_frames();
+            FourWayHandshake hs(*backend);
+            NetworkFrame incoming;
+            incoming.type = FrameType::Unicast;
+            incoming.dest_stn = 254;
+            incoming.src_stn = 1;
+            incoming.port = 0x99;
+            incoming.data = {0xAA, 0xBB};
+            backend->inject_rx_network_frame(incoming);
+            REQUIRE(hs.receive_frame().has_value());
+            if (data_offered) {
+                hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+                tick_n(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT);
+                REQUIRE(hs.stage() == FourWayHandshake::Stage::DataReceived);
+            }
+
+            // A scout to station 2, answered by station 2 and not by the data
+            // station 1 sent.
+            hs.send_frame(make_raw_frame({2, 0, 254, 0, 0x80, 0x90}));
+            CHECK(hs.stage() == FourWayHandshake::Stage::ScoutSent);
+            CHECK(hs.unexpected_tx_reset_count() == 1);
+            const auto scout_ack = run_for(hs, FourWayHandshake::SCOUT_ACK_TIMEOUT + 1);
+            REQUIRE(scout_ack.has_value());
+            CHECK(scout_ack->data == std::vector<uint8_t>{254, 0, 2, 0});
+
+            hs.send_frame(make_raw_frame({2, 0, 254, 0, 0xCC}));
+            REQUIRE(backend->sent_network_frames().size() == 1);
+            const auto& sent = backend->sent_network_frames().front();
+            CHECK(sent.type == FrameType::Unicast);
+            CHECK(sent.dest_stn == 2);
+            CHECK(sent.data == std::vector<uint8_t>{0xCC});
+        }
+    }
 }
