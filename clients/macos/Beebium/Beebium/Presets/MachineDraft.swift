@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -55,6 +55,9 @@ struct MachineDraft: Equatable {
     var mosImageUri: String?
     /// Startup keyboard links: screen_mode + auto_boot, or the whole links byte.
     var startup: Startup?
+    /// Non-volatile configuration: the options and bytes of a model whose
+    /// firmware keeps its start-up options in battery-backed memory.
+    var nvram: Nvram?
     var storage: Storage?
     var sidewaysBank: SidewaysBank?
     var econet: Econet?
@@ -71,6 +74,7 @@ struct MachineDraft: Equatable {
          speed: JSONValue? = nil,
          mosImageUri: String? = nil,
          startup: Startup? = nil,
+         nvram: Nvram? = nil,
          storage: Storage? = nil,
          sidewaysBank: SidewaysBank? = nil,
          econet: Econet? = nil,
@@ -85,6 +89,7 @@ struct MachineDraft: Equatable {
         self.speed = speed
         self.mosImageUri = mosImageUri
         self.startup = startup
+        self.nvram = nvram
         self.storage = storage
         self.sidewaysBank = sidewaysBank
         self.econet = econet
@@ -250,6 +255,24 @@ struct MachineDraft: Equatable {
         }
     }
 
+    /// The `nvram` section: options by key in the vocabulary of the model's
+    /// firmware. Whole bytes (`bytes`) are not edited here and are carried in
+    /// `extra`.
+    struct Nvram: Equatable {
+        var configure: [String: JSONValue]
+        var extra: [String: JSONValue]
+
+        init(configure: [String: JSONValue] = [:], extra: [String: JSONValue] = [:]) {
+            self.configure = configure
+            self.extra = extra
+        }
+
+        /// nil when it says nothing, so that an untouched draft has no `nvram`.
+        var nilIfEmpty: Nvram? {
+            configure.isEmpty && extra.isEmpty ? nil : self
+        }
+    }
+
     /// One entry in the `extensions` array: a named plugin and its config.
     struct Extension: Equatable {
         var name: String
@@ -271,7 +294,7 @@ struct MachineDraft: Equatable {
 extension MachineDraft: Codable {
     private static let knownKeys: Set<String> = [
         "model", "name", "machine_description", "description", "release_date",
-        "auto_boot", "speed", "mos_image_uri", "startup", "storage", "sideways_bank",
+        "auto_boot", "speed", "mos_image_uri", "startup", "nvram", "storage", "sideways_bank",
         "econet", "extensions",
     ]
 
@@ -286,6 +309,7 @@ extension MachineDraft: Codable {
         speed = try c.decodeIfPresent(JSONValue.self, forKey: "speed")
         mosImageUri = try c.decodeIfPresent(String.self, forKey: "mos_image_uri")
         startup = try c.decodeIfPresent(Startup.self, forKey: "startup")
+        nvram = try c.decodeIfPresent(Nvram.self, forKey: "nvram")
         storage = try c.decodeIfPresent(Storage.self, forKey: "storage")
         sidewaysBank = try c.decodeIfPresent(SidewaysBank.self, forKey: "sideways_bank")
         econet = try c.decodeIfPresent(Econet.self, forKey: "econet")
@@ -304,6 +328,7 @@ extension MachineDraft: Codable {
         try c.encodeIfPresent(speed, forKey: "speed")
         try c.encodeIfPresent(mosImageUri, forKey: "mos_image_uri")
         try c.encodeIfPresent(startup, forKey: "startup")
+        try c.encodeIfPresent(nvram, forKey: "nvram")
         try c.encodeIfPresent(storage, forKey: "storage")
         try c.encodeIfPresent(sidewaysBank, forKey: "sideways_bank")
         try c.encodeIfPresent(econet, forKey: "econet")
@@ -328,6 +353,22 @@ extension MachineDraft.Startup: Codable {
         try c.encodeIfPresent(screenMode, forKey: "screen_mode")
         try c.encodeIfPresent(autoBoot, forKey: "auto_boot")
         try c.encodeIfPresent(links, forKey: "links")
+        try c.encodeExtra(extra)
+    }
+}
+
+extension MachineDraft.Nvram: Codable {
+    private static let knownKeys: Set<String> = ["configure"]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JSONCodingKey.self)
+        configure = try c.decodeIfPresent([String: JSONValue].self, forKey: "configure") ?? [:]
+        extra = try c.decodeExtra(excluding: Self.knownKeys)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: JSONCodingKey.self)
+        if !configure.isEmpty { try c.encode(configure, forKey: "configure") }
         try c.encodeExtra(extra)
     }
 }

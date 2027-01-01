@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -215,6 +215,9 @@ struct CommittingField<Value: Equatable>: View {
     let parse: (String) -> Value?
     var placeholder: String = ""
     var width: CGFloat? = 120
+    /// Told the entry a commit refused, so the owner can say why, and nil once the
+    /// user types again, reverts, or commits an accepted value.
+    var onRefusal: ((String?) -> Void)?
     /// Persist a newly-committed value. Not called when a commit reverts.
     let onCommit: (Value) -> Void
     /// This field's identity within the shared coordinator.
@@ -231,6 +234,7 @@ struct CommittingField<Value: Equatable>: View {
     init(value: Value, format: @escaping (Value) -> String, parse: @escaping (String) -> Value?,
          placeholder: String = "", width: CGFloat? = 120,
          fieldID: String,
+         onRefusal: ((String?) -> Void)? = nil,
          onCommit: @escaping (Value) -> Void) {
         self.value = value
         self.format = format
@@ -238,6 +242,7 @@ struct CommittingField<Value: Equatable>: View {
         self.placeholder = placeholder
         self.width = width
         self.fieldID = fieldID
+        self.onRefusal = onRefusal
         self.onCommit = onCommit
         _model = State(initialValue: EditableFieldModel(display: format(value)))
     }
@@ -246,7 +251,10 @@ struct CommittingField<Value: Equatable>: View {
 
     var body: some View {
         PopoverTextField(
-            text: Binding(get: { model.text }, set: { model.type($0) }),
+            text: Binding(get: { model.text }, set: {
+                model.type($0)
+                onRefusal?(nil)
+            }),
             placeholder: placeholder,
             autofocus: false,
             controller: controller,
@@ -301,8 +309,12 @@ struct CommittingField<Value: Equatable>: View {
     }
 
     private func commitEdit() {
+        let entry = model.text
         if let committed = model.commit(currentDisplay: currentDisplay, parse: parse, format: format) {
+            onRefusal?(nil)
             onCommit(committed)
+        } else if model.invalid {
+            onRefusal?(entry)
         }
     }
 
@@ -310,6 +322,7 @@ struct CommittingField<Value: Equatable>: View {
     /// NSTextView does not resign itself on Escape), then tell the coordinator the
     /// field is no longer focused.
     private func cancelEdit() {
+        onRefusal?(nil)
         model.syncExternal(display: currentDisplay, focused: false)
         if let textView = controller.textView,
            textView.window?.firstResponder === textView {

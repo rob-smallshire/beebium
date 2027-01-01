@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -59,6 +59,13 @@ struct ConfigurationEditor: View {
     /// The model's startup schema (screen-mode / auto-boot / links), for Keyboard.
     let startupSchema: StartupSchemaSection?
 
+    /// The model's non-volatile configuration schema, for Configuration; nil on a
+    /// model whose start-up options are keyboard links.
+    let nvramSchema: NvramSchemaSection?
+
+    /// What the machine being built has in that memory before the draft's options.
+    var nvramSeed: [String: JSONValue] = [:]
+
     /// The model's MOS schema (its default MOS ROM), for Memory.
     let mosSchema: MosSchemaSection?
 
@@ -106,6 +113,7 @@ struct ConfigurationEditor: View {
         case network = "Network"
         case processor = "Processor"
         case keyboard = "Keyboard"
+        case configuration = "Configuration"
 
         var id: String { rawValue }
 
@@ -122,6 +130,8 @@ struct ConfigurationEditor: View {
             case .network: return .network
             case .processor: return .processor
             case .keyboard: return .keyboard
+            // Start-up options too: they stand where the keyboard links do.
+            case .configuration: return .keyboard
             }
         }
 
@@ -133,12 +143,13 @@ struct ConfigurationEditor: View {
             case .network: return "network"
             case .processor: return "cpu"
             case .keyboard: return "keyboard"
+            case .configuration: return "slider.horizontal.3"
             }
         }
     }
 
     /// The sections this model actually offers, in display order.
-    private var availableSections: [ConfigSection] {
+    var availableSections: [ConfigSection] {
         var sections: [ConfigSection] = []
         if storageSchema != nil { sections.append(.storage) }
         if let memorySchema = memorySchema, !memorySchema.sockets.isEmpty {
@@ -155,6 +166,7 @@ struct ConfigurationEditor: View {
         // the coprocessor sub-group appears only when the model has a tube point.
         if extensionsSchema != nil { sections.append(.processor) }
         if startupSchema != nil { sections.append(.keyboard) }
+        if nvramSchema != nil { sections.append(.configuration) }
         // Show them in the live sidebar's order, so the Configurator and the
         // emulator window can never present their sections differently.
         return sections.sorted { $0.sidebarMode.rawValue < $1.sidebarMode.rawValue }
@@ -216,7 +228,7 @@ struct ConfigurationEditor: View {
                 Image(systemName: section.icon)
                     .font(.system(size: 12))
                     .frame(width: 16)
-                Text(section.rawValue)
+                Text(title(of: section))
                     .font(.subheadline)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
@@ -232,6 +244,12 @@ struct ConfigurationEditor: View {
             .cornerRadius(4)
         }
         .buttonStyle(.plain)
+    }
+
+    /// A section's name in the list. The schema names the non-volatile one.
+    private func title(of section: ConfigSection) -> String {
+        if section == .configuration, let nvramSchema { return nvramSchema.label }
+        return section.rawValue
     }
 
     // MARK: - Content
@@ -295,6 +313,15 @@ struct ConfigurationEditor: View {
                 return AnyView(KeyboardSectionView(
                     draft: $draft,
                     schema: startupSchema,
+                    diagnostics: diagnostics))
+            }
+            return AnyView(EmptyView())
+        case .configuration:
+            if let nvramSchema = nvramSchema {
+                return AnyView(NvramSectionView(
+                    draft: $draft,
+                    schema: nvramSchema,
+                    configuration: NvramConfiguration(seed: nvramSeed),
                     diagnostics: diagnostics))
             }
             return AnyView(EmptyView())

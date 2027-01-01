@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -40,6 +40,10 @@ struct NewMachineDialog: View {
     @State private var econetSchema: EconetSchemaSection?
     /// The model's startup schema, for Keyboard.
     @State private var startupSchema: StartupSchemaSection?
+    /// The model's non-volatile configuration schema, for Configuration.
+    @State private var nvramSchema: NvramSchemaSection?
+    /// What that memory holds on the machine being built before the draft's options.
+    @State private var nvramSeed: [String: JSONValue] = [:]
     /// The model's MOS schema (its default MOS ROM), for Processor.
     @State private var mosSchema: MosSchemaSection?
     /// Host serial-port paths, for choices_from "serial-ports" fields.
@@ -141,6 +145,9 @@ struct NewMachineDialog: View {
         }
         .onChange(of: fittedCartridgeSignature) { _ in
             reresolveSideways()
+        }
+        .onChange(of: draft.extensions) { _ in
+            refreshNvramSeed()
         }
         .task(id: librarySignature) {
             await fetchRomLibrary()
@@ -246,6 +253,21 @@ struct NewMachineDialog: View {
                   draft.sidewaysBank == current.sidewaysBank,
                   current.sidewaysBank != resolved.sidewaysBank else { return }
             draft.sidewaysBank = resolved.sidewaysBank
+        }
+    }
+
+    /// Ask again what the machine's non-volatile memory starts with after the
+    /// fitted extensions change, since the seed can depend on them (the
+    /// Integra-B's `tube` follows whether a coprocessor is fitted).
+    private func refreshNvramSeed() {
+        guard nvramSchema != nil, let preset = selectedPreset else { return }
+        let executablePath = preset.coreExecutablePath
+        let current = draft
+        Task { @MainActor in
+            guard let seed = await presetManager.nvramSeed(for: current, executablePath: executablePath),
+                  selectedPreset == preset,
+                  draft.extensions == current.extensions else { return }
+            nvramSeed = seed
         }
     }
 
@@ -405,6 +427,8 @@ struct NewMachineDialog: View {
                 extensionsSchema: extensionsSchema,
                 econetSchema: econetSchema,
                 startupSchema: startupSchema,
+                nvramSchema: nvramSchema,
+                nvramSeed: nvramSeed,
                 mosSchema: mosSchema,
                 romResolver: romResolver(for: selectedPreset),
                 romLibrary: romLibrary,
@@ -552,6 +576,7 @@ struct NewMachineDialog: View {
             let extensions = await manager.fetchExtensionsSchema(for: preset)
             let econet = await manager.fetchEconetSchema(for: preset)
             let startup = await manager.fetchStartupSchema(for: preset)
+            let nvram = await manager.fetchNvramSchema(for: preset)
             let mos = await manager.fetchMosSchema(for: preset)
             let ports = await manager.serialPortSuggestions()
             // The resolved document is the editing source: defaults filled,
@@ -560,6 +585,14 @@ struct NewMachineDialog: View {
             // resolver cannot be run.
             let (resolved, _) = await manager.resolvePreset(preset)
             var loaded = resolved ?? Self.loadDraft(fromFile: preset.presetFilepath) ?? MachineDraft()
+            // The resolved document has every non-volatile option filled in from
+            // the seed. Keep only what the preset itself sets.
+            var seed: [String: JSONValue] = [:]
+            if nvram != nil {
+                seed = await manager.nvramSeed(
+                    for: loaded, executablePath: preset.coreExecutablePath) ?? [:]
+                loaded.nvram = NvramConfiguration(seed: seed).reducing(loaded.nvram)
+            }
 
             await MainActor.run {
                 storageSchema = storage
@@ -567,6 +600,8 @@ struct NewMachineDialog: View {
                 extensionsSchema = extensions
                 econetSchema = econet
                 startupSchema = startup
+                nvramSchema = nvram
+                nvramSeed = seed
                 mosSchema = mos
                 serialPorts = ports
                 hardDiscCapability = extensions.flatMap { HardDiscCapability(schema: $0) }

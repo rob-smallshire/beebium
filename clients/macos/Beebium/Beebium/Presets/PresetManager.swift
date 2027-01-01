@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -476,6 +476,22 @@ class PresetManager: ObservableObject {
     /// for a preset's model.
     func fetchStartupSchema(for preset: MachinePreset) async -> StartupSchemaSection? {
         await coreCLI.schemaSection("startup", executablePath: preset.coreExecutablePath)
+    }
+
+    /// Fetch the `nvram` schema section (the firmware's non-volatile options) for
+    /// a preset's model, or nil if the model has no such memory.
+    func fetchNvramSchema(for preset: MachinePreset) async -> NvramSchemaSection? {
+        await coreCLI.schemaSection("nvram", executablePath: preset.coreExecutablePath)
+    }
+
+    /// What the non-volatile memory of the machine `draft` describes holds before
+    /// any option is given, by option key: the draft resolved without its `nvram`,
+    /// since the seed can depend on what is fitted. nil when it cannot be resolved.
+    func nvramSeed(for draft: MachineDraft, executablePath: String) async -> [String: JSONValue]? {
+        var unconfigured = draft
+        unconfigured.nvram = nil
+        let (resolved, _) = await resolveDraft(unconfigured, executablePath: executablePath)
+        return resolved?.nvram?.configure
     }
 
     /// Fetch the `mos_image_uri` schema section (the model's default MOS ROM) for

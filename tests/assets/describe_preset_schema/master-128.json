@@ -1,0 +1,1159 @@
+{
+  "schema_version": 2,
+  "model": {
+    "id": "master-128",
+    "name": "BBC Master 128",
+    "description": "BBC Master 128: MOS 3.20, 128K RAM (LYNNE, HAZEL, ANDY, sideways RAM banks 4-7), real-time clock and CMOS RAM"
+  },
+  "sections": [
+    {
+      "type": "speed",
+      "label": "Speed",
+      "default": 1.0,
+      "unlimited": "unlimited",
+      "description": "Emulation speed as a positive multiple of real time, or \"unlimited\" to run flat out"
+    },
+    {
+      "type": "nvram",
+      "label": "Configuration",
+      "size": 50,
+      "vocabulary": "acorn-mos-3",
+      "options": [
+        {
+          "key": "station",
+          "label": "Econet station",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 254
+            }
+          ],
+          "configure": [],
+          "default": 0,
+          "occupies": [
+            {
+              "byte": 0,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "preset_key": "econet.station",
+          "description": "The Econet station number the filing system takes as it starts."
+        },
+        {
+          "key": "file",
+          "label": "Filing system ROM",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 15
+            }
+          ],
+          "configure": [
+            "FILE n"
+          ],
+          "default": 13,
+          "occupies": [
+            {
+              "byte": 5,
+              "bits": [
+                0,
+                1,
+                2,
+                3
+              ]
+            }
+          ],
+          "description": "The ROM bank whose filing system the machine starts in."
+        },
+        {
+          "key": "lang",
+          "label": "Language ROM",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 15
+            }
+          ],
+          "configure": [
+            "LANG n"
+          ],
+          "default": 12,
+          "occupies": [
+            {
+              "byte": 5,
+              "bits": [
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The ROM bank whose language the machine starts in."
+        },
+        {
+          "key": "unplug",
+          "label": "Unplugged ROMs",
+          "kind": "banks",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 15
+            }
+          ],
+          "configure": [
+            "INSERT n",
+            "UNPLUG n"
+          ],
+          "default": [],
+          "occupies": [
+            {
+              "byte": 6,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            },
+            {
+              "byte": 7,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The ROM banks the MOS passes over as if their sockets were empty."
+        },
+        {
+          "key": "mode",
+          "label": "Screen mode",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 7
+            },
+            {
+              "min": 128,
+              "max": 135
+            }
+          ],
+          "configure": [
+            "MODE n"
+          ],
+          "default": 7,
+          "occupies": [
+            {
+              "byte": 10,
+              "bits": [
+                0,
+                1,
+                2,
+                3
+              ]
+            }
+          ],
+          "description": "The screen mode after a reset; 128 to 135 are the shadow modes."
+        },
+        {
+          "key": "tv",
+          "label": "TV position and interlace",
+          "kind": "numbers",
+          "numbers": [
+            {
+              "name": "x",
+              "ranges": [
+                {
+                  "min": -4,
+                  "max": 3
+                }
+              ]
+            },
+            {
+              "name": "y",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 1
+                }
+              ]
+            }
+          ],
+          "configure": [
+            "TV x,y"
+          ],
+          "default": [
+            0,
+            1
+          ],
+          "occupies": [
+            {
+              "byte": 10,
+              "bits": [
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "How many lines up the picture is moved, and its interlace: 0 on, 1 off, as *TV x,y."
+        },
+        {
+          "key": "fdrive",
+          "label": "Floppy drive timing",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 7
+            }
+          ],
+          "configure": [
+            "FDRIVE n"
+          ],
+          "default": 3,
+          "occupies": [
+            {
+              "byte": 11,
+              "bits": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "description": "The floppy drives' step rate and settling times, as the filing systems read it."
+        },
+        {
+          "key": "caps",
+          "label": "Caps Lock",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "lock",
+              "configure": "CAPS"
+            },
+            {
+              "value": "none",
+              "configure": "NOCAPS"
+            },
+            {
+              "value": "shift",
+              "configure": "SHCAPS"
+            }
+          ],
+          "configure": [
+            "CAPS",
+            "NOCAPS",
+            "SHCAPS"
+          ],
+          "default": "lock",
+          "occupies": [
+            {
+              "byte": 11,
+              "bits": [
+                3,
+                4,
+                5
+              ]
+            }
+          ],
+          "description": "The keyboard's lock after a reset: Caps Lock, none, or Caps Lock reversed by SHIFT."
+        },
+        {
+          "key": "dir",
+          "label": "Load the directory",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "DIR"
+            },
+            {
+              "value": false,
+              "configure": "NODIR"
+            }
+          ],
+          "configure": [
+            "DIR",
+            "NODIR"
+          ],
+          "default": false,
+          "occupies": [
+            {
+              "byte": 11,
+              "bits": [
+                6
+              ]
+            }
+          ],
+          "description": "Whether ADFS reads the disc's directory as it starts."
+        },
+        {
+          "key": "drive",
+          "label": "ADFS drive",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "hard",
+              "configure": "HARD"
+            },
+            {
+              "value": "floppy",
+              "configure": "FLOPPY"
+            }
+          ],
+          "configure": [
+            "HARD",
+            "FLOPPY"
+          ],
+          "default": "floppy",
+          "occupies": [
+            {
+              "byte": 11,
+              "bits": [
+                7
+              ]
+            }
+          ],
+          "description": "Whether ADFS starts on the hard disc or the floppy disc."
+        },
+        {
+          "key": "delay",
+          "label": "Keyboard repeat delay",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "configure": [
+            "DELAY n"
+          ],
+          "default": 50,
+          "occupies": [
+            {
+              "byte": 12,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "How long a key is held before it repeats, in hundredths of a second."
+        },
+        {
+          "key": "repeat",
+          "label": "Keyboard repeat rate",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "configure": [
+            "REPEAT n"
+          ],
+          "default": 10,
+          "occupies": [
+            {
+              "byte": 13,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The time between repeats of a held key, in hundredths of a second."
+        },
+        {
+          "key": "ignore",
+          "label": "Printer ignore character",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "none": {
+            "value": "none",
+            "configure": "NOIGNORE"
+          },
+          "configure": [
+            "IGNORE n",
+            "NOIGNORE"
+          ],
+          "default": 10,
+          "occupies": [
+            {
+              "byte": 14,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            },
+            {
+              "byte": 15,
+              "bits": [
+                1
+              ]
+            }
+          ],
+          "description": "The code of the character not sent to the printer, or none."
+        },
+        {
+          "key": "tube",
+          "label": "Use the Tube",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "TUBE"
+            },
+            {
+              "value": false,
+              "configure": "NOTUBE"
+            }
+          ],
+          "configure": [
+            "TUBE",
+            "NOTUBE"
+          ],
+          "default": true,
+          "occupies": [
+            {
+              "byte": 15,
+              "bits": [
+                0
+              ]
+            }
+          ],
+          "description": "Whether a coprocessor on the Tube is used."
+        },
+        {
+          "key": "baud",
+          "label": "Serial speed",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 1,
+              "max": 8
+            }
+          ],
+          "configure": [
+            "BAUD n"
+          ],
+          "default": 4,
+          "occupies": [
+            {
+              "byte": 15,
+              "bits": [
+                2,
+                3,
+                4
+              ]
+            }
+          ],
+          "description": "The serial port's receive and transmit speed, as *FX7 and *FX8 number them."
+        },
+        {
+          "key": "print",
+          "label": "Printer",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 4
+            }
+          ],
+          "configure": [
+            "PRINT n"
+          ],
+          "default": 1,
+          "occupies": [
+            {
+              "byte": 15,
+              "bits": [
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "Where printed output goes, as *FX5 numbers it: 0 nowhere, 1 the printer port, 2 the serial port, 3 a user routine, 4 the network printer."
+        },
+        {
+          "key": "loud",
+          "label": "Loud bell",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "LOUD"
+            },
+            {
+              "value": false,
+              "configure": "QUIET"
+            }
+          ],
+          "configure": [
+            "LOUD",
+            "QUIET"
+          ],
+          "default": true,
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                1
+              ]
+            }
+          ],
+          "description": "Whether the bell (VDU 7) is loud."
+        },
+        {
+          "key": "tube_location",
+          "label": "Which Tube",
+          "kind": "choice",
+          "choices": [
+            {
+              "value": "internal",
+              "configure": "INTUBE"
+            },
+            {
+              "value": "external",
+              "configure": "EXTUBE"
+            }
+          ],
+          "configure": [
+            "INTUBE",
+            "EXTUBE"
+          ],
+          "default": "internal",
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                2
+              ]
+            }
+          ],
+          "description": "The Tube the MOS uses when both the internal and the external one have a coprocessor."
+        },
+        {
+          "key": "scroll",
+          "label": "Scroll",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "SCROLL"
+            },
+            {
+              "value": false,
+              "configure": "NOSCROLL"
+            }
+          ],
+          "configure": [
+            "SCROLL",
+            "NOSCROLL"
+          ],
+          "default": true,
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                3
+              ]
+            }
+          ],
+          "description": "Whether the screen scrolls when the last character position is written."
+        },
+        {
+          "key": "boot",
+          "label": "Auto-boot",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "BOOT"
+            },
+            {
+              "value": false,
+              "configure": "NOBOOT"
+            }
+          ],
+          "configure": [
+            "BOOT",
+            "NOBOOT"
+          ],
+          "default": false,
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                4
+              ]
+            }
+          ],
+          "description": "Whether a reset or Break boots the disc and with SHIFT does not, the reverse of usual."
+        },
+        {
+          "key": "data",
+          "label": "Serial data format",
+          "kind": "number",
+          "ranges": [
+            {
+              "min": 0,
+              "max": 7
+            }
+          ],
+          "configure": [
+            "DATA n"
+          ],
+          "default": 4,
+          "occupies": [
+            {
+              "byte": 16,
+              "bits": [
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The serial port's word length, parity and stop bits, as *FX156 numbers them."
+        }
+      ],
+      "undefined_bytes": [
+        {
+          "first": 1,
+          "last": 4,
+          "label": "Filing system (file and print servers)"
+        },
+        {
+          "first": 8,
+          "last": 8,
+          "label": "Edit"
+        },
+        {
+          "first": 9,
+          "last": 9,
+          "label": "Telecommunications"
+        },
+        {
+          "first": 17,
+          "last": 17,
+          "label": "ANFS"
+        },
+        {
+          "first": 18,
+          "last": 18,
+          "label": "Master Compact joystick"
+        },
+        {
+          "first": 19,
+          "last": 29,
+          "label": "Reserved"
+        },
+        {
+          "first": 30,
+          "last": 45,
+          "label": "Sideways ROMs 0 to 15, one byte each"
+        },
+        {
+          "first": 46,
+          "last": 49,
+          "label": "User"
+        }
+      ],
+      "description": "The battery-backed memory the firmware reads its start-up options from at a reset. configure sets options by name; bytes sets whole bytes by address, over them"
+    },
+    {
+      "type": "mos_image_uri",
+      "label": "MOS ROM",
+      "default": "acorn-mos_3_20.rom",
+      "description": "The MOS ROM: a ROM name (found on the ROM search path) or a path"
+    },
+    {
+      "type": "storage",
+      "label": "Storage",
+      "builtin": {
+        "cassette": true,
+        "fdc": {
+          "device": "WD1770",
+          "label": "Built-in WD1770"
+        }
+      },
+      "floppy_drives": [
+        {
+          "drive": 0,
+          "label": "Floppy drive 0",
+          "tracks": [
+            40,
+            80
+          ],
+          "sides": 2,
+          "image_types": [
+            "ssd",
+            "dsd",
+            "adf",
+            "adl",
+            "adm",
+            "ads",
+            "hfe"
+          ]
+        },
+        {
+          "drive": 1,
+          "label": "Floppy drive 1",
+          "tracks": [
+            40,
+            80
+          ],
+          "sides": 2,
+          "image_types": [
+            "ssd",
+            "dsd",
+            "adf",
+            "adl",
+            "adm",
+            "ads",
+            "hfe"
+          ]
+        }
+      ],
+      "cassette": {
+        "has_cassette": true,
+        "label": "Cassette",
+        "image_types": [
+          "uef",
+          "csw",
+          "wav"
+        ]
+      }
+    },
+    {
+      "type": "sideways_bank",
+      "label": "Sideways ROM / RAM",
+      "has_aliasing": false,
+      "sockets": [
+        {
+          "label": "Rear cartridge",
+          "slots": [
+            0
+          ],
+          "capabilities": [
+            "empty"
+          ],
+          "runtime_configurable": false,
+          "provided_by_point": "cartridge-rear"
+        },
+        {
+          "label": "Rear cartridge",
+          "slots": [
+            1
+          ],
+          "capabilities": [
+            "empty"
+          ],
+          "runtime_configurable": false,
+          "provided_by_point": "cartridge-rear"
+        },
+        {
+          "label": "Front cartridge",
+          "slots": [
+            2
+          ],
+          "capabilities": [
+            "empty"
+          ],
+          "runtime_configurable": false,
+          "provided_by_point": "cartridge-front"
+        },
+        {
+          "label": "Front cartridge",
+          "slots": [
+            3
+          ],
+          "capabilities": [
+            "empty"
+          ],
+          "runtime_configurable": false,
+          "provided_by_point": "cartridge-front"
+        },
+        {
+          "label": "Sideways RAM",
+          "slots": [
+            4
+          ],
+          "capabilities": [
+            "ram"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "Sideways RAM",
+          "slots": [
+            5
+          ],
+          "capabilities": [
+            "ram"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "Sideways RAM",
+          "slots": [
+            6
+          ],
+          "capabilities": [
+            "ram"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "Sideways RAM",
+          "slots": [
+            7
+          ],
+          "capabilities": [
+            "ram"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "IC27",
+          "slots": [
+            8
+          ],
+          "capabilities": [
+            "rom",
+            "empty"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "MegaROM",
+          "slots": [
+            9
+          ],
+          "capabilities": [
+            "rom"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "MegaROM",
+          "slots": [
+            10
+          ],
+          "capabilities": [
+            "rom"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "MegaROM",
+          "slots": [
+            11
+          ],
+          "capabilities": [
+            "rom"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "MegaROM",
+          "slots": [
+            12
+          ],
+          "capabilities": [
+            "rom"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "MegaROM",
+          "slots": [
+            13
+          ],
+          "capabilities": [
+            "rom"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "MegaROM",
+          "slots": [
+            14
+          ],
+          "capabilities": [
+            "rom"
+          ],
+          "runtime_configurable": false
+        },
+        {
+          "label": "MegaROM",
+          "slots": [
+            15
+          ],
+          "capabilities": [
+            "rom"
+          ],
+          "runtime_configurable": false
+        }
+      ],
+      "default_roms": [
+        {
+          "slot": 12,
+          "image": "bbc-basic_4.rom",
+          "role": "language"
+        },
+        {
+          "slot": 9,
+          "image": "acorn-dfs_2_24.rom",
+          "role": "board"
+        },
+        {
+          "slot": 10,
+          "image": "acornsoft-viewsheet_b1_0.rom",
+          "role": "board"
+        },
+        {
+          "slot": 11,
+          "image": "acorn-edit_1_00.rom",
+          "role": "board"
+        },
+        {
+          "slot": 13,
+          "image": "acorn-adfs_1_50.rom",
+          "role": "board"
+        },
+        {
+          "slot": 14,
+          "image": "acornsoft-view_b3_0.rom",
+          "role": "board"
+        },
+        {
+          "slot": 15,
+          "image": "acorn-terminal_1_20_mos_3_20.rom",
+          "role": "board"
+        }
+      ],
+      "mos_rom_banks": {
+        "slots": [
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "source": "mos",
+        "default_mos": "acorn-mos_3_20",
+        "sets": [
+          {
+            "mos": "acorn-mos_3_20",
+            "banks": [
+              {
+                "slot": 9,
+                "image": "acorn-dfs_2_24.rom"
+              },
+              {
+                "slot": 10,
+                "image": "acornsoft-viewsheet_b1_0.rom"
+              },
+              {
+                "slot": 11,
+                "image": "acorn-edit_1_00.rom"
+              },
+              {
+                "slot": 12,
+                "image": "bbc-basic_4.rom"
+              },
+              {
+                "slot": 13,
+                "image": "acorn-adfs_1_50.rom"
+              },
+              {
+                "slot": 14,
+                "image": "acornsoft-view_b3_0.rom"
+              },
+              {
+                "slot": 15,
+                "image": "acorn-terminal_1_20_mos_3_20.rom"
+              }
+            ]
+          },
+          {
+            "mos": "acorn-mos_3_50",
+            "banks": [
+              {
+                "slot": 9,
+                "image": "acorn-dfs_2_45.rom"
+              },
+              {
+                "slot": 10,
+                "image": "acornsoft-viewsheet_b1_01.rom"
+              },
+              {
+                "slot": 11,
+                "image": "acorn-edit_1_50r.rom"
+              },
+              {
+                "slot": 12,
+                "image": "bbc-basic_4r32.rom"
+              },
+              {
+                "slot": 13,
+                "image": "acorn-adfs_2_03.rom"
+              },
+              {
+                "slot": 14,
+                "image": "acornsoft-view_b3_3.rom"
+              },
+              {
+                "slot": 15,
+                "image": "acorn-terminal_1_20_mos_3_50.rom"
+              }
+            ]
+          }
+        ],
+        "description": "Banks 9 to 15 are part of the MOS ROM chip, not sockets: a bank no preset or --sideways names holds the ROM of the set its MOS belongs to, or of the default set for a MOS that matches none. resolve-preset marks such a bank \"source\": \"mos\", and a marked bank is re-derived from the MOS when the preset loads."
+      }
+    },
+    {
+      "type": "econet",
+      "label": "Econet",
+      "station": {
+        "min": 1,
+        "max": 254,
+        "auto": true,
+        "auto_default_range": [
+          1,
+          253
+        ]
+      },
+      "transports": []
+    },
+    {
+      "type": "extensions",
+      "label": "Extensions",
+      "attachment_points": [
+        {
+          "id": "1mhz-bus",
+          "display_name": "1 MHz Bus",
+          "description": "The 1 MHz bus, the expansion connector for add-ons such as a SCSI host adapter.",
+          "min_occupancy": 0,
+          "max_occupancy": null,
+          "provided_by": null,
+          "extensions": []
+        },
+        {
+          "id": "user-port",
+          "display_name": "User Port",
+          "description": "The user port, a parallel connector for add-ons such as a real-time clock.",
+          "min_occupancy": 0,
+          "max_occupancy": 1,
+          "provided_by": null,
+          "extensions": []
+        },
+        {
+          "id": "printer-port",
+          "display_name": "Printer Port",
+          "description": "The parallel printer port, a Centronics connector for a printer.",
+          "min_occupancy": 0,
+          "max_occupancy": 1,
+          "provided_by": null,
+          "extensions": []
+        },
+        {
+          "id": "tube",
+          "display_name": "Coprocessor",
+          "description": "The Tube connector, which takes a second processor.",
+          "min_occupancy": 0,
+          "max_occupancy": 1,
+          "provided_by": null,
+          "extensions": []
+        },
+        {
+          "id": "serial-port",
+          "display_name": "Serial Port",
+          "description": "The RS423 serial port, for modems, printers and other computers.",
+          "min_occupancy": 0,
+          "max_occupancy": 1,
+          "provided_by": null,
+          "extensions": []
+        }
+      ],
+      "catalogue": [],
+      "bundled_image_kinds": [
+        {
+          "kind": "rom",
+          "display_name": "ROM"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "label": "Library",
+      "hide_builtin": {
+        "kinds": [
+          "floppy-disc",
+          "tape",
+          "rom"
+        ],
+        "default": []
+      },
+      "description": "The preset's own library, its library/ directory of items in the built-in library's form, is listed first; hide_builtin names the built-in library's kinds a machine made from the preset does not offer"
+    }
+  ]
+}
