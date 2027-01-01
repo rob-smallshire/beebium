@@ -13,31 +13,40 @@ A different take on a BBC Micro emulator, with a Chromium-inspired architecture.
 
 ## Overview
 
-Different emulators serve different purposes. Some prioritise nostalgia and game compatibility. Others focus on accuracy or preservation. **Beebium's primary goal is to serve as a foundation for tools for creating new software for the BBC Micro and its coprocessors.**
+Beebium emulates the BBC Micro family as a **headless server** that clients drive over gRPC. The server knows nothing about windows or menus; the clients know nothing about 6502s. That split is why there is a native Swift/Metal app on macOS, a Qt/Vulkan app on Linux and the Raspberry Pi, a WinUI 3 app on Windows, a Python library and a TypeScript library, each idiomatic on its platform and all driving the same emulation. It is also why a server can run on a Raspberry Pi while the app runs on a laptop, found over Bonjour; why a test suite, a CI pipeline or an IDE can drive a machine with no screen at all; and why an emulated Level 3 file server can serve a real Econet.
 
-The architecture reflects this goal: a headless emulation core that runs as a server, with frontends connecting via gRPC. This separation will enable integration with IDEs, test harnesses, continuous integration pipelines, and custom development tools, not just standalone GUI emulators.
+**Beebium's primary goal is to serve as a foundation for tools for creating new software for the BBC Micro and its coprocessors.** Games run, and run accurately, but the emphasis is on the machine as a thing to program, measure, inspect and automate.
 
-Moreover, this architecture also facilitates native GUIs with first-class host platform integration, rather than the compromises required by cross-platform graphics toolkits. The macOS frontend uses Swift and Metal. The Windows frontend uses WinUI 3 and Win2D. The Linux frontend uses Qt 6 and Vulkan. Each platform's code remains clean and idiomatic, unencumbered by the complexity of accommodating other platforms.
+### The machines
 
-### Key Features
+Eight variants, each a compile-time hardware policy: the **Model B**, the **B+**, the **B+ 128K**, the **Master 128** (MOS 3.20 or 3.50, with its CMOS configuration, keypad, ACCCON paging, the 1770 latch, both Tubes and the cartridge slots; [docs/master-128.md](docs/master-128.md)), and a Model B with the **ATPL Sidewise**, **Watford ROM/RAM** or **Computech Integra-B** board, or a notional 16-slot ROM/RAM board.
 
-- **Cycle-accurate 6502 emulation** — NMOS and CMOS variants supported
-- **Eight machine variants** — Model B, B+, B+ 128K, Model B with the notional ROM/RAM, ATPL Sidewise, Watford ROM/RAM and Integra-B boards, and the Master 128
-- **Floppy disc support** — SSD and DSD (DFS), ADFS (`.adf`/`.adl`/`.adm`/`.ads`) and HFE flux-level images, all with read/write
-- **Cassette tapes** — UEF and CSW tape images and WAV recordings and live audio input (through a model of the machine's analogue input), loaded through the emulated Serial ULA, and recording on UEF tapes, so a program can `SAVE` to a blank tape made from a shipped C15 to C90 template ([docs/cassette.md](docs/cassette.md))
-- **Pluggable peripherals** — each a loadable extension:
-  - *Coprocessors* — Acorn 65C02 (3 MHz) and 65C102 (4 MHz) second processors, and the Acorn ARM Evaluation System (a 6.67 MHz ARM1 with 2 or 4 MB), contributed from [AESulator](https://github.com/acheton1984/AESulator), and the Acorn 32016 Second Processor (a 6 MHz NS32016 with NS32081 floating point and up to 1 MB, with Panos 1.40 on a hard disc in its preset)
-  - *Serial* — IP232, RFC 2217 (client and server), host serial port, and loopback adapters
-  - *Econet transports* — AUN over UDP, and Piconet bridging to real Econet hardware
-  - *Storage* — Acorn SCSI host adapter and SCSI hard-disc targets
-  - *Real-time clock* — Acorn user-port RTC module
-  - *Pointing devices* -- the AMX Mouse and the Marconi RB2 Tracker Ball on the user port, raw quadrature driven in emulated time, the host pointer followed by the guest's own with no capture mode, with the other mice to follow ([docs/pointing-devices.md](docs/pointing-devices.md))
-  - *Sound* -- Hybrid Music 5000 synthesiser and Music 3000 expander on the 1 MHz bus, with the board's own analogue output filter ([docs/music-5000.md](docs/music-5000.md))
-  - *Analogue port* -- the uPD7002 converter with its measured conversion timing, a joystick, and the Voltmace Delta 14B/1 adapter with two Delta 14B handsets in the analogue and user ports together; a client sets their sticks and buttons through `ControllerService` ([docs/analogue-port.md](docs/analogue-port.md))
-- **Non-volatile configuration** — the Master 128's CMOS and the Integra-B's IBOS settings as the firmware's own `*CONFIGURE` words: in a preset, on the command line (`--configure "BOOT, FILE 13"`, `--auto-boot`, `--screen-mode`), over gRPC, and in the macOS New Machine dialog, with the raw bytes underneath for any other operating system ([docs/master-128.md](docs/master-128.md))
-- **Headless core** — deterministic, UI-free emulation server
-- **Process separation** — core and frontends communicate via gRPC
-- **Platform-native frontends** — native UI using Cocoa and Metal on macOS
+- **Cycle-accurate 6502 and 65C12**, with the 6522 VIAs, 6845 CRTC, Video ULA, SN76489 and 1 MHz bus stretching verified against hardware measurements: dp111's instruction timing suite, beebjit's VIA data, jsbeeb's tests and MAME's sound-chip research ([docs/clock-architecture.md](docs/clock-architecture.md))
+- **Discs** — Intel 8271 and WD1770 controllers; SSD and DSD (DFS), ADFS (`.adf`/`.adl`/`.adm`/`.ads`) and HFE flux-level images, all with read/write ([docs/disc-subsystem.md](docs/disc-subsystem.md))
+- **Cassettes** — UEF and CSW tapes and WAV recordings, decoded through a model of the machine's analogue input stages and the Serial ULA; recording back to tape; live audio in ([docs/cassette.md](docs/cassette.md))
+- **Video** — every display mode, Mode 7 through a SAA5050 model with its own line counter, and screen text you can read back in any mode ([docs/video-subsystem.md](docs/video-subsystem.md), [docs/screen-text-library.md](docs/screen-text-library.md))
+- **Non-volatile configuration** — the Master 128's CMOS and the Integra-B's IBOS settings as the firmware's own `*CONFIGURE` words: in a preset, on the command line (`--configure "BOOT, FILE 13"`, `--auto-boot`, `--screen-mode`), over gRPC and in the New Machine dialog, with the raw bytes underneath for any other operating system
+
+### Peripherals, as plug-ins
+
+Every peripheral is a loadable extension on one of the machine's connectors: the Tube, the user port, the 1 MHz bus, the serial port, the analogue port, the Econet socket ([docs/sideways-slots.md](docs/sideways-slots.md), [docs/coprocessor-extension-guide.md](docs/coprocessor-extension-guide.md)).
+
+- **Coprocessors** — the Acorn 6502 Second Processor and 65C102 Co-processor; the Acorn ARM Evaluation System (an ARM1 with 2 or 4 MB, from James Sargent's [AESulator](https://github.com/acheton1984/AESulator)); the Acorn 32016 Second Processor (NS32016 and NS32081 with Pandora, its instruction timings fitted to thousands of loops measured on a real board, and Panos 1.40 on a hard disc in its preset; [docs/32016-coprocessor.md](docs/32016-coprocessor.md)); and the Cambridge Workstation's 4 MB 32016 board, read from the ACW 443 service manual ([docs/tube-subsystem.md](docs/tube-subsystem.md), [docs/coprocessors-getting-started.md](docs/coprocessors-getting-started.md))
+- **Econet** — a 68B54 ADLC with the four-way handshake over two transports: **AUN** over UDP, with peers found over mDNS; and **Piconet**, a USB bridge to a real Econet, so an emulated machine, a Level 3 file server among them, is a station on your real network ([docs/networking.md](docs/networking.md))
+- **Storage** — the Acorn SCSI host adapter and hard-disc images; per-user working copies of the shipped discs; machines saved with their discs and battery-backed state in a directory you can move ([docs/machine-directory.md](docs/machine-directory.md))
+- **Sound** — the Hybrid Music 5000 and Music 3000 on the 1 MHz bus, modelled from the schematic down to the analogue output filter ([docs/music-5000.md](docs/music-5000.md))
+- **Pointing devices** — the AMX Mouse and the Marconi RB2 Tracker Ball as raw quadrature in emulated time; the server finds the guest's own pointer and keeps it under the host's, so there is no capture mode ([docs/pointing-devices.md](docs/pointing-devices.md))
+- **Serial and printer** — the 6850 ACIA to a host serial port, IP232, RFC 2217 or a loopback; the Centronics port to a file, a network printer or a USB parallel adapter ([docs/printer-port.md](docs/printer-port.md))
+- **Analogue port** — the uPD7002 with its measured conversion times, a joystick, and the Voltmace Delta 14B/1 adapter ([docs/analogue-port.md](docs/analogue-port.md))
+- **ROMs** — a library of ROM, disc and tape images with provenance sidecars ([docs/discussion/library-design.md](docs/discussion/library-design.md)); PALPROM carriers whose bank-switching PAL equations are data in the sidecar, so Inter-Word, SpellMaster and the View suite fit any socket
+
+### The apps
+
+Three native apps built to one behavioural specification ([docs/client-specification.md](docs/client-specification.md)), variations on a theme rather than ports of each other: a machine window with a sidebar for storage, memory, sound, peripherals and the debugger; a New Machine dialog generated from the server's own description of what a model accepts; a catalogue of ready-made presets with screenshots; screen text selection and copy in any mode, teletext included; and a machine document you can save, reopen and pass on.
+
+### For programmers
+
+The Python and TypeScript clients launch a machine, type at it, read its screen in any mode, peek and poke memory, mount discs and drive a debugger with breakpoints, watchpoints and conditions named after the machine's own signals ([docs/python-debugger-repl.md](docs/python-debugger-repl.md)). A session console types a line at a machine and returns everything it prints, complete and in order ([docs/console.md](docs/console.md)). Twenty gRPC services define the boundary ([docs/grpc-server.md](docs/grpc-server.md)), with a protocol fingerprint so a mismatched client and server refuse each other politely ([docs/versioning-and-compatibility.md](docs/versioning-and-compatibility.md)).
 
 ## Get Beebium
 
@@ -65,7 +74,7 @@ Then start **Beebium** from the desktop's menu. The app finds the servers by its
 
 ### The Windows app
 
-On Windows 11, x64 or ARM64, download the `Beebium-<version>-windows-x64-setup.exe` or `-arm64-setup.exe` installer from the [latest release](https://github.com/rob-smallshire/beebium/releases/latest) and run it, or install both the app and the servers with Scoop:
+On Windows 10 (version 1809 or newer) or Windows 11, x64 or Arm64 (Windows 11 only), download the `Beebium-<version>-windows-x64-setup.exe` or `-arm64-setup.exe` installer from the [latest release](https://github.com/rob-smallshire/beebium/releases/latest) and run it, or install both the app and the servers with Scoop:
 
 ```powershell
 scoop bucket add beebium https://github.com/rob-smallshire/scoop-beebium
@@ -76,7 +85,7 @@ Neither the installer nor the app is code-signed, so Windows may warn before a d
 
 ### Headless servers, for developers
 
-Drive Beebium from the **Python** or **TypeScript** client, from **CI**, or from your own **gRPC** client — or point the macOS app above at a server running on another machine (it discovers them on your LAN automatically via mDNS/Bonjour). Each package puts the four servers (Model B, B+, B+ 128K, ROM/RAM) on your `PATH`, with the ROMs and extensions bundled.
+Drive Beebium from the **Python** or **TypeScript** client, from **CI**, or from your own **gRPC** client — or point the macOS app above at a server running on another machine (it discovers them on your LAN automatically via mDNS/Bonjour). Each package puts `beebium-server`, which runs every machine variant, on your `PATH` under each model's name (`beebium-model-b`, `beebium-master-128`, ...), with the ROMs, presets, library and extensions bundled.
 
 - **Any platform (Python)** — `pip install beebium beebium-server` (`beebium` is the client library; `beebium-server` ships the servers)
 - **Linux** — self-contained `.deb` (Debian / Ubuntu / Raspberry Pi OS) and `.rpm` (Fedora / RHEL / openSUSE) for `amd64` and `arm64`, or a `.tar.gz` for any distro
@@ -89,7 +98,7 @@ Direct download links for every package are on the [releases page](https://githu
 
 ![Beebium architecture: clients drive headless emulator servers over gRPC](docs/images/architecture.svg)
 
-A single headless core serves every frontend over gRPC — a well-defined protocol boundary rather than a UI wired into the emulator. Frames flow through a lock-free queue, so a client may drop frames while the emulation loop runs on without ever blocking.
+One executable, `beebium-server`, holds every machine variant as a compile-time hardware policy and runs the one it is invoked as. Twenty gRPC services are the whole boundary between it and any client: video frames and audio through lock-free queues, so a client may drop frames while the emulation runs on; keyboard, discs, cassette, controllers and pointers in; the debugger, device inspection and the non-volatile store under a pause-and-quiesce discipline that keeps gRPC threads off emulated state ([docs/emulation-thread-ownership.md](docs/emulation-thread-ownership.md)). Peripherals are plug-ins loaded onto the machine's connectors. Servers advertise themselves over mDNS (Bonjour, Avahi, DNS-SD) and the apps find them, on this machine or another.
 
 ## Usage
 
@@ -167,27 +176,36 @@ beebium/
 ├── src/
 │   ├── 6502/           # Cycle-accurate 6502 library (C)
 │   ├── core/           # Emulator core library (C++)
-│   ├── service/        # gRPC service implementations
-│   └── server/         # Standalone server executable
+│   ├── service/        # gRPC services and their .proto files
+│   ├── server/         # The one server executable, and the presets
+│   ├── discovery/      # mDNS advertisement and browse
+│   └── extensions/     # Plug-ins: coprocessors, Econet transports, SCSI, serial, printers, pointers, sound
 ├── clients/
-│   ├── macos/                      # Native macOS frontend (Swift)
-│   ├── beebium-python-client/      # Python client library
+│   ├── macos/                      # Native macOS app (Swift, Metal)
+│   ├── linux/                      # Linux and Raspberry Pi app (Qt 6, Vulkan)
+│   ├── windows/                    # Windows app (WinUI 3, C#)
+│   ├── beebium-python-client/      # Python client library and the session console
 │   └── beebium-typescript-client/  # TypeScript client library
+├── roms/, discs/, tapes/ # The library of shipped images with their provenance sidecars
 ├── tests/              # Catch2 test suite
-├── docs/               # Documentation
-└── scripts/            # Development scripts
+├── docs/               # Documentation and design discussions
+└── scripts/, tools/    # Development scripts and tools
 ```
 
 ## Documentation
 
-Component and subsystem documentation lives in [`docs/`](docs/). Some entry points:
+Component and subsystem documentation lives in [`docs/`](docs/), with the design discussions behind it in [`docs/discussion/`](docs/discussion/). Some entry points:
 
+- [The client specification](docs/client-specification.md) — what any Beebium app lets a user do, and how; the Linux and Windows apps are built against it
 - [Building from source](docs/building.md) — prerequisites, per-platform and cross-architecture builds, targets
-- [Deployment and resource discovery](docs/deployment.md) — installed layout; how a server finds ROMs and presets
-- [Packaging and distribution](docs/packaging.md) — the self-contained server bundles and how they are built
+- [Deployment and resource discovery](docs/deployment.md) — installed layout; how a server finds ROMs, presets and the library
+- [Presets](docs/preset-schema.md) — the preset file format, every key, and which models accept what
 - [gRPC server interface](docs/grpc-server.md) — the service API
-- [The Music 5000](docs/music-5000.md) -- the Hybrid Music 5000 / 3000 synthesiser extension; reference material in [docs/music5000/](docs/music5000/)
-- [Adding a coprocessor](docs/coprocessor-extension-guide.md) — writing a new second-processor extension
+- [Networking](docs/networking.md) — Econet, AUN and Piconet
+- [The Master 128](docs/master-128.md) — the machine as built, its configuration included
+- [The Tube and the coprocessors](docs/tube-subsystem.md), [getting started with them](docs/coprocessors-getting-started.md), and [adding one](docs/coprocessor-extension-guide.md)
+- [The session console](docs/console.md) — driving a machine from a script or an automated session
+- [Packaging and distribution](docs/packaging.md) — the self-contained bundles and how they are built
 - [Versioning and compatibility](docs/versioning-and-compatibility.md) — release versioning and the protocol handshake
 
 ## Development
