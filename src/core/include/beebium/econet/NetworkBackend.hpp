@@ -60,6 +60,9 @@ struct NetworkFrame {
     // On a Unicast or Immediate sent, the number FourWayHandshake gave it. A
     // backend that reports delivery returns that number in the Ack or Nack for
     // the frame. AunBackend assigns a handle of its own instead.
+    //
+    // On an Ack sent, the handle of the frame it answers, or zero for the last
+    // frame received.
     uint32_t handle = 0;
 };
 

@@ -105,7 +105,10 @@ anything new off the backend. `HELD_FRAME_TTL` (~1s) discards anything nobody
 becomes ready for — generous next to a handshake, short of the multi-second
 timeouts NFS applies to an OSWORD, so a held frame is either redelivered while
 it still means something or dropped before it can surface wildly out of
-context. `MAX_HELD_FRAMES` (32) caps the queue, dropping oldest-first.
+context. `MAX_HELD_FRAMES` (32) caps the queue, dropping oldest-first. Unicast
+packets wait longer, `HELD_UNICAST_TTL` (~20s), and are offered again if the
+guest misses them; see "A request the guest does not take in time" in
+`docs/networking.md`.
 
 One refinement from the original sketch was **not** taken. The intention was to
 deliver broadcasts and inbound immediates from any stage, on the grounds that

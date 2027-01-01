@@ -81,16 +81,17 @@ public:
     // out of context.
     static constexpr int HELD_FRAME_TTL = 2000000;      // ~1s
 
-    // The same for a packet the backend has already acknowledged on the wire,
-    // as a Piconet does before it hands one over. ~20s.
+    // The same for a packet that is part of a transaction. ~20s.
     //
     // On a real Econet a server too busy to take a scout leaves it
-    // unacknowledged, and the client tries again for about 22s. The adapter's
-    // acknowledgement has ended those attempts, so the packet is kept, and
-    // offered again when the guest is idle, for about as long as the client would
-    // have gone on trying. Delivering it late does no harm: a client that has
-    // given up discards a reply it no longer expects.
-    static constexpr int ACKNOWLEDGED_RECEIVE_TTL = 40000000;
+    // unacknowledged, and the client tries again for about 22s. Here the client
+    // may have been told that its packet arrived: a Piconet acknowledges it on
+    // the wire before handing it over, and a Beebium sending over AUN gives its
+    // guest an acknowledgement FINAL_ACK_TIMEOUT after the data. So the packet is
+    // kept, and offered again when the guest is idle, for about as long as the
+    // client would have gone on trying. Delivering it late does no harm: a
+    // client that has given up discards a reply it no longer expects.
+    static constexpr int HELD_UNICAST_TTL = 40000000;
 
     // Upper bound on frames held at once. A peer that floods us -- broken,
     // hostile, or merely very busy -- must not be able to grow our memory
@@ -231,6 +232,11 @@ public:
         // held rather than destroyed -- it has already been taken off the
         // socket, so dropping it here loses it for good.
         if (auto packet = backend_.receive_frame()) {
+            if (repeats_a_missed_packet(*packet)) {
+                trace_packet("duplicate-dropped", *packet);
+                if (replay_missed_frames()) return pop_generated_frame();
+                return std::nullopt;
+            }
             if (waits_behind_a_missed_packet(*packet) || !handle_incoming(*packet)) {
                 trace_packet("held", *packet);
                 hold_frame(std::move(*packet));
@@ -394,7 +400,7 @@ public:
     }
 
     // Frames discarded because the guest did not take them within
-    // HELD_FRAME_TTL or ACKNOWLEDGED_RECEIVE_TTL.
+    // HELD_FRAME_TTL or HELD_UNICAST_TTL.
     uint32_t held_frames_expired_count() const {
         return held_frames_expired_count_;
     }
@@ -593,7 +599,7 @@ private:
     void handle_tx_scout_ack_from_beeb(const std::vector<uint8_t>& /*data*/) {
         // Don't send to network — the scout was generated locally
         arm_scout_timer();
-        if (backend_.reports_delivery()) arm_watchdog();
+        arm_watchdog();
         stage_ = Stage::ScoutAckSent;
     }
 
@@ -607,6 +613,7 @@ private:
         nf.dest_net = saved_src_net_;
         nf.src_stn = saved_dest_stn_;   // FROM us (we were the original destination)
         nf.src_net = saved_dest_net_;
+        nf.handle = in_flight_handle_;
         backend_.send_frame(nf);
         // Remember it against the station that sent it (the original requester,
         // saved_src_*), so only a retransmission from that same sender is later
@@ -796,9 +803,7 @@ private:
         switch (packet.type) {
             case FrameType::Unicast: {
                 in_flight_handle_ = packet.handle;
-                if (backend_.reports_delivery()) {
-                    receiving_ = held ? *held : HeldFrame{packet};
-                }
+                receiving_ = held ? *held : HeldFrame{packet};
                 // Construct scout frame for the Beeb
                 int extra = scout_payload_size(packet.control_byte);
                 int available = std::min(extra, static_cast<int>(packet.data.size()));
@@ -899,7 +904,7 @@ private:
                     cached_rx_data_.begin(), cached_rx_data_.end());
                 cached_rx_data_.clear();
                 enqueue_rx_frame(std::move(frame));
-                if (backend_.reports_delivery()) arm_watchdog();
+                arm_watchdog();
                 stage_ = Stage::DataReceived;
                 break;
             }
@@ -954,21 +959,19 @@ private:
 
     // How long a packet may wait for the guest, from its arrival.
     int time_to_live(const NetworkFrame& packet) const {
-        return packet.type == FrameType::Unicast && backend_.reports_delivery()
-                   ? ACKNOWLEDGED_RECEIVE_TTL
-                   : HELD_FRAME_TTL;
+        return packet.type == FrameType::Unicast ? HELD_UNICAST_TTL : HELD_FRAME_TTL;
     }
 
     // Put back the packet whose delivery is being abandoned, to be offered
-    // again. Its sender believes it delivered and will not repeat it. It is no
-    // younger for having been offered.
+    // again. Its sender may believe it delivered, and then will not repeat it.
+    // It is no younger for having been offered.
     //
-    // The guest may have missed it, or may have refused it: a Piconet
-    // acknowledges everything sent to the station, including a packet for a
-    // port nothing is listening on. The two look alike from here, so the packet
-    // is offered again at once, and after that only each time its age has
-    // doubled, and everything else that is waiting goes before it. Each offer
-    // the guest ignores occupies the handshake until the watchdog fires.
+    // The guest may have missed it, or may have refused it: everything sent to
+    // the station gets this far, including a packet for a port nothing is
+    // listening on. The two look alike from here, so the packet is offered again
+    // at once, and after that only each time its age has doubled, and everything
+    // else that is waiting goes before it. Each offer the guest ignores occupies
+    // the handshake until the watchdog fires.
     void hold_receive_in_progress() {
         if (!receiving_) return;
         HeldFrame held = std::move(*receiving_);
@@ -1038,6 +1041,23 @@ private:
                 trace_packet("held-redelivered", it->packet);
                 held_frames_.erase(it);
                 ++held_frames_redelivered_count_;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether this is its sender's repeat of a packet the guest has missed. The
+    // two are one packet, as their handle shows, and the one already held keeps
+    // its place and its history; but the sender is still waiting for an
+    // acknowledgement, so it is offered next. Its handle is the one the
+    // acknowledgement then carries.
+    bool repeats_a_missed_packet(const NetworkFrame& packet) {
+        if (packet.type != FrameType::Unicast || packet.handle == 0) return false;
+        for (HeldFrame& held : held_frames_) {
+            if (held.abandoned_in && held.packet.handle == packet.handle &&
+                held.packet.src_stn == packet.src_stn && held.packet.src_net == packet.src_net) {
+                held.offer_at_age_ticks = held.age_ticks;
                 return true;
             }
         }
@@ -1285,8 +1305,7 @@ private:
     // guarantee ordering and a peer may address us at any time, so this is
     // ordinary traffic, not an error case.
     // The packet being delivered to the guest, kept as it arrived in case the
-    // guest does not take it. Only for a backend that has already acknowledged
-    // it; any other leaves the sender to send it again.
+    // guest does not take it.
     std::optional<HeldFrame> receiving_;
     std::deque<HeldFrame> held_frames_;
     uint32_t held_frames_redelivered_count_ = 0;

@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -347,6 +347,39 @@ TEST_CASE("AunBackend: send and receive Ack", "[econet][aun][backend]") {
     CHECK(received->type == FrameType::Ack);
     CHECK(received->port == 0x99);
     CHECK(received->data.empty());
+}
+
+TEST_CASE("AunBackend: an Ack carries the handle of the packet it names, not the last one received",
+          "[econet][aun][backend]") {
+    LoopbackPair pair;
+    if (!pair.ready) SKIP("Ports unavailable");
+
+    NetworkFrame request;
+    request.type = FrameType::Unicast;
+    request.port = 0x99;
+    request.dest_stn = 254;
+    pair.a->send_frame(request);
+    pair.a->send_frame(request);
+    brief_pause();
+    const auto first = pair.b->receive_frame();
+    const auto second = pair.b->receive_frame();
+    REQUIRE(first.has_value());
+    REQUIRE(second.has_value());
+    REQUIRE(first->handle != second->handle);
+
+    NetworkFrame ack;
+    ack.type = FrameType::Ack;
+    ack.port = 0x99;
+    ack.dest_stn = first->src_stn;
+    ack.dest_net = first->src_net;
+    ack.handle = first->handle;
+    pair.b->send_frame(ack);
+    brief_pause();
+
+    const auto received = pair.a->receive_frame();
+    REQUIRE(received.has_value());
+    CHECK(received->type == FrameType::Ack);
+    CHECK(received->handle == first->handle);
 }
 
 // =============================================================================

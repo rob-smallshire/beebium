@@ -1354,7 +1354,7 @@ TEST_CASE("FourWayHandshake: held frames expire rather than accumulating",
     hs.receive_frame();                       // parks it
     CHECK(hs.held_frame_count() == 1);
 
-    tick_n(hs, FourWayHandshake::HELD_FRAME_TTL + 1);
+    tick_n(hs, FourWayHandshake::HELD_UNICAST_TTL + 1);
     CHECK(hs.held_frame_count() == 0);
     CHECK(hs.held_frames_expired_count() == 1);
 }
@@ -1882,8 +1882,9 @@ TEST_CASE("FourWayHandshake: a transmission of the guest's own is not taken for 
     }
 }
 
-// The adapter acknowledged these packets on the wire when it took them, so the
-// station that sent them will not send them again (#400).
+// The station that sent these packets may believe they arrived and not send them
+// again: a Piconet has acknowledged them on the wire (#400), and a Beebium on AUN
+// has acknowledged them to its own guest (#401).
 
 namespace {
 
@@ -1954,15 +1955,93 @@ TEST_CASE("FourWayHandshake: a request the guest never takes is not offered for 
     CHECK(hs.held_frames_expired_count() == 1);
 }
 
-TEST_CASE("FourWayHandshake: a request a peer will send again is not offered again",
+TEST_CASE("FourWayHandshake: a request missed over AUN is offered again (#401)",
           "[econet][handshake][redelivery]") {
     TestBackend backend;  // as AUN: no delivery reports
     FourWayHandshake hs(backend);
-    backend.inject_rx_network_frame(request_from_station_1());
+    auto request = request_from_station_1();
+    request.handle = 16404;
+    backend.inject_rx_network_frame(request);
     REQUIRE(hs.receive_frame().has_value());
     tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
     REQUIRE(hs.watchdog_timeout_count() == 1);
+
+    CHECK(take_request(hs) == std::vector<uint8_t>{254, 0, 1, 0, 0xAA, 0xBB});
+    REQUIRE(backend.sent_network_frames().size() == 1);
+    CHECK(backend.sent_network_frames().back().type == FrameType::Ack);
+    CHECK(backend.sent_network_frames().back().handle == 16404);
     CHECK_FALSE(run_for(hs, 1000 * TICKS_PER_MS).has_value());
+}
+
+TEST_CASE("FourWayHandshake: a peer's repeat of a missed request is answered once",
+          "[econet][handshake][redelivery][duplicate]") {
+    TestBackend backend;
+    FourWayHandshake hs(backend);
+    auto request = request_from_station_1();
+    request.handle = 16404;
+    backend.inject_rx_network_frame(request);
+    REQUIRE(hs.receive_frame().has_value());
+
+    SECTION("when it comes while the request is being offered again") {
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        REQUIRE(hs.receive_frame().has_value());
+        backend.inject_rx_network_frame(request);
+        CHECK_FALSE(run_for(hs, TICKS_PER_MS).has_value());
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+    }
+    SECTION("when it comes between two offers, and brings the next forward") {
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        for (int missed = 0; missed < 2; ++missed) {
+            REQUIRE(run_for(hs, 2000 * TICKS_PER_MS).has_value());
+            tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        }
+        REQUIRE_FALSE(run_for(hs, 100 * TICKS_PER_MS).has_value());  // not due yet
+        backend.inject_rx_network_frame(request);
+        CHECK(hs.held_frame_count() == 1);
+        const auto scout = run_for(hs, TICKS_PER_MS);
+        REQUIRE(scout.has_value());
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+        backend.inject_rx_network_frame(request);
+    }
+    SECTION("when it comes after the request was taken") {
+        tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+    }
+
+    const auto scout = run_for(hs, 2000 * TICKS_PER_MS);
+    REQUIRE(scout.has_value());
+    hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+    REQUIRE(run_for(hs, 10 * TICKS_PER_MS).has_value());
+    hs.send_frame(make_raw_frame({1, 0, 254, 0}));
+    CHECK(hs.held_frame_count() == 0);
+    REQUIRE(backend.sent_network_frames().size() == 1);
+
+    // One more, which is acknowledged without troubling the guest.
+    backend.inject_rx_network_frame(request);
+    CHECK_FALSE(run_for(hs, 1000 * TICKS_PER_MS).has_value());
+    REQUIRE(backend.sent_network_frames().size() == 2);
+    for (const auto& ack : backend.sent_network_frames()) {
+        CHECK(ack.type == FrameType::Ack);
+        CHECK(ack.handle == 16404);
+    }
+}
+
+TEST_CASE("FourWayHandshake: another station's packet with a missed one's handle is its own",
+          "[econet][handshake][redelivery][duplicate]") {
+    TestBackend backend;
+    FourWayHandshake hs(backend);
+    auto request = request_from_station_1();
+    request.handle = 16404;
+    backend.inject_rx_network_frame(request);
+    REQUIRE(hs.receive_frame().has_value());
+    tick_n(hs, FourWayHandshake::WATCHDOG_TIMEOUT);
+
+    auto other = request;
+    other.src_stn = 2;
+    backend.inject_rx_network_frame(other);
+    const auto scout = run_for(hs, 10 * TICKS_PER_MS);
+    REQUIRE(scout.has_value());
+    CHECK(scout->data == std::vector<uint8_t>{254, 0, 2, 0, 0x80, 0x99});
+    CHECK(hs.held_frame_count() == 1);
 }
 
 TEST_CASE("FourWayHandshake: a machine reset forgets a request waiting to be offered again",

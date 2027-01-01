@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -269,10 +269,12 @@ void AunBackend::send_frame(const NetworkFrame& frame) {
     // "Disconnected" a lie. SpeedGate models the same idea for its own reason.
     if (!connected_.load(std::memory_order_relaxed)) return;
 
-    // Choose handle: echo for Ack/ImmReply, increment for everything else.
+    // Choose handle: an Ack or ImmReply carries that of the packet it answers,
+    // which is the last one received unless the frame names another; anything
+    // else gets the next.
     uint32_t handle;
     if (frame.type == FrameType::Ack || frame.type == FrameType::ImmReply) {
-        handle = last_received_handle_;
+        handle = frame.handle != 0 ? frame.handle : last_received_handle_;
     } else {
         next_handle_ += 4;
         handle = next_handle_;
