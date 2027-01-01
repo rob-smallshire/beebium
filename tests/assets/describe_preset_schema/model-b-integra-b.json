@@ -53,10 +53,12 @@
           "choices": [
             {
               "value": "dfs",
+              "label": "DFS",
               "configure": "D"
             },
             {
               "value": "nfs",
+              "label": "NFS",
               "configure": "N"
             }
           ],
@@ -277,14 +279,17 @@
           "choices": [
             {
               "value": "lock",
+              "label": "Caps Lock on",
               "configure": "CAPS"
             },
             {
               "value": "none",
+              "label": "Caps Lock off",
               "configure": "NOCAPS"
             },
             {
               "value": "shift",
+              "label": "Shift reverses Caps Lock",
               "configure": "SHCAPS"
             }
           ],

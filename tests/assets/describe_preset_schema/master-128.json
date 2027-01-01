@@ -256,14 +256,17 @@
           "choices": [
             {
               "value": "lock",
+              "label": "Caps Lock on",
               "configure": "CAPS"
             },
             {
               "value": "none",
+              "label": "Caps Lock off",
               "configure": "NOCAPS"
             },
             {
               "value": "shift",
+              "label": "Shift reverses Caps Lock",
               "configure": "SHCAPS"
             }
           ],
@@ -321,10 +324,12 @@
           "choices": [
             {
               "value": "hard",
+              "label": "Hard disc",
               "configure": "HARD"
             },
             {
               "value": "floppy",
+              "label": "Floppy disc",
               "configure": "FLOPPY"
             }
           ],
@@ -417,6 +422,7 @@
           ],
           "none": {
             "value": "none",
+            "label": "None",
             "configure": "NOIGNORE"
           },
           "configure": [
@@ -564,10 +570,12 @@
           "choices": [
             {
               "value": "internal",
+              "label": "Internal Tube",
               "configure": "INTUBE"
             },
             {
               "value": "external",
+              "label": "External Tube",
               "configure": "EXTUBE"
             }
           ],

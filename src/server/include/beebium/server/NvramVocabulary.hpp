@@ -74,11 +74,13 @@ struct NvramNumber {
 };
 
 // One value of a flag or choice: the *CONFIGURE word for it, the value as
-// text, and the field's bits for it.
+// text, the field's bits for it and, for a named value, what a user reads for
+// it (a flag's is a switch, which needs no words).
 struct NvramChoice {
     std::string_view word;
     std::string_view value;
     std::uint8_t bits;
+    std::string_view label{};
 };
 
 struct NvramOption {
@@ -173,13 +175,16 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .description = "The keyboard's lock after a reset: Caps Lock, none, or Caps Lock "
                             "reversed by SHIFT.",
              .field = {11, 3, 3},
-             .choices = {{"CAPS", "lock", 4}, {"NOCAPS", "none", 2}, {"SHCAPS", "shift", 1}}},
+             .choices = {{"CAPS", "lock", 4, "Caps Lock on"},
+                         {"NOCAPS", "none", 2, "Caps Lock off"},
+                         {"SHCAPS", "shift", 1, "Shift reverses Caps Lock"}}},
             {.key = "dir", .kind = Kind::Flag, .label = "Load the directory",
              .description = "Whether ADFS reads the disc's directory as it starts.",
              .field = {11, 6, 1}, .choices = {{"DIR", "true", 0}, {"NODIR", "false", 1}}},
             {.key = "drive", .kind = Kind::Choice, .label = "ADFS drive",
              .description = "Whether ADFS starts on the hard disc or the floppy disc.",
-             .field = {11, 7, 1}, .choices = {{"HARD", "hard", 0}, {"FLOPPY", "floppy", 1}}},
+             .field = {11, 7, 1},
+             .choices = {{"HARD", "hard", 0, "Hard disc"}, {"FLOPPY", "floppy", 1, "Floppy disc"}}},
             {.key = "delay", .kind = Kind::Number, .label = "Keyboard repeat delay",
              .description = "How long a key is held before it repeats, in hundredths of a second.",
              .word = "DELAY", .numbers = {{{12, 0, 8}, {{0, 255, 0}}}}},
@@ -189,7 +194,7 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
             {.key = "ignore", .kind = Kind::Number, .label = "Printer ignore character",
              .description = "The code of the character not sent to the printer, or none.",
              .word = "IGNORE", .numbers = {{{14, 0, 8}, {{0, 255, 0}}}},
-             .none = NvramChoice{"NOIGNORE", "none", 1}, .none_field = {15, 1, 1}},
+             .none = NvramChoice{"NOIGNORE", "none", 1, "None"}, .none_field = {15, 1, 1}},
             {.key = "tube", .kind = Kind::Flag, .label = "Use the Tube",
              .description = "Whether a coprocessor on the Tube is used.",
              .field = {15, 0, 1}, .choices = {{"TUBE", "true", 1}, {"NOTUBE", "false", 0}}},
@@ -209,7 +214,8 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .description = "The Tube the MOS uses when both the internal and the external one "
                             "have a coprocessor.",
              .field = {16, 2, 1},
-             .choices = {{"INTUBE", "internal", 0}, {"EXTUBE", "external", 1}}},
+             .choices = {{"INTUBE", "internal", 0, "Internal Tube"},
+                         {"EXTUBE", "external", 1, "External Tube"}}},
             {.key = "scroll", .kind = Kind::Flag, .label = "Scroll",
              .description = "Whether the screen scrolls when the last character position is "
                             "written.",
@@ -251,7 +257,7 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
             {.key = "dnfs", .kind = Kind::Choice, .label = "DNFS filing system",
              .description = "Which of its filing systems an Acorn DNFS ROM starts in, when it is "
                             "the filing system ROM.",
-             .field = {16, 0, 1}, .choices = {{"D", "dfs", 1}, {"N", "nfs", 0}},
+             .field = {16, 0, 1}, .choices = {{"D", "dfs", 1, "DFS"}, {"N", "nfs", 0, "NFS"}},
              .suffix_of = "file"},
             {.key = "lang", .kind = Kind::Numbers, .label = "Language ROM",
              .description = "The ROM bank whose language the machine starts in: without a "
@@ -281,7 +287,9 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
              .description = "The keyboard's lock after a reset: Caps Lock, none, or Caps Lock "
                             "reversed by SHIFT.",
              .field = {11, 3, 3},
-             .choices = {{"CAPS", "lock", 4}, {"NOCAPS", "none", 2}, {"SHCAPS", "shift", 1}}},
+             .choices = {{"CAPS", "lock", 4, "Caps Lock on"},
+                         {"NOCAPS", "none", 2, "Caps Lock off"},
+                         {"SHCAPS", "shift", 1, "Shift reverses Caps Lock"}}},
             {.key = "delay", .kind = Kind::Number, .label = "Keyboard repeat delay",
              .description = "How long a key is held before it repeats, in hundredths of a second.",
              .word = "DELAY", .numbers = {{{12, 0, 8}, {{0, 255, 0}}}}},
@@ -972,10 +980,12 @@ inline nlohmann::ordered_json nvram_schema(const NvramModel& model) {
         return out;
     };
     auto choice_json = [](const NvramOption& option, const NvramChoice& choice) {
-        return ojson{{"value", option.kind == NvramOption::Kind::Flag
-                                   ? ojson(choice.value == "true")
-                                   : ojson(std::string(choice.value))},
-                     {"configure", std::string(choice.word)}};
+        ojson entry{{"value", option.kind == NvramOption::Kind::Flag
+                                  ? ojson(choice.value == "true")
+                                  : ojson(std::string(choice.value))}};
+        if (!choice.label.empty()) entry["label"] = std::string(choice.label);
+        entry["configure"] = std::string(choice.word);
+        return entry;
     };
     if (model.vocabulary) {
         for (const auto& option : model.vocabulary->options) {

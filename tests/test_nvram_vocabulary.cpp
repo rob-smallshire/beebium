@@ -168,6 +168,23 @@ TEST_CASE("every value of every option encodes into its bits and decodes back",
     }
 }
 
+TEST_CASE("every named value has a label a user reads", "[nvram][vocabulary]") {
+    for (const auto* vocabulary : {&acorn_mos_3_vocabulary(), &integra_b_ibos_vocabulary()}) {
+        for (const auto& option : vocabulary->options) {
+            INFO(vocabulary->name << " " << option.key);
+            auto named = option.kind == NvramOption::Kind::Choice ? option.choices
+                                                                  : std::vector<NvramChoice>{};
+            if (option.none) named.push_back(*option.none);
+            for (const auto& choice : named) {
+                INFO(choice.value);
+                REQUIRE_FALSE(choice.label.empty());
+                CHECK(choice.label != choice.value);
+                CHECK(choice.label.back() != '.');
+            }
+        }
+    }
+}
+
 TEST_CASE("the encodings are the New Advanced User Guide's", "[nvram][vocabulary]") {
     CHECK(configured("FILE 9")[5] == 0xC9);
     CHECK(configured("LANG 3")[5] == 0x3D);

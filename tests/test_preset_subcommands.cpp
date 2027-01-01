@@ -4053,7 +4053,7 @@ nlohmann::ordered_json without_build_dependent_parts(nlohmann::ordered_json sche
 
 TEST_CASE("describe-preset-schema output is stable",
           "[integration][preset][describe-preset-schema][pinned]") {
-    for (const char* model : {"model-b", "model-b-plus", "model-b-integra-b"}) {
+    for (const char* model : {"model-b", "model-b-plus", "model-b-integra-b", "master-128"}) {
         INFO(model);
         auto result =
             run_command(find_executable(std::string("beebium-") + model).string() +
