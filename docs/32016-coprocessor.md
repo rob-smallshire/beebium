@@ -22,8 +22,8 @@ steps at the keyboard are in `coprocessors-getting-started.md`.
 | Plugin | `acorn-32016-coprocessor`, in `src/extensions/acorn-32016-coprocessor/` |
 | Command-line flag | `--tube-32016` on any model with a Tube (Model B, B+, Master 128) |
 | Preset | `model-b-plus-32016-copro`: "Model B+, 32016 Copro (6 MHz)", a Model B+ 64K with ADFS 1.40 in slot 11 above its 1770 DFS 2.26 in slot 9 (so the hard disc is current after any Break), 1 MB and Pandora V2.00, and a 30 MB hard disc with Panos 1.40 installed |
-| Processor | NS32016 Rev. K at 6 MHz (the board's 12 MHz crystal halved) by default, or 8 or 10 MHz (`clock`, a 16 or 20 MHz crystal), no memory management unit |
-| Floating point | NS32081 Rev. D on the coprocessor bus, with the faults that revision has |
+| Processor | NS32016 Rev. K at 6 MHz (the board's 12 MHz crystal halved) by default, or 8 or 10 MHz (`clock`, a 16 or 20 MHz crystal), or with a Rev. R's timing (`chip_revision`), no memory management unit |
+| Floating point | NS32081 Rev. D on the coprocessor bus, with the faults that revision has, or with a Rev. E's timing (`chip_revision`) |
 | Memory | 128 KB, 256 KB, 512 KB or 1 MB (`ram`), 1 MB by default |
 | Firmware | Pandora V2.00 by default; V1.00 and V0.61 also ship (`rom`) |
 | Debugger name | `32016`, through `CoprocessorDebuggerControl` and the Python client's `connect_coprocessor()` |
@@ -226,6 +226,17 @@ clock (so a refresh comes every 8 or 6.4 us instead of 10.7), the Tube
 access penalty is taken as the measured 150 ns rounded up to whole clocks
 (two at 8 and 10 MHz, one at 6), and no wait state is added to RAM or ROM,
 which an owner's faster parts may or may not have needed.
+
+A second board has since been timed, at 10 MHz with an NS32016 Rev. R and
+an NS32081 Rev. E: its RAM has no wait state and its refresh comes every 64
+clocks, as modelled. The two pairs of chips behave the same, and most
+instructions take the same clocks on both; the string instructions, `CHECK`,
+`DEI`, `MEI`, `SAVE`, `RESTORE`, `ENTER`, `EXIT` and the floating-point
+instructions differ by a few clocks each. `chip_revision=R/E` takes the
+Rev. R and Rev. E table, fitted to that board's measurements, which the
+Rev. K and Rev. D table misses by 2.0 % on average and this one by 0.7 %.
+Rev. R's `QUOi` varies by up to 1.4 clocks with no pattern found, and is
+not modelled.
 ns32k-probe's `QUESTIONS.md` keeps the list, and the guide's
 [open behaviour](https://rob-smallshire.github.io/ns32000-guide/emulation/open-behaviour/)
 page the behaviours where the chips differ from the manual.
@@ -333,9 +344,10 @@ and in the guide's
 | `rom` | a path, or a shipped ROM's filename | `acorn-pandora_2_00.rom` | The Pandora image, 32 KB (two 27128 EPROMs). V1.00 and V0.61 are `acorn-pandora_1_00.rom` and `acorn-pandora_0_61.rom` |
 | `ram` | `128`, `256`, `512`, `1024` | `1024` | Kilobytes of dynamic RAM, as the board's link and bank count allow |
 | `clock` | `6`, `8`, `10` | `6` | The CPU clock in MHz: 6 as most boards were sold and as measured, 8 as a few were sold, 10 as some owners have upgraded theirs; the board timing at 8 and 10 is inferred (see Fidelity) |
+| `chip_revision` | `K/D`, `R/E` | `K/D` | The revisions printed on the NS32016 and NS32081, which choose the instructions' fitted clocks: a Rev. K with a Rev. D, or a Rev. R with a Rev. E (see Fidelity) |
 
 On the command line: `--tube-32016 ram=512`, `--tube-32016 rom=/path/to/pandora.rom`,
-`--tube-32016 clock=10`. The macOS, Linux and Windows apps offer the same three settings where
+`--tube-32016 clock=10`, `--tube-32016 chip_revision=R/E`. The macOS, Linux and Windows apps offer the same settings where
 New Machine configures the Tube, from the manifest.
 
 #### Why four memory sizes
@@ -394,6 +406,7 @@ beebium-model-b-plus start --tube-acw-32016 clock=8 ram=1024    # the 8 MHz buil
 | `rom` | a path, or a shipped ROM's filename | `acorn-pandora_2_00.rom` | The same Pandora image; the board's bill of materials lists the V2.00 part numbers |
 | `ram` | `512` to `4096` in steps of `512` | `4096` | One to eight 512 KB banks of 41256 chips; 4 MB as sold |
 | `clock` | `8`, `10` | `10` | 10 MHz as designed, from a 20 MHz crystal; the manual's link notes show an 8 MHz build |
+| `chip_revision` | `K/D`, `R/E` | `K/D` | The NS32016 and NS32081 revisions whose fitted clocks the core takes, as on the co-processor; which the Workstation's boards carried is not known |
 | `refresh` | `64`, `128` | `64` | The refresh interval in CPU clocks, link S12; 64 as the drawing is linked |
 | `wait` | `auto`, `on`, `off` | `auto` | One TCU wait state on every bus cycle, link MLW1A; `auto` fits it at 10 MHz and not at 8, as the manual's rule says |
 
@@ -447,12 +460,18 @@ MOS) drives the board as it drives any coprocessor.
 
 ## Maintaining it
 
-- **The clocks table is generated.** `tests/tools/generate_timings.py`
-  imports ns32k-probe's `TIMINGS` and writes `ns32k/Timings.hpp`, one
-  constant per key plus the per-form table that resolves the model's
-  fallbacks; the header is stamped with the ns32k-probe commit it came
-  from, so run it from a clean ns32k-probe checkout in that project's
-  environment. The model's *rules* (`chip.py`) are not generated: a change
+- **The clocks tables are generated.** `tests/tools/generate_timings.py`
+  imports ns32k-probe's `TIMINGS` and its revisions' changes, and writes
+  `ns32k/Timings.hpp`: one `clocks::Table` for each pair of chip revisions
+  that `chip_revision` offers (`kRevisionKD`, the fitted Rev. K and Rev. D
+  clocks, and `kRevisionRE`, those with the Rev. R and Rev. E changes),
+  each with a field per key and the per-form table that resolves the
+  model's fallbacks. Every table has the same keys, and the generator
+  refuses a revision that has others. A new pair is a new entry in the
+  generator's `REVISIONS`, a new `ChipRevision` and a new value of the
+  setting in both manifests. The header is stamped with the ns32k-probe
+  commit it came from, so run it from a clean ns32k-probe checkout in that
+  project's environment. The model's *rules* (`chip.py`) are not generated: a change
   there is ported by hand to `Timing.cpp`, `Cpu.cpp` and `tests/Replay.cpp`.
 - **Regenerating the oracle data.** `results/timing-oracle.tsv` is copied
   unchanged; `generate_timing_steps.py` writes the recorded steps and
