@@ -328,6 +328,7 @@ suite and does not stop the others:
 | `sideways-srload` | `*SRLOAD` of a ROM image into sideways RAM |
 | `tube-save` | LOAD and SAVE over DFS with and without the Tube |
 | `wfsinit` | The WFSINIT utility with the Tube, SCSI and DFS |
+| `econet-missed-request` | Requests sent to a busy Level 3 file server over a simulated Piconet and over AUN (a Python client test) |
 
 The same workflow runs the whole Python client suite on macOS and Windows, in the
 jobs `python-client-macos-arm64`, `python-client-macos-x86_64` and

@@ -135,6 +135,16 @@ jobs:
         working-directory: integration_tests/wfsinit
         run: eval uv run pytest "${PYTEST_ARGS}"
 
+      # The Python client's own test of two machines on one network, which is
+      # too long for ci.yml.
+      - name: econet-missed-request
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: clients/beebium-python-client
+        run: >-
+          uv run pytest tests/test_econet_missed_request.py -m slow -v
+          --durations=0 --timeout=900
+          --beebium-server="${GITHUB_WORKSPACE}/build/src/server/beebium-server"
+
   # The whole Python client suite on macOS and Windows. Per push, ci.yml runs
   # only its smoke tests there. The servers are built as ci.yml's server jobs
   # build them, from the same vcpkg caches, without the C++ tests.

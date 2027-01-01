@@ -43,6 +43,7 @@ dev = [
     { name = "jinja2" },
     { name = "mypy-protobuf" },
     { name = "oaknut-adfs" },
+    { name = "oaknut-afs" },
     { name = "oaknut-dfs" },
     { name = "panasm" },
     { name = "pillow" },
@@ -53,6 +54,7 @@ dev = [
 ]
 test = [
     { name = "oaknut-adfs" },
+    { name = "oaknut-afs" },
     { name = "oaknut-dfs" },
     { name = "panasm" },
     { name = "pytest" },
@@ -76,6 +78,7 @@ dev = [
     { name = "jinja2", specifier = ">=3.1.0" },
     { name = "mypy-protobuf", specifier = ">=3.6.0" },
     { name = "oaknut-adfs", specifier = ">=16.1.2" },
+    { name = "oaknut-afs", specifier = ">=16.1.2" },
     { name = "oaknut-dfs", specifier = ">=16.1.2" },
     { name = "panasm", specifier = ">=0.1.0" },
     { name = "pillow", specifier = ">=10.0.0" },
@@ -86,6 +89,7 @@ dev = [
 ]
 test = [
     { name = "oaknut-adfs", specifier = ">=16.1.2" },
+    { name = "oaknut-afs", specifier = ">=16.1.2" },
     { name = "oaknut-dfs", specifier = ">=16.1.2" },
     { name = "panasm", specifier = ">=0.1.0" },
     { name = "pytest", specifier = ">=7.0.0" },
@@ -385,6 +389,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b3/6c/2b2f22a6aa9e9a9258ab8b8acfd009cfe15ea3f77e4d993d12ef30601e03/oaknut_adfs-16.1.2.tar.gz", hash = "sha256:cc007cd46001bb782428fb9b914a1ed80f0740a724c15392750fdcc569180cbd", size = 148831, upload-time = "2026-12-21T12:06:33.943Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/5c/6342799ae07fe92e357fc4b4a9fa1769c4ad82b84f27529fdac0aee2da0a/oaknut_adfs-16.1.2-py3-none-any.whl", hash = "sha256:7600441c8ccd1699945ec767cc904394c62977c30066837ba61b3dac46ec6130", size = 90054, upload-time = "2026-12-21T12:06:15.631Z" },
+]
+
+[[package]]
+name = "oaknut-afs"
+version = "16.1.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "oaknut-adfs" },
+    { name = "oaknut-discimage" },
+    { name = "oaknut-file" },
+    { name = "oaknut-filesystem" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ee/fe/1b97741db371576d266c598d14cf21a6af28c5b125eaa93366717805087e/oaknut_afs-16.1.2.tar.gz", hash = "sha256:d2550185bffa3fcb7f1f3aa3345eab86919bd923c2c5780d4fb8c1580c852077", size = 212843, upload-time = "2026-12-21T12:06:34.928Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4a/e7/006764d61e5bcc26d7a7f0a05f581f967211837194b308449e477e79b3ea/oaknut_afs-16.1.2-py3-none-any.whl", hash = "sha256:4419c20e094bb46c536d9293854fb2a1b50b251c34c5edcb3f6374424e88a101", size = 162020, upload-time = "2026-12-21T12:06:16.696Z" },
 ]
 
 [[package]]

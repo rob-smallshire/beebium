@@ -57,6 +57,7 @@ test = [
     # round-trip tests check the emulator's image files against (#247).
     "oaknut-dfs>=16.1.2",
     "oaknut-adfs>=16.1.2",
+    "oaknut-afs>=16.1.2",
     # Assembles what the NS32016 disassembler writes, to check it gives the same bytes.
     "panasm>=0.1.0",
 ]
