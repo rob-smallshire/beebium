@@ -3650,6 +3650,11 @@ internal protocol Beebium_DeviceInspectionClientProtocol: GRPCClient {
     callOptions: CallOptions?
   ) -> UnaryCall<Beebium_GetVideoUlaStateRequest, Beebium_VideoUlaState>
 
+  func getSaa5050State(
+    _ request: Beebium_GetSaa5050StateRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_GetSaa5050StateRequest, Beebium_Saa5050State>
+
   func getAddressableLatchState(
     _ request: Beebium_GetAddressableLatchStateRequest,
     callOptions: CallOptions?
@@ -3674,6 +3679,11 @@ internal protocol Beebium_DeviceInspectionClientProtocol: GRPCClient {
     _ request: Beebium_GetRealTimeClockStateRequest,
     callOptions: CallOptions?
   ) -> UnaryCall<Beebium_GetRealTimeClockStateRequest, Beebium_RealTimeClockState>
+
+  func getAnalogueConverterState(
+    _ request: Beebium_GetAnalogueConverterStateRequest,
+    callOptions: CallOptions?
+  ) -> UnaryCall<Beebium_GetAnalogueConverterStateRequest, Beebium_AnalogueConverterState>
 }
 
 extension Beebium_DeviceInspectionClientProtocol {
@@ -3750,6 +3760,24 @@ extension Beebium_DeviceInspectionClientProtocol {
       request: request,
       callOptions: callOptions ?? self.defaultCallOptions,
       interceptors: self.interceptors?.makeGetVideoUlaStateInterceptors() ?? []
+    )
+  }
+
+  /// Unary call to GetSaa5050State
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to GetSaa5050State.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func getSaa5050State(
+    _ request: Beebium_GetSaa5050StateRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_GetSaa5050StateRequest, Beebium_Saa5050State> {
+    return self.makeUnaryCall(
+      path: Beebium_DeviceInspectionClientMetadata.Methods.getSaa5050State.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeGetSaa5050StateInterceptors() ?? []
     )
   }
 
@@ -3842,6 +3870,24 @@ extension Beebium_DeviceInspectionClientProtocol {
       interceptors: self.interceptors?.makeGetRealTimeClockStateInterceptors() ?? []
     )
   }
+
+  /// Unary call to GetAnalogueConverterState
+  ///
+  /// - Parameters:
+  ///   - request: Request to send to GetAnalogueConverterState.
+  ///   - callOptions: Call options.
+  /// - Returns: A `UnaryCall` with futures for the metadata, status and response.
+  internal func getAnalogueConverterState(
+    _ request: Beebium_GetAnalogueConverterStateRequest,
+    callOptions: CallOptions? = nil
+  ) -> UnaryCall<Beebium_GetAnalogueConverterStateRequest, Beebium_AnalogueConverterState> {
+    return self.makeUnaryCall(
+      path: Beebium_DeviceInspectionClientMetadata.Methods.getAnalogueConverterState.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeGetAnalogueConverterStateInterceptors() ?? []
+    )
+  }
 }
 
 @available(*, deprecated)
@@ -3928,6 +3974,11 @@ internal protocol Beebium_DeviceInspectionAsyncClientProtocol: GRPCClient {
     callOptions: CallOptions?
   ) -> GRPCAsyncUnaryCall<Beebium_GetVideoUlaStateRequest, Beebium_VideoUlaState>
 
+  func makeGetSaa5050StateCall(
+    _ request: Beebium_GetSaa5050StateRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_GetSaa5050StateRequest, Beebium_Saa5050State>
+
   func makeGetAddressableLatchStateCall(
     _ request: Beebium_GetAddressableLatchStateRequest,
     callOptions: CallOptions?
@@ -3952,6 +4003,11 @@ internal protocol Beebium_DeviceInspectionAsyncClientProtocol: GRPCClient {
     _ request: Beebium_GetRealTimeClockStateRequest,
     callOptions: CallOptions?
   ) -> GRPCAsyncUnaryCall<Beebium_GetRealTimeClockStateRequest, Beebium_RealTimeClockState>
+
+  func makeGetAnalogueConverterStateCall(
+    _ request: Beebium_GetAnalogueConverterStateRequest,
+    callOptions: CallOptions?
+  ) -> GRPCAsyncUnaryCall<Beebium_GetAnalogueConverterStateRequest, Beebium_AnalogueConverterState>
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -4009,6 +4065,18 @@ extension Beebium_DeviceInspectionAsyncClientProtocol {
       request: request,
       callOptions: callOptions ?? self.defaultCallOptions,
       interceptors: self.interceptors?.makeGetVideoUlaStateInterceptors() ?? []
+    )
+  }
+
+  internal func makeGetSaa5050StateCall(
+    _ request: Beebium_GetSaa5050StateRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_GetSaa5050StateRequest, Beebium_Saa5050State> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_DeviceInspectionClientMetadata.Methods.getSaa5050State.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeGetSaa5050StateInterceptors() ?? []
     )
   }
 
@@ -4071,6 +4139,18 @@ extension Beebium_DeviceInspectionAsyncClientProtocol {
       interceptors: self.interceptors?.makeGetRealTimeClockStateInterceptors() ?? []
     )
   }
+
+  internal func makeGetAnalogueConverterStateCall(
+    _ request: Beebium_GetAnalogueConverterStateRequest,
+    callOptions: CallOptions? = nil
+  ) -> GRPCAsyncUnaryCall<Beebium_GetAnalogueConverterStateRequest, Beebium_AnalogueConverterState> {
+    return self.makeAsyncUnaryCall(
+      path: Beebium_DeviceInspectionClientMetadata.Methods.getAnalogueConverterState.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeGetAnalogueConverterStateInterceptors() ?? []
+    )
+  }
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -4120,6 +4200,18 @@ extension Beebium_DeviceInspectionAsyncClientProtocol {
       request: request,
       callOptions: callOptions ?? self.defaultCallOptions,
       interceptors: self.interceptors?.makeGetVideoUlaStateInterceptors() ?? []
+    )
+  }
+
+  internal func getSaa5050State(
+    _ request: Beebium_GetSaa5050StateRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_Saa5050State {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_DeviceInspectionClientMetadata.Methods.getSaa5050State.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeGetSaa5050StateInterceptors() ?? []
     )
   }
 
@@ -4182,6 +4274,18 @@ extension Beebium_DeviceInspectionAsyncClientProtocol {
       interceptors: self.interceptors?.makeGetRealTimeClockStateInterceptors() ?? []
     )
   }
+
+  internal func getAnalogueConverterState(
+    _ request: Beebium_GetAnalogueConverterStateRequest,
+    callOptions: CallOptions? = nil
+  ) async throws -> Beebium_AnalogueConverterState {
+    return try await self.performAsyncUnaryCall(
+      path: Beebium_DeviceInspectionClientMetadata.Methods.getAnalogueConverterState.path,
+      request: request,
+      callOptions: callOptions ?? self.defaultCallOptions,
+      interceptors: self.interceptors?.makeGetAnalogueConverterStateInterceptors() ?? []
+    )
+  }
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -4215,6 +4319,9 @@ internal protocol Beebium_DeviceInspectionClientInterceptorFactoryProtocol: Send
   /// - Returns: Interceptors to use when invoking 'getVideoUlaState'.
   func makeGetVideoUlaStateInterceptors() -> [ClientInterceptor<Beebium_GetVideoUlaStateRequest, Beebium_VideoUlaState>]
 
+  /// - Returns: Interceptors to use when invoking 'getSaa5050State'.
+  func makeGetSaa5050StateInterceptors() -> [ClientInterceptor<Beebium_GetSaa5050StateRequest, Beebium_Saa5050State>]
+
   /// - Returns: Interceptors to use when invoking 'getAddressableLatchState'.
   func makeGetAddressableLatchStateInterceptors() -> [ClientInterceptor<Beebium_GetAddressableLatchStateRequest, Beebium_AddressableLatchState>]
 
@@ -4229,6 +4336,9 @@ internal protocol Beebium_DeviceInspectionClientInterceptorFactoryProtocol: Send
 
   /// - Returns: Interceptors to use when invoking 'getRealTimeClockState'.
   func makeGetRealTimeClockStateInterceptors() -> [ClientInterceptor<Beebium_GetRealTimeClockStateRequest, Beebium_RealTimeClockState>]
+
+  /// - Returns: Interceptors to use when invoking 'getAnalogueConverterState'.
+  func makeGetAnalogueConverterStateInterceptors() -> [ClientInterceptor<Beebium_GetAnalogueConverterStateRequest, Beebium_AnalogueConverterState>]
 }
 
 internal enum Beebium_DeviceInspectionClientMetadata {
@@ -4240,11 +4350,13 @@ internal enum Beebium_DeviceInspectionClientMetadata {
       Beebium_DeviceInspectionClientMetadata.Methods.getUserViaState,
       Beebium_DeviceInspectionClientMetadata.Methods.getCrtcState,
       Beebium_DeviceInspectionClientMetadata.Methods.getVideoUlaState,
+      Beebium_DeviceInspectionClientMetadata.Methods.getSaa5050State,
       Beebium_DeviceInspectionClientMetadata.Methods.getAddressableLatchState,
       Beebium_DeviceInspectionClientMetadata.Methods.getSoundGeneratorState,
       Beebium_DeviceInspectionClientMetadata.Methods.getTubeState,
       Beebium_DeviceInspectionClientMetadata.Methods.setTubeTraceConfig,
       Beebium_DeviceInspectionClientMetadata.Methods.getRealTimeClockState,
+      Beebium_DeviceInspectionClientMetadata.Methods.getAnalogueConverterState,
     ]
   )
 
@@ -4270,6 +4382,12 @@ internal enum Beebium_DeviceInspectionClientMetadata {
     internal static let getVideoUlaState = GRPCMethodDescriptor(
       name: "GetVideoUlaState",
       path: "/beebium.DeviceInspection/GetVideoUlaState",
+      type: GRPCCallType.unary
+    )
+
+    internal static let getSaa5050State = GRPCMethodDescriptor(
+      name: "GetSaa5050State",
+      path: "/beebium.DeviceInspection/GetSaa5050State",
       type: GRPCCallType.unary
     )
 
@@ -4300,6 +4418,12 @@ internal enum Beebium_DeviceInspectionClientMetadata {
     internal static let getRealTimeClockState = GRPCMethodDescriptor(
       name: "GetRealTimeClockState",
       path: "/beebium.DeviceInspection/GetRealTimeClockState",
+      type: GRPCCallType.unary
+    )
+
+    internal static let getAnalogueConverterState = GRPCMethodDescriptor(
+      name: "GetAnalogueConverterState",
+      path: "/beebium.DeviceInspection/GetAnalogueConverterState",
       type: GRPCCallType.unary
     )
   }
@@ -6436,6 +6560,8 @@ internal protocol Beebium_DeviceInspectionProvider: CallHandlerProvider {
 
   func getVideoUlaState(request: Beebium_GetVideoUlaStateRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_VideoUlaState>
 
+  func getSaa5050State(request: Beebium_GetSaa5050StateRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_Saa5050State>
+
   func getAddressableLatchState(request: Beebium_GetAddressableLatchStateRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_AddressableLatchState>
 
   func getSoundGeneratorState(request: Beebium_GetSoundGeneratorStateRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_SoundGeneratorState>
@@ -6445,6 +6571,8 @@ internal protocol Beebium_DeviceInspectionProvider: CallHandlerProvider {
   func setTubeTraceConfig(request: Beebium_SetTubeTraceConfigRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_SetTubeTraceConfigResponse>
 
   func getRealTimeClockState(request: Beebium_GetRealTimeClockStateRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_RealTimeClockState>
+
+  func getAnalogueConverterState(request: Beebium_GetAnalogueConverterStateRequest, context: StatusOnlyCallContext) -> EventLoopFuture<Beebium_AnalogueConverterState>
 }
 
 extension Beebium_DeviceInspectionProvider {
@@ -6495,6 +6623,15 @@ extension Beebium_DeviceInspectionProvider {
         userFunction: self.getVideoUlaState(request:context:)
       )
 
+    case "GetSaa5050State":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_GetSaa5050StateRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_Saa5050State>(),
+        interceptors: self.interceptors?.makeGetSaa5050StateInterceptors() ?? [],
+        userFunction: self.getSaa5050State(request:context:)
+      )
+
     case "GetAddressableLatchState":
       return UnaryServerHandler(
         context: context,
@@ -6540,6 +6677,15 @@ extension Beebium_DeviceInspectionProvider {
         userFunction: self.getRealTimeClockState(request:context:)
       )
 
+    case "GetAnalogueConverterState":
+      return UnaryServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_GetAnalogueConverterStateRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_AnalogueConverterState>(),
+        interceptors: self.interceptors?.makeGetAnalogueConverterStateInterceptors() ?? [],
+        userFunction: self.getAnalogueConverterState(request:context:)
+      )
+
     default:
       return nil
     }
@@ -6575,6 +6721,11 @@ internal protocol Beebium_DeviceInspectionAsyncProvider: CallHandlerProvider, Se
     context: GRPCAsyncServerCallContext
   ) async throws -> Beebium_VideoUlaState
 
+  func getSaa5050State(
+    request: Beebium_GetSaa5050StateRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_Saa5050State
+
   func getAddressableLatchState(
     request: Beebium_GetAddressableLatchStateRequest,
     context: GRPCAsyncServerCallContext
@@ -6599,6 +6750,11 @@ internal protocol Beebium_DeviceInspectionAsyncProvider: CallHandlerProvider, Se
     request: Beebium_GetRealTimeClockStateRequest,
     context: GRPCAsyncServerCallContext
   ) async throws -> Beebium_RealTimeClockState
+
+  func getAnalogueConverterState(
+    request: Beebium_GetAnalogueConverterStateRequest,
+    context: GRPCAsyncServerCallContext
+  ) async throws -> Beebium_AnalogueConverterState
 }
 
 @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
@@ -6656,6 +6812,15 @@ extension Beebium_DeviceInspectionAsyncProvider {
         wrapping: { try await self.getVideoUlaState(request: $0, context: $1) }
       )
 
+    case "GetSaa5050State":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_GetSaa5050StateRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_Saa5050State>(),
+        interceptors: self.interceptors?.makeGetSaa5050StateInterceptors() ?? [],
+        wrapping: { try await self.getSaa5050State(request: $0, context: $1) }
+      )
+
     case "GetAddressableLatchState":
       return GRPCAsyncServerHandler(
         context: context,
@@ -6701,6 +6866,15 @@ extension Beebium_DeviceInspectionAsyncProvider {
         wrapping: { try await self.getRealTimeClockState(request: $0, context: $1) }
       )
 
+    case "GetAnalogueConverterState":
+      return GRPCAsyncServerHandler(
+        context: context,
+        requestDeserializer: ProtobufDeserializer<Beebium_GetAnalogueConverterStateRequest>(),
+        responseSerializer: ProtobufSerializer<Beebium_AnalogueConverterState>(),
+        interceptors: self.interceptors?.makeGetAnalogueConverterStateInterceptors() ?? [],
+        wrapping: { try await self.getAnalogueConverterState(request: $0, context: $1) }
+      )
+
     default:
       return nil
     }
@@ -6725,6 +6899,10 @@ internal protocol Beebium_DeviceInspectionServerInterceptorFactoryProtocol: Send
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeGetVideoUlaStateInterceptors() -> [ServerInterceptor<Beebium_GetVideoUlaStateRequest, Beebium_VideoUlaState>]
 
+  /// - Returns: Interceptors to use when handling 'getSaa5050State'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeGetSaa5050StateInterceptors() -> [ServerInterceptor<Beebium_GetSaa5050StateRequest, Beebium_Saa5050State>]
+
   /// - Returns: Interceptors to use when handling 'getAddressableLatchState'.
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeGetAddressableLatchStateInterceptors() -> [ServerInterceptor<Beebium_GetAddressableLatchStateRequest, Beebium_AddressableLatchState>]
@@ -6744,6 +6922,10 @@ internal protocol Beebium_DeviceInspectionServerInterceptorFactoryProtocol: Send
   /// - Returns: Interceptors to use when handling 'getRealTimeClockState'.
   ///   Defaults to calling `self.makeInterceptors()`.
   func makeGetRealTimeClockStateInterceptors() -> [ServerInterceptor<Beebium_GetRealTimeClockStateRequest, Beebium_RealTimeClockState>]
+
+  /// - Returns: Interceptors to use when handling 'getAnalogueConverterState'.
+  ///   Defaults to calling `self.makeInterceptors()`.
+  func makeGetAnalogueConverterStateInterceptors() -> [ServerInterceptor<Beebium_GetAnalogueConverterStateRequest, Beebium_AnalogueConverterState>]
 }
 
 internal enum Beebium_DeviceInspectionServerMetadata {
@@ -6755,11 +6937,13 @@ internal enum Beebium_DeviceInspectionServerMetadata {
       Beebium_DeviceInspectionServerMetadata.Methods.getUserViaState,
       Beebium_DeviceInspectionServerMetadata.Methods.getCrtcState,
       Beebium_DeviceInspectionServerMetadata.Methods.getVideoUlaState,
+      Beebium_DeviceInspectionServerMetadata.Methods.getSaa5050State,
       Beebium_DeviceInspectionServerMetadata.Methods.getAddressableLatchState,
       Beebium_DeviceInspectionServerMetadata.Methods.getSoundGeneratorState,
       Beebium_DeviceInspectionServerMetadata.Methods.getTubeState,
       Beebium_DeviceInspectionServerMetadata.Methods.setTubeTraceConfig,
       Beebium_DeviceInspectionServerMetadata.Methods.getRealTimeClockState,
+      Beebium_DeviceInspectionServerMetadata.Methods.getAnalogueConverterState,
     ]
   )
 
@@ -6785,6 +6969,12 @@ internal enum Beebium_DeviceInspectionServerMetadata {
     internal static let getVideoUlaState = GRPCMethodDescriptor(
       name: "GetVideoUlaState",
       path: "/beebium.DeviceInspection/GetVideoUlaState",
+      type: GRPCCallType.unary
+    )
+
+    internal static let getSaa5050State = GRPCMethodDescriptor(
+      name: "GetSaa5050State",
+      path: "/beebium.DeviceInspection/GetSaa5050State",
       type: GRPCCallType.unary
     )
 
@@ -6815,6 +7005,12 @@ internal enum Beebium_DeviceInspectionServerMetadata {
     internal static let getRealTimeClockState = GRPCMethodDescriptor(
       name: "GetRealTimeClockState",
       path: "/beebium.DeviceInspection/GetRealTimeClockState",
+      type: GRPCCallType.unary
+    )
+
+    internal static let getAnalogueConverterState = GRPCMethodDescriptor(
+      name: "GetAnalogueConverterState",
+      path: "/beebium.DeviceInspection/GetAnalogueConverterState",
       type: GRPCCallType.unary
     )
   }

@@ -203,6 +203,46 @@ enum Beebium_ConditionVariableScope: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+/// The SAA5050's character sets. (video.proto's TeletextCharacterSet names the
+/// same three for the screen-text API; protos here do not import one another.)
+enum Beebium_Saa5050CharacterSet: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case alpha // = 0
+  case contiguousGraphics // = 1
+  case separatedGraphics // = 2
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .alpha
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .alpha
+    case 1: self = .contiguousGraphics
+    case 2: self = .separatedGraphics
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .alpha: return 0
+    case .contiguousGraphics: return 1
+    case .separatedGraphics: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [Beebium_Saa5050CharacterSet] = [
+    .alpha,
+    .contiguousGraphics,
+    .separatedGraphics,
+  ]
+
+}
+
 struct Beebium_Empty: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -411,6 +451,10 @@ struct Beebium_WatchpointHitInfo: Sendable {
   var value: UInt32 = 0
 
   var isWrite: Bool = false
+
+  /// The address of the instruction that made the access. The stop comes after
+  /// that instruction, so the CPU's own PC is already at the next one.
+  var pc: UInt32 = 0
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -706,11 +750,105 @@ struct Beebium_AddWatchpointRequest: Sendable {
   /// Clears the value of `enabled`. Subsequent reads from it will return its default value.
   mutating func clearEnabled() {self._enabled = nil}
 
+  /// What the watchpoint does when it fires (its condition holds), in place
+  /// of only stopping. Absent: it stops the machine, as it always has.
+  var action: Beebium_WatchpointAction {
+    get {return _action ?? Beebium_WatchpointAction()}
+    set {_action = newValue}
+  }
+  /// Returns true if `action` has been explicitly set.
+  var hasAction: Bool {return self._action != nil}
+  /// Clears the value of `action`. Subsequent reads from it will return its default value.
+  mutating func clearAction() {self._action = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
   fileprivate var _enabled: Bool? = nil
+  fileprivate var _action: Beebium_WatchpointAction? = nil
+}
+
+/// Memory writes a watchpoint makes when it fires, and whether the machine then
+/// runs on. The emulation thread makes the writes itself, just after the access
+/// that fired the watchpoint and before the next one, so the program sees them
+/// at once and no client need be there: a machine whose watchpoint resumes it
+/// never waits for a client. The writes reach memory as WriteMemory's do, a
+/// byte the target does not take is passed over, and they do not themselves
+/// fire watchpoints. AddWatchpoint refuses a write that runs past the end of
+/// the address space, with OUT_OF_RANGE.
+struct Beebium_WatchpointAction: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var writes: [Beebium_WatchpointWrite] = []
+
+  /// True: the machine runs on, and no stop is reported. False: it stops
+  /// after the writes, as a watchpoint without an action does.
+  var resume: Bool = false
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_WatchpointWrite: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var address: UInt32 = 0
+
+  var content: Beebium_WatchpointWrite.OneOf_Content? = nil
+
+  /// The bytes written.
+  var data: Data {
+    get {
+      if case .data(let v)? = content {return v}
+      return Data()
+    }
+    set {content = .data(newValue)}
+  }
+
+  /// One byte: the low eight bits of this expression, evaluated at the
+  /// hit as the watchpoint's condition is, so it can name the access
+  /// (`value | 1` is the byte written with bit 0 set). A watchpoint
+  /// whose expression does not compile is refused, as a bad condition is.
+  var expression: String {
+    get {
+      if case .expression(let v)? = content {return v}
+      return String()
+    }
+    set {content = .expression(newValue)}
+  }
+
+  /// Simulated PC for B+ shadow RAM routing. See ReadMemoryRequest.
+  var simulatedPc: UInt32 {
+    get {return _simulatedPc ?? 0}
+    set {_simulatedPc = newValue}
+  }
+  /// Returns true if `simulatedPc` has been explicitly set.
+  var hasSimulatedPc: Bool {return self._simulatedPc != nil}
+  /// Clears the value of `simulatedPc`. Subsequent reads from it will return its default value.
+  mutating func clearSimulatedPc() {self._simulatedPc = nil}
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  enum OneOf_Content: Equatable, Sendable {
+    /// The bytes written.
+    case data(Data)
+    /// One byte: the low eight bits of this expression, evaluated at the
+    /// hit as the watchpoint's condition is, so it can name the access
+    /// (`value | 1` is the byte written with bit 0 set). A watchpoint
+    /// whose expression does not compile is refused, as a bad condition is.
+    case expression(String)
+
+  }
+
+  init() {}
+
+  fileprivate var _simulatedPc: UInt32? = nil
 }
 
 struct Beebium_AddWatchpointResponse: Sendable {
@@ -784,9 +922,25 @@ struct Beebium_WatchpointInfo: Sendable {
 
   var enabled: Bool = false
 
+  var action: Beebium_WatchpointAction {
+    get {return _action ?? Beebium_WatchpointAction()}
+    set {_action = newValue}
+  }
+  /// Returns true if `action` has been explicitly set.
+  var hasAction: Bool {return self._action != nil}
+  /// Clears the value of `action`. Subsequent reads from it will return its default value.
+  mutating func clearAction() {self._action = nil}
+
+  /// How many times the watchpoint fired: hits whose condition held, each of
+  /// which stopped the machine or ran the action. hit_count counts every
+  /// matching access, whatever the condition said.
+  var firedCount: UInt64 = 0
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
+
+  fileprivate var _action: Beebium_WatchpointAction? = nil
 }
 
 struct Beebium_EnableWatchpointRequest: Sendable {
@@ -1310,6 +1464,79 @@ struct Beebium_VideoUlaState: Sendable {
   /// Palette (16 entries, logical colour -> physical colour)
   /// Written via 0xFE21, not directly readable by CPU
   var palette: [UInt32] = []
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+struct Beebium_GetSaa5050StateRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+/// The chip's state at the moment of the read. The attributes are those in
+/// force at this point of the line: the chip clears them at the start of every
+/// line (LOSE), so between lines they read as the defaults. The chip is clocked
+/// by the video renderer, so a machine with no video output (headless, as in
+/// some tests) leaves it where it was; a server always renders.
+struct Beebium_Saa5050State: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Line timing
+  var line: UInt32 = 0
+
+  /// cleared by DEW, advanced by LOSE
+  var crs: Bool = false
+
+  /// line's two rounded lines is drawn
+  var glyphLine: UInt32 = 0
+
+  /// Flash cycle
+  var flashField: UInt32 = 0
+
+  /// Flashing characters show on this field (they are
+  var flashVisible: Bool = false
+
+  /// Attributes at this point of the line
+  var foreground: UInt32 = 0
+
+  /// Colour 0-7
+  var background: UInt32 = 0
+
+  /// Alpha, or the graphics set in use
+  var characterSet: Beebium_Saa5050CharacterSet = .alpha
+
+  /// Contiguous or separated: what
+  var graphicsCharacterSet: Beebium_Saa5050CharacterSet = .alpha
+
+  /// the graphics codes select
+  var textHiddenByFlash: Bool = false
+
+  /// Conceal Display
+  var conceal: Bool = false
+
+  /// Hold Graphics
+  var hold: Bool = false
+
+  /// Code of the mosaic Hold Graphics shows (0: none)
+  var heldCharacter: UInt32 = 0
+
+  /// Double Height is set
+  var doubleHeight: Bool = false
+
+  /// Double Height was set somewhere on this row
+  var rowHasDoubleHeight: Bool = false
+
+  /// This row is the bottom half of a
+  var doubleHeightBottomHalf: Bool = false
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1953,6 +2180,66 @@ struct Beebium_RealTimeClockState: Sendable {
   init() {}
 }
 
+struct Beebium_GetAnalogueConverterStateRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+/// The machine's analogue-to-digital converter -- the uPD7002 at &FEC0-&FEDF
+/// on the Model B family -- read without side effects: the high byte is not
+/// read, so the chip's EOC, and the System VIA CB1 level it drives, stay as
+/// they are.
+struct Beebium_AnalogueConverterState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// False on a machine with no converter; the rest is then empty.
+  var present: Bool = false
+
+  /// The chip, e.g. "uPD7002".
+  var chip: String = String()
+
+  /// The status register as a read of offset 0 returns it.
+  var status: UInt32 = 0
+
+  /// The result the registers show, 16 bits as the guest reads them (&0000
+  /// to &FFF0): the high byte at offset 1, the low byte at offsets 2 and 3.
+  /// While a conversion runs this is still the previous result.
+  var result: UInt32 = 0
+
+  /// The control bits as last written to offset 0.
+  var channel: UInt32 = 0
+
+  var twelveBit: Bool = false
+
+  var flag: Bool = false
+
+  /// A conversion is in progress.
+  var busy: Bool = false
+
+  /// The EOC pin as System VIA CB1 sees it: 1 while idle or converting, 0
+  /// from the end of a conversion until the high byte is read or another
+  /// conversion starts.
+  var eocLevel: UInt32 = 0
+
+  /// 1 MHz clocks until the conversion in progress completes; 0 when idle.
+  var clocksRemaining: UInt32 = 0
+
+  /// The level on each of the four inputs, as a fraction of VREF: 0 is
+  /// analogue ground, 65535 is VREF. An unplugged input is 51966 (&CAFE).
+  var inputLevels: [UInt32] = []
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate let _protobuf_package = "beebium"
@@ -1971,6 +2258,10 @@ extension Beebium_RegisterRole: SwiftProtobuf._ProtoNameProviding {
 
 extension Beebium_ConditionVariableScope: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CONDITION_VARIABLE_BUILT_IN\0\u{1}CONDITION_VARIABLE_MACHINE\0\u{1}CONDITION_VARIABLE_WATCHPOINT\0")
+}
+
+extension Beebium_Saa5050CharacterSet: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SAA5050_CHARACTER_SET_ALPHA\0\u{1}SAA5050_CHARACTER_SET_CONTIGUOUS_GRAPHICS\0\u{1}SAA5050_CHARACTER_SET_SEPARATED_GRAPHICS\0")
 }
 
 extension Beebium_Empty: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -2335,7 +2626,7 @@ extension Beebium_ExecutionStateEvent: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Beebium_WatchpointHitInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".WatchpointHitInfo"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}watchpoint_id\0\u{1}address\0\u{1}value\0\u{3}is_write\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}watchpoint_id\0\u{1}address\0\u{1}value\0\u{3}is_write\0\u{1}pc\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2347,6 +2638,7 @@ extension Beebium_WatchpointHitInfo: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 2: try { try decoder.decodeSingularUInt32Field(value: &self.address) }()
       case 3: try { try decoder.decodeSingularUInt32Field(value: &self.value) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.isWrite) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.pc) }()
       default: break
       }
     }
@@ -2365,6 +2657,9 @@ extension Beebium_WatchpointHitInfo: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if self.isWrite != false {
       try visitor.visitSingularBoolField(value: self.isWrite, fieldNumber: 4)
     }
+    if self.pc != 0 {
+      try visitor.visitSingularUInt32Field(value: self.pc, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2373,6 +2668,7 @@ extension Beebium_WatchpointHitInfo: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.address != rhs.address {return false}
     if lhs.value != rhs.value {return false}
     if lhs.isWrite != rhs.isWrite {return false}
+    if lhs.pc != rhs.pc {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2936,7 +3232,7 @@ extension Beebium_ClearBreakpointsResponse: SwiftProtobuf.Message, SwiftProtobuf
 
 extension Beebium_AddWatchpointRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".AddWatchpointRequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}start_address\0\u{3}end_address\0\u{1}type\0\u{3}stop_counterpart\0\u{1}condition\0\u{1}enabled\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}start_address\0\u{3}end_address\0\u{1}type\0\u{3}stop_counterpart\0\u{1}condition\0\u{1}enabled\0\u{1}action\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2950,6 +3246,7 @@ extension Beebium_AddWatchpointRequest: SwiftProtobuf.Message, SwiftProtobuf._Me
       case 4: try { try decoder.decodeSingularBoolField(value: &self.stopCounterpart) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.condition) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self._enabled) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._action) }()
       default: break
       }
     }
@@ -2978,6 +3275,9 @@ extension Beebium_AddWatchpointRequest: SwiftProtobuf.Message, SwiftProtobuf._Me
     try { if let v = self._enabled {
       try visitor.visitSingularBoolField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._action {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2988,6 +3288,104 @@ extension Beebium_AddWatchpointRequest: SwiftProtobuf.Message, SwiftProtobuf._Me
     if lhs.stopCounterpart != rhs.stopCounterpart {return false}
     if lhs.condition != rhs.condition {return false}
     if lhs._enabled != rhs._enabled {return false}
+    if lhs._action != rhs._action {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_WatchpointAction: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".WatchpointAction"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}writes\0\u{1}resume\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.writes) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.resume) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.writes.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.writes, fieldNumber: 1)
+    }
+    if self.resume != false {
+      try visitor.visitSingularBoolField(value: self.resume, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_WatchpointAction, rhs: Beebium_WatchpointAction) -> Bool {
+    if lhs.writes != rhs.writes {return false}
+    if lhs.resume != rhs.resume {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_WatchpointWrite: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".WatchpointWrite"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}address\0\u{1}data\0\u{3}simulated_pc\0\u{1}expression\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.address) }()
+      case 2: try {
+        var v: Data?
+        try decoder.decodeSingularBytesField(value: &v)
+        if let v = v {
+          if self.content != nil {try decoder.handleConflictingOneOf()}
+          self.content = .data(v)
+        }
+      }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self._simulatedPc) }()
+      case 4: try {
+        var v: String?
+        try decoder.decodeSingularStringField(value: &v)
+        if let v = v {
+          if self.content != nil {try decoder.handleConflictingOneOf()}
+          self.content = .expression(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.address != 0 {
+      try visitor.visitSingularUInt32Field(value: self.address, fieldNumber: 1)
+    }
+    try { if case .data(let v)? = self.content {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._simulatedPc {
+      try visitor.visitSingularUInt32Field(value: v, fieldNumber: 3)
+    } }()
+    try { if case .expression(let v)? = self.content {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_WatchpointWrite, rhs: Beebium_WatchpointWrite) -> Bool {
+    if lhs.address != rhs.address {return false}
+    if lhs.content != rhs.content {return false}
+    if lhs._simulatedPc != rhs._simulatedPc {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3120,7 +3518,7 @@ extension Beebium_ListWatchpointsResponse: SwiftProtobuf.Message, SwiftProtobuf.
 
 extension Beebium_WatchpointInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".WatchpointInfo"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}start_address\0\u{3}end_address\0\u{1}type\0\u{1}condition\0\u{3}stop_counterpart\0\u{3}hit_count\0\u{1}enabled\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}start_address\0\u{3}end_address\0\u{1}type\0\u{1}condition\0\u{3}stop_counterpart\0\u{3}hit_count\0\u{1}enabled\0\u{1}action\0\u{3}fired_count\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3136,12 +3534,18 @@ extension Beebium_WatchpointInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       case 6: try { try decoder.decodeSingularBoolField(value: &self.stopCounterpart) }()
       case 7: try { try decoder.decodeSingularUInt64Field(value: &self.hitCount) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.enabled) }()
+      case 9: try { try decoder.decodeSingularMessageField(value: &self._action) }()
+      case 10: try { try decoder.decodeSingularUInt64Field(value: &self.firedCount) }()
       default: break
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.id != 0 {
       try visitor.visitSingularUInt32Field(value: self.id, fieldNumber: 1)
     }
@@ -3166,6 +3570,12 @@ extension Beebium_WatchpointInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if self.enabled != false {
       try visitor.visitSingularBoolField(value: self.enabled, fieldNumber: 8)
     }
+    try { if let v = self._action {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    } }()
+    if self.firedCount != 0 {
+      try visitor.visitSingularUInt64Field(value: self.firedCount, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3178,6 +3588,8 @@ extension Beebium_WatchpointInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if lhs.stopCounterpart != rhs.stopCounterpart {return false}
     if lhs.hitCount != rhs.hitCount {return false}
     if lhs.enabled != rhs.enabled {return false}
+    if lhs._action != rhs._action {return false}
+    if lhs.firedCount != rhs.firedCount {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4216,6 +4628,130 @@ extension Beebium_VideoUlaState: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
   static func ==(lhs: Beebium_VideoUlaState, rhs: Beebium_VideoUlaState) -> Bool {
     if lhs.control != rhs.control {return false}
     if lhs.palette != rhs.palette {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_GetSaa5050StateRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".GetSaa5050StateRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_GetSaa5050StateRequest, rhs: Beebium_GetSaa5050StateRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_Saa5050State: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".Saa5050State"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}line\0\u{1}crs\0\u{3}glyph_line\0\u{3}flash_field\0\u{3}flash_visible\0\u{1}foreground\0\u{1}background\0\u{3}character_set\0\u{3}graphics_character_set\0\u{3}text_hidden_by_flash\0\u{1}conceal\0\u{1}hold\0\u{3}held_character\0\u{3}double_height\0\u{3}row_has_double_height\0\u{3}double_height_bottom_half\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.line) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.crs) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.glyphLine) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.flashField) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.flashVisible) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.foreground) }()
+      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.background) }()
+      case 8: try { try decoder.decodeSingularEnumField(value: &self.characterSet) }()
+      case 9: try { try decoder.decodeSingularEnumField(value: &self.graphicsCharacterSet) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.textHiddenByFlash) }()
+      case 11: try { try decoder.decodeSingularBoolField(value: &self.conceal) }()
+      case 12: try { try decoder.decodeSingularBoolField(value: &self.hold) }()
+      case 13: try { try decoder.decodeSingularUInt32Field(value: &self.heldCharacter) }()
+      case 14: try { try decoder.decodeSingularBoolField(value: &self.doubleHeight) }()
+      case 15: try { try decoder.decodeSingularBoolField(value: &self.rowHasDoubleHeight) }()
+      case 16: try { try decoder.decodeSingularBoolField(value: &self.doubleHeightBottomHalf) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.line != 0 {
+      try visitor.visitSingularUInt32Field(value: self.line, fieldNumber: 1)
+    }
+    if self.crs != false {
+      try visitor.visitSingularBoolField(value: self.crs, fieldNumber: 2)
+    }
+    if self.glyphLine != 0 {
+      try visitor.visitSingularUInt32Field(value: self.glyphLine, fieldNumber: 3)
+    }
+    if self.flashField != 0 {
+      try visitor.visitSingularUInt32Field(value: self.flashField, fieldNumber: 4)
+    }
+    if self.flashVisible != false {
+      try visitor.visitSingularBoolField(value: self.flashVisible, fieldNumber: 5)
+    }
+    if self.foreground != 0 {
+      try visitor.visitSingularUInt32Field(value: self.foreground, fieldNumber: 6)
+    }
+    if self.background != 0 {
+      try visitor.visitSingularUInt32Field(value: self.background, fieldNumber: 7)
+    }
+    if self.characterSet != .alpha {
+      try visitor.visitSingularEnumField(value: self.characterSet, fieldNumber: 8)
+    }
+    if self.graphicsCharacterSet != .alpha {
+      try visitor.visitSingularEnumField(value: self.graphicsCharacterSet, fieldNumber: 9)
+    }
+    if self.textHiddenByFlash != false {
+      try visitor.visitSingularBoolField(value: self.textHiddenByFlash, fieldNumber: 10)
+    }
+    if self.conceal != false {
+      try visitor.visitSingularBoolField(value: self.conceal, fieldNumber: 11)
+    }
+    if self.hold != false {
+      try visitor.visitSingularBoolField(value: self.hold, fieldNumber: 12)
+    }
+    if self.heldCharacter != 0 {
+      try visitor.visitSingularUInt32Field(value: self.heldCharacter, fieldNumber: 13)
+    }
+    if self.doubleHeight != false {
+      try visitor.visitSingularBoolField(value: self.doubleHeight, fieldNumber: 14)
+    }
+    if self.rowHasDoubleHeight != false {
+      try visitor.visitSingularBoolField(value: self.rowHasDoubleHeight, fieldNumber: 15)
+    }
+    if self.doubleHeightBottomHalf != false {
+      try visitor.visitSingularBoolField(value: self.doubleHeightBottomHalf, fieldNumber: 16)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_Saa5050State, rhs: Beebium_Saa5050State) -> Bool {
+    if lhs.line != rhs.line {return false}
+    if lhs.crs != rhs.crs {return false}
+    if lhs.glyphLine != rhs.glyphLine {return false}
+    if lhs.flashField != rhs.flashField {return false}
+    if lhs.flashVisible != rhs.flashVisible {return false}
+    if lhs.foreground != rhs.foreground {return false}
+    if lhs.background != rhs.background {return false}
+    if lhs.characterSet != rhs.characterSet {return false}
+    if lhs.graphicsCharacterSet != rhs.graphicsCharacterSet {return false}
+    if lhs.textHiddenByFlash != rhs.textHiddenByFlash {return false}
+    if lhs.conceal != rhs.conceal {return false}
+    if lhs.hold != rhs.hold {return false}
+    if lhs.heldCharacter != rhs.heldCharacter {return false}
+    if lhs.doubleHeight != rhs.doubleHeight {return false}
+    if lhs.rowHasDoubleHeight != rhs.rowHasDoubleHeight {return false}
+    if lhs.doubleHeightBottomHalf != rhs.doubleHeightBottomHalf {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5282,6 +5818,105 @@ extension Beebium_RealTimeClockState: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.chip != rhs.chip {return false}
     if lhs.registers != rhs.registers {return false}
     if lhs.addressRegister != rhs.addressRegister {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_GetAnalogueConverterStateRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".GetAnalogueConverterStateRequest"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_GetAnalogueConverterStateRequest, rhs: Beebium_GetAnalogueConverterStateRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Beebium_AnalogueConverterState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".AnalogueConverterState"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}present\0\u{1}chip\0\u{1}status\0\u{1}result\0\u{1}channel\0\u{3}twelve_bit\0\u{1}flag\0\u{1}busy\0\u{3}eoc_level\0\u{3}clocks_remaining\0\u{3}input_levels\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.present) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.chip) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.status) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.result) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.channel) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.twelveBit) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.flag) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.busy) }()
+      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.eocLevel) }()
+      case 10: try { try decoder.decodeSingularUInt32Field(value: &self.clocksRemaining) }()
+      case 11: try { try decoder.decodeRepeatedUInt32Field(value: &self.inputLevels) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.present != false {
+      try visitor.visitSingularBoolField(value: self.present, fieldNumber: 1)
+    }
+    if !self.chip.isEmpty {
+      try visitor.visitSingularStringField(value: self.chip, fieldNumber: 2)
+    }
+    if self.status != 0 {
+      try visitor.visitSingularUInt32Field(value: self.status, fieldNumber: 3)
+    }
+    if self.result != 0 {
+      try visitor.visitSingularUInt32Field(value: self.result, fieldNumber: 4)
+    }
+    if self.channel != 0 {
+      try visitor.visitSingularUInt32Field(value: self.channel, fieldNumber: 5)
+    }
+    if self.twelveBit != false {
+      try visitor.visitSingularBoolField(value: self.twelveBit, fieldNumber: 6)
+    }
+    if self.flag != false {
+      try visitor.visitSingularBoolField(value: self.flag, fieldNumber: 7)
+    }
+    if self.busy != false {
+      try visitor.visitSingularBoolField(value: self.busy, fieldNumber: 8)
+    }
+    if self.eocLevel != 0 {
+      try visitor.visitSingularUInt32Field(value: self.eocLevel, fieldNumber: 9)
+    }
+    if self.clocksRemaining != 0 {
+      try visitor.visitSingularUInt32Field(value: self.clocksRemaining, fieldNumber: 10)
+    }
+    if !self.inputLevels.isEmpty {
+      try visitor.visitPackedUInt32Field(value: self.inputLevels, fieldNumber: 11)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Beebium_AnalogueConverterState, rhs: Beebium_AnalogueConverterState) -> Bool {
+    if lhs.present != rhs.present {return false}
+    if lhs.chip != rhs.chip {return false}
+    if lhs.status != rhs.status {return false}
+    if lhs.result != rhs.result {return false}
+    if lhs.channel != rhs.channel {return false}
+    if lhs.twelveBit != rhs.twelveBit {return false}
+    if lhs.flag != rhs.flag {return false}
+    if lhs.busy != rhs.busy {return false}
+    if lhs.eocLevel != rhs.eocLevel {return false}
+    if lhs.clocksRemaining != rhs.clocksRemaining {return false}
+    if lhs.inputLevels != rhs.inputLevels {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
