@@ -762,6 +762,13 @@ target_link_libraries(test_piconet_backend_rx PRIVATE beebium_piconet_core Catch
 target_include_directories(test_piconet_backend_rx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 catch_discover_tests(test_piconet_backend_rx)
 
+# The timed trace (BEEBIUM_PICONET_TRACE). A program of its own: the setting is
+# read once in a process.
+add_executable(test_piconet_trace test_piconet_trace.cpp)
+target_link_libraries(test_piconet_trace PRIVATE beebium_piconet_core Catch2::Catch2WithMain)
+target_include_directories(test_piconet_trace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+catch_discover_tests(test_piconet_trace)
+
 # PiconetBackend lifecycle (constructor handshake, station sync, destructor join)
 add_executable(test_piconet_backend_lifecycle test_piconet_backend_lifecycle.cpp)
 target_link_libraries(test_piconet_backend_lifecycle PRIVATE beebium_piconet_core Catch2::Catch2WithMain)

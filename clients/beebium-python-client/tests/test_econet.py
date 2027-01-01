@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -100,6 +100,7 @@ class MockGetEconetStatusResponse:
         tx_from_idle_count=0,
         max_handshake_timer_seen=0,
         watchdog_timeout_count=0,
+        duplicate_frames_acked_count=0,
         send_stage_log="",
         ticks_with_timer_active=0,
         read_stretch_coprocessor_ticks=0,
@@ -127,6 +128,7 @@ class MockGetEconetStatusResponse:
         self.tx_from_idle_count = tx_from_idle_count
         self.max_handshake_timer_seen = max_handshake_timer_seen
         self.watchdog_timeout_count = watchdog_timeout_count
+        self.duplicate_frames_acked_count = duplicate_frames_acked_count
         self.send_stage_log = send_stage_log
         self.ticks_with_timer_active = ticks_with_timer_active
         self.read_stretch_coprocessor_ticks = read_stretch_coprocessor_ticks

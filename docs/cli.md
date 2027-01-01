@@ -1546,7 +1546,7 @@ beebium-model-b start --help        # Start subcommand help
 | `BEEBIUM_AUN_AUTO_STATE_FILEPATH` | The per-host `--station auto` hint file (default `aun-auto-next` in the per-user directory that holds the default map file); `none` disables the hint |
 | `BEEBIUM_AUN_AUTO_MIN_OBSERVE_MS`, `BEEBIUM_AUN_AUTO_QUIET_MS`, `BEEBIUM_AUN_AUTO_BUDGET_MS` | `--station auto` browse timings (defaults 1500 / 600 / 4000) |
 | `BEEBIUM_AUN_TRACE` | Set (to anything) to log AUN packets and discovery collisions to stderr |
-| `BEEBIUM_PICONET_TRACE` | Set (to anything) to log the Piconet serial protocol to stderr |
+| `BEEBIUM_PICONET_TRACE` | Set (to anything) to log the Piconet serial protocol to stderr. Lines beginning `piconet-trace` carry a UTC time in microseconds: `tx` when a transmission is queued, written to the port and answered, joined by `seq` and `handle`; `rx` for each frame from the adapter, with its source and port; `handshake` for a watchdog timeout, a reset, or a packet held or dropped, with the stage; `adlc` for a received frame the guest discarded unread |
 | `BEEBIUM_POINTER_TRACE_FILEPATH` | Appends a trace of every pointer event the server receives and of every frame of the pointer follower (target, guest position, error, state, counts asked and owed, converged) to this file, one record a line, for replaying a hand against the follower; it begins with comment lines naming the server version, the model, what each sideways socket holds, the disc controller, the pointing devices and their configuration, and the machine as a preset, so that it can be replayed on the same machine (#211) |
 
 ## Server Lifecycle

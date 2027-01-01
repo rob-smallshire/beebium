@@ -153,6 +153,12 @@ message GetEconetStatusResponse {
     uint32 station_min = 31;
     uint32 station_max = 32;
 
+    // Diagnostic: FourWayHandshake counter. Retransmissions of a frame the
+    // guest had already acknowledged, answered on its behalf and not delivered
+    // again. Only a transport that numbers its frames (AUN) can recognise one,
+    // so it stays 0 on a Piconet.
+    uint32 duplicate_frames_acked_count = 33;
+
     // Field 25 (piconet) is reserved; Piconet status is on
     // PiconetService.GetStatus (in src/extensions/piconet/piconet_service.proto).
     reserved 25;

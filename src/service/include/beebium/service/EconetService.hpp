@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -52,22 +52,6 @@ inline std::string frame_field_to_string(Mc6854::FrameField field) {
         case Mc6854::FrameField::ExtCtrl:  return "ext_ctrl";
         case Mc6854::FrameField::Lcf:      return "lcf";
         case Mc6854::FrameField::Data:     return "data";
-    }
-    return "unknown";
-}
-
-inline std::string handshake_stage_to_string(FourWayHandshake::Stage stage) {
-    switch (stage) {
-        case FourWayHandshake::Stage::Idle:              return "idle";
-        case FourWayHandshake::Stage::ScoutSent:         return "scout_sent";
-        case FourWayHandshake::Stage::ScoutAckReceived:  return "scout_ack_received";
-        case FourWayHandshake::Stage::DataSent:          return "data_sent";
-        case FourWayHandshake::Stage::WaitForIdle:       return "wait_for_idle";
-        case FourWayHandshake::Stage::ScoutReceived:     return "scout_received";
-        case FourWayHandshake::Stage::ScoutAckSent:      return "scout_ack_sent";
-        case FourWayHandshake::Stage::DataReceived:      return "data_received";
-        case FourWayHandshake::Stage::ImmediateSent:     return "immediate_sent";
-        case FourWayHandshake::Stage::ImmediateReceived: return "immediate_received";
     }
     return "unknown";
 }
@@ -524,7 +508,7 @@ private:
 
             if (auto* hs = econet.handshake()) {
                 auto* hs_status = response.mutable_handshake();
-                hs_status->set_stage(handshake_stage_to_string(hs->stage()));
+                hs_status->set_stage(FourWayHandshake::stage_name(hs->stage()));
                 hs_status->set_flag_fill_active(hs->flag_fill_active());
                 hs_status->set_frames_held(
                     static_cast<uint32_t>(hs->held_frame_count()));
@@ -544,6 +528,7 @@ private:
             response.set_tx_from_idle_count(econet.tx_from_idle_count());
             response.set_max_handshake_timer_seen(econet.max_handshake_timer_seen());
             response.set_watchdog_timeout_count(econet.watchdog_timeout_count());
+            response.set_duplicate_frames_acked_count(econet.duplicate_frames_acked_count());
             response.set_send_stage_log(econet.send_stage_log_string());
             response.set_ticks_with_timer_active(econet.ticks_with_timer_active());
             });

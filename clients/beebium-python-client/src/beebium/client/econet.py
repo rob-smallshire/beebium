@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -146,6 +146,9 @@ class EconetStatus:
     tx_from_idle_count: int = 0
     max_handshake_timer_seen: int = 0
     watchdog_timeout_count: int = 0
+    # Retransmissions of a frame the guest already had, answered for it. Only
+    # a transport that numbers its frames (AUN) can recognise one.
+    duplicate_frames_acked_count: int = 0
     send_stage_log: str = ""
     ticks_with_timer_active: int = 0
     # The station number IN FORCE (0 if disabled): the number the guest is
@@ -257,6 +260,7 @@ def _response_to_status(response: econet_pb2.GetEconetStatusResponse) -> EconetS
         tx_from_idle_count=response.tx_from_idle_count,
         max_handshake_timer_seen=response.max_handshake_timer_seen,
         watchdog_timeout_count=response.watchdog_timeout_count,
+        duplicate_frames_acked_count=response.duplicate_frames_acked_count,
         send_stage_log=response.send_stage_log,
         ticks_with_timer_active=response.ticks_with_timer_active,
     )

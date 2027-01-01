@@ -13,10 +13,12 @@
 #pragma once
 
 #include "NetworkBackend.hpp"
+#include "PiconetTrace.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <string>
 #include <vector>
 
 namespace beebium {
@@ -166,7 +168,7 @@ public:
             default:
                 // Unexpected TX in this state -- reset
                 ++unexpected_tx_reset_count_;
-                reset_handshake();
+                reset_handshake("unexpected-tx");
                 break;
         }
     }
@@ -211,6 +213,7 @@ public:
         // stage cannot use is held rather than destroyed -- it has already
         // been taken off the socket, so dropping it here loses it for good.
         if (!handle_incoming(*packet)) {
+            trace_packet("held", *packet);
             hold_frame(std::move(*packet));
             return std::nullopt;
         }
@@ -311,13 +314,29 @@ public:
     // machine reset means "forget everything", and delivering pre-reset
     // traffic to a freshly booted guest would be worse than losing it.
     void reset() {
-        reset_handshake();
+        reset_handshake("machine-reset");
         held_frames_.clear();
     }
 
     // --- State inspection ---
 
     Stage stage() const { return stage_; }
+
+    static const char* stage_name(Stage stage) {
+        switch (stage) {
+            case Stage::Idle:              return "idle";
+            case Stage::ScoutSent:         return "scout_sent";
+            case Stage::ScoutAckReceived:  return "scout_ack_received";
+            case Stage::DataSent:          return "data_sent";
+            case Stage::WaitForIdle:       return "wait_for_idle";
+            case Stage::ScoutReceived:     return "scout_received";
+            case Stage::ScoutAckSent:      return "scout_ack_sent";
+            case Stage::DataReceived:      return "data_received";
+            case Stage::ImmediateSent:     return "immediate_sent";
+            case Stage::ImmediateReceived: return "immediate_received";
+        }
+        return "unknown";
+    }
     bool flag_fill_active() const { return flag_fill_active_; }
 
     // Diagnostic: counts scout ack timer fires (fake ack enqueued)
@@ -447,7 +466,7 @@ private:
         if (port == 0x00 && !is_port0_unicast) {
             if (!backend_.is_reachable(dest_net, dest_stn)) {
                 ++unreachable_tx_count_;
-                reset_handshake();
+                reset_handshake("unreachable");
                 begin_line_busy();
                 return;
             }
@@ -479,7 +498,7 @@ private:
         // reads as "not listening".
         if (!backend_.is_reachable(dest_net, dest_stn)) {
             ++unreachable_tx_count_;
-            reset_handshake();
+            reset_handshake("unreachable");
             begin_line_busy();
             return;
         }
@@ -562,7 +581,7 @@ private:
     // Beeb sends reply to an immediate operation we received.
     void handle_tx_immediate_reply(const std::vector<uint8_t>& data) {
         if (data.size() < 4) {
-            reset_handshake();
+            reset_handshake("malformed-reply");
             return;
         }
         NetworkFrame nf;
@@ -593,6 +612,7 @@ private:
                 handle_delivery_report(packet.type == FrameType::Ack);
             } else {
                 ++stale_reports_dropped_count_;
+                trace_packet("stale-report", packet);
             }
             return true;
         }
@@ -617,6 +637,7 @@ private:
                 // frame. A DIFFERENT sender reusing the in-flight handle is not
                 // this -- it falls through to the stage rules and is handled or
                 // queued, not silently dropped.
+                trace_packet("duplicate-dropped", packet);
                 return true;
             }
             if (has_acked_handle(packet.src_net, packet.src_stn,
@@ -624,6 +645,7 @@ private:
                 // The guest has already consumed this and has no reason to
                 // answer a copy, so answer it ourselves. Otherwise the peer
                 // retransmits for ever and every copy costs a watchdog reset.
+                trace_packet("duplicate-acked", packet);
                 send_ack_for(packet);
                 ++duplicate_frames_acked_count_;
                 return true;
@@ -720,9 +742,9 @@ private:
     // This is the route by which a transport that cannot know in advance
     // whether a station exists -- Piconet, whose firmware performs the wire
     // handshake and reports afterwards -- gets to tell the truth.
-    void fail_transmission() {
+    void fail_transmission(const char* reason = "not-delivered") {
         ++failed_tx_count_;
-        reset_handshake();
+        reset_handshake(reason);
         begin_line_busy();
     }
 
@@ -856,13 +878,14 @@ private:
 
     void on_watchdog_timeout() {
         ++watchdog_timeout_count_;
+        trace_stage("watchdog-timeout");
         if (stage_ == Stage::DataSent && backend_.reports_delivery()) {
             // The report never came. Nothing says the frame arrived, so the
             // guest is not told that it did.
-            fail_transmission();
+            fail_transmission("watchdog");
             return;
         }
-        reset_handshake();
+        reset_handshake("watchdog");
     }
 
     // --- Helpers ---
@@ -875,6 +898,7 @@ private:
             // Drop the oldest rather than refusing the newest: the oldest is
             // the one most likely to have outlived its usefulness, and a
             // fresh arrival is the more informative of the two.
+            trace_packet("held-dropped", held_frames_.front().packet);
             held_frames_.pop_front();
             ++held_frames_dropped_count_;
         }
@@ -888,6 +912,8 @@ private:
     bool replay_held_frames() {
         for (auto it = held_frames_.begin(); it != held_frames_.end(); ++it) {
             if (handle_incoming(it->packet)) {
+                // The stage is the one it has just moved the handshake to.
+                trace_packet("held-redelivered", it->packet);
                 held_frames_.erase(it);
                 ++held_frames_redelivered_count_;
                 return true;
@@ -900,6 +926,7 @@ private:
     void age_held_frames() {
         for (auto it = held_frames_.begin(); it != held_frames_.end();) {
             if (++it->age_ticks > HELD_FRAME_TTL) {
+                trace_packet("held-expired", it->packet);
                 it = held_frames_.erase(it);
                 ++held_frames_expired_count_;
             } else {
@@ -1008,6 +1035,48 @@ private:
         flag_fill_timer_ = 0;
     }
 
+    // Record an event with the stage it happened in and the transaction that
+    // was in flight. `handle` is the transmission's, as in the backend's
+    // records, and 0 where nothing has been sent.
+    void trace_stage(const char* event, const char* reason = nullptr) const {
+        if (!piconet_trace::enabled()) return;
+        std::string what = std::string("handshake ") + event + " stage=" + stage_name(stage_) +
+                           " handle=" + std::to_string(tx_handle_);
+        if (stage_ != Stage::Idle) {
+            what += " src=" + piconet_trace::station(saved_src_net_, saved_src_stn_) +
+                    " dest=" + piconet_trace::station(saved_dest_net_, saved_dest_stn_) +
+                    " port=" + piconet_trace::hex(saved_port_);
+        }
+        if (reason) what += std::string(" reason=") + reason;
+        piconet_trace::record(piconet_trace::Clock::now(), what);
+    }
+
+    // Record what was done with a packet from the backend, and in which stage.
+    void trace_packet(const char* event, const NetworkFrame& packet) const {
+        if (!piconet_trace::enabled()) return;
+        piconet_trace::record(
+            piconet_trace::Clock::now(),
+            std::string("handshake ") + event + " stage=" + stage_name(stage_) +
+                " type=" + packet_type_name(packet.type) +
+                " packet-handle=" + std::to_string(packet.handle) +
+                " src=" + piconet_trace::station(packet.src_net, packet.src_stn) +
+                " port=" + piconet_trace::hex(packet.port) +
+                " bytes=" + std::to_string(packet.data.size()));
+    }
+
+    static const char* packet_type_name(FrameType type) {
+        switch (type) {
+            case FrameType::Unicast:   return "unicast";
+            case FrameType::Broadcast: return "broadcast";
+            case FrameType::Immediate: return "immediate";
+            case FrameType::ImmReply:  return "imm-reply";
+            case FrameType::Ack:       return "ack";
+            case FrameType::Nack:      return "nack";
+            case FrameType::RawFrame:  return "raw";
+        }
+        return "unknown";
+    }
+
     // Abandon the transaction in flight and return to Idle.
     //
     // Held frames deliberately survive. They are by definition *not* part of
@@ -1016,7 +1085,10 @@ private:
     // and is simply waiting for a stage that can accept it. The peer then
     // retransmits it unanswered for ever. Use reset() for a machine reset,
     // where forgetting everything is the point.
-    void reset_handshake() {
+    //
+    // `reason` is for the trace.
+    void reset_handshake(const char* reason) {
+        trace_stage("reset", reason);
         stage_ = Stage::Idle;
         handshake_timer_ = 0;
         watchdog_timer_ = 0;

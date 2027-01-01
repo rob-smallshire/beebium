@@ -244,6 +244,7 @@ describe("Econet", () => {
                 txFromIdleCount: 0,
                 maxHandshakeTimerSeen: 0,
                 watchdogTimeoutCount: 0,
+                duplicateFramesAckedCount: 0,
                 sendStageLog: "",
                 ticksWithTimerActive: 0n,
                 readStretchCoprocessorTicks: 0n,

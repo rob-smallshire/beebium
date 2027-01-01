@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -13,9 +13,12 @@
 #pragma once
 
 #include "NetworkBackend.hpp"
+#include "PiconetTrace.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace beebium {
@@ -387,6 +390,8 @@ private:
         // Diagnostic: track nmi_tx_complete writes
         if (value == 0x82) ++cr1_0x82_write_count_;
 
+        if (value & (CR1_RX_RESET | CR1_DISCONTINUE)) trace_rx_discard(value);
+
         // TX Reset
         if (value & CR1_TX_RESET) {
             clear_tx_fifo();
@@ -633,6 +638,22 @@ private:
             tx_frame_field_ = FrameField::Idle;
             on_tx_frame_complete();
         }
+    }
+
+    // Record a received frame that a write to CR1 throws away before the CPU
+    // has read all of it. Whoever sent the frame is not told.
+    void trace_rx_discard(uint8_t cr1) const {
+        if (!piconet_trace::enabled()) return;
+        size_t unread = rx_frame_buffer_.size() - rx_buffer_index_;
+        for (const uint16_t entry : rx_fifo_) {
+            if (entry & FIFO_VALID) ++unread;
+        }
+        if (unread == 0) return;
+        piconet_trace::record(piconet_trace::Clock::now(),
+                              "adlc rx-discarded unread=" + std::to_string(unread) +
+                                  " bytes=" + std::to_string(rx_frame_buffer_.size()) +
+                                  " overrun=" + (ovrn_stored_ ? "yes" : "no") +
+                                  " cr1=" + piconet_trace::hex(cr1));
     }
 
     // RX: If FIFO has space and no FV blocking, push from rx_frame_buffer_.

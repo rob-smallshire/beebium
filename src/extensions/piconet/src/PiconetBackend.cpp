@@ -13,6 +13,7 @@
 #include "beebium/econet/PiconetBackend.hpp"
 
 #include "beebium/econet/FourWayHandshake.hpp"
+#include "beebium/econet/PiconetTrace.hpp"
 #include "beebium/econet/piconet/Commands.hpp"
 #include "beebium/econet/piconet/Constants.hpp"
 #include "beebium/econet/piconet/Events.hpp"
@@ -54,9 +55,32 @@ constexpr std::uint8_t CTRL_FUNCTION_MASK = 0x7F;
 // restores it before passing the byte to the firmware's TX/BCAST commands.
 constexpr std::uint8_t WIRE_CTRL_HIGH_BIT = 0x80;
 
-bool trace_enabled() {
-    static const bool on = std::getenv("BEEBIUM_PICONET_TRACE") != nullptr;
-    return on;
+bool trace_enabled() { return piconet_trace::enabled(); }
+
+// Records what became of a TX or BCAST. The handle joins the records of a
+// transmission with each other and with the handshake's; the sequence number
+// does so for a broadcast too.
+void trace_tx(piconet_trace::Clock::time_point when, std::uint32_t sequence,
+              std::uint32_t handle, const std::string& what) {
+    piconet_trace::record(when, "tx seq=" + std::to_string(sequence) +
+                                    " handle=" + std::to_string(handle) + " " + what);
+}
+
+void trace_tx(std::uint32_t sequence, std::uint32_t handle, const std::string& what) {
+    trace_tx(piconet_trace::Clock::now(), sequence, handle, what);
+}
+
+// The stations, port, control byte and length of a frame.
+std::string describe_frame(const NetworkFrame& frame, bool received) {
+    std::string text;
+    if (received) {
+        // A transmission's source is the adapter's own station number.
+        text = "src=" + piconet_trace::station(frame.src_net, frame.src_stn) + " ";
+    }
+    return text + "dest=" + piconet_trace::station(frame.dest_net, frame.dest_stn) +
+           " port=" + piconet_trace::hex(frame.port) +
+           " ctrl=" + piconet_trace::hex(frame.control_byte) +
+           " bytes=" + std::to_string(frame.data.size());
 }
 
 // How long the writer waits before it offers the port the rest of a command
@@ -228,25 +252,35 @@ void PiconetBackend::writer_loop() {
                     if (trace_enabled()) {
                         std::cerr << "PiconetBackend: a transmission waited too long "
                                      "for the adapter and was not sent\n";
+                        trace_tx(command.sequence, command.handle,
+                                 "not-sent reason=waited-too-long");
                     }
                     push_result_locked(command.kind, command.handle, false);
                     continue;
                 }
                 while (!outstanding_.empty() && has_timed_out(outstanding_.front().since)) {
+                    const auto lost = pop_outstanding_locked();
                     if (trace_enabled()) {
                         std::cerr << "PiconetBackend: the adapter never reported on a "
                                      "transmission\n";
+                        trace_tx(lost.sequence, lost.handle, "no-result");
                     }
-                    const auto lost = pop_outstanding_locked();
                     push_result_locked(lost.kind, lost.handle, false);
                 }
                 // Before the first byte goes out, so the answer cannot arrive
                 // ahead of the entry it belongs to.
-                outstanding_.push_back({command.kind, command.handle,
+                outstanding_.push_back({command.kind, command.handle, command.sequence,
                                         std::chrono::steady_clock::now()});
             }
         }
+        const auto write_began = std::chrono::steady_clock::now();
         if (write_fully(command.line)) {
+            if (trace_enabled() && command.kind != Command::Kind::Configure) {
+                const auto took = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - write_began);
+                trace_tx(command.sequence, command.handle,
+                         "written took_us=" + std::to_string(took.count()));
+            }
             continue;
         }
         if (writer_stop_.load(std::memory_order_relaxed)) {
@@ -285,7 +319,25 @@ bool PiconetBackend::write_fully(std::string_view line) {
     }
 }
 
+void PiconetBackend::enqueue_transmission(Command::Kind kind, std::string line,
+                                          const NetworkFrame& frame) {
+    Command command;
+    command.kind = kind;
+    command.line = std::move(line);
+    command.handle = frame.handle;
+    command.sequence = ++last_sequence_;
+    if (trace_enabled()) {
+        command.description = std::string(kind == Command::Kind::Broadcast ? "BCAST " : "TX ") +
+                              describe_frame(frame, /*received=*/false);
+    }
+    enqueue_command(std::move(command));
+}
+
 void PiconetBackend::enqueue_command(Command command) {
+    const auto now = piconet_trace::Clock::now();
+    const auto sequence = command.sequence;
+    const auto handle = command.handle;
+    const std::string description = command.description;
     {
         std::lock_guard<std::mutex> lock(tx_mutex_);
         const bool room = command.kind == Command::Kind::Configure ||
@@ -296,6 +348,9 @@ void PiconetBackend::enqueue_command(Command command) {
                           << (accepting_commands_ ? "too many are waiting"
                                                   : "the serial port is closed")
                           << "\n";
+                if (command.kind != Command::Kind::Configure) {
+                    trace_tx(now, sequence, handle, "refused " + description);
+                }
             }
             push_result_locked(command.kind, command.handle, false);
             return;
@@ -304,26 +359,40 @@ void PiconetBackend::enqueue_command(Command command) {
         commands_.push_back(std::move(command));
     }
     tx_cv_.notify_all();
+    if (!description.empty()) {
+        trace_tx(now, sequence, handle, "queued " + description);
+    }
 }
 
 void PiconetBackend::fail_all_commands() {
     std::lock_guard<std::mutex> lock(tx_mutex_);
     accepting_commands_ = false;
+    auto trace_abandoned = [](const auto& command) {
+        if (trace_enabled() && command.kind != Command::Kind::Configure) {
+            trace_tx(command.sequence, command.handle, "abandoned reason=port-closed");
+        }
+    };
     for (const auto& command : outstanding_) {
+        trace_abandoned(command);
         push_result_locked(command.kind, command.handle, false);
     }
     outstanding_.clear();
     for (const auto& command : commands_) {
+        trace_abandoned(command);
         push_result_locked(command.kind, command.handle, false);
     }
     commands_.clear();
 }
 
-void PiconetBackend::on_tx_result(bool delivered) {
+void PiconetBackend::on_tx_result(piconet::TxResult result) {
+    const auto now = piconet_trace::Clock::now();
+    const bool delivered = result == piconet::TxResult::Ok;
     std::lock_guard<std::mutex> lock(tx_mutex_);
     if (outstanding_.empty()) {
         if (trace_enabled()) {
             std::cerr << "PiconetBackend: ignoring a TX_RESULT with nothing outstanding\n";
+            piconet_trace::record(now, "tx unmatched-result result=" +
+                                           std::string(piconet::to_string(result)));
         }
         return;
     }
@@ -335,8 +404,25 @@ void PiconetBackend::on_tx_result(bool delivered) {
                                                                 : "transmission")
                   << " " << answered.handle << " " << describe(delivered)
                   << (late ? ", reported too late" : "") << "\n";
+        trace_tx(now, answered.sequence, answered.handle,
+                 "result=" + std::string(piconet::to_string(result)) + (late ? " late" : ""));
     }
     push_result_locked(answered.kind, answered.handle, delivered && !late);
+}
+
+void PiconetBackend::on_received(const char* event, std::optional<NetworkFrame> frame) {
+    const auto now = piconet_trace::Clock::now();
+    std::string what;
+    if (trace_enabled()) {
+        what = std::string("rx ") + event + " " +
+               (frame ? describe_frame(*frame, /*received=*/true) : "dropped=malformed");
+    }
+    if (frame && !rx_queue_.try_enqueue(std::move(*frame))) {
+        what += " dropped=queue-full";
+    }
+    if (trace_enabled()) {
+        piconet_trace::record(now, what);
+    }
 }
 
 void PiconetBackend::push_result_locked(Command::Kind kind, std::uint32_t handle,
@@ -501,23 +587,19 @@ void PiconetBackend::reader_loop() {
             std::visit([this](auto&& ev) {
                 using T = std::decay_t<decltype(ev)>;
                 if constexpr (std::is_same_v<T, piconet::RxTransmitEvent>) {
-                    if (auto nf = make_typed_frame(FrameType::Unicast, ev.scout, ev.data)) {
-                        rx_queue_.try_enqueue(std::move(*nf));
-                    }
+                    on_received("RX_TRANSMIT",
+                                make_typed_frame(FrameType::Unicast, ev.scout, ev.data));
                 } else if constexpr (std::is_same_v<T, piconet::RxImmediateEvent>) {
-                    if (auto nf = make_typed_frame(FrameType::Immediate, ev.scout, ev.data)) {
-                        rx_queue_.try_enqueue(std::move(*nf));
-                    }
+                    on_received("RX_IMMEDIATE",
+                                make_typed_frame(FrameType::Immediate, ev.scout, ev.data));
                 } else if constexpr (std::is_same_v<T, piconet::RxBroadcastEvent>) {
-                    if (auto nf = make_broadcast_frame(ev.data)) {
-                        rx_queue_.try_enqueue(std::move(*nf));
-                    }
+                    on_received("RX_BROADCAST", make_broadcast_frame(ev.data));
                 } else if constexpr (std::is_same_v<T, piconet::TxResultEvent>) {
                     if (ev.result != piconet::TxResult::Ok && trace_enabled()) {
                         std::cerr << "PiconetBackend: TX failed: "
                                   << piconet::to_string(ev.result) << "\n";
                     }
-                    on_tx_result(ev.result == piconet::TxResult::Ok);
+                    on_tx_result(ev.result);
                 } else if constexpr (std::is_same_v<T, piconet::ErrorEvent>) {
                     if (trace_enabled()) {
                         std::cerr << "PiconetBackend: device ERROR: " << ev.message << "\n";
@@ -563,11 +645,11 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
                           << " scout-extra bytes but data has only "
                           << all.size() << "; sending all as data field\n";
             }
-            enqueue_command({Command::Kind::Transmit, piconet::format_tx(
+            enqueue_transmission(Command::Kind::Transmit, piconet::format_tx(
                 frame.dest_stn, frame.dest_net,
                 static_cast<std::uint8_t>(frame.control_byte | WIRE_CTRL_HIGH_BIT),
                 frame.port,
-                data, scout_extra), frame.handle});
+                data, scout_extra), frame);
             break;
         }
 
@@ -575,12 +657,12 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
             // Immediates do not carry scout-extra (FourWayHandshake handles
             // ctrl 0x02-0x05 as Unicast scouts, not Immediates). Send via
             // TX with port=0 and an empty scout_extra field.
-            enqueue_command({Command::Kind::Transmit, piconet::format_tx(
+            enqueue_transmission(Command::Kind::Transmit, piconet::format_tx(
                 frame.dest_stn, frame.dest_net,
                 static_cast<std::uint8_t>(frame.control_byte | WIRE_CTRL_HIGH_BIT),
                 /*port=*/0,
                 std::span<const std::uint8_t>{frame.data.data(), frame.data.size()},
-                {}), frame.handle});
+                {}), frame);
             break;
         }
 
@@ -599,7 +681,8 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
             if (!frame.data.empty()) {
                 std::memcpy(wire_data.data() + 2, frame.data.data(), frame.data.size());
             }
-            enqueue_command({Command::Kind::Broadcast, piconet::format_bcast(wire_data)});
+            enqueue_transmission(Command::Kind::Broadcast, piconet::format_bcast(wire_data),
+                                 frame);
             break;
         }
 

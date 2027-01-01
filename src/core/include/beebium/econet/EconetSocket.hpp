@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -486,6 +486,9 @@ public:
     }
     uint32_t watchdog_timeout_count() const {
         return handshake_ ? handshake_->watchdog_timeout_count() : 0;
+    }
+    uint32_t duplicate_frames_acked_count() const {
+        return handshake_ ? handshake_->duplicate_frames_acked_count() : 0;
     }
     uint64_t ticks_with_timer_active() const {
         return handshake_ ? handshake_->ticks_with_timer_active() : 0;

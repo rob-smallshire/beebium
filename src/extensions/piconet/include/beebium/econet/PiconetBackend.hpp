@@ -16,6 +16,7 @@
 #include "beebium/econet/piconet/Mode.hpp"
 #include "beebium/econet/piconet/PiconetConfig.hpp"
 #include "beebium/econet/piconet/SerialPort.hpp"
+#include "beebium/econet/piconet/TxResult.hpp"
 
 #include <moodycamel/readerwriterqueue.h>
 
@@ -215,6 +216,9 @@ private:
         Kind kind = Kind::Configure;
         std::string line;
         std::uint32_t handle = 0;  // the frame's, for a Transmit
+        // Numbers every TX and BCAST in the trace. A broadcast has no handle.
+        std::uint32_t sequence = 0;
+        std::string description{};  // for the trace; empty when it is off
         std::chrono::steady_clock::time_point queued_at{};
     };
 
@@ -222,6 +226,7 @@ private:
     struct Outstanding {
         Command::Kind kind;
         std::uint32_t handle;
+        std::uint32_t sequence;
         // When the adapter could start on it: when it was written, or when
         // the one before it was answered, whichever is later.
         std::chrono::steady_clock::time_point since;
@@ -234,6 +239,9 @@ private:
     // the port failed or the writer was told to stop.
     bool write_fully(std::string_view line);
 
+    // Queues the TX or BCAST in `line`, which carries `frame`.
+    void enqueue_transmission(Command::Kind kind, std::string line, const NetworkFrame& frame);
+
     // Queues a command for the writer. A transmission that cannot be queued
     // is reported as failed.
     void enqueue_command(Command command);
@@ -244,7 +252,11 @@ private:
     void fail_all_commands();
 
     // A TX_RESULT has arrived: answers the oldest outstanding command.
-    void on_tx_result(bool delivered);
+    void on_tx_result(piconet::TxResult result);
+
+    // Passes a frame the adapter received to the emulation thread. `event` is
+    // the adapter's name for it, and `frame` is empty if it made no sense.
+    void on_received(const char* event, std::optional<NetworkFrame> frame);
 
     // The _locked functions need tx_mutex_ held.
 
@@ -336,6 +348,7 @@ private:
     std::deque<Command> commands_;
     std::deque<Outstanding> outstanding_;
     bool accepting_commands_ = false;
+    std::uint32_t last_sequence_ = 0;  // emulation thread only
     std::atomic<bool> writer_stop_{false};
 
     // Results of transmissions, kept apart from rx_queue_ because that queue
