@@ -1314,8 +1314,20 @@ writing the resolved values back would freeze a default that should follow
 the hardware. The client therefore resolves the draft once more without its
 `nvram` to learn the seed of the machine being built, shows that as each
 row's default, writes into `nvram.configure` only the options whose value
-differs from it, and removes the key when an option is set back to the
-seed's value. It does this again whenever the draft's extensions change.
+differs from it, and removes the key when the user sets an option back to
+the seed's value. It does this again whenever the draft's extensions
+change. An option the user set stays written if a later change of
+extensions brings the seed round to the same value (Use the Tube switched
+on, then a coprocessor fitted): it was the user's choice, and it still
+holds if the coprocessor is removed again. Only the user's own act of
+setting a row back to the seed removes its key.
+
+A preset that states a value equal to the seed (an Integra-B preset with
+`tube: false` and no coprocessor) loses that statement when a client opens
+it, because `resolve-preset` does not say which values the preset gave and
+which the seed supplied; fit a coprocessor to such a draft and Use the Tube
+follows the seed to on. Every client has this limit until the server
+reports which options a preset states (#406).
 This is the one section exempt from 5.2's rule that an edited value is
 written even when it equals the default: here the default is hardware, and
 a preset that says nothing about an option means "whatever this machine's
@@ -1336,12 +1348,16 @@ Conformance:
 - MANDATORY: the section present exactly when the schema has an `nvram`
   section, and the Keyboard links section absent then; every option in the
   schema's order, each kind editable as above; differences from the seed
-  written as `nvram.configure` by key and nothing else; the seed re-learned
+  written as `nvram.configure` by key and nothing else, a user-set option
+  kept when the seed later comes to equal it; the seed re-learned
   when the extensions change; `station` not shown; `bytes` carried through;
   the server's sentences under the row; the unknown-kind sentence.
-- LATITUDE: the controls' exact forms (a pop-up or radio buttons for a
-  choice; the banks as boxes, a grid or a list); where the description sits
-  (caption, tooltip, both); whether a changed row is marked.
+- LATITUDE: the controls' exact forms (a switch or a check box for a flag;
+  a pop-up or radio buttons for a choice; the banks as boxes, a grid or a
+  list); where the description sits (caption, tooltip, both); whether a
+  changed row is marked; whether the sentence under a refused row is the
+  server's own, which names the key, or one the client composes from it
+  with the label.
 - macOS only: two rows of eight check boxes for banks; the description as
   caption and tooltip.
 
