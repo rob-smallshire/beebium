@@ -127,7 +127,7 @@ lower case, with paired words (BOOT/NOBOOT) as one key.
 | `baud` | BAUD n | 1-8 | 15, d2-4 | n - 1 |
 | `print` | PRINT n | 0-4 | 15, d5-7 | n |
 | `loud` | LOUD / QUIET | bool | 16, d1 | 1 = LOUD |
-| `tube_position` | INTUBE / EXTUBE | `internal` / `external` | 16, d2 | 1 = EXTUBE |
+| `tube_location` | INTUBE / EXTUBE | `internal` / `external` | 16, d2 | 1 = EXTUBE |
 | `scroll` | SCROLL / NOSCROLL | bool | 16, d3 | 0 = SCROLL |
 | `boot` | BOOT / NOBOOT | bool | 16, d4 | 1 = BOOT |
 | `data` | DATA n | 0-7 | 16, d5-7 | n |
@@ -139,7 +139,7 @@ to 29 (reserved), 30 to 45 (one per sideways ROM), 46 to 49 (the user's).
 
 The keys are named for what a user types, not for the bits: `boot`, not
 `autoboot`, because `*CONFIGURE BOOT` is the word, and `drive` rather than
-`hard` because the pair is a choice. `tube_position` is the one invented
+`hard` because the pair is a choice. `tube_location` is the one invented
 name, because INTUBE/EXTUBE has no noun (`tube_socket` is taken: in the code
 it is the external socket beside `internal_tube_socket`).
 
@@ -206,8 +206,14 @@ configurator section from.
   HARD"`. The server parses it with the vocabulary's words exactly as the MOS
   spells them, case-insensitively. This is the form a user who knows the
   Master already knows, and the form a script pastes from the README.
-- `--nvram-byte <address>=<value>` sets one byte, repeatable; value decimal or
-  `0x` hex.
+- `--nvram-byte <address>=<value>` sets one byte, repeatable.
+- Numbers on the command line, in `--configure` and `--nvram-byte` alike, are
+  read as the MOS reads them: a token of digits is decimal, a token with a
+  hex letter in it is hex, and a `&` or `0x` prefix is allowed but never
+  needed. So `UNPLUG 10` and `UNPLUG A` name the same bank, and `16=12`,
+  `16=&C` and `16=0xC` are the same byte. A token that fits neither
+  (`UNPLUG 1G`) stops the launch with a sentence. In a preset, JSON numbers
+  are decimal and nothing else; the words are the preset's hex.
 - Precedence follows section 4: the command line lays over the preset per
   option and per byte. `--auto-boot` and `--configure BOOT` are the same
   option; the last given wins, without an error.
