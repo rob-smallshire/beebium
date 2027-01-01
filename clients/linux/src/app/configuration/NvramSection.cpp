@@ -300,7 +300,10 @@ QWidget* NvramSection::numbers_control(const NvramOption& option, Row& row) {
             name_of(option, std::to_string(i).c_str()), part.ranges,
             option.label + " (" + part.display_name() + ")", row.refusal, current,
             [this, &option, i](int number) {
-                // Read again: another field may have committed since.
+                // Read again: another field may have committed since. Always
+                // written as the whole list, even for an option one number
+                // fills (one_for_all, the Integra-B's lang), which the server
+                // takes as well as the single number.
                 std::vector<int> values = option.integers(value(option));
                 values[i] = number;
                 set(option, ordered_json(values));
