@@ -129,7 +129,8 @@ targets:
           # it is not shown in the GUI. Mirrors cmake/BeebiumBuildIdentity.cmake
           # and the Windows app: the abbreviated commit, "-dirty" when tracked
           # files have uncommitted changes, and the date; "unknown, <date>"
-          # outside a checkout. --no-optional-locks so a build never takes the
+          # outside a checkout (.git is a directory in a clone and a file in a
+          # worktree). --no-optional-locks so a build never takes the
           # index lock from someone committing (as plain describe --dirty would);
           # the dirt is a separate porcelain check for the same reason. The file
           # is rewritten only when its contents change, so an unchanged tree
@@ -137,7 +138,7 @@ targets:
           set -eu
           repo_dirpath="${SRCROOT}/../../.."
           commit="${BEEBIUM_BUILD_COMMIT:-}"
-          if [ -z "$commit" ] && [ -d "$repo_dirpath/.git" ] && command -v git >/dev/null 2>&1; then
+          if [ -z "$commit" ] && [ -e "$repo_dirpath/.git" ] && command -v git >/dev/null 2>&1; then
             commit="$(git --no-optional-locks -C "$repo_dirpath" -c "safe.directory=$repo_dirpath" describe --always --abbrev=8 "--exclude=*" 2>/dev/null || true)"
             if [ -n "$commit" ] && [ -n "$(git --no-optional-locks -C "$repo_dirpath" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
               commit="${commit}-dirty"
