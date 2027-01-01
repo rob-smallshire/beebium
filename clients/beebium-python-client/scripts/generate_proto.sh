@@ -27,7 +27,7 @@ EXTENSION_API_PROTO_DIR="${SCRIPT_DIR}/../../../src/core/extension-api/proto"
 SRC_DIR="${SCRIPT_DIR}/../src/beebium"
 CORE_OUT="${SRC_DIR}/client/_proto"
 
-HEADER='# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+HEADER='# Copyright @YEAR@ Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -44,6 +44,28 @@ sed_inplace() {
     if sed --version >/dev/null 2>&1; then sed -i "$@"; else sed -i '' "$@"; fi
 }
 
+# The copyright year of each stub there is, as "<filepath><tab><year>" lines. The
+# pre-commit hook keeps the year in a .py file to that of its last commit, so a
+# regenerated stub takes the year it had; a new one takes this year.
+YEARS_FILEPATH="$(mktemp)"
+trap 'rm -f "$YEARS_FILEPATH"' EXIT
+
+# Note the years in the given output directory, before protoc overwrites it.
+remember_years() {
+    local out="$1" file year
+    for file in "$out"/*_pb2.py "$out"/*_pb2_grpc.py "$out"/*_pb2.pyi "$out"/*_pb2_grpc.pyi; do
+        [[ -f "$file" ]] || continue
+        year="$(sed -n '1s/^# Copyright \([0-9]\{4\}\) .*/\1/p' "$file")"
+        [[ -z "$year" ]] || printf '%s\t%s\n' "$file" "$year" >> "$YEARS_FILEPATH"
+    done
+}
+
+header_for() {
+    local year
+    year="$(awk -F '\t' -v file="$1" '$1 == file { print $2 }' "$YEARS_FILEPATH")"
+    printf '%s' "${HEADER/@YEAR@/${year:-$(date +%Y)}}"
+}
+
 # Rewrite absolute stub imports to relative and inject the licence header, over
 # every generated file in the given output directory.
 postprocess() {
@@ -57,13 +79,14 @@ postprocess() {
     done
     for file in "$out"/*_pb2.py "$out"/*_pb2_grpc.py "$out"/*_pb2.pyi "$out"/*_pb2_grpc.pyi; do
         if [[ -f "$file" ]] && ! grep -q "Robert Smallshire" "$file"; then
-            printf '%s\n%s' "$HEADER" "$(cat "$file")" > "$file"
+            printf '%s\n\n%s' "$(header_for "$file")" "$(cat "$file")" > "$file"
         fi
     done
 }
 
 echo "Generating core service stubs to $CORE_OUT..."
 mkdir -p "$CORE_OUT"
+remember_years "$CORE_OUT"
 python -m grpc_tools.protoc \
     -I "$PROTO_DIR" \
     -I "$EXTENSION_API_PROTO_DIR" \
@@ -99,6 +122,7 @@ gen_ext() {
     local out="${SRC_DIR}/ext/${pkg}/_proto"
     echo "Generating ${pkg} stubs to $out..."
     mkdir -p "$out"
+    remember_years "$out"
     python -m grpc_tools.protoc \
         -I "$proto_dir" \
         --python_out="$out" \
