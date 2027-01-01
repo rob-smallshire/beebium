@@ -1,8 +1,10 @@
 # Non-Volatile Configuration: the Master's CMOS, in Bytes and in Words
 
-Status: design, 1 January 2027. Issues #332 (a preset carries an initial CMOS
+Status: designed and built, 1 January 2027, rounds 1 and 2 on the branch
+`nvram-configuration`. Issues #332 (a preset carries an initial CMOS
 configuration) and #308 (the Master does not accept `--auto-boot`). For the
-release after v0.30.0.
+release after v0.30.0. Section 14 records where the build departs from the
+text above.
 
 ## 1. The problem
 
@@ -235,9 +237,11 @@ service, `NonvolatileService` (`nvram.proto`):
 - A machine without a store: `present` false, and the setters return
   FAILED_PRECONDITION.
 
-A write takes effect when the MOS next reads the store, which for the
-start-up options is the next Break, as it is on a real Master; the response
-says so in one sentence, and the macOS client's sidebar can say the same.
+A write takes effect when the MOS next reads the store. Measured on the
+Master and the Integra-B: BOOT, MODE and FILE are read only at Ctrl-Break,
+while a plain Break re-reads DELAY and CAPS. The response therefore says
+"The change takes effect at the next Ctrl-Break", and the macOS client's
+sidebar can say the same.
 Writing byte 0 by either setter also updates Econet's station, through the
 existing `adopt_cmos_station` path, so the two never disagree.
 
@@ -346,3 +350,50 @@ them.
   a machine running another operating system, so that `resolve-preset` shows
   bytes only and `configure` is refused. Cheap, and honest; not needed for
   the release.
+
+## 14. As built
+
+Rounds 1 and 2 landed on 1 January 2027 (commits on `nvram-configuration`,
+to be merged). Where the build differs from the sections above, the build is
+right and this records it:
+
+- **The Integra-B table exists**, measured against IBOS 1.26 by typing each
+  `*CONFIGURE` and comparing the store, not read from the source. Addresses
+  0-49 are the clock; 50-127 are private RAM at &8380+n, confirmed with
+  `*FX162` at seven addresses. OSMODE is byte 50 bits 0-2, SHX byte 50 bit 3,
+  ALARM byte 51 bits 0-5. FILE's D/N letter is its own key, `dnfs`, byte 16
+  bit 0, and `FILE 3N` works in `--configure`. `lang` takes one number or
+  two (without a coprocessor, and with one); one number sets both. FDRIVE
+  takes 0-7 where the guide says 0-3; OSMODE takes 0-5 as the guide says,
+  though IBOS 1.26's own help says 0-4. `--auto-boot` works on the Integra-B;
+  before, it set the keyboard link, which IBOS ignores. `--nvram-byte 127=31`
+  gives the 160K banner.
+- **Keys.** `acorn-mos-3`: station, file, lang, unplug, mode, tv, fdrive,
+  caps, dir, drive, delay, repeat, ignore, tube, baud, print, loud,
+  tube_location, scroll, boot, data. `integra-b-ibos`: file, dnfs, lang,
+  unplug, mode, tv, fdrive, caps, delay, repeat, ignore, tube, baud, printer,
+  boot, data, osmode, shx, alarm.
+- **Schema.** Each option also carries `label`, `occupies` (the bytes and
+  bits), `preset_key` where another key owns it (station: `econet.station`,
+  and `station` is refused under `nvram.configure`), `ranges` or `numbers`
+  for the kinds with several, and `one_for_all` for `lang`. The section's
+  `label` is "Configuration".
+- **`resolve-preset`'s `bytes`** holds only bytes that were given, or that
+  no word can express, not every undefined byte.
+- **Overlap** between words and bytes is a warning, and only when they
+  disagree.
+- **A saved machine** warns when it ignores command-line configuration, as
+  section 4 says it must.
+- **`create-preset` and `create-machine` from a saved machine** no longer
+  copy its `machine.json`, `nvram/` or `extensions/`.
+- **`SetConfiguration` accepts `station`.** Byte 0 goes through
+  `set_station_id` as `EconetService` does, so the guest keeps its old
+  number until Break.
+- **Python client:** `get_nvram`, `set_nvram_bytes` and `configure` are
+  methods of `Beebium`; refusals raise `NvramError`. The TypeScript client
+  has the generated stubs only.
+- **Still open:** `--links` and a preset's `startup` are accepted on the
+  Integra-B, though IBOS ignores the links; they should be refused with a
+  sentence as on the Master, since the guide says the links "are no longer
+  effective after installing" the board.
+
