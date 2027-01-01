@@ -87,7 +87,7 @@ public:
     // On a real Econet a server too busy to take a scout leaves it
     // unacknowledged, and the client tries again for about 22s. The adapter's
     // acknowledgement has ended those attempts, so the packet is kept, and
-    // offered whenever the guest is idle, for about as long as the client would
+    // offered again when the guest is idle, for about as long as the client would
     // have gone on trying. Delivering it late does no harm: a client that has
     // given up discards a reply it no longer expects.
     static constexpr int ACKNOWLEDGED_RECEIVE_TTL = 40000000;
@@ -206,11 +206,7 @@ public:
     // Returns a RawFrame with Econet bytes, or nullopt if nothing available.
     std::optional<NetworkFrame> receive_frame() override {
         // 1. Return queued frames first (from timeouts or handshake processing)
-        if (!rx_queue_.empty()) {
-            auto frame = std::move(rx_queue_.front());
-            rx_queue_.pop_front();
-            return frame;
-        }
+        if (auto frame = pop_generated_frame()) return frame;
 
         // 2. Don't poll backend during idle cooldown. On real Econet, there is
         // a natural gap between handshakes (wire speed, remote processing time).
@@ -225,35 +221,27 @@ public:
         // rather than blocking all backend polling.
         if (idle_cooldown_ > 0) return std::nullopt;
 
-        // 3. Re-offer anything held from earlier, oldest first, before taking
-        // anything new off the backend. Held frames arrived first and must
-        // keep their place in the order.
-        if (replay_held_frames() && !rx_queue_.empty()) {
-            auto frame = std::move(rx_queue_.front());
-            rx_queue_.pop_front();
-            return frame;
+        // 3. Re-offer anything held because the handshake was busy, oldest
+        // first, before taking anything new off the backend. Those frames
+        // arrived first and must keep their place in the order.
+        if (replay_held_frames()) return pop_generated_frame();
+
+        // 4. Check backend for incoming AUN packets, and route one through the
+        // handshake state machine. A packet the current stage cannot use is
+        // held rather than destroyed -- it has already been taken off the
+        // socket, so dropping it here loses it for good.
+        if (auto packet = backend_.receive_frame()) {
+            if (waits_behind_a_missed_packet(*packet) || !handle_incoming(*packet)) {
+                trace_packet("held", *packet);
+                hold_frame(std::move(*packet));
+                return std::nullopt;
+            }
+            return pop_generated_frame();
         }
 
-        // 4. Check backend for incoming AUN packets
-        auto packet = backend_.receive_frame();
-        if (!packet) return std::nullopt;
-
-        // 5. Route through handshake state machine. A packet the current
-        // stage cannot use is held rather than destroyed -- it has already
-        // been taken off the socket, so dropping it here loses it for good.
-        if (!handle_incoming(*packet)) {
-            trace_packet("held", *packet);
-            hold_frame(std::move(*packet));
-            return std::nullopt;
-        }
-
-        // 6. Return first generated frame
-        if (!rx_queue_.empty()) {
-            auto frame = std::move(rx_queue_.front());
-            rx_queue_.pop_front();
-            return frame;
-        }
-
+        // 5. With nothing else waiting, try again with a packet the guest did
+        // not take when it was offered.
+        if (replay_missed_frames()) return pop_generated_frame();
         return std::nullopt;
     }
 
@@ -450,6 +438,17 @@ public:
 
 private:
 
+    // A packet waiting to be offered to the guest, or being delivered to it.
+    struct HeldFrame {
+        NetworkFrame packet;
+        int age_ticks{};  // since it came from the backend
+        // The stage its delivery had reached when it was abandoned, if it had
+        // begun.
+        std::optional<Stage> abandoned_in{};
+        int times_missed{};
+        int offer_at_age_ticks{};  // when to offer it again
+    };
+
     // --- TX frame routing ---
 
     // First TX frame from Idle: classify as scout, broadcast, or immediate.
@@ -644,8 +643,9 @@ private:
     // --- RX packet routing ---
 
     // Route an incoming AUN packet based on current handshake stage.
-    // `age_ticks` is how long ago it came from the backend.
-    bool handle_incoming(const NetworkFrame& packet, int age_ticks = 0) {
+    // `held` is the record of a packet offered from the holding queue, whose
+    // age and history it keeps.
+    bool handle_incoming(const NetworkFrame& packet, const HeldFrame* held = nullptr) {
         // A backend that reports delivery answers every frame, including one
         // the guest gave up on long ago. An answer to anything but the frame
         // in flight is of no use now or later, so it is never held.
@@ -697,7 +697,7 @@ private:
 
         switch (stage_) {
             case Stage::Idle:
-                return handle_rx_in_idle(packet, age_ticks);
+                return handle_rx_in_idle(packet, held);
 
             case Stage::WaitForIdle:
                 // The previous transaction is finishing. If the rx_queue_ has
@@ -707,7 +707,7 @@ private:
                 // the last frame from the queue and the next tick() advancing
                 // the stage to Idle.
                 if (rx_queue_.empty()) {
-                    return handle_rx_in_idle(packet, age_ticks);
+                    return handle_rx_in_idle(packet, held);
                 }
                 return false;
 
@@ -792,12 +792,12 @@ private:
     }
 
     // Handle a received frame when the handshake is idle.
-    bool handle_rx_in_idle(const NetworkFrame& packet, int age_ticks) {
+    bool handle_rx_in_idle(const NetworkFrame& packet, const HeldFrame* held) {
         switch (packet.type) {
             case FrameType::Unicast: {
                 in_flight_handle_ = packet.handle;
                 if (backend_.reports_delivery()) {
-                    receiving_ = HeldFrame{packet, age_ticks, std::nullopt};
+                    receiving_ = held ? *held : HeldFrame{packet};
                 }
                 // Construct scout frame for the Beeb
                 int extra = scout_payload_size(packet.control_byte);
@@ -949,7 +949,7 @@ private:
             held_frames_.pop_front();
             ++held_frames_dropped_count_;
         }
-        held_frames_.push_back(HeldFrame{std::move(packet), 0, std::nullopt});
+        held_frames_.push_back(HeldFrame{std::move(packet)});
     }
 
     // How long a packet may wait for the guest, from its arrival.
@@ -960,24 +960,31 @@ private:
     }
 
     // Put back the packet whose delivery is being abandoned, to be offered
-    // again. Its sender believes it delivered and will not repeat it. It goes
-    // ahead of the others, having arrived before them, and is no younger for
-    // having been offered.
+    // again. Its sender believes it delivered and will not repeat it. It is no
+    // younger for having been offered.
+    //
+    // The guest may have missed it, or may have refused it: a Piconet
+    // acknowledges everything sent to the station, including a packet for a
+    // port nothing is listening on. The two look alike from here, so the packet
+    // is offered again at once, and after that only each time its age has
+    // doubled, and everything else that is waiting goes before it. Each offer
+    // the guest ignores occupies the handshake until the watchdog fires.
     void hold_receive_in_progress() {
         if (!receiving_) return;
         HeldFrame held = std::move(*receiving_);
         receiving_.reset();
         held.abandoned_in = stage_;
+        held.offer_at_age_ticks = ++held.times_missed == 1 ? held.age_ticks : 2 * held.age_ticks;
         if (held.age_ticks > time_to_live(held.packet)) {
             trace_packet("held-expired", held.packet);
             ++held_frames_expired_count_;
         } else if (held_frames_.size() >= static_cast<size_t>(MAX_HELD_FRAMES)) {
-            // The oldest gives way, as in hold_frame(), and this is the oldest.
+            // One the guest has already passed over gives way to the others.
             trace_packet("held-dropped", held.packet);
             ++held_frames_dropped_count_;
         } else {
             trace_packet("held", held.packet);
-            held_frames_.push_front(std::move(held));
+            held_frames_.push_back(std::move(held));
         }
     }
 
@@ -996,7 +1003,7 @@ private:
             }
             const HeldFrame held = std::move(*it);
             held_frames_.erase(it);
-            handle_rx_in_idle(held.packet, held.age_ticks);
+            handle_rx_in_idle(held.packet, &held);
             rx_queue_.clear();  // the guest has the scout
             stage_ = *held.abandoned_in;
             trace_packet("resumed-by-late-ack", held.packet);
@@ -1010,7 +1017,8 @@ private:
     // the new one rather than against the stage that has just been left.
     bool replay_held_frames() {
         for (auto it = held_frames_.begin(); it != held_frames_.end(); ++it) {
-            if (handle_incoming(it->packet, it->age_ticks)) {
+            if (it->abandoned_in || waits_behind_a_missed_packet(it->packet)) continue;
+            if (handle_incoming(it->packet, &*it)) {
                 // The stage is the one it has just moved the handshake to.
                 trace_packet("held-redelivered", it->packet);
                 held_frames_.erase(it);
@@ -1019,6 +1027,42 @@ private:
             }
         }
         return false;
+    }
+
+    // Re-offer a packet the guest did not take, if one is due.
+    bool replay_missed_frames() {
+        for (auto it = held_frames_.begin(); it != held_frames_.end(); ++it) {
+            if (!it->abandoned_in) continue;
+            if (it->age_ticks < it->offer_at_age_ticks && !holds_up_another(*it)) continue;
+            if (handle_incoming(it->packet, &*it)) {
+                trace_packet("held-redelivered", it->packet);
+                held_frames_.erase(it);
+                ++held_frames_redelivered_count_;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether the guest has yet to take an earlier packet from the same station
+    // to the same port. Those two must reach it in order.
+    bool waits_behind_a_missed_packet(const NetworkFrame& packet) const {
+        return packet.type == FrameType::Unicast &&
+               std::any_of(held_frames_.begin(), held_frames_.end(), [&](const HeldFrame& held) {
+                   return held.abandoned_in && same_source_and_port(held.packet, packet);
+               });
+    }
+
+    // Whether a later packet is waiting for this one to be taken.
+    bool holds_up_another(const HeldFrame& missed) const {
+        return std::any_of(held_frames_.begin(), held_frames_.end(), [&](const HeldFrame& held) {
+            return !held.abandoned_in && held.packet.type == FrameType::Unicast &&
+                   same_source_and_port(held.packet, missed.packet);
+        });
+    }
+
+    static bool same_source_and_port(const NetworkFrame& a, const NetworkFrame& b) {
+        return a.port == b.port && a.src_stn == b.src_stn && a.src_net == b.src_net;
     }
 
     // Age held frames and discard those that have waited too long.
@@ -1091,6 +1135,13 @@ private:
     uint32_t allocate_tx_handle() {
         if (++last_tx_handle_ == 0) ++last_tx_handle_;
         return last_tx_handle_;
+    }
+
+    std::optional<NetworkFrame> pop_generated_frame() {
+        if (rx_queue_.empty()) return std::nullopt;
+        auto frame = std::move(rx_queue_.front());
+        rx_queue_.pop_front();
+        return frame;
     }
 
     void enqueue_rx_frame(std::vector<uint8_t> data) {
@@ -1233,13 +1284,6 @@ private:
     // use them, held for re-offering rather than destroyed. UDP does not
     // guarantee ordering and a peer may address us at any time, so this is
     // ordinary traffic, not an error case.
-    struct HeldFrame {
-        NetworkFrame packet;
-        int age_ticks;  // since it came from the backend
-        // The stage its delivery had reached when it was abandoned, if it had
-        // begun.
-        std::optional<Stage> abandoned_in;
-    };
     // The packet being delivered to the guest, kept as it arrived in case the
     // guest does not take it. Only for a backend that has already acknowledged
     // it; any other leaves the sender to send it again.
