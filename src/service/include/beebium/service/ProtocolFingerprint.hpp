@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -18,7 +18,7 @@
 
 namespace beebium::service {
 
-inline constexpr std::string_view PROTOCOL_FINGERPRINT = "aa062987bb5a932e3faea9fc7b50f82c171c33721c6780566d399c87fa24f99a";
+inline constexpr std::string_view PROTOCOL_FINGERPRINT = "2057f5af576f728a1b19859148caf7e132359bfaa38bd618c527752b6ba9f21a";
 
 }  // namespace beebium::service
 

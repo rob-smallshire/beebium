@@ -22,7 +22,9 @@
 #include "beebium/server/PointerTraceHeader.hpp"
 #include "beebium/server/PointerVariableCache.hpp"
 #include "beebium/server/MachineStoreImpl.hpp"
+#include "beebium/server/NonvolatileConfigurationImpl.hpp"
 #include "beebium/server/SystemDirectories.hpp"
+#include "beebium/service/NonvolatileService.hpp"
 
 #include <algorithm>
 #include <array>
@@ -182,6 +184,14 @@ public:
             // on every machine, listing none when no controller is attached.
             beebium::service::ControllerServiceImpl controller_service(am.controller_registry);
 
+            // NonvolatileService over the machine's configuration store: on
+            // every machine, reporting none where there is none.
+            std::unique_ptr<beebium::service::NonvolatileConfiguration> nonvolatile;
+            if constexpr (HasNonvolatileStore<Memory>) {
+                nonvolatile = std::make_unique<NonvolatileConfigurationImpl<MachineType>>(machine);
+            }
+            beebium::service::NonvolatileServiceImpl nonvolatile_service(nonvolatile.get());
+
             // PointerService likewise, over the pointing devices.
             beebium::service::PointerServiceImpl pointer_service(am.pointing_device_registry);
             const PointerVariableCache pointer_cache(am.fitted_rom_sha1s);
@@ -203,6 +213,7 @@ public:
 
             std::vector<grpc::Service*> extension_services;
             extension_services.push_back(&controller_service);
+            extension_services.push_back(&nonvolatile_service);
             extension_services.push_back(&pointer_service);
             extension_services.push_back(&peripheral_extension_service);
             extension_services.push_back(&econet_transport_service);

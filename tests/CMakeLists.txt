@@ -2406,6 +2406,15 @@ if(BEEBIUM_BUILD_SERVICE)
     )
     catch_discover_tests(test_nvram_vocabulary)
 
+    add_executable(test_grpc_nonvolatile test_grpc_nonvolatile.cpp)
+    target_link_libraries(test_grpc_nonvolatile PRIVATE
+        beebium_server_headers
+        beebium_service
+        nlohmann_json::nlohmann_json
+        Catch2::Catch2WithMain
+    )
+    catch_discover_tests(test_grpc_nonvolatile)
+
     add_executable(test_preset_resolution test_preset_resolution.cpp)
     target_link_libraries(test_preset_resolution PRIVATE
         beebium_server_headers

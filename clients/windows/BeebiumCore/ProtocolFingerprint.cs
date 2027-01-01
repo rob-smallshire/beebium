@@ -16,5 +16,5 @@ namespace Beebium.Client;
 
 public static class ProtocolFingerprint
 {
-    public const string Value = "aa062987bb5a932e3faea9fc7b50f82c171c33721c6780566d399c87fa24f99a";
+    public const string Value = "2057f5af576f728a1b19859148caf7e132359bfaa38bd618c527752b6ba9f21a";
 }

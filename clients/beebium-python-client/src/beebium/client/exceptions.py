@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -121,6 +121,13 @@ class DiscError(BeebiumError):
 
 class EconetError(BeebiumError):
     """An Econet operation failed."""
+
+    pass
+
+
+class NvramError(BeebiumError):
+    """The non-volatile configuration was not changed: the machine has none, or
+    it does not take what was asked."""
 
     pass
 

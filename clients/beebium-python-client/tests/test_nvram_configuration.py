@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from beebium.client import Beebium
+from beebium.client import Beebium, NvramError
 from beebium.client.exceptions import ServerNotFoundError
 from beebium.client.installation import ServerInstallation
 
@@ -119,6 +119,31 @@ def test_auto_boot_on_an_integra_b_is_its_ibos_boot(launch_bbc, boot_disc: Path)
         "--fdc", "acorn-1770", "--sideways", "slot=1:type=rom:image=acorn-dfs_2_26.rom",
         "--floppy", f"0:{boot_disc}", "--auto-boot"])
     assert _settles_showing(bbc, BOOT_TEXT), _screen(bbc)
+
+
+def test_an_integra_b_is_told_of_its_sideways_ram_by_byte_127(launch_bbc) -> None:
+    """The user guide's *FX162,127,31 for a 32K chip in banks 8 and 9: the
+    part of the store in the board's private RAM, which the banner reads."""
+    bbc = launch_bbc(variant="model-b-integra-b", extra_args=["--nvram-byte", "127=31"])
+    assert _settles_showing(bbc, "INTEGRA-B 160K"), _screen(bbc)
+
+
+def test_a_saved_integra_b_keeps_both_parts_of_its_store(
+        run, installation: ServerInstallation, tmp_path: Path) -> None:
+    machine = tmp_path / "Integra.beebium-machine"
+    created = run("create-machine", "--configure", "BOOT, SHX",
+                  "--output", machine, variant="model-b-integra-b")
+    assert created.returncode == 0, created.stderr
+
+    def options() -> tuple[str, str]:
+        with Beebium.launch(server=installation, variant="model-b-integra-b",
+                            extra_args=["--machine", str(machine)]) as bbc:
+            read = bbc.get_nvram().configuration
+            bbc.configure({"boot": False, "osmode": 3})
+        return read["boot"], read["osmode"]
+
+    assert options() == ("true", "4")
+    assert options() == ("false", "3")
 
 
 def test_a_resolved_integra_b_with_a_coprocessor_is_configured_for_the_tube(
@@ -282,3 +307,49 @@ def test_a_saved_machine_keeps_its_own_until_its_battery_is_reset(
 
     assert run("reset-battery", machine).returncode == 0
     assert bytes_with() == (40, 1)
+
+
+def test_a_running_master_is_configured_by_option_and_by_byte(launch_bbc, boot_disc: Path) -> None:
+    bbc = launch_bbc(variant=VARIANT, extra_args=["--floppy", f"0:{boot_disc}"])
+    store = bbc.get_nvram()
+    assert store.present and store.vocabulary == "acorn-mos-3" and len(store.bytes) == 50
+    assert store.configuration["boot"] == "false"
+    assert store.configuration["unplug"] == ""
+
+    message = bbc.configure({"boot": True, "file": DFS_BANK, "tv": [-1, 1], "unplug": [1, 2], "caps": "none"})
+    assert message == "The change takes effect at the next Ctrl-Break."
+    bbc.set_nvram_bytes({46: 0xA5, 12: 40})
+
+    store = bbc.get_nvram()
+    assert store.bytes[46] == 0xA5
+    assert {key: store.configuration[key] for key in ("boot", "tv", "unplug", "caps", "delay")} == {
+        "boot": "true", "tv": "-1,1", "unplug": "1,2", "caps": "none", "delay": "40"}
+
+    # And the MOS boots the disc at the next Ctrl-Break.
+    assert _settles_showing(bbc, NOT_BOOTED), _screen(bbc)
+    assert BOOT_TEXT not in _screen(bbc)
+    bbc.keyboard.ctrl_down()
+    bbc.keyboard.break_down()
+    bbc.keyboard.break_up()
+    bbc.run_for_emulated_seconds(0.3)
+    bbc.keyboard.ctrl_up()
+    assert _settles_showing(bbc, BOOT_TEXT), _screen(bbc)
+
+
+def test_what_a_running_machine_refuses_changes_nothing(launch_bbc) -> None:
+    bbc = launch_bbc(variant=VARIANT)
+    before = bbc.get_nvram()
+    with pytest.raises(NvramError, match="'boots' is not one of"):
+        bbc.configure({"boot": True, "boots": True})
+    with pytest.raises(NvramError, match="beyond this model's non-volatile store"):
+        bbc.set_nvram_bytes({46: 1, 50: 1})
+    with pytest.raises(NvramError, match="from 0 to 255"):
+        bbc.set_nvram_bytes({46: 256})
+    assert bbc.get_nvram() == before
+
+
+def test_a_running_model_b_has_no_store(launch_bbc) -> None:
+    bbc = launch_bbc(variant="model-b")
+    assert not bbc.get_nvram().present
+    with pytest.raises(NvramError, match="keeps no non-volatile configuration"):
+        bbc.configure({"boot": True})

@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -54,6 +54,13 @@ from beebium.client.keyboard import Keyboard
 from beebium.client.latch import AddressableLatch
 from beebium.client.library import Library
 from beebium.client.memory import Memory
+from beebium.client.nvram import (
+    NvramStore,
+    NvramValue,
+    get_store,
+    set_bytes,
+    set_configuration,
+)
 from beebium.client.pointer import Pointer
 from beebium.client.real_time_clock import RealTimeClock
 from beebium.client.serial import Serial
@@ -939,6 +946,41 @@ class Beebium:
             return predicate()
         finally:
             self.debugger.ensure_stopped()
+
+    def get_nvram(self) -> NvramStore:
+        """The machine's non-volatile configuration store, as it is now.
+
+        On a machine with none (a Model B), ``present`` is False.
+        """
+        return get_store(self._connection.nonvolatile_stub)
+
+    def set_nvram_bytes(self, values: Mapping[int, int]) -> str:
+        """Set bytes of the non-volatile configuration store, by address.
+
+        Returns the server's sentence saying when they take effect.
+
+        Raises:
+            NvramError: The machine has no store, an address is beyond it or a
+                value is not a byte. Nothing was changed.
+        """
+        return set_bytes(self._connection.nonvolatile_stub, values)
+
+    def configure(self, options: Mapping[str, NvramValue]) -> str:
+        """Set options of the non-volatile configuration, as *CONFIGURE does.
+
+        The keys and values are those of a preset's ``nvram.configure``, which
+        ``describe-preset-schema`` lists for the model, and ``station``::
+
+            bbc.configure({"boot": True, "mode": 135, "tv": [0, 1]})
+
+        They take effect at the next Ctrl-Break; returns the server's sentence
+        saying so.
+
+        Raises:
+            NvramError: The machine has no store, or an option or its value is
+                not one of its. Nothing was changed.
+        """
+        return set_configuration(self._connection.nonvolatile_stub, options)
 
     def detach(self) -> None:
         """Hand the server this client launched off, to run on by itself.

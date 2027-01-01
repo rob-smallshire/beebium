@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package beebium;
+
+// A machine's non-volatile configuration: the small battery-backed store its
+// firmware keeps its start-up options in, as the MOS's *CONFIGURE sets them
+// (the Master 128's 50 bytes of CMOS RAM, the Integra-B's through IBOS).
+//
+// The store is bytes; the server also knows the options its firmware keeps
+// there, and describe-preset-schema's nvram section lists them with their
+// kinds, ranges and bytes. An option's value is given here as text: a flag is
+// "true" or "false", a choice its name, a number its decimal digits, "none"
+// where an option may have no number, and several numbers, or a list of ROM
+// banks, are separated by commas ("0,1"; "" for no banks).
+//
+// A write changes the store at once, but the firmware reads it as it starts:
+// at the next Ctrl-Break, as after *CONFIGURE. A plain Break reads some
+// options again (the keyboard's) and not others (boot, mode, file).
+service NonvolatileService {
+  // The store as it is now. On a machine with none, `present` is false and
+  // the rest is empty.
+  rpc GetStore(GetStoreRequest) returns (GetStoreResponse);
+
+  // Set bytes by address. FAILED_PRECONDITION on a machine with no store;
+  // INVALID_ARGUMENT for an address beyond it or a value above 255. On an
+  // error nothing in the request is applied.
+  rpc SetBytes(SetBytesRequest) returns (SetBytesResponse);
+
+  // Set options by key, leaving every other option's bits as they are.
+  // FAILED_PRECONDITION on a machine with no store; INVALID_ARGUMENT for an
+  // unknown key or a value the option does not take. On an error nothing in
+  // the request is applied.
+  rpc SetConfiguration(SetConfigurationRequest) returns (SetConfigurationResponse);
+}
+
+message GetStoreRequest {}
+
+message GetStoreResponse {
+  bool present = 1;
+  uint32 size = 2;        // in bytes
+  string vocabulary = 3;  // the firmware's options, e.g. "acorn-mos-3"
+  bytes bytes = 4;        // the whole store, from address 0
+  // Every option's value, by key. An option whose bits hold no value of its
+  // own (a screen mode of 8, say) is left out.
+  map<string, string> configuration = 5;
+}
+
+message SetBytesRequest {
+  map<uint32, uint32> bytes = 1;  // value by address
+}
+
+message SetBytesResponse {
+  string message = 1;  // when the change takes effect, as a sentence
+}
+
+message SetConfigurationRequest {
+  map<string, string> configuration = 1;  // value text by option key
+}
+
+message SetConfigurationResponse {
+  string message = 1;  // when the change takes effect, as a sentence
+}

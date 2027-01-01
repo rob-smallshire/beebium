@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -75,11 +75,13 @@ from beebium.client.exceptions import (
     ExtensionNotLoadedError,
     InvalidConditionError,
     MemoryAccessError,
+    NvramError,
     ProtocolMismatchError,
     ServerNotFoundError,
     ServerStartupError,
     TimeoutError,
 )
+from beebium.client.nvram import NvramStore
 from beebium.client.extension import (
     EconetTransportAdapter,
     ExtensionAdapter,
@@ -189,6 +191,8 @@ __all__ = [
     "MachineDescriptionChange",
     "MachineDescriptionPreview",
     "MemoryAccessError",
+    "NvramError",
+    "NvramStore",
     "DescriptionPlaceholder",
     "ParameterChoiceInfo",
     "ParameterFieldInfo",
