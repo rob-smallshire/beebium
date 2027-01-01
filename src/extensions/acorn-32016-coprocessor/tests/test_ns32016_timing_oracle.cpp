@@ -11,9 +11,10 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 
-// The bus model and the clocks table against ns32k-probe's timing oracle: 3,067 loops that ran on a
-// real NS32016 with an NS32081, replayed here from the events that the probes' own programs gave. Then
-// the same programs on the core itself.
+// The bus model and the clocks tables against ns32k-probe's timing oracles: 3,067 loops that ran on a
+// real 6 MHz board with an NS32016 Rev K and an NS32081 Rev D, and 3,681 on a 10 MHz board with a Rev R
+// and a Rev E and one wait state on the ROM, replayed here from the events that the probes' own programs
+// gave. Then the same programs on the core itself.
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -144,11 +145,31 @@ struct Loop {
 
 using RowKey = std::pair<std::string, std::string>;     // probe and row
 
-const std::map<RowKey, Loop>& loops() {
-    static const auto table = [] {
+// One oracle and the files made from it, with the chips and the board it was measured on.
+struct Oracle {
+    const char* oracle_filename;
+    const char* steps_filename;
+    const char* programs_filename;
+    const char* rows_filename;
+    size_t loops;
+    ChipRevision revision;
+    BoardTiming board;
+};
+
+const Oracle kSixMhz{"timing-oracle.tsv", "timing-steps.txt", "timing-programs.tsv", "timing-rows.tsv",
+                     3067, ChipRevision::KD, kAcorn32016Board};
+// LK3 at PW1: one wait state on the ROM.
+const Oracle kTenMhz{"timing-oracle-10mhz.tsv", "timing-steps-10mhz.txt", "timing-programs-10mhz.tsv",
+                     "timing-rows-10mhz.tsv", 3681, ChipRevision::RE, BoardTiming{64, 0, 1}};
+
+const std::map<RowKey, Loop>& loops(const Oracle& oracle) {
+    static std::map<std::string, std::map<RowKey, Loop>> cache;
+    const auto cached = cache.find(oracle.steps_filename);
+    if (cached != cache.end()) return cached->second;
+    auto table = [&] {
         std::map<RowKey, Loop> result;
         std::vector<Step> steps;
-        auto stream = open_data("timing-steps.txt");
+        auto stream = open_data(oracle.steps_filename);
         for (std::string line; std::getline(stream, line);) {
             std::istringstream in(line);
             std::string kind;
@@ -166,13 +187,14 @@ const std::map<RowKey, Loop>& loops() {
         }
         return result;
     }();
-    return table;
+    return cache.emplace(oracle.steps_filename, std::move(table)).first->second;
 }
 
 // Four passes to settle, then those that the Python timed, as its oracle.pass_clocks does.
-Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeasured) {
+Passes replay(const Loop& row, const BoardTiming& board, int passes, int& unmeasured,
+              ChipRevision revision = ChipRevision::KD) {
     constexpr int kWarmUpPasses = 4;
-    Replay chip(board, row.steps.front().address);
+    Replay chip(board, row.steps.front().address, chip_clocks(revision));
     const auto run = [&](int times) {
         for (int k = 0; k < times; ++k) {
             for (const Step& step : row.steps) chip.run(step);
@@ -210,37 +232,50 @@ std::string describe(const Step& step) {
     return out.str();
 }
 
-void compare(const BoardTiming& board, Passes Loop::* expected, const char* column) {
+void compare(const Oracle& oracle, const BoardTiming& board, Passes Loop::* expected, const char* column) {
     int unmeasured = 0;
     size_t compared = 0;
-    for (const Row& entry : read_table("timing-oracle.tsv")) {
+    for (const Row& entry : read_table(oracle.oracle_filename)) {
         INFO("PROBE" << entry.at("probe") << " row " << entry.at("row") << ": " << entry.at("body"));
-        const auto found = loops().find({entry.at("probe"), entry.at("row")});
-        REQUIRE(found != loops().end());
+        const auto found = loops(oracle).find({entry.at("probe"), entry.at("row")});
+        REQUIRE(found != loops(oracle).end());
         const Passes& wanted = found->second.*expected;
-        const Passes actual = replay(found->second, board, wanted.count, unmeasured);
+        const Passes actual = replay(found->second, board, wanted.count, unmeasured, oracle.revision);
         CHECK(actual.start == wanted.start);
         CHECK(actual.end == wanted.end);
         if (column) CHECK(actual.mean() == entry.at(column));
         ++compared;
     }
-    CHECK(compared == 3067);
+    CHECK(compared == oracle.loops);
     CHECK(unmeasured == 0);
 }
 
 }  // namespace
 
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock on Acorn's board", "[timing]") {
-    compare(kAcorn32016Board, &Loop::acorn, "model");
+    compare(kSixMhz, kAcorn32016Board, &Loop::acorn, "model");
 }
 
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock without refresh", "[timing]") {
-    compare(kIdealBoard, &Loop::ideal, "model_no_refresh");
+    compare(kSixMhz, kIdealBoard, &Loop::ideal, "model_no_refresh");
 }
 
 // No such board was measured, and the published table has no column for one: this is the Python's word.
 TEST_CASE("ns32016_timing: every oracle loop replays to the clock with a wait state", "[timing]") {
-    compare(BoardTiming{64, 1}, &Loop::waiting, nullptr);
+    compare(kSixMhz, BoardTiming{64, 1}, &Loop::waiting, nullptr);
+}
+
+TEST_CASE("ns32016_timing: every 10 MHz oracle loop replays to the clock on that board", "[timing]") {
+    compare(kTenMhz, kTenMhz.board, &Loop::acorn, "model");
+}
+
+TEST_CASE("ns32016_timing: every 10 MHz oracle loop replays to the clock without refresh", "[timing]") {
+    compare(kTenMhz, BoardTiming{0, 0, 1}, &Loop::ideal, "model_no_refresh");
+}
+
+// No such board was measured: this is the Python's word, for two wait states on the ROM.
+TEST_CASE("ns32016_timing: every 10 MHz oracle loop replays to the clock with two ROM waits", "[timing]") {
+    compare(kTenMhz, BoardTiming{64, 0, 2}, &Loop::waiting, nullptr);
 }
 
 // TBIT, SBIT and CBIT, and IBIT each have a time of their own. The bit's number is in a register.
@@ -249,7 +284,7 @@ TEST_CASE("ns32016_timing: bits in memory take the board's time", "[timing]") {
     for (const Row& entry : read_table("timing-oracle.tsv")) {
         const std::string& body = entry.at("body");
         if (body.find("BIT") != 1 || !body.ends_with(" R1, 0(R3)")) continue;
-        const Loop& row = loops().at({entry.at("probe"), entry.at("row")});
+        const Loop& row = loops(kSixMhz).at({entry.at("probe"), entry.at("row")});
         const Passes actual = replay(row, kAcorn32016Board, row.acorn.count, unmeasured);
         const double model = std::stod(actual.mean()), board = std::stod(entry.at("measured"));
         INFO(body << " takes " << model << " clocks, and " << board << " on the board");
@@ -288,7 +323,7 @@ TEST_CASE("ns32016_timing: traps, returns, SETCFG, CHECK and conversions take th
         int compared = 0, unmeasured = 0;
         for (const Row& entry : rows) {
             if (entry.at("probe") != "9" || !kind.matches(entry.at("body"), entry.at("note"))) continue;
-            const Loop& row = loops().at({entry.at("probe"), entry.at("row")});
+            const Loop& row = loops(kSixMhz).at({entry.at("probe"), entry.at("row")});
             const double ours = std::stod(replay(row, kAcorn32016Board, row.acorn.count, unmeasured).mean());
             const double board = std::stod(entry.at("measured"));
             INFO(entry.at("body") << " takes " << ours << " clocks, and " << board << " on the board");
@@ -304,22 +339,20 @@ TEST_CASE("ns32016_timing: traps, returns, SETCFG, CHECK and conversions take th
 // order, since they share two buffers, for four passes. At each instruction the core's clock must be that
 // of the Replay of what it did, for either revision of the chips. What it did on the third pass must be
 // what the oracle was made from, and, with the revision the oracle was measured on, take as long.
-TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]") {
+static void run_on_core(const Oracle& oracle, const BoardTiming& board, ChipRevision revision) {
     constexpr int kPasses = 4;
     const auto hex = [](const Row& row, const std::string& column) {
         return static_cast<uint32_t>(std::stoul(row.at(column), nullptr, 16));
     };
-    const BoardTiming board = GENERATE(kAcorn32016Board, kIdealBoard, BoardTiming{64, 1});
-    const ChipRevision revision = GENERATE(ChipRevision::KD, ChipRevision::RE);
-    INFO("refresh " << board.refresh_count << ", wait states " << board.bus_extra << ", revision "
-                    << (revision == ChipRevision::KD ? "K/D" : "R/E"));
+    INFO("refresh " << board.refresh_count << ", wait states " << board.bus_extra << ", ROM waits "
+                    << board.rom_wait << ", revision " << (revision == ChipRevision::KD ? "K/D" : "R/E"));
     CpuOptions options;
     options.revision = revision;
-    const auto rows = read_table("timing-rows.tsv");
+    const auto rows = read_table(oracle.rows_filename);
     std::map<RowKey, std::string> bodies;
-    for (const Row& row : read_table("timing-oracle.tsv")) bodies[{row.at("probe"), row.at("row")}] = row.at("body");
+    for (const Row& row : read_table(oracle.oracle_filename)) bodies[{row.at("probe"), row.at("row")}] = row.at("body");
     int compared = 0, unmeasured = 0;
-    for (const Row& program : read_table("timing-programs.tsv")) {
+    for (const Row& program : read_table(oracle.programs_filename)) {
         const std::string& probe = program.at("probe");
         TestMemory memory;
         memory.poke(0xFFFE00, 1, 0xFF);                     // no interrupt controller: nothing drives the bus
@@ -369,9 +402,10 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             // The results too are the interpreter's, which is not our code. It leaves out some flags, so those
             // are not compared, nor the F registers of a loop without floating point. For these it is wrong:
             // it keeps no carry for SUBC, does not know that EXT stops at 32 bits (MEASURED: PROBE6), and
-            // always rounds to nearest. The named cases cover all three.
-            static const std::set<RowKey> kInterpreterIsWrong{{"7", "43"}, {"7", "44"}, {"3", "736"},
-                                                              {"3", "885"}, {"3", "888"}, {"3", "890"}};
+            // always rounds to nearest. The named cases cover all three; PROBEB's are the same cases.
+            static const std::set<RowKey> kInterpreterIsWrong{
+                {"7", "43"},   {"7", "44"},   {"3", "736"},  {"3", "885"},  {"3", "888"},  {"3", "890"},
+                {"B", "2480"}, {"B", "2481"}, {"B", "2062"}, {"B", "2211"}, {"B", "2214"}, {"B", "2216"}};
             const bool is_result_known = !kInterpreterIsWrong.contains({probe, row.at("row")});
             const auto after = [&](Register id, const std::string& column) {
                 INFO(column << ": " << body);
@@ -386,23 +420,38 @@ TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]")
             for (uint32_t k = 0; k < 512; ++k) hash = (hash ^ memory.at(hex(program, "buffers") + k)) * 0x01000193;
             INFO("buffers: " << body);
             CHECK(hash == hex(row, "buffers_after"));
-            const Loop& wanted = loops().at({probe, row.at("row")});
+            const Loop& wanted = loops(oracle).at({probe, row.at("row")});
             REQUIRE(actual.steps.size() == wanted.steps.size());
             for (size_t k = 0; k < wanted.steps.size(); ++k) {
                 REQUIRE(describe(actual.steps[k]) == describe(wanted.steps[k]));
             }
             CHECK(cpu.unmeasured_paths().empty());
             ++compared;
-            if (revision != ChipRevision::KD) continue;
-            const Passes time = replay(actual, kAcorn32016Board, wanted.acorn.count, unmeasured);
+            if (revision != oracle.revision || board.refresh_count != oracle.board.refresh_count ||
+                board.bus_extra != oracle.board.bus_extra || board.rom_wait != oracle.board.rom_wait) {
+                continue;
+            }
+            const Passes time = replay(actual, oracle.board, wanted.acorn.count, unmeasured, revision);
             CHECK(time.start == wanted.acorn.start);
             CHECK(time.end == wanted.acorn.end);
             if (body.find("RETI") != std::string::npos) {
                 // On the board that was timed, they make no difference to the total.
-                CHECK(replay(with_cycles, kAcorn32016Board, wanted.acorn.count, unmeasured).mean() == time.mean());
+                CHECK(replay(with_cycles, oracle.board, wanted.acorn.count, unmeasured, revision).mean() ==
+                      time.mean());
             }
         }
     }
-    CHECK(compared == 3067);
+    CHECK(static_cast<size_t>(compared) == oracle.loops);
     CHECK(unmeasured == 0);
+}
+
+TEST_CASE("ns32016_core_timing: the probes' loops, run by the core", "[timing]") {
+    const BoardTiming board = GENERATE(kAcorn32016Board, kIdealBoard, BoardTiming{64, 1});
+    const ChipRevision revision = GENERATE(ChipRevision::KD, ChipRevision::RE);
+    run_on_core(kSixMhz, board, revision);
+}
+
+TEST_CASE("ns32016_core_timing: the 10 MHz board's loops, run by the core", "[timing]") {
+    const BoardTiming board = GENERATE(BoardTiming{64, 0, 1}, BoardTiming{0, 0, 1}, BoardTiming{64, 0, 2});
+    run_on_core(kTenMhz, board, ChipRevision::RE);
 }

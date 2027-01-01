@@ -270,10 +270,13 @@ Cost float_cost(const clocks::Table& c, const Step& step) {
         case Operation::MOVif: return {c.MOVif_base + from_integer_clocks(c, step.facts.source, step.size)};
         case Operation::ROUNDfi:
         case Operation::TRUNCfi:
-        case Operation::FLOORfi:
-            // The base is the same for all three.
-            return {c.ROUNDfi_base + (step.size < 4 ? c.integer_short : 0) +
-                    to_integer_clocks(c, step.operation, source)};
+        case Operation::FLOORfi: {
+            // Each has a base of its own: the same on the Rev. D, but not on the Rev. E.
+            const int base = step.operation == Operation::ROUNDfi   ? c.ROUNDfi_base
+                             : step.operation == Operation::TRUNCfi ? c.TRUNCfi_base
+                                                                    : c.FLOORfi_base;
+            return {base + (step.size < 4 ? c.integer_short : 0) + to_integer_clocks(c, step.operation, source)};
+        }
         case Operation::MOVf: return {c.MOVf};
         case Operation::NEGf: return {c.NEGf};
         case Operation::ABSf: return {c.ABSf};
