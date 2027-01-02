@@ -131,14 +131,22 @@ final class NvramSectionTests: XCTestCase {
                 let frame = control.convert(control.bounds, to: hosting)
                 XCTAssertGreaterThanOrEqual(frame.minX, 0, "\(model): \(control)")
                 XCTAssertLessThanOrEqual(frame.maxX, width, "\(model): \(control)")
+                if let field = control as? NSTextView {
+                    // Nor squeezed until it cannot show three digits.
+                    let digits = NSAttributedString(
+                        string: "000", attributes: [.font: try XCTUnwrap(field.font)])
+                    XCTAssertGreaterThanOrEqual(frame.width, digits.size().width,
+                                                "\(model): \(field.string)")
+                }
             }
         }
     }
 
-    /// The Master's servers head the section, each with its network and station.
-    func testServersComeFirstWithTheirDefaults() throws {
+    /// The Master's servers end the section, each with its network and station on
+    /// one line.
+    func testServersComeLastWithTheirDefaults() throws {
         let schema = try nvram("master-128")
-        let servers = Array(schema.editableOptions.prefix(2))
+        let servers = Array(schema.editableOptions.suffix(2))
         XCTAssertEqual(servers.map(\.label), ["File server", "Printer server"])
         XCTAssertEqual(servers.map { $0.numbers?.map(\.caption) },
                        [["Network", "Station"], ["Network", "Station"]])
@@ -148,12 +156,13 @@ final class NvramSectionTests: XCTestCase {
             draft: Binding(get: { draft }, set: { draft = $0 }), schema: schema,
             configuration: NvramConfiguration(seed: [:]),
             slotNames: SidewaysSlotNames(schema: nil), titles: RomTitleCache()))
-        // Window coordinates run upwards, so the top field has the greatest y.
+        // Window coordinates run upwards, so the last fields have the least y.
         let fields = views.compactMap { $0 as? NSTextView }
-            .map { (text: $0.string, top: $0.convert($0.bounds, to: nil).maxY) }
-            .sorted { $0.top > $1.top }
-        XCTAssertEqual(fields.prefix(4).map(\.text), ["0", "254", "0", "235"])
-        XCTAssertEqual(Set(fields.prefix(4).map(\.top)).count, 4, "one number on each line")
+            .map { (text: $0.string, frame: $0.convert($0.bounds, to: nil)) }
+            .sorted { ($1.frame.maxY, $0.frame.minX) < ($0.frame.maxY, $1.frame.minX) }
+            .suffix(4)
+        XCTAssertEqual(fields.map(\.text), ["0", "254", "0", "235"])
+        XCTAssertEqual(Set(fields.map(\.frame.maxY)).count, 2, "a line for each server")
         XCTAssertNil(draft.nvram)
     }
 

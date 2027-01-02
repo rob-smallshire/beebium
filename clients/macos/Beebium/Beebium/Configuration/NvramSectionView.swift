@@ -18,7 +18,7 @@ import SwiftUI
 /// It stands where the Keyboard links section does on a model with links. Every
 /// row comes from the schema, in the schema's order: a flag is a switch, a choice
 /// a pop-up, a number a field or, where its values have names, a pop-up of
-/// those, several numbers a line each, and a list of banks
+/// those, several numbers a field each, and a list of banks
 /// a grid of check boxes. Only options that differ from the seed are written to
 /// the draft (see NvramConfiguration).
 struct NvramSectionView: View {
@@ -43,6 +43,8 @@ struct NvramSectionView: View {
     private static let labelWidth: CGFloat = 160
     private static let bankColumns = 2
     private static let pickerWidth: CGFloat = 260
+    /// Three digits, the most a number beside another has.
+    private static let partFieldWidth: CGFloat = 44
 
     var body: some View {
         ScrollView {
@@ -74,8 +76,15 @@ struct NvramSectionView: View {
             } else {
                 // Not on the text baseline: the fields are NSTextViews and have none.
                 HStack(alignment: isTall(option) ? .top : .center, spacing: 8) {
-                    Text(option.label)
-                        .frame(width: Self.labelWidth, alignment: .leading)
+                    if hasFieldsInLine(option) {
+                        // Gives up its spare width where the dialog is too narrow
+                        // for the fields to start in line with the other controls.
+                        Text(option.label)
+                            .frame(maxWidth: Self.labelWidth, alignment: .leading)
+                    } else {
+                        Text(option.label)
+                            .frame(width: Self.labelWidth, alignment: .leading)
+                    }
                     control(option)
                 }
             }
@@ -98,7 +107,12 @@ struct NvramSectionView: View {
 
     /// Whether an option's control has more than one line.
     private func isTall(_ option: NvramSchemaSection.Option) -> Bool {
-        option.kind == .numbers
+        option.kind == .numbers && option.namesSidewaysSlots
+    }
+
+    /// Whether an option's control is several fields side by side.
+    private func hasFieldsInLine(_ option: NvramSchemaSection.Option) -> Bool {
+        option.kind == .numbers && !option.namesSidewaysSlots
     }
 
     // Type-erased for the same reason as ConfigurationEditor.contentView: a
@@ -227,17 +241,18 @@ struct NvramSectionView: View {
                 }
             })
         }
-        // A line each: side by side, two do not fit at the dialog's least width.
-        return AnyView(Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+        return AnyView(HStack(spacing: 10) {
             ForEach(parts, id: \.offset) { index, part in
-                GridRow {
-                    // Never wrapped or cut short: the section's fit counts it whole.
-                    Text(part.caption).foregroundColor(.secondary).fixedSize()
+                HStack(spacing: 4) {
+                    Text(part.caption).foregroundColor(.secondary)
                     field(id: Self.partFieldID(option, index), name: name(part),
                           ranges: part.ranges, value: values[index]) { setPart(index, to: $0) }
+                        .frame(width: Self.partFieldWidth)
                 }
             }
-        })
+        }
+        // Never wrapped or cut short: the section's fit counts the captions whole.
+        .fixedSize())
     }
 
     private func banksControl(_ option: NvramSchemaSection.Option) -> some View {
