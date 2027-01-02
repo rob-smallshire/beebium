@@ -126,7 +126,7 @@
               ]
             }
           ],
-          "description": "The ROM bank whose language the machine starts in: without a coprocessor, then with one. One number sets both."
+          "description": "The ROM slot whose language the machine starts in: without a coprocessor, and with one."
         },
         {
           "key": "unplug",

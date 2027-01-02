@@ -298,8 +298,8 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
              .field = {16, 0, 1}, .choices = {{"D", "dfs", 1, "DFS"}, {"N", "nfs", 0, "NFS"}},
              .suffix_of = "file"},
             {.key = "lang", .kind = Kind::Numbers, .label = "Language ROM",
-             .description = "The ROM bank whose language the machine starts in: without a "
-                            "coprocessor, then with one. One number sets both.",
+             .description = "The ROM slot whose language the machine starts in: without a "
+                            "coprocessor, and with one.",
              .word = "LANG",
              .numbers = {{{5, 0, 4}, {{0, 15, 0}}, "alone"},
                          {{5, 4, 4}, {{0, 15, 0}}, "with_coprocessor"}},
