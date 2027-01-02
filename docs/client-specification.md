@@ -727,7 +727,9 @@ group is sorted by name with natural ordering, so that "Model B+ 64K" precedes
 "Model B+ 128K" and "Station 81" follows "Station 80"; the client uses its
 platform's numeric-aware, case-insensitive comparison. The client derives none
 of this from a preset's content or its name: the flag is the server's, and the
-order is the rule above applied to the rows as listed.
+order is the rule above applied to the rows as listed. With no remembered
+choice, New Machine selects the first preset in that order (the first base
+machine by name); no preset is singled out as a default.
 
 Filtering the catalogue (Core). Above the catalogue the client offers one search
 field and nothing else. The search matches a preset on its name, its description,
