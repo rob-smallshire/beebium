@@ -43,6 +43,16 @@ QString name_of(const NvramOption& option, const char* part = nullptr) {
     return name;
 }
 
+// The caption beside a number's field: its name with a capital first letter.
+// The accessible name and the refusal sentence keep the name as it is.
+QString caption_of(const NvramOption::Part& part) {
+    QString caption = QString::fromStdString(part.display_name());
+    if (!caption.isEmpty()) {
+        caption[0] = caption[0].toUpper();
+    }
+    return caption;
+}
+
 }  // namespace
 
 NvramSection::NvramSection(NewMachineDialog& dialog) : dialog_(dialog) {
@@ -341,7 +351,7 @@ QWidget* NvramSection::numbers_control(const NvramOption& option, Row& row) {
     std::vector<QLineEdit*> fields;
     for (std::size_t i = 0; i < option.numbers.size(); ++i) {
         const auto& part = option.numbers[i];
-        auto* part_label = new QLabel(QString::fromStdString(part.display_name()), holder);
+        auto* part_label = new QLabel(caption_of(part), holder);
         make_secondary(part_label);
         layout->addWidget(part_label);
         const auto current = [this, &option, i] { return option.integers(value(option))[i]; };
@@ -468,7 +478,7 @@ QWidget* NvramSection::slots_control(const NvramOption& option, Row& row) {
     auto* layout = new QHBoxLayout(holder);
     layout->setContentsMargins(0, 0, 0, 0);
     for (std::size_t i = 0; i < option.numbers.size(); ++i) {
-        auto* part_label = new QLabel(QString::fromStdString(option.numbers[i].display_name()), holder);
+        auto* part_label = new QLabel(caption_of(option.numbers[i]), holder);
         make_secondary(part_label);
         layout->addWidget(part_label);
         QComboBox* combo = slot_combo(

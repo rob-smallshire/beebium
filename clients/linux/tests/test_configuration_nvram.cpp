@@ -97,6 +97,16 @@ ordered_json resolve_over(const ordered_json& sent, ordered_json seed, const std
     return resolved;
 }
 
+// The caption drawn beside one of a numbers option's fields.
+QString caption_of(ConfigurationFixture& f, QWidget* field) {
+    for (QLabel* label : f.dialog->findChildren<QLabel*>()) {
+        if (label->buddy() == field) {
+            return label->text();
+        }
+    }
+    return {};
+}
+
 void master(ConfigurationFixture& f) {
     f.schema_text = slot_marked(schema_text_of("master-128"), false);
     f.resolver = [](const ordered_json& sent) { return resolve_over(sent, master_seed(), {}); };
@@ -379,6 +389,8 @@ TEST_CASE("The Integra-B's language slots are a pop-up each", "[configuration][n
     REQUIRE(wait_until([&] { return alone->currentText() == QStringLiteral("3: BASIC 2"); }));
     CHECK(with_coprocessor->currentText() == QStringLiteral("3: BASIC 2"));
     CHECK(alone->itemText(4) == QStringLiteral("4: Empty"));
+    CHECK(caption_of(f, alone) == QStringLiteral("Alone"));
+    CHECK(caption_of(f, with_coprocessor) == QStringLiteral("With coprocessor"));
     Q_EMIT with_coprocessor->activated(4);
     CHECK(*f.dialog->draft().get("/nvram/configure/lang") == ordered_json::parse("[3, 4]"));
 }
@@ -391,6 +403,9 @@ TEST_CASE("The file and printer servers are a network and a station each", "[con
     CHECK(fs_station->text() == QStringLiteral("254"));
     CHECK(named<QLineEdit>(f, QStringLiteral("nvram.ps.0"))->text() == QStringLiteral("0"));
     CHECK(named<QLineEdit>(f, QStringLiteral("nvram.ps.1"))->text() == QStringLiteral("235"));
+    // The visible caption starts with a capital; the sentences keep the name.
+    CHECK(caption_of(f, fs_network) == QStringLiteral("Network"));
+    CHECK(caption_of(f, fs_station) == QStringLiteral("Station"));
 
     enter(fs_network, QStringLiteral("1"));
     CHECK(*f.dialog->draft().get("/nvram") == ordered_json::parse(R"({"configure": {"fs": [1, 254]}})"));
@@ -415,6 +430,7 @@ TEST_CASE("Several numbers are a field each, and banks a box each", "[configurat
     auto* with_coprocessor = named<QLineEdit>(f, QStringLiteral("nvram.lang.1"));
     CHECK(alone->text() == QStringLiteral("3"));
     CHECK(with_coprocessor->text() == QStringLiteral("3"));
+    CHECK(caption_of(f, with_coprocessor) == QStringLiteral("With coprocessor"));
     enter(alone, QStringLiteral("12"));
     CHECK(*f.dialog->draft().get("/nvram/configure/lang") == ordered_json::parse("[12, 3]"));
     enter(with_coprocessor, QStringLiteral("16"));
