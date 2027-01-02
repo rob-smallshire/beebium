@@ -57,6 +57,11 @@ constexpr std::uint8_t WIRE_CTRL_HIGH_BIT = 0x80;
 
 bool trace_enabled() { return piconet_trace::enabled(); }
 
+// Says on stderr what the backend has met, a sentence to a line. Written in one
+// piece, as the trace's records are and for the same reason: several threads
+// write here, and a record that began inside a sentence would not be a line.
+void diagnose(const std::string& what) { std::cerr << "PiconetBackend: " + what + "\n"; }
+
 // Records what became of a TX or BCAST. The handle joins the records of a
 // transmission with each other and with the handshake's; the sequence number
 // does so for a broadcast too.
@@ -152,8 +157,8 @@ PiconetBackend::PiconetBackend(piconet::PiconetConfig config,
       serial_factory_(std::move(serial_factory)),
       on_async_state_change_(std::move(on_async_state_change)) {
     if (trace_enabled()) {
-        std::cerr << "PiconetBackend: constructed for device " << config_.device_path
-                  << " station=" << static_cast<unsigned>(config_.initial_station) << "\n";
+        diagnose("constructed for device " + config_.device_path +
+                 " station=" + std::to_string(config_.initial_station));
     }
 
     // If the serial port failed to open, leave the backend disconnected:
@@ -250,8 +255,7 @@ void PiconetBackend::writer_loop() {
                     // The guest has long since given up on it, and would be
                     // surprised to have it arrive now.
                     if (trace_enabled()) {
-                        std::cerr << "PiconetBackend: a transmission waited too long "
-                                     "for the adapter and was not sent\n";
+                        diagnose("a transmission waited too long for the adapter and was not sent");
                         trace_tx(command.sequence, command.handle,
                                  "not-sent reason=waited-too-long");
                     }
@@ -261,8 +265,7 @@ void PiconetBackend::writer_loop() {
                 while (!outstanding_.empty() && has_timed_out(outstanding_.front().since)) {
                     const auto lost = pop_outstanding_locked();
                     if (trace_enabled()) {
-                        std::cerr << "PiconetBackend: the adapter never reported on a "
-                                     "transmission\n";
+                        diagnose("the adapter never reported on a transmission");
                         trace_tx(lost.sequence, lost.handle, "no-result");
                     }
                     push_result_locked(lost.kind, lost.handle, false);
@@ -290,7 +293,7 @@ void PiconetBackend::writer_loop() {
         // more can be written to it. Closing the port also tells the reader,
         // which reports the change of state.
         if (trace_enabled()) {
-            std::cerr << "PiconetBackend: serial write failed -- closing serial port\n";
+            diagnose("serial write failed -- closing serial port");
         }
         serial_->close();
         fail_all_commands();
@@ -344,10 +347,8 @@ void PiconetBackend::enqueue_command(Command command) {
                           commands_.size() < MAX_QUEUED_COMMANDS;
         if (!accepting_commands_ || !room) {
             if (trace_enabled()) {
-                std::cerr << "PiconetBackend: command refused: "
-                          << (accepting_commands_ ? "too many are waiting"
-                                                  : "the serial port is closed")
-                          << "\n";
+                diagnose(std::string("command refused: ") +
+                         (accepting_commands_ ? "too many are waiting" : "the serial port is closed"));
                 if (command.kind != Command::Kind::Configure) {
                     trace_tx(now, sequence, handle, "refused " + description);
                 }
@@ -390,7 +391,7 @@ void PiconetBackend::on_tx_result(piconet::TxResult result) {
     std::lock_guard<std::mutex> lock(tx_mutex_);
     if (outstanding_.empty()) {
         if (trace_enabled()) {
-            std::cerr << "PiconetBackend: ignoring a TX_RESULT with nothing outstanding\n";
+            diagnose("ignoring a TX_RESULT with nothing outstanding");
             piconet_trace::record(now, "tx unmatched-result result=" +
                                            std::string(piconet::to_string(result)));
         }
@@ -399,11 +400,10 @@ void PiconetBackend::on_tx_result(piconet::TxResult result) {
     const bool late = has_timed_out(outstanding_.front().since);
     const auto answered = pop_outstanding_locked();
     if (trace_enabled()) {
-        std::cerr << "PiconetBackend: "
-                  << (answered.kind == Command::Kind::Broadcast ? "broadcast"
-                                                                : "transmission")
-                  << " " << answered.handle << " " << describe(delivered)
-                  << (late ? ", reported too late" : "") << "\n";
+        diagnose(std::string(answered.kind == Command::Kind::Broadcast ? "broadcast "
+                                                                      : "transmission ") +
+                 std::to_string(answered.handle) + " " + describe(delivered) +
+                 (late ? ", reported too late" : ""));
         trace_tx(now, answered.sequence, answered.handle,
                  "result=" + std::string(piconet::to_string(result)) + (late ? " late" : ""));
     }
@@ -473,9 +473,7 @@ void PiconetBackend::reader_loop() {
             // Either way close the fd so is_open() reflects reality
             // promptly. close() is atomic and idempotent.
             if (trace_enabled()) {
-                std::cerr << "PiconetBackend: read error on "
-                          << config_.device_path
-                          << " -- closing serial port\n";
+                diagnose("read error on " + config_.device_path + " -- closing serial port");
             }
             serial_->close();
             fail_all_commands();
@@ -541,9 +539,8 @@ void PiconetBackend::reader_loop() {
                         static_cast<DWORD>(target.size()));
                     if (got == 0 && ::GetLastError() == ERROR_FILE_NOT_FOUND) {
                         if (trace_enabled()) {
-                            std::cerr << "PiconetBackend: device path "
-                                      << config_.device_path
-                                      << " no longer resolves -- treating as hot-unplug\n";
+                            diagnose("device path " + config_.device_path +
+                                     " no longer resolves -- treating as hot-unplug");
                         }
                         serial_->close();
                         fail_all_commands();
@@ -556,9 +553,8 @@ void PiconetBackend::reader_loop() {
                 if (::stat(config_.device_path.c_str(), &st) != 0 &&
                     (errno == ENOENT || errno == ENODEV)) {
                     if (trace_enabled()) {
-                        std::cerr << "PiconetBackend: device path "
-                                  << config_.device_path
-                                  << " no longer exists -- treating as hot-unplug\n";
+                        diagnose("device path " + config_.device_path +
+                                 " no longer exists -- treating as hot-unplug");
                     }
                     serial_->close();
                     fail_all_commands();
@@ -596,18 +592,16 @@ void PiconetBackend::reader_loop() {
                     on_received("RX_BROADCAST", make_broadcast_frame(ev.data));
                 } else if constexpr (std::is_same_v<T, piconet::TxResultEvent>) {
                     if (ev.result != piconet::TxResult::Ok && trace_enabled()) {
-                        std::cerr << "PiconetBackend: TX failed: "
-                                  << piconet::to_string(ev.result) << "\n";
+                        diagnose("TX failed: " + std::string(piconet::to_string(ev.result)));
                     }
                     on_tx_result(ev.result);
                 } else if constexpr (std::is_same_v<T, piconet::ErrorEvent>) {
                     if (trace_enabled()) {
-                        std::cerr << "PiconetBackend: device ERROR: " << ev.message << "\n";
+                        diagnose("device ERROR: " + ev.message);
                     }
                 } else if constexpr (std::is_same_v<T, piconet::UnknownEvent>) {
                     if (trace_enabled()) {
-                        std::cerr << "PiconetBackend: unknown event line: "
-                                  << ev.raw_line << "\n";
+                        diagnose("unknown event line: " + ev.raw_line);
                     }
                 }
                 // StatusEvent, ReplyResultEvent, MonitorEvent: nothing to
@@ -639,11 +633,9 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
                 scout_extra = all.subspan(0, extra_size);
                 data = all.subspan(extra_size);
             } else if (extra_size > 0 && trace_enabled()) {
-                std::cerr << "PiconetBackend: Unicast ctrl 0x" << std::hex
-                          << static_cast<int>(frame.control_byte)
-                          << " expects " << std::dec << extra_size
-                          << " scout-extra bytes but data has only "
-                          << all.size() << "; sending all as data field\n";
+                diagnose("Unicast ctrl " + piconet_trace::hex(frame.control_byte) + " expects " +
+                         std::to_string(extra_size) + " scout-extra bytes but data has only " +
+                         std::to_string(all.size()) + "; sending all as data field");
             }
             enqueue_transmission(Command::Kind::Transmit, piconet::format_tx(
                 frame.dest_stn, frame.dest_net,
@@ -699,8 +691,7 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
             // docs/discussion/piconet-feasibility.md, "Immediate Operations
             // Limitation"). Drop silently.
             if (trace_enabled()) {
-                std::cerr << "PiconetBackend: dropping ImmReply (Piconet's "
-                             "REPLY path is unsupported by firmware)\n";
+                diagnose("dropping ImmReply (Piconet's REPLY path is unsupported by firmware)");
             }
             break;
 
@@ -712,8 +703,7 @@ void PiconetBackend::send_frame(const NetworkFrame& frame) {
             // FourWayHandshake should never hand a RawFrame to a backend
             // operating in aun_mode. Defensive drop.
             if (trace_enabled()) {
-                std::cerr << "PiconetBackend: dropping unexpected RawFrame "
-                             "(should not occur in aun_mode)\n";
+                diagnose("dropping unexpected RawFrame (should not occur in aun_mode)");
             }
             break;
     }
