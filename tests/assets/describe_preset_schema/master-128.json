@@ -875,7 +875,7 @@
               ]
             }
           ],
-          "description": "The Econet file server the machine logs on to when ANFS starts: its network, then its station. Network 0 is the machine's own."
+          "description": "The default Econet file server address."
         },
         {
           "key": "ps",
@@ -937,7 +937,7 @@
               ]
             }
           ],
-          "description": "The Econet printer server ANFS sends *PRINT output to: its network, then its station."
+          "description": "The default Econet print server address."
         }
       ],
       "undefined_bytes": [

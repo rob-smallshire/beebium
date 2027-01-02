@@ -274,15 +274,13 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
             // ANFS's words, not the MOS's: they reach it by service calls &28
             // and &29. It refuses 255 for either number.
             {.key = "fs", .kind = Kind::Numbers, .label = "File server",
-             .description = "The Econet file server the machine logs on to when ANFS starts: its "
-                            "network, then its station. Network 0 is the machine's own.",
+             .description = "The default Econet file server address.",
              .word = "FS",
              .numbers = {{{2, 0, 8}, {{0, 254, 0}}, "network"},
                          {{1, 0, 8}, {{0, 254, 0}}, "station"}},
              .separator = '.'},
             {.key = "ps", .kind = Kind::Numbers, .label = "Printer server",
-             .description = "The Econet printer server ANFS sends *PRINT output to: its network, "
-                            "then its station.",
+             .description = "The default Econet print server address.",
              .word = "PS",
              .numbers = {{{4, 0, 8}, {{0, 254, 0}}, "network"},
                          {{3, 0, 8}, {{0, 254, 0}}, "station"}},
