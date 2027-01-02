@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -135,6 +135,7 @@ struct WelcomeWindowContent: View {
         } else {
             let allPresets = presetManager.systemPresets + presetManager.userPresets
             let visible = filter.filtered(allPresets)
+            let groups = PresetCatalog.groups(visible)
 
             // One search field above the catalogue (no facet controls).
             SearchField(text: $filter.searchText, placeholder: "Search presets")
@@ -150,10 +151,16 @@ struct WelcomeWindowContent: View {
                         .padding(.vertical, 40)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 176), spacing: 16)], spacing: 16) {
-                        ForEach(visible) { preset in
-                            PresetCard(preset: preset, isLaunching: isLaunching,
-                                       thumbnailCache: presetManager.thumbnailCache) {
-                                Task { await launchPreset(preset) }
+                        ForEach(groups.indices, id: \.self) { index in
+                            Section {
+                                ForEach(groups[index]) { preset in
+                                    PresetCard(preset: preset, isLaunching: isLaunching,
+                                               thumbnailCache: presetManager.thumbnailCache) {
+                                        Task { await launchPreset(preset) }
+                                    }
+                                }
+                            } header: {
+                                if index > 0 { Divider() }
                             }
                         }
                     }

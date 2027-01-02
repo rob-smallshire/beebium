@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -10,6 +10,7 @@
 // You should have received a copy of the GNU General Public License along with Beebium.
 // If not, see <https://www.gnu.org/licenses/>.
 
+import SwiftUI
 import XCTest
 @testable import Beebium
 
@@ -76,6 +77,17 @@ final class PresetListingDecodeTests: XCTestCase {
         """
         let rows = CoreCLI.decodeListPresets(text)
         XCTAssertEqual(rows.map(\.id), ["model-b", "model-b-disc"])
+    }
+
+    /// `base` marks a model's plainest preset; a row without it is not one.
+    func testDecodesBaseFlagAndItsAbsence() {
+        let text = """
+        {"id":"model-b","name":"Model B","source":"system","model":"model-b","filepath":"/p/model-b.beebium-preset","thumbnail":true,"base":true}
+        {"id":"model-b-disc","name":"Model B (Disc)","source":"system","model":"model-b","filepath":"/p/model-b-disc.beebium-preset","thumbnail":true}
+        """
+        let rows = CoreCLI.decodeListPresets(text)
+        XCTAssertEqual(rows.map(\.id), ["model-b", "model-b-disc"])
+        XCTAssertEqual(rows.map(\.base), [true, nil])
     }
 
     func testEmptyOutputGivesNoRows() {
@@ -155,6 +167,130 @@ final class PresetCatalogBuildTests: XCTestCase {
             modelDisplayName: { _ in "" })
         XCTAssertEqual(result.system.map(\.presetId), ["model-b"])
         XCTAssertEqual(result.skipped, ["exotic"])
+    }
+}
+
+/// The order of the catalogue (client-specification.md 5.1): built-in base
+/// machines, then the other built-ins, then the user's presets, each group by
+/// name in natural, case-insensitive order.
+final class PresetCatalogOrderTests: XCTestCase {
+
+    private func row(_ name: String, source: String = "system", base: Bool? = nil,
+                     releaseDate: String? = nil, id: String? = nil) -> PresetListing {
+        PresetListing(
+            id: id ?? name, name: name, source: source, model: "model-b",
+            machineDescription: nil, description: nil, releaseDate: releaseDate,
+            filepath: "/presets/\(name)", thumbnail: false,
+            facets: nil, keywords: nil, base: base)
+    }
+
+    private func build(_ rows: [PresetListing]) -> PresetCatalog.Result {
+        PresetCatalog.build(
+            rows: rows, serversDirpath: "/srv",
+            listingExecutablePath: "/srv/beebium-model-b",
+            executableExists: { _ in true }, modelDisplayName: { _ in "" })
+    }
+
+    func testBaseMachinesComeFirstThenTheOtherBuiltIns() {
+        let result = build([
+            row("Station 81"),
+            row("Model B+ 128K", base: true),
+            row("AUN client"),
+            row("Model B", base: true),
+            row("Station 80"),
+            row("Model B+ 64K", base: true),
+        ])
+        XCTAssertEqual(result.system.map(\.name), [
+            "Model B", "Model B+ 64K", "Model B+ 128K",
+            "AUN client", "Station 80", "Station 81",
+        ])
+        XCTAssertEqual(result.system.map(\.isBase), [true, true, true, false, false, false])
+    }
+
+    /// The name alone orders a group: a release date has no say.
+    func testReleaseDateDoesNotAffectTheOrder() {
+        let result = build([
+            row("Model B", releaseDate: "1981-12"),
+            row("Acorn", releaseDate: "1989"),
+        ])
+        XCTAssertEqual(result.system.map(\.name), ["Acorn", "Model B"])
+    }
+
+    func testUserPresetsSortNaturallyIgnoringCase() {
+        let result = build([
+            row("zebra", source: "user"),
+            row("Station 10", source: "user"),
+            row("station 9", source: "user"),
+            row("Apple", source: "user"),
+        ])
+        XCTAssertEqual(result.user.map(\.name), ["Apple", "station 9", "Station 10", "zebra"])
+    }
+
+    /// The user's presets are one group: a copy that carried the flag over from
+    /// a base machine is not lifted above the rest.
+    func testBaseFlagDoesNotDivideTheUsersPresets() {
+        let result = build([
+            row("My Model B", source: "user", base: true),
+            row("Arcade", source: "user"),
+        ])
+        XCTAssertEqual(result.user.map(\.name), ["Arcade", "My Model B"])
+        XCTAssertEqual(PresetCatalog.groups(result.system + result.user).count, 1)
+    }
+
+    /// Presets of the same name keep one order however the server lists them.
+    func testEqualNamesAreOrderedById() {
+        let rows = [row("Copy", source: "user", id: "b"), row("Copy", source: "user", id: "a")]
+        XCTAssertEqual(build(rows).user.map(\.presetId), ["a", "b"])
+        XCTAssertEqual(build(rows.reversed()).user.map(\.presetId), ["a", "b"])
+    }
+
+    func testGroupsAreBaseThenOtherBuiltInsThenUser() {
+        let result = build([
+            row("Mine", source: "user"), row("Station 80"), row("Model B", base: true),
+        ])
+        XCTAssertEqual(PresetCatalog.groups(result.system + result.user).map { $0.map(\.name) },
+                       [["Model B"], ["Station 80"], ["Mine"]])
+    }
+
+    /// A search or an older server can leave a group empty; an empty group is
+    /// not returned, so it draws no separator.
+    func testEmptyGroupsAreLeftOut() {
+        let result = build([row("Station 80"), row("Model B")])
+        XCTAssertEqual(PresetCatalog.groups(result.system).map { $0.map(\.name) },
+                       [["Model B", "Station 80"]])
+        XCTAssertEqual(PresetCatalog.groups([]).count, 0)
+    }
+
+    /// The New Machine pop-up's items as AppKit gets them, divided at its
+    /// separators (SwiftUI puts more than one between titled sections).
+    @MainActor
+    func testPopUpSeparatesBaseMachinesFromTheOtherBuiltIns() throws {
+        let result = build([
+            row("Mine", source: "user"), row("Station 81"), row("Station 80"),
+            row("Model B+ 128K", base: true), row("Model B+ 64K", base: true),
+        ])
+        let picker = Picker("", selection: .constant(result.system.first)) {
+            PresetPickerItems(systemPresets: result.system, userPresets: result.user)
+        }
+        .pickerStyle(.menu)
+        let hosting = NSHostingView(rootView: picker)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        func popUp(in view: NSView) -> NSPopUpButton? {
+            (view as? NSPopUpButton) ?? view.subviews.lazy.compactMap(popUp).first
+        }
+        let button = try XCTUnwrap(popUp(in: hosting))
+        XCTAssertEqual(button.titleOfSelectedItem, "Model B+ 64K")
+        let divided = button.itemArray.split(whereSeparator: \.isSeparatorItem).map { $0.map(\.title) }
+        XCTAssertEqual(divided, [
+            ["Built-in", "Model B+ 64K", "Model B+ 128K"],
+            ["Station 80", "Station 81"],
+            ["My Presets", "Mine"],
+        ])
     }
 }
 

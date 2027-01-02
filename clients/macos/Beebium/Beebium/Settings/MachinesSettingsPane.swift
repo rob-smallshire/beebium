@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -111,16 +111,20 @@ struct MachinesSettingsPane: View {
                 Text("Built-in Machine Presets")
                     .font(.headline)
 
-                ForEach(presetManager.systemPresets) { preset in
-                    PresetRow(
-                        preset: preset,
-                        contextMenuPresetId: $contextMenuPresetId,
-                        onDuplicate: { presetToDuplicate = preset },
-                        onEdit: nil,
-                        onDelete: nil,
-                        onExport: { exportPreset(preset) },
-                        onRevealInFinder: { presetManager.revealInFinder(preset) }
-                    )
+                let builtInGroups = PresetCatalog.groups(presetManager.systemPresets)
+                ForEach(builtInGroups.indices, id: \.self) { index in
+                    if index > 0 { Divider() }
+                    ForEach(builtInGroups[index]) { preset in
+                        PresetRow(
+                            preset: preset,
+                            contextMenuPresetId: $contextMenuPresetId,
+                            onDuplicate: { presetToDuplicate = preset },
+                            onEdit: nil,
+                            onDelete: nil,
+                            onExport: { exportPreset(preset) },
+                            onRevealInFinder: { presetManager.revealInFinder(preset) }
+                        )
+                    }
                 }
 
                 Divider()

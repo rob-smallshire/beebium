@@ -151,8 +151,8 @@ class PresetManager: ObservableObject {
             executableExists: { FileManager.default.isExecutableFile(atPath: $0) },
             modelDisplayName: { modelNames[$0.model ?? ""] ?? "" })
 
-        systemPresets = sortPresets(catalog.system)
-        userPresets = sortPresets(catalog.user)
+        systemPresets = catalog.system
+        userPresets = catalog.user
         isDiscovering = false
 
         // One line per catalogue build naming the counts, so a launch can be
@@ -527,33 +527,6 @@ class PresetManager: ObservableObject {
             out.append(line.path)
         }
         return out
-    }
-
-    /// Sort presets by release date (chronological), then by name (natural alphanumeric).
-    private func sortPresets(_ presets: [MachinePreset]) -> [MachinePreset] {
-        presets.sorted { lhs, rhs in
-            let lhsDate = normalizedReleaseDate(lhs.releaseDate)
-            let rhsDate = normalizedReleaseDate(rhs.releaseDate)
-
-            if lhsDate != rhsDate {
-                return lhsDate < rhsDate
-            }
-
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-        }
-    }
-
-    /// Normalize a release date string for sorting.
-    /// Converts YYYY, YYYY-MM, YYYY-MM-DD to YYYY-MM-DD with missing parts as 00.
-    private func normalizedReleaseDate(_ date: String?) -> String {
-        guard let date = date else { return "9999-99-99" }
-
-        let parts = date.split(separator: "-")
-        let year = parts.count > 0 ? String(parts[0]) : "9999"
-        let month = parts.count > 1 ? String(parts[1]) : "00"
-        let day = parts.count > 2 ? String(parts[2]) : "00"
-
-        return "\(year)-\(month)-\(day)"
     }
 
     // MARK: - Preset Management

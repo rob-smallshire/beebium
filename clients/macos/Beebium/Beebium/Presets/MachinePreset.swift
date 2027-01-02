@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -50,12 +50,15 @@ struct MachinePreset: Identifiable, Hashable {
     let machineDescription: String?
     let modelName: String
     let modelDescription: String?
-    /// Release date for sorting, format: YYYY, YYYY-MM, or YYYY-MM-DD
+    /// Release date as the preset gives it, format: YYYY, YYYY-MM, or YYYY-MM-DD
     let releaseDate: String?
     /// Whether the server has a thumbnail to write for this preset (the
     /// listing's `thumbnail` flag). When false the thumbnail cache shows the
     /// placeholder without asking the server for an image that is not there.
     let hasThumbnail: Bool
+    /// Whether the server marks this preset a base machine: the plainest one of
+    /// its model or board, listed before the other built-ins.
+    var isBase: Bool = false
 
     /// Whether this is a system-provided preset (not user-created).
     var isSystemProvided: Bool { source == .systemPreset }

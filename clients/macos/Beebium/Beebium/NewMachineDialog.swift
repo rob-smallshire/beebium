@@ -305,20 +305,8 @@ struct NewMachineDialog: View {
                 .foregroundColor(.secondary)
 
             Picker("", selection: $selectedPreset) {
-                if !presetManager.systemPresets.isEmpty {
-                    Section("Built-in") {
-                        ForEach(presetManager.systemPresets) { preset in
-                            Text(preset.name).tag(Optional(preset))
-                        }
-                    }
-                }
-                if !presetManager.userPresets.isEmpty {
-                    Section("My Presets") {
-                        ForEach(presetManager.userPresets) { preset in
-                            Text(preset.name).tag(Optional(preset))
-                        }
-                    }
-                }
+                PresetPickerItems(systemPresets: presetManager.systemPresets,
+                                  userPresets: presetManager.userPresets)
             }
             .pickerStyle(.menu)
             .labelsHidden()
@@ -715,6 +703,36 @@ struct NewMachineDialog: View {
         case .failure(let error):
             launchError = error.localizedDescription
             isLaunching = false
+        }
+    }
+}
+
+/// The items of the preset pop-up: the built-in base machines, a separator and
+/// the other built-ins under "Built-in", then the user's under "My Presets".
+struct PresetPickerItems: View {
+    let systemPresets: [MachinePreset]
+    let userPresets: [MachinePreset]
+
+    var body: some View {
+        if !systemPresets.isEmpty {
+            Section("Built-in") {
+                let groups = PresetCatalog.groups(systemPresets)
+                ForEach(groups.indices, id: \.self) { index in
+                    if index > 0 { Divider() }
+                    items(groups[index])
+                }
+            }
+        }
+        if !userPresets.isEmpty {
+            Section("My Presets") {
+                items(userPresets)
+            }
+        }
+    }
+
+    private func items(_ presets: [MachinePreset]) -> some View {
+        ForEach(presets) { preset in
+            Text(preset.name).tag(Optional(preset))
         }
     }
 }

@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -45,6 +45,9 @@ struct PresetListing: Decodable, Equatable {
     /// spell (e.g. "6502" for a 65C02/65C102 coprocessor, "BBC" for every model),
     /// also searched. Optional so a row from an older server still decodes.
     let keywords: [String]?
+    /// True for a base machine: the plainest preset of its model or board, which
+    /// the catalogue lists first. The server gives it only on those rows.
+    var base: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -58,5 +61,6 @@ struct PresetListing: Decodable, Equatable {
         case thumbnail
         case facets
         case keywords
+        case base
     }
 }

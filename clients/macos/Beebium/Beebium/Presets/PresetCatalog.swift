@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -18,6 +18,10 @@ import Foundation
 /// executable for a row that names no model -- which later schema, resolve and
 /// launch calls go through. A row whose owning executable is not present in
 /// this build is skipped, being a preset the app cannot run.
+///
+/// The lists come out in the order every view shows them
+/// (client-specification.md 5.1): the built-in base machines, then the other
+/// built-ins, then the user's presets, each group sorted by name.
 enum PresetCatalog {
     struct Result: Equatable {
         var system: [MachinePreset] = []
@@ -60,7 +64,8 @@ enum PresetCatalog {
                 modelName: modelDisplayName(row),
                 modelDescription: row.description,
                 releaseDate: row.releaseDate,
-                hasThumbnail: row.thumbnail
+                hasThumbnail: row.thumbnail,
+                isBase: row.base ?? false
             )
             if preset.source == .userPreset {
                 result.user.append(preset)
@@ -68,6 +73,38 @@ enum PresetCatalog {
                 result.system.append(preset)
             }
         }
+        result.system = groups(result.system).flatMap { $0 }
+        result.user = groups(result.user).flatMap { $0 }
         return result
+    }
+
+    /// `presets` divided into the groups the views separate: the built-in base
+    /// machines, the other built-ins and the user's presets, each in natural,
+    /// case-insensitive order by name ("64K" before "128K"). An empty group is
+    /// left out.
+    static func groups(_ presets: [MachinePreset]) -> [[MachinePreset]] {
+        let builtIn = presets.filter(\.isSystemProvided)
+        return [
+            builtIn.filter(\.isBase),
+            builtIn.filter { !$0.isBase },
+            presets.filter { !$0.isSystemProvided },
+        ]
+        .filter { !$0.isEmpty }
+        .map { $0.sorted(by: precedes) }
+    }
+
+    /// Name order, with the preset id deciding between presets of the same name.
+    ///
+    /// The options are spelled out rather than left to localizedStandardCompare,
+    /// which on macOS 14 answers differently from one call to the next for names
+    /// that differ in both case and number, putting "Station 10" before "station 9".
+    private static func precedes(_ lhs: MachinePreset, _ rhs: MachinePreset) -> Bool {
+        switch lhs.name.compare(
+            rhs.name, options: [.caseInsensitive, .numeric, .widthInsensitive],
+            range: nil, locale: .current) {
+        case .orderedAscending: return true
+        case .orderedDescending: return false
+        case .orderedSame: return lhs.presetId < rhs.presetId
+        }
     }
 }
