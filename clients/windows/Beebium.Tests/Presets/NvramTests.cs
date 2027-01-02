@@ -35,7 +35,7 @@ public class NvramTests
     [Fact]
     public void The_options_are_the_schemas_in_its_order_but_for_one_another_key_owns()
     {
-        Assert.Equal(["fs", "ps", "file", "lang", "unplug", "mode", "tv_position", "tv_interlace", "fdrive", "caps", "dir", "drive", "delay", "repeat", "ignore", "tube", "baud", "print", "loud", "tube_location", "scroll", "boot", "data"],
+        Assert.Equal(["file", "lang", "unplug", "mode", "tv_position", "tv_interlace", "fdrive", "caps", "dir", "drive", "delay", "repeat", "ignore", "tube", "baud", "print", "loud", "tube_location", "scroll", "boot", "data", "fs", "ps"],
             Master.Options.Select(o => o.Key));
         Assert.All(Master.Options.Concat(IntegraB.Options), o => Assert.True(o.IsEditable && o.Label.Length > 0 && o.Description.Length > 0, o.Key));
     }
@@ -50,9 +50,9 @@ public class NvramTests
     }
 
     [Fact]
-    public void The_Econet_servers_come_first_each_a_network_and_a_station()
+    public void The_Econet_servers_come_last_each_a_network_and_a_station()
     {
-        var servers = Master.Options.Take(2).ToList();
+        var servers = Master.Options.TakeLast(2).ToList();
         Assert.Equal(["File server", "Printer server"], servers.Select(o => o.Label));
         Assert.All(servers, o => Assert.Equal(["Network", "Station"], o.Numbers.Select(n => n.Caption)));
         Assert.All(servers, o => Assert.False(o.IsPicked));
