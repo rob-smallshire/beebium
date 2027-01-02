@@ -1321,7 +1321,8 @@ the schema gives one and its value otherwise; a `number` a field checked
 against its `ranges`, or a pop-up of its `values` by their labels when the
 schema gives them (the serial speed, the printer destination and the data
 format are numbers to the firmware but named choices to a user); `numbers`
-one field per named number, the fields side by side on one line, each
+one field per named number, typed fields side by side on one line (slot
+pop-ups, whose titles are long, one under another), each
 captioned by its schema name with underscores as spaces and the first letter
 capitalised (the Master's file and printer servers: "Network [0] Station
 [254]"; the value is always the array, and a client never shows the text form
