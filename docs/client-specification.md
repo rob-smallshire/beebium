@@ -1324,7 +1324,22 @@ format are numbers to the firmware but named choices to a user); `numbers`
 one field per named number; `banks` sixteen
 check boxes numbered 0 to 15, a ticked box meaning unplugged. An option with
 a `none` form (the Master's `ignore`) has a box beside its field that hides
-the field. An option with `preset_key` belongs to another section (`station`
+the field.
+
+Options that name a sideways slot are offered by what is in the slot. The
+schema marks them: an option with `refers_to: "sideways_slot"` (the filing
+system ROM, the language ROM; on the Integra-B the language option's two
+numbers) and the `banks` option. For such an option the client offers the
+sixteen slots as a pop-up, each labelled with its number and what the draft
+puts there: the fitted ROM's title as the Memory section shows it (from the
+ROM's header by `describe-rom`, the same cache), "Sideways RAM" for a RAM
+slot, "Cartridge" for a cartridge socket's slot, "Empty" for nothing; the
+`banks` check boxes carry the same labels. The contents come from the
+resolved draft's `sideways_bank` (section 5.2), so the labels follow the
+Memory section as the user fits and removes ROMs, and a slot the firmware
+fills (the Master's internal ROMs, `source: mos`) is labelled like any other.
+The number is still what is written; a slot the user chooses may be empty,
+and the firmware decides what that means. An option with `preset_key` belongs to another section (`station`
 to Econet) and is not shown here. `bytes` is carried through the draft
 unchanged and not edited.
 
@@ -1369,7 +1384,8 @@ Conformance:
 - MANDATORY: the section present exactly when the schema has an `nvram`
   section, and the Keyboard links section absent then; every option in the
   schema's order, each kind editable as above, a number with `values`
-  offered by their labels; differences from the seed
+  offered by their labels, a slot option and the banks labelled by the
+  draft's slot contents; differences from the seed
   written as `nvram.configure` by key and nothing else, a user-set option
   kept when the seed later comes to equal it; the seed re-learned
   when the extensions change; `station` not shown; `bytes` carried through;
