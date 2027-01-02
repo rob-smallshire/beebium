@@ -19,6 +19,7 @@
 #include "app/configuration/AttachmentChooser.hpp"
 #include "app/configuration/SectionWidgets.hpp"
 #include "preset/SidewaysDraft.hpp"
+#include "servers/PresetLibrary.hpp"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -249,8 +250,9 @@ void NewMachineDialog::reload() {
         }
         guard->banner_->setText(error);
         guard->banner_->setVisible(!error.isEmpty());
-        guard->presets_ = std::move(presets);
-        // Built-in first, then the user's, under headings.
+        guard->presets_ = catalogue_order(std::move(presets));
+        // Built-in first, then the user's, under headings; among the
+        // built-ins the base machines, then a separator, then the rest.
         const QString last = guard->settings_ ? guard->settings_->store()
                                                     .value(QString::fromLatin1(LAST_PRESET_KEY))
                                                     .toString()
@@ -271,6 +273,9 @@ void NewMachineDialog::reload() {
                         model->item(heading)->setEnabled(false);
                     }
                     headed = true;
+                } else if (built_in && !listed_as_base(preset) &&
+                           listed_as_base(guard->presets_[i - 1])) {
+                    guard->picker_->insertSeparator(guard->picker_->count());
                 }
                 guard->picker_->addItem(QStringLiteral("  ") + preset.name);
                 guard->picker_->setItemData(guard->picker_->count() - 1,

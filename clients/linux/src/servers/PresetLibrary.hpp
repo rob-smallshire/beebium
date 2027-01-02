@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -26,6 +26,15 @@ namespace beebium::linux_client {
 // by release date, a missing month or day as 00 and no date last, then by
 // name as a person reads numbers in it.
 std::vector<PresetListing> library_order(std::vector<PresetListing> presets);
+
+// The catalogue's order and the New Machine picker's (5.1): the built-in base
+// machines, then the other built-ins, then the user's presets, each group by
+// name in natural, case-insensitive order ("Model B+ 64K" before "Model B+
+// 128K").
+std::vector<PresetListing> catalogue_order(std::vector<PresetListing> presets);
+// Whether a preset is in the catalogue's first group: a built-in the server
+// marks base.
+bool listed_as_base(const PresetListing& preset);
 
 // Whether a preset answers the catalogue's search (5.1): every word of the
 // query, split on whitespace alone, found case-insensitively in its name,

@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -121,6 +121,7 @@ std::vector<PresetListing> parse_preset_listing(const QByteArray& jsonl) {
         preset.release_date = row.value(QStringLiteral("release_date")).toString();
         preset.filepath = row.value(QStringLiteral("filepath")).toString();
         preset.has_thumbnail = row.value(QStringLiteral("thumbnail")).toBool();
+        preset.base = row.value(QStringLiteral("base")).toBool();
         const QJsonObject facets = row.value(QStringLiteral("facets")).toObject();
         for (auto it = facets.begin(); it != facets.end(); ++it) {
             QStringList values;

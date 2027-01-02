@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -97,6 +97,21 @@ TEST_CASE("The preset listing parses, built-in apart from the user's", "[servers
     CHECK_FALSE(presets[1].built_in());
     CHECK_FALSE(presets[1].has_thumbnail);
     CHECK(presets[1].model == "model-b-plus");
+}
+
+TEST_CASE("A listed preset is a base machine when its row says so, else not", "[servers][presets]") {
+    const QByteArray jsonl =
+        R"({"id":"model-b","name":"Model B","source":"system","model":"model-b","filepath":"/p/b","base":true})"
+        "\n"
+        R"({"id":"model-b-dfs","name":"Model B with DFS","source":"system","model":"model-b","filepath":"/p/d","base":false})"
+        "\n"
+        R"({"id":"old","name":"Old","source":"system","model":"model-b","filepath":"/p/o"})"
+        "\n";
+    const auto presets = parse_preset_listing(jsonl);
+    REQUIRE(presets.size() == 3);
+    CHECK(presets[0].base);
+    CHECK_FALSE(presets[1].base);
+    CHECK_FALSE(presets[2].base);
 }
 
 TEST_CASE("A listed preset's facets and keywords parse, a string facet as one value",

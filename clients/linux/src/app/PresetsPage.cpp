@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -38,14 +38,12 @@ std::vector<PresetListing> launchable_presets(
     const std::vector<PresetListing>& presets,
     const std::function<bool(const QString& model)>& has_server) {
     std::vector<PresetListing> launchable;
-    for (const bool built_in : {true, false}) {
-        for (const auto& preset : presets) {
-            if (preset.built_in() == built_in && has_server(preset.model)) {
-                launchable.push_back(preset);
-            }
+    for (const auto& preset : presets) {
+        if (has_server(preset.model)) {
+            launchable.push_back(preset);
         }
     }
-    return launchable;
+    return catalogue_order(std::move(launchable));
 }
 
 PresetsPage::PresetsPage(QString thumbnail_cache_dirpath, QWidget* parent)

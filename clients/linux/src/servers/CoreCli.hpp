@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -62,6 +62,9 @@ struct PresetListing {
     QString release_date;
     QString filepath;
     bool has_thumbnail = false;
+    // The server's plainest machine of its model or board, listed before
+    // the other built-ins (5.1). Absent from the row means not.
+    bool base = false;
     // The server's index for the catalogue's search (5.1): each facet's key
     // and its values, one for an exclusive facet, any number for a set
     // facet; and its keywords. The client classifies nothing itself.

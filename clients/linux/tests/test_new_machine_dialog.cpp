@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -121,6 +121,42 @@ TEST_CASE("The dialog opens on the first built-in preset, resolved, ready to cre
                                                QStringLiteral("/presets/model-b.preset.beebium"),
                                                QStringLiteral("--json")}));
     CHECK(f.dialog->draft().get("/speed") == ordered_json(1.0));
+}
+
+TEST_CASE("The picker lists the base machines, a separator, the other built-ins, then the user's, "
+          "each in natural order by name",
+          "[new-machine]") {
+    Fixture f;
+    const auto base = [](PresetListing p) {
+        p.base = true;
+        return p;
+    };
+    f.server.presets = {listing("mine-10", "Mine 10", false),
+                        base(listing("b-plus-128k", "BBC Model B+ 128K", true)),
+                        listing("station-81", "Station 81", true),
+                        listing("mine-9", "mine 9", false),
+                        base(listing("b-plus-64k", "BBC Model B+ 64K", true)),
+                        listing("station-80", "Station 80", true),
+                        base(listing("model-b", "BBC Model B", true))};
+    f.open();
+    QComboBox* picker = f.dialog->preset_picker();
+    QStringList items;
+    int separator = -1;
+    for (int i = 0; i < picker->count(); ++i) {
+        items << picker->itemText(i).trimmed();
+        if (picker->itemData(i, Qt::AccessibleDescriptionRole).toString() == QLatin1String("separator")) {
+            separator = i;
+        }
+    }
+    CHECK(items == QStringList({QStringLiteral("Built-in"), QStringLiteral("BBC Model B"),
+                                QStringLiteral("BBC Model B+ 64K"), QStringLiteral("BBC Model B+ 128K"),
+                                QString(), QStringLiteral("Station 80"), QStringLiteral("Station 81"),
+                                QStringLiteral("My Presets"), QStringLiteral("mine 9"),
+                                QStringLiteral("Mine 10")}));
+    CHECK(separator == 4);
+    // It opens on the first base machine.
+    CHECK(f.dialog->preset()->id == QStringLiteral("model-b"));
+    CHECK(picker->currentIndex() == 1);
 }
 
 TEST_CASE("The dialog reopens on the preset last chosen", "[new-machine]") {

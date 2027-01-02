@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -14,6 +14,8 @@
 
 #include "text/NaturalOrder.hpp"
 
+#include <QCollator>
+#include <QLocale>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -44,6 +46,28 @@ std::vector<PresetListing> library_order(std::vector<PresetListing> presets) {
             return da < db;
         }
         return natural_compare(a.name, b.name) < 0;
+    });
+    return presets;
+}
+
+bool listed_as_base(const PresetListing& preset) {
+    return preset.built_in() && preset.base;
+}
+
+std::vector<PresetListing> catalogue_order(std::vector<PresetListing> presets) {
+    // Qt compares plainly in the C locale, numeric mode ignored, so a host
+    // without a locale set takes English's.
+    QCollator collator(QLocale().language() == QLocale::C ? QLocale(QLocale::English) : QLocale());
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    const auto group = [](const PresetListing& preset) {
+        return listed_as_base(preset) ? 0 : preset.built_in() ? 1 : 2;
+    };
+    std::stable_sort(presets.begin(), presets.end(), [&](const PresetListing& a, const PresetListing& b) {
+        if (group(a) != group(b)) {
+            return group(a) < group(b);
+        }
+        return collator.compare(a.name, b.name) < 0;
     });
     return presets;
 }

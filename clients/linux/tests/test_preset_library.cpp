@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -92,6 +92,41 @@ QStringList found(const char* query) {
 }
 
 }  // namespace
+
+TEST_CASE("The catalogue lists the base machines, the other built-ins, then the user's, each by name",
+          "[presets][library]") {
+    const auto listed = [](const char* name, const char* source, bool base) {
+        PresetListing p = preset(name, "");
+        p.source = QString::fromUtf8(source);
+        p.base = base;
+        return p;
+    };
+    const auto ordered = catalogue_order({
+        listed("my b+ 128K", "user", false),
+        listed("Model B+ 128K", "system", true),
+        listed("Station 81 (AUN, Model B)", "system", false),
+        listed("Master 128", "system", true),
+        listed("My B+ 64K", "user", false),
+        listed("Model B+ 64K", "system", true),
+        listed("Station 80 (AUN, Model B)", "system", false),
+        listed("model B+ 128K, 65C02 Copro (3 MHz)", "system", false),
+        listed("Model B", "system", true),
+        // The flag is the built-ins' alone: a user's preset is never base.
+        listed("Alpha", "user", true),
+    });
+    CHECK(names(ordered) == QStringList({
+                                QStringLiteral("Master 128"),
+                                QStringLiteral("Model B"),
+                                QStringLiteral("Model B+ 64K"),
+                                QStringLiteral("Model B+ 128K"),
+                                QStringLiteral("model B+ 128K, 65C02 Copro (3 MHz)"),
+                                QStringLiteral("Station 80 (AUN, Model B)"),
+                                QStringLiteral("Station 81 (AUN, Model B)"),
+                                QStringLiteral("Alpha"),
+                                QStringLiteral("My B+ 64K"),
+                                QStringLiteral("my b+ 128K"),
+                            }));
+}
 
 TEST_CASE("The library lists presets by release date, undated last, then by name", "[presets][library]") {
     const auto ordered = library_order({preset("Undated", ""), preset("B+ 2", "1985-07"),
