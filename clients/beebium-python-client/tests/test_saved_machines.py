@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -230,7 +230,7 @@ def _template_media_written(bbc: Beebium) -> bool:
 def test_a_machine_not_yet_saved_is_saved_where_it_is_told(installation, run, describe,
                                                             tmp_path: Path):
     machine = tmp_path / "First.beebium-machine"
-    with Beebium.launch(server=installation) as bbc:
+    with Beebium.launch(server=installation, preset="model-b") as bbc:
         assert not bbc.system.machine_saved
         transient = Path(bbc.system.machine_dirpath)
         assert transient.is_dir()
@@ -255,7 +255,8 @@ def test_a_machine_not_yet_saved_is_saved_where_it_is_told(installation, run, de
         assert description["uuid"] == uuid
         assert isinstance(description["locked_by_pid"], int)
         assert Path(description["thumbnail_filepath"]).is_file()
-        assert (machine / "preset.json").is_file()
+        # Made from a base preset, it does not claim to be one.
+        assert "base" not in json.loads((machine / "preset.json").read_text())
         assert (machine / "First.beebium-machine").is_file()
 
     assert "locked_by_pid" not in describe(machine)

@@ -919,7 +919,8 @@ public:
 // CreatePreset subcommand - create a new preset
 // The descriptive fields of a preset made from `config`: `name`, and the
 // other fields as given or, when not, as the preset the configuration was
-// read from (its --preset) gives them.
+// read from (its --preset) gives them. Never `base`: what is made from a base
+// preset is another machine.
 template<typename MachineType>
 PresetDocumentHeader recorded_preset_header(const ServerConfig<MachineType>& config,
                                             std::string name, std::string description,
@@ -933,8 +934,7 @@ PresetDocumentHeader recorded_preset_header(const ServerConfig<MachineType>& con
     if (description.empty() && source && source->description) description = *source->description;
     if (release_date.empty() && source && source->release_date) release_date = *source->release_date;
     return {std::move(name), std::move(description), std::move(release_date),
-            source ? source->thumbnail_capture_delay_seconds : std::nullopt,
-            source && source->base};
+            source ? source->thumbnail_capture_delay_seconds : std::nullopt};
 }
 
 // The document of a preset recording `machine`, read through `config`'s
@@ -1076,8 +1076,8 @@ public:
                   << "  --description <text>  Short one-line description shown in the picker\n"
                   << "  --release-date <date> Release date (YYYY, YYYY-MM, or YYYY-MM-DD)\n"
                   << "  --base                Mark it a base preset, the plainest machine of its\n"
-                  << "                        model, for a picker to list first; a copy made with\n"
-                  << "                        --from keeps its source's mark\n"
+                  << "                        model, for a picker to list first; never taken\n"
+                  << "                        from the --from preset\n"
                   << "  --from <id|path>      Source preset: the baseline the machine options\n"
                   << "                        override, as 'start --preset' does; the files it\n"
                   << "                        holds beside its document (not its thumbnail)\n"
@@ -1249,7 +1249,7 @@ public:
         int members_exit_code = ExitCode::OK;
         auto header =
             recorded_preset_header(config, preset_name, preset_description, release_date);
-        header.base = header.base || base;
+        header.base = base;
         const auto document =
             recorded_preset_document(config, config.machine, header, members_error);
         if (!document) {
@@ -1517,7 +1517,7 @@ private:
             config.machine, config.launch.extension_resolver,
             PresetDocumentHeader{preset_display_name<Memory>(preset), preset.description,
                                  preset.release_date,
-                                 preset.thumbnail_capture_delay_seconds, preset.base},
+                                 preset.thumbnail_capture_delay_seconds},
             DocumentKeys::Every, write_error);
         if (!document) {
             error("/econet", write_error);

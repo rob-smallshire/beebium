@@ -1219,7 +1219,7 @@ beebium-model-b create-preset --name "My Elite Setup" [--from <source-id>] [--ou
 |--------|-------------|
 | `--name <name>` | Display name for the preset (required) |
 | `--from <id\|path>` | Source preset to copy configuration from (optional). The files a directory or archive preset holds beside its document (not its thumbnail) come with it, still named as the source names them |
-| `--base` | Mark it a [base preset](preset-schema.md#base-presets), for a picker to list first. A copy made with `--from` keeps its source's mark |
+| `--base` | Mark it a [base preset](preset-schema.md#base-presets), for a picker to list first. Never taken from the `--from` preset |
 | `--output <path>` | Write preset to specified path instead of user presets directory; never the `--from` preset itself (`USAGE`) |
 | `--unpack` | With `--output`: write a new directory laid out as the archive is, for editing, instead of the archive |
 | `--station <1-254>\|auto[:lo-hi]` | Fit Econet, recorded as `econet.station` (`auto` is recorded verbatim and resolved at each launch) |

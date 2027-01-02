@@ -725,10 +725,9 @@ beebium-model-b resolve-preset <id|filepath> [--json]
 Loads a preset through the same steps as `start --preset`, without building a
 machine (it loads the configured extensions' plugin libraries, to ask their
 configuration checks, but creates no extension), and prints the machine it describes as a preset document in which
-every key is present:
+every key is present but `base`, which says nothing of the machine:
 
 - `description`, `release_date`, `machine_description`, `thumbnail_capture_delay_seconds`: the value or `null`
-- `base`: `true` or `false`
 - `speed`: the value, `1.0` by default, `"unlimited"` for unlimited
 - `startup`: `{ "links": n }`, or `{ "screen_mode": m, "auto_boot": b }` with the defaults filled in
 - `nvram`: `null` on a model without it, else `configure` with every option of the vocabulary, the seed's values filled in, and `bytes` with only the bytes that were given or that no word expresses
@@ -875,8 +874,11 @@ preset list by it, and works none of it out from a preset's content or name
 The built-in base presets are `model-b`, `model-b-plus`, `model-b-plus-128k`,
 `master-128`, `model-b-romram-disc`, `model-b-atpl-sidewise-disc`,
 `model-b-watford-rom-ram-128k` and `model-b-integra-b-disc`, one for each model.
-`create-preset --base` marks a preset, and a copy made with `--from` keeps its
-source's mark, as it keeps its description.
+`create-preset --base` marks a preset. The mark stays with that preset:
+`export-preset` and `import-preset` keep it, but nothing made from the preset
+has it. `create-preset --from` does not copy it, a saved machine's document
+never has it, and `resolve-preset` leaves it out, so neither has a preset a
+client writes from a resolved document.
 
 ## Not in a preset
 

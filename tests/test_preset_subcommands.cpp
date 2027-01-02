@@ -552,7 +552,7 @@ TEST_CASE("list-presets: the base presets are one plain machine for each model",
     CHECK(base_ids_by_model.size() == beebium::machine_models::kAll.size());
 }
 
-TEST_CASE("base: create-preset --base marks a preset, and every copy of it keeps the mark",
+TEST_CASE("base: the mark goes with a preset exported and imported, and with nothing made from it",
           "[integration][preset][base]") {
     TempDirectory user_dir;
     const std::vector<std::pair<std::string, std::string>> env{
@@ -567,24 +567,35 @@ TEST_CASE("base: create-preset --base marks a preset, and every copy of it keeps
 
     run("create-preset --name Plain --base");
     CHECK(shown("plain").at("base") == true);
-    CHECK(nlohmann::json::parse(run("resolve-preset plain")).at("base") == true);
-
-    run("create-preset --name Copy --from plain");
-    CHECK(shown("copy").at("base") == true);
-
     const auto exported_filepath = user_dir.path() / "taken.beebium-preset";
     run("export-preset plain --output \"" + exported_filepath.string() + "\"");
     run("import-preset \"" + exported_filepath.string() + "\"");
     CHECK(shown("taken").at("base") == true);
 
-    const auto rows = rows_by_id(run("list-presets --json"));
-    for (const char* id : {"plain", "copy", "taken"}) CHECK(rows.at(id).at("base") == true);
+    // A copy is a variant, unless it is marked itself.
+    run("create-preset --name Copy --from plain");
+    CHECK_FALSE(shown("copy").contains("base"));
+    run("create-preset --name Marked --from plain --base");
+    CHECK(shown("marked").at("base") == true);
 
-    // A preset not so marked says nothing of it, and is listed as false.
-    run("create-preset --name Other");
-    CHECK_FALSE(shown("other").contains("base"));
-    CHECK(nlohmann::json::parse(run("resolve-preset other")).at("base") == false);
-    CHECK(rows_by_id(run("list-presets --json")).at("other").at("base") == false);
+    // A resolved document has no mark, so what a client's configurator makes
+    // from one and imports has none.
+    const auto resolved = nlohmann::json::parse(run("resolve-preset plain"));
+    CHECK_FALSE(resolved.contains("base"));
+    const auto draft_filepath = user_dir.path() / "draft.preset.beebium";
+    std::ofstream(draft_filepath) << resolved.dump(2);
+    run("import-preset \"" + draft_filepath.string() + "\"");
+    CHECK_FALSE(shown("draft").contains("base"));
+
+    // Nor has a machine's own document.
+    const auto machine_dirpath = user_dir.path() / "Plain.beebium-machine";
+    run("create-machine --preset plain --output \"" + machine_dirpath.string() + "\"");
+    CHECK_FALSE(nlohmann::json::parse(std::ifstream(machine_dirpath / "preset.json"))
+                    .contains("base"));
+
+    const auto rows = rows_by_id(run("list-presets --json"));
+    for (const char* id : {"plain", "taken", "marked"}) CHECK(rows.at(id).at("base") == true);
+    for (const char* id : {"copy", "draft"}) CHECK(rows.at(id).at("base") == false);
 }
 
 TEST_CASE("base: a value that is not true or false is an error at the key",
@@ -4016,7 +4027,6 @@ TEST_CASE("resolve-preset --json output is stable, diagnostics included",
     "name": "Pinned",
     "release_date": null,
     "description": null,
-    "base": false,
     "machine_description": null,
     "speed": 1.0,
     "startup": {

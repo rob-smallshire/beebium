@@ -1433,7 +1433,10 @@ std::optional<nlohmann::ordered_json> preset_document(const MachineDescription& 
                 optional_string(key, header.description);
                 break;
             case PresetKey::Base:
-                if (header.base || every) doc[key] = header.base;
+                // Of the preset, not the machine, and only when it is marked:
+                // a configuration made from a resolved document does not
+                // claim it.
+                if (header.base) doc[key] = true;
                 break;
             case PresetKey::MachineDescription:
                 optional_string(key, machine.machine_description.empty()
