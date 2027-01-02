@@ -59,7 +59,7 @@ std::string slot_marked(const std::string& text, bool marked) {
 // What resolve-preset writes for the Master's nvram: every option, the
 // seed's values filled in.
 ordered_json master_seed() {
-    return ordered_json::parse(R"({"file": 13, "lang": 12, "unplug": [], "mode": 7, "tv_position": 0,
+    return ordered_json::parse(R"({"fs": [0, 254], "ps": [0, 235], "file": 13, "lang": 12, "unplug": [], "mode": 7, "tv_position": 0,
         "tv_interlace": false,
         "fdrive": 3, "caps": "lock", "dir": false, "drive": "floppy", "delay": 50, "repeat": 10,
         "ignore": 10, "tube": true, "baud": 4, "print": 1, "loud": true, "tube_location": "internal",
@@ -381,6 +381,28 @@ TEST_CASE("The Integra-B's language slots are a pop-up each", "[configuration][n
     CHECK(alone->itemText(4) == QStringLiteral("4: Empty"));
     Q_EMIT with_coprocessor->activated(4);
     CHECK(*f.dialog->draft().get("/nvram/configure/lang") == ordered_json::parse("[3, 4]"));
+}
+
+TEST_CASE("The file and printer servers are a network and a station each", "[configuration][nvram]") {
+    ConfigurationFixture f(document("master-128", master_seed()), master);
+    auto* fs_network = named<QLineEdit>(f, QStringLiteral("nvram.fs.0"));
+    auto* fs_station = named<QLineEdit>(f, QStringLiteral("nvram.fs.1"));
+    CHECK(fs_network->text() == QStringLiteral("0"));
+    CHECK(fs_station->text() == QStringLiteral("254"));
+    CHECK(named<QLineEdit>(f, QStringLiteral("nvram.ps.0"))->text() == QStringLiteral("0"));
+    CHECK(named<QLineEdit>(f, QStringLiteral("nvram.ps.1"))->text() == QStringLiteral("235"));
+
+    enter(fs_network, QStringLiteral("1"));
+    CHECK(*f.dialog->draft().get("/nvram") == ordered_json::parse(R"({"configure": {"fs": [1, 254]}})"));
+
+    enter(fs_station, QStringLiteral("255"));
+    CHECK(fs_station->text() == QStringLiteral("254"));
+    const QString refusal = named<QLabel>(f, QStringLiteral("nvram.fs.refusal"))->text();
+    CHECK(refusal.contains(QStringLiteral("File server (station)")));
+    CHECK(refusal.contains(QStringLiteral("from 0 to 254")));
+
+    enter(fs_network, QStringLiteral("0"));
+    CHECK_FALSE(f.dialog->draft().get("/nvram"));
 }
 
 TEST_CASE("Several numbers are a field each, and banks a box each", "[configuration][nvram]") {
