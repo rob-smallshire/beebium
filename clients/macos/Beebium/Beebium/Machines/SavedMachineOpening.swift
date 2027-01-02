@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -16,9 +16,9 @@ import AppKit
 /// Opening a saved machine, from wherever the request comes -- File > Open...,
 /// a double-clicked .beebium-machine package, or the Welcome window's Machines
 /// page. It reads the machine with describe-machine, decides via OpenMachinePlan
-/// whether a window is already showing it (bring that forward) or it must be
-/// launched, and on launch opens a window on the new server and records the
-/// machine in recents.
+/// whether this app is already running it (bring its window forward, or open one
+/// if that was closed) or it must be launched, and on launch opens a window on
+/// the new server and records the machine in recents.
 ///
 /// `openMainWindow` is the one piece the caller supplies: opening a window needs
 /// SwiftUI's openWindow, which only a scene or view holds. Everything else is
@@ -39,17 +39,36 @@ enum SavedMachineOpening {
         switch OpenMachinePlan.plan(for: description,
                                     appLaunchedPids: MachineManager.shared.launchedProcessIdentifiers) {
         case .bringForward(let pid):
-            // A window this app owns is already showing the machine.
-            if let target = MachineManager.shared.target(forProcessIdentifier: pid) {
-                ConnectionRegistry.shared.activateWindow(for: target)
+            guard let machine = MachineManager.shared.machine(forProcessIdentifier: pid) else {
+                presentInUse(description, pid: pid)
+                return
             }
+            bringForward(machine, openMainWindow: openMainWindow)
             if closeWelcomeWindows { WelcomeWindow.closeAutoOpened() }
         case .reportInUse(let pid):
-            presentError("\"\(description.name)\" is already open in another process (pid \(pid)).")
+            presentInUse(description, pid: pid)
         case .launch:
             await launch(description: description, machineDirpath: machineDirpath,
                          closeWelcomeWindows: closeWelcomeWindows, openMainWindow: openMainWindow)
         }
+    }
+
+    /// Show a machine this app is running: bring its window forward, or open one
+    /// when there is none -- its window was closed and the machine left running.
+    @MainActor
+    static func bringForward(_ machine: ManagedMachine, openMainWindow: () -> Void) {
+        // The connection registry knows only connected windows; one that is still
+        // connecting, or reconnecting, is found by the window itself.
+        if ConnectionRegistry.shared.activateWindow(for: machine.target)
+            || WindowCloseCoordinator.activateWindow(showing: machine.target) {
+            return
+        }
+        let state = ConnectWindowState.shared
+        state.pendingTarget = machine.target
+        // Already running, or paused by its user: either way not ours to run.
+        state.pendingNeedsRun = false
+        state.pendingProvenanceUUID = machine.provenanceUUID
+        openMainWindow()
     }
 
     @MainActor
@@ -76,6 +95,11 @@ enum SavedMachineOpening {
         case .failure(let error):
             presentError("Beebium could not open \"\(description.name)\": \(error.localizedDescription)")
         }
+    }
+
+    @MainActor
+    private static func presentInUse(_ description: MachineDescription, pid: Int) {
+        presentError("\"\(description.name)\" is already open in another process (pid \(pid)).")
     }
 
     @MainActor

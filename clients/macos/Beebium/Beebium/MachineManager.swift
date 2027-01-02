@@ -1,4 +1,4 @@
-// Copyright © 2025 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -177,11 +177,10 @@ class MachineManager: ObservableObject {
         Set(machines.values.map { Int($0.process.processIdentifier) })
     }
 
-    /// The connection target of a machine this app launched whose server has
-    /// `pid`, if any -- so a running saved machine's window can be brought
-    /// forward rather than launched a second time.
-    func target(forProcessIdentifier pid: Int) -> ConnectionTarget? {
-        machines.values.first { Int($0.process.processIdentifier) == pid }?.target
+    /// The machine this app launched whose server has `pid`, if any -- so a
+    /// running saved machine can be shown rather than launched a second time.
+    func machine(forProcessIdentifier pid: Int) -> ManagedMachine? {
+        machines.values.first { Int($0.process.processIdentifier) == pid }
     }
 
     // MARK: - Window Close Decision

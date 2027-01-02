@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -1295,6 +1295,22 @@ class WindowCloseCoordinator: NSObject {
             return false
         }
         return closeButton.target === self
+    }
+
+    /// Bring forward the open window showing `target`, whether or not it is
+    /// connected at the moment. Returns false when there is none.
+    static func activateWindow(showing target: ConnectionTarget) -> Bool {
+        let window = NSApp.windows.first { window in
+            guard window.isVisible || window.isMiniaturized,
+                  let coordinator = window.standardWindowButton(.closeButton)?.target
+                    as? WindowCloseCoordinator else { return false }
+            return coordinator.videoClient.target == target
+        }
+        guard let window else { return false }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        return true
     }
 
     @objc private func handleCloseButton(_ sender: Any?) {

@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -17,11 +17,11 @@ import Foundation
 ///
 /// A machine already running -- its directory locked (section 4.4) -- is never
 /// launched a second time (section 4.8): if this app owns the locking process,
-/// its window is brought forward; otherwise the user is told which process
-/// holds it. An unlocked machine is launched. Pure, so the decision is testable
-/// without a server.
+/// its window is brought forward, or one is opened; otherwise the user is told
+/// which process holds it. An unlocked machine is launched. Pure, so the decision
+/// is testable without a server.
 enum OpenMachinePlan: Equatable {
-    /// A window this app owns is showing the machine; bring it forward.
+    /// A process this app launched is running the machine; show its window.
     case bringForward(pid: Int)
     /// The directory is locked by a process this app did not launch.
     case reportInUse(pid: Int)
