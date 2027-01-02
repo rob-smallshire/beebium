@@ -369,10 +369,10 @@ from the sections above, the build is right and this records it:
   though IBOS 1.26's own help says 0-4. `--auto-boot` works on the Integra-B;
   before, it set the keyboard link, which IBOS ignores. `--nvram-byte 127=31`
   gives the 160K banner.
-- **Keys.** `acorn-mos-3`: station, file, lang, unplug, mode, tv, fdrive,
-  caps, dir, drive, delay, repeat, ignore, tube, baud, print, loud,
+- **Keys.** `acorn-mos-3`: station, file, lang, unplug, mode, tv_position, tv_interlace,
+  fdrive, caps, dir, drive, delay, repeat, ignore, tube, baud, print, loud,
   tube_location, scroll, boot, data. `integra-b-ibos`: file, dnfs, lang,
-  unplug, mode, tv, fdrive, caps, delay, repeat, ignore, tube, baud, printer,
+  unplug, mode, tv_position, tv_interlace, fdrive, caps, delay, repeat, ignore, tube, baud, printer,
   boot, data, osmode, shx, alarm.
 - **Schema.** Each option also carries `label`, `occupies` (the bytes and
   bits), `preset_key` where another key owns it (station: `econet.station`,
@@ -382,6 +382,32 @@ from the sections above, the build is right and this records it:
   disc"; "Shift reverses Caps Lock"; "Internal Tube"), and `ignore`'s `none`
   is labelled "None"; the configurators show the label and write the value.
   The section's `label` is "Configuration".
+- **TV is two options** (2 January 2027), not the pair of section 5:
+  `tv_position`, a number from -4 to 3, and `tv_interlace`, a flag that is
+  true when the bit is clear. The pair was the firmware's argument list, and
+  its second number, 1 for off, needed the manual. There is no `tv` key.
+  `--configure "TV x,y"` still takes the MOS's text and sets both. Given one
+  number, MOS 3.20 takes the second as 0, so interlace goes on whatever it
+  was, and IBOS 1.26 refuses the command; both were measured by typing it,
+  and `--configure` does the same on each model.
+- **Numbers with names.** A `number` option whose every value means something
+  a user can read carries `values`, each a `value` and a `label`, covering
+  its ranges in order: `baud`, `data`, `print` (the Integra-B's `printer`),
+  `tv_position` and the Integra-B's `osmode`. The numbers are the technical originals and stay what a
+  preset, the command line and the service hold; but a user should not need
+  the manual to set the printer, so a client offers the labels as a pop-up,
+  and the descriptions no longer explain the numbering. The directions of
+  `tv_position` were checked on MOS 3.20: `*TV 255` takes one from the
+  6845's vertical sync position, which lowers the picture a line, as the
+  user guides say.
+- **`fdrive` has no such names**, because its numbers mean different things to
+  different filing systems, read from the ROMs. DFS 2.24 (MOS 3.20's) looks
+  at bit 1 alone: clear gives the 1770 step rate code 0 (6 ms), set code 3
+  (30 ms). DFS 2.45 (MOS 3.50's) gives bits 0 and 1 to the 1770 as the code,
+  so 1 is 12 ms and 2 is 20 ms. ADFS 1.50 reads bit 1 as DFS 2.24 does, and
+  bit 0 turns write precompensation off. One vocabulary serves both MOS
+  releases, and the Integra-B may hold any DFS, so a label would be wrong
+  somewhere.
 - **`resolve-preset`'s `bytes`** holds only bytes that were given, or that
   no word can express, not every undefined byte.
 - **Overlap** between words and bytes is a warning, and only when they

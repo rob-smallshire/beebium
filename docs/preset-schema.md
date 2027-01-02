@@ -235,14 +235,14 @@ may be used:
 
 ```json
 "nvram": {
-  "configure": { "boot": true, "drive": "hard", "file": 13, "mode": 7, "tv": [0, 1] },
+  "configure": { "boot": true, "drive": "hard", "file": 13, "mode": 7, "tv_position": 1, "tv_interlace": false },
   "bytes": { "46": 255 }
 }
 ```
 
 | Key | Type | Meaning |
 |-----|------|---------|
-| `configure` | object | Options by key in the model's vocabulary (`describe-preset-schema` lists them): a flag as `true`/`false`, a choice by its name, a number, or an array for an option of several numbers (`tv`, the Integra-B's `lang`) and for `unplug`, the list of unplugged banks |
+| `configure` | object | Options by key in the model's vocabulary (`describe-preset-schema` lists them): a flag as `true`/`false`, a choice by its name, a number, or an array for an option of several numbers (the Integra-B's `lang`) and for `unplug`, the list of unplugged banks |
 | `bytes` | object | Whole bytes by address, the address a string because JSON keys are, the value 0-255. Laid over `configure` |
 
 Options and bytes left out keep the seed's values: the Welcome Guide's
@@ -259,13 +259,15 @@ such memory the key is refused: "This model keeps no non-volatile
 configuration."
 
 The Master 128's vocabulary, `acorn-mos-3` (MOS 3.20 and 3.50), by key:
-`file`, `lang`, `unplug`, `mode` (0-7, or 128-135 for a shadow mode), `tv`,
-`fdrive`, `caps` (`lock`, `none`, `shift`), `dir`, `drive` (`hard`,
+`file`, `lang`, `unplug`, `mode` (0-7, or 128-135 for a shadow mode),
+`tv_position` (-4 to 3, the lines the picture is moved up) and
+`tv_interlace` (the two numbers of `*CONFIGURE TV`, whose 1 for the second is
+`false` here), `fdrive`, `caps` (`lock`, `none`, `shift`), `dir`, `drive` (`hard`,
 `floppy`), `delay`, `repeat`, `ignore` (a code, or `none`), `tube`, `baud`,
 `print`, `loud`, `tube_location` (`internal`, `external`), `scroll`, `boot`,
 `data`. The Integra-B's, `integra-b-ibos` (IBOS 1.20 and 1.26): `file`,
 `dnfs` (`dfs`, `nfs`: FILE's D or N), `lang` (one bank, or two: without a
-coprocessor and with one), `unplug`, `mode`, `tv`, `fdrive`, `caps`,
+coprocessor and with one), `unplug`, `mode`, `tv_position`, `tv_interlace`, `fdrive`, `caps`,
 `delay`, `repeat`, `ignore`, `tube`, `baud`, `printer`, `boot`, `data`,
 `osmode`, `shx`, `alarm`. Each key's `*CONFIGURE` words, range, default and
 the byte and bits it occupies are in `describe-preset-schema`; the design is
@@ -799,7 +801,7 @@ There is one section per preset key, its `type` being the key and its `label` wh
 | `speed` | `default`, and the `unlimited` keyword |
 | `startup` | `screen_mode` and `links` with `min`, `max` and `default`, `auto_boot` with `default`, and `links.excludes`. `links` also lays out the byte: `link_made_when` (`clear`), `screen_mode_bits` (least significant first), `auto_boot_bit` with `auto_boot_true_when` (`clear`), and `bits`, one per bit from 7 down, each with `bit`, `link` (`Link 1` to `Link 8`), `label` and a one-sentence `description` |
 | `mos_image_uri` | `default`: the model's MOS |
-| `nvram` | On a model with non-volatile configuration: `label` ("Configuration"), `size`, `vocabulary` (`acorn-mos-3`, `integra-b-ibos`), `options` (each with `key`, `label`, `kind`: `flag`, `choice`, `number`, `numbers` or `banks`; `configure`, its `*CONFIGURE` words; `default` from the seed; `occupies`, the bytes and bits; `ranges` or `numbers` and `choices` as the kind needs, a `choice` option's each with a `label` a user reads; `one_for_all` for an option one number fills; `preset_key` where another key owns it, as `econet.station` owns `station`; and a one-sentence `description`), `undefined_bytes` (ranges with a label: "Edit", "Sideways ROMs 0 to 15, one byte each", "User") and a `description` |
+| `nvram` | On a model with non-volatile configuration: `label` ("Configuration"), `size`, `vocabulary` (`acorn-mos-3`, `integra-b-ibos`), `options` (each with `key`, `label`, `kind`: `flag`, `choice`, `number`, `numbers` or `banks`; `configure`, its `*CONFIGURE` words; `default` from the seed; `occupies`, the bytes and bits; `ranges` or `numbers` and `choices` as the kind needs, a `choice` option's each with a `label` a user reads; `values` on a `number` option whose every value has a name, as `{"value": 1, "label": "75 baud"}`, all of them in order, for a client to offer as a pop-up while the preset still holds the number; `one_for_all` for an option one number fills; `preset_key` where another key owns it, as `econet.station` owns `station`; and a one-sentence `description`), `undefined_bytes` (ranges with a label: "Edit", "Sideways ROMs 0 to 15, one byte each", "User") and a `description` |
 | `storage` | `builtin` hardware; `fdc_socket.options` (socketed models: `none` and each controller); `floppy_drives`, the two drives a disc controller brings (on a socketed model, only once one is fitted), each with `drive`, `label` (`Floppy drive 0`), its geometry and image types; `cassette`, on every model: `{"has_cassette": true, "label": "Cassette", "image_types": ["uef", "csw", "wav"]}`. Every model has the interface; on one without it, a preset's tape would be ignored with the warning "ignored: this model has no cassette interface" at `/storage/cassette/image_uri` |
 | `sideways_bank` | `sockets` (label, `slots`, `capabilities`, `runtime_configurable`, and for a socket an extension brings `provided_by_point`, the attachment point it is placed at, such as the Master's `cartridge-rear`, whose own `capabilities` are only `empty`), `has_aliasing`, and `default_roms` (`slot`, `image`, `role`: `language`, `filing` or `board`); on the Master also `mos_rom_banks`: `slots` (9-15), `source` (`"mos"`, the marker), `default_mos`, `sets` (each `mos`, the MOS half's bare name, and its seven `banks`, `slot` and `image`) and a `description`, so a client can label those rows as the MOS's |
 | `econet` | `station`: `min`, `max`, `auto`, `auto_default_range`; `transports`: the transport extensions' names |

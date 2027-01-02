@@ -21,6 +21,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -43,10 +44,12 @@ ojson decoded(const std::vector<std::uint8_t>& store, const char* key) {
 
 // Every setting of `store` as MOS 3.20's *STATUS prints it, in its order.
 std::vector<std::string> status(const std::vector<std::uint8_t>& store) {
-    auto named = [&](const char* name, const char* key) {
-        std::string line = name;
+    auto line_of = [](std::string line, const std::string& value) {
         line.resize(9, ' ');
-        return line + nvram_value_to_text(decoded(store, key));
+        return line + value;
+    };
+    auto named = [&](const char* name, const char* key) {
+        return line_of(name, nvram_value_to_text(decoded(store, key)));
     };
     auto flag = [&](const char* key, const char* on, const char* off) {
         return std::string(decoded(store, key).get<bool>() ? on : off);
@@ -72,7 +75,8 @@ std::vector<std::string> status(const std::vector<std::uint8_t>& store) {
             named("Print", "print"),
             named("Repeat", "repeat"),
             flag("scroll", "Scroll", "No Scroll"),
-            named("TV", "tv")};
+            line_of("TV", nvram_value_to_text(decoded(store, "tv_position")) +
+                              (decoded(store, "tv_interlace").get<bool>() ? ",0" : ",1"))};
 }
 
 std::vector<std::uint8_t> configured(const std::string& text) {
@@ -185,6 +189,76 @@ TEST_CASE("every named value has a label a user reads", "[nvram][vocabulary]") {
     }
 }
 
+TEST_CASE("an option's values, where the schema names them, are every value it takes",
+          "[nvram][vocabulary][schema]") {
+    const auto& model = *GENERATE(nvram_model<Master128Hardware>(),
+                                  nvram_model<ModelBIntegraBHardware>());
+    INFO(model.vocabulary->name);
+    const auto schema = nvram_schema(model);
+    std::vector<std::string> named;
+    for (const auto& option : schema.at("options")) {
+        if (!option.contains("values")) continue;
+        INFO(option.at("key"));
+        named.push_back(option.at("key"));
+        CHECK(option.at("kind") == "number");
+        std::vector<int> taken;
+        for (const auto& range : option.at("ranges")) {
+            for (int n = range.at("min"); n <= range.at("max"); ++n) taken.push_back(n);
+        }
+        std::vector<int> values;
+        std::set<std::string> labels;
+        for (const auto& value : option.at("values")) {
+            CHECK(value.size() == 2);
+            values.push_back(value.at("value"));
+            labels.insert(value.at("label").get<std::string>());
+        }
+        CHECK(values == taken);
+        CHECK(labels.size() == values.size());  // no two alike
+        CHECK_FALSE(labels.contains(""));
+    }
+    const auto expected =
+        model.size == 50
+            ? std::vector<std::string>{"tv_position", "baud", "print", "data"}
+            : std::vector<std::string>{"tv_position", "baud", "printer", "data", "osmode"};
+    CHECK(named == expected);
+}
+
+TEST_CASE("a named value's label is what the firmware makes of the number",
+          "[nvram][vocabulary][schema]") {
+    const auto& model = *GENERATE(nvram_model<Master128Hardware>(),
+                                  nvram_model<ModelBIntegraBHardware>());
+    const auto schema = nvram_schema(model);
+    auto label = [&](const std::string& key, int value) -> std::string {
+        for (const auto& option : schema.at("options")) {
+            if (option.at("key") != key) continue;
+            for (const auto& named : option.at("values")) {
+                if (named.at("value") == value) return named.at("label");
+            }
+        }
+        return {};
+    };
+    // A greater number is a later vertical sync, and so a higher picture.
+    CHECK(label("tv_position", -4) == "4 lines down");
+    CHECK(label("tv_position", -1) == "1 line down");
+    CHECK(label("tv_position", 0) == "Not moved");
+    CHECK(label("tv_position", 3) == "3 lines up");
+    CHECK(label("baud", 1) == "75 baud");
+    CHECK(label("baud", 4) == "1200 baud");
+    CHECK(label("baud", 8) == "19200 baud");
+    CHECK(label("data", 0) == "7 bits, even parity, 2 stop bits");
+    CHECK(label("data", 4) == "8 bits, no parity, 2 stop bits");
+    CHECK(label("data", 7) == "8 bits, odd parity, 1 stop bit");
+    const std::string printer = model.size == 50 ? "print" : "printer";
+    CHECK(label(printer, 0) == "None");
+    CHECK(label(printer, 1) == "Parallel port");
+    CHECK(label(printer, 4) == "Network printer");
+    if (model.size == 128) {
+        CHECK(label("osmode", 0) == "Model B");
+        CHECK(label("osmode", 3) == "Master 128");
+        CHECK(label("osmode", 5) == "Master Compact");
+    }
+}
+
 TEST_CASE("the encodings are the New Advanced User Guide's", "[nvram][vocabulary]") {
     CHECK(configured("FILE 9")[5] == 0xC9);
     CHECK(configured("LANG 3")[5] == 0x3D);
@@ -211,6 +285,31 @@ TEST_CASE("the configure option takes *CONFIGURE's text, in any case, a later op
     CHECK(configured("UNPLUG 4, UNPLUG 5, INSERT 4") == configured("UNPLUG 5"));
 }
 
+TEST_CASE("TV sets the picture's position and its interlace", "[nvram][vocabulary][cli]") {
+    const auto moved = configured("TV -1,1");
+    CHECK(decoded(moved, "tv_position") == -1);
+    CHECK(decoded(moved, "tv_interlace") == false);
+    CHECK(decoded(configured("TV 3,0"), "tv_interlace") == true);
+    // MOS 3.20, given no second number, takes it as 0 whatever it was; each
+    // byte is what it wrote when the command was typed.
+    CHECK(configured("TV 3")[10] == 0x67);
+    CHECK(configured("TV 254")[10] == 0xC7);
+    CHECK(configured("TV 3, BOOT") == configured("BOOT, TV 3,0"));
+}
+
+TEST_CASE("TV's words say whether the firmware takes one number", "[nvram][vocabulary][schema]") {
+    auto configure_words = [](const NvramModel& model, const char* key) {
+        return nvram_configure_words(*model.vocabulary, *model.vocabulary->find(key));
+    };
+    using Words = std::vector<std::string>;
+    const auto& integra_b = *nvram_model<ModelBIntegraBHardware>();
+    CHECK(configure_words(master(), "tv_position") == Words{"TV n"});
+    CHECK(configure_words(integra_b, "tv_position") == Words{"TV n,y"});
+    for (const auto* model : {&master(), &integra_b}) {
+        CHECK(configure_words(*model, "tv_interlace") == Words{"TV n,0", "TV n,1"});
+    }
+}
+
 TEST_CASE("the configure option reads a number as the MOS does", "[nvram][vocabulary][cli]") {
     CHECK(configured("UNPLUG 10") == configured("UNPLUG A"));
     CHECK(configured("UNPLUG 10") == configured("UNPLUG &a"));
@@ -227,7 +326,11 @@ TEST_CASE("the configure option says what is wrong in a sentence", "[nvram][voca
     CHECK_THAT(refusal("BOOT 1"), ContainsSubstring("BOOT takes no value"));
     CHECK(refusal("MODE 8") == "MODE needs a number from 0 to 7 or from 128 to 135.");
     CHECK(refusal("FILE") == "FILE needs a number from 0 to 15.");
-    CHECK(refusal("TV 0, BOOT") == "TV needs numbers, x from -4 to 3 and y from 0 to 1.");
+    for (const char* text : {"TV", "TV 4", "TV 0,2", "TV 0,-1"}) {
+        INFO(text);
+        CHECK(refusal(text) == "TV needs a number from -4 to 3, and takes a second, 0 or 1.");
+    }
+    CHECK_THAT(refusal("0"), ContainsSubstring("'0' is not a *CONFIGURE option"));
     CHECK_THAT(refusal("BOOT,,FILE 9"), ContainsSubstring("option is missing"));
     CHECK_FALSE(refusal("").empty());
 }
@@ -256,7 +359,8 @@ TEST_CASE("an option's refusal names it and what it takes", "[nvram][vocabulary]
     CHECK(error("drive", "tape") == "'drive' must be \"hard\" or \"floppy\".");
     CHECK(error("mode", 8) == "'mode' must be a number from 0 to 7 or from 128 to 135.");
     CHECK(error("ignore", 256) == "'ignore' must be a number from 0 to 255, or \"none\".");
-    CHECK(error("tv", 1) == "'tv' must be the numbers [x, y], x from -4 to 3 and y from 0 to 1.");
+    CHECK(error("tv_position", 4) == "'tv_position' must be a number from -4 to 3.");
+    CHECK(error("tv_interlace", 1) == "'tv_interlace' must be true or false.");
     CHECK(error("unplug", {16}) == "'unplug' must be a list of ROM banks, each from 0 to 15.");
     CHECK(error("file", 1.5) == "'file' must be a number from 0 to 15.");
 }
@@ -281,7 +385,8 @@ TEST_CASE("nvram_document writes words for what they say and bytes for the rest"
     CHECK(document("", {"15=0xEC"}).at("bytes") == ojson{{"15", 0xEC}});
     CHECK(document("", {"16=0x83"}).at("bytes") == ojson{{"16", 0x83}});
     const auto every = document("", {}, true);
-    CHECK(every.at("configure").at("tv") == ojson{0, 1});
+    CHECK(every.at("configure").at("tv_position") == 0);
+    CHECK(every.at("configure").at("tv_interlace") == false);
     CHECK(every.at("configure").at("unplug") == ojson::array());
     CHECK_FALSE(every.at("configure").contains("station"));
     CHECK(every.at("bytes") == ojson::object());
@@ -312,6 +417,9 @@ TEST_CASE("the Integra-B's encodings are what IBOS 1.26 writes", "[nvram][vocabu
     CHECK(byte_after("MODE 135", 10) == 0x1F);
     CHECK(byte_after("TV 252,1", 10) == 0x97);
     CHECK(byte_after("TV 0,0", 10) == 0x07);
+    // IBOS, unlike the MOS, refuses TV with one number.
+    CHECK(parse_configure_words(*model.vocabulary, "TV 3").error ==
+          "TV needs a number from -4 to 3, and a second, 0 or 1.");
     CHECK(byte_after("FDRIVE 7", 11) == 0x27);
     CHECK(byte_after("NOCAPS", 11) == 0x10);
     CHECK(byte_after("SHCAPS", 11) == 0x08);

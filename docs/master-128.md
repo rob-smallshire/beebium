@@ -262,6 +262,10 @@ are the server's and the clients', read from `describe-preset-schema`.
   start of a saved one, and `capture-screenshot`; a saved machine's own
   `nvram/master-128-cmos.bin` wins afterwards, and `reset-battery` returns to
   seed plus preset plus command line (`docs/machine-directory.md`).
+- `*CONFIGURE TV x,y` is two options, `tv_position` and `tv_interlace`; the
+  text form sets both. A number whose every value has a name (`baud`, `data`,
+  `print`, `tv_position`) lists them in the schema as `values`, for a client
+  to show instead of the number.
 - `NonvolatileService` reads and writes the store of a running machine by
   byte or by option (`docs/grpc-server.md`). The MOS reads BOOT, MODE and
   FILE only at Ctrl-Break, and DELAY and CAPS at any Break, so a change is

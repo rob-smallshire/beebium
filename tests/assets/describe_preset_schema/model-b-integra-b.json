@@ -203,48 +203,93 @@
           "description": "The screen mode after a reset; 128 to 135 are the shadow modes."
         },
         {
-          "key": "tv",
-          "label": "TV position and interlace",
-          "kind": "numbers",
-          "numbers": [
+          "key": "tv_position",
+          "label": "TV position",
+          "kind": "number",
+          "ranges": [
             {
-              "name": "x",
-              "ranges": [
-                {
-                  "min": -4,
-                  "max": 3
-                }
-              ]
+              "min": -4,
+              "max": 3
+            }
+          ],
+          "values": [
+            {
+              "value": -4,
+              "label": "4 lines down"
             },
             {
-              "name": "y",
-              "ranges": [
-                {
-                  "min": 0,
-                  "max": 1
-                }
-              ]
+              "value": -3,
+              "label": "3 lines down"
+            },
+            {
+              "value": -2,
+              "label": "2 lines down"
+            },
+            {
+              "value": -1,
+              "label": "1 line down"
+            },
+            {
+              "value": 0,
+              "label": "Not moved"
+            },
+            {
+              "value": 1,
+              "label": "1 line up"
+            },
+            {
+              "value": 2,
+              "label": "2 lines up"
+            },
+            {
+              "value": 3,
+              "label": "3 lines up"
             }
           ],
           "configure": [
-            "TV x,y"
+            "TV n,y"
           ],
-          "default": [
-            0,
-            1
-          ],
+          "default": 0,
           "occupies": [
             {
               "byte": 10,
               "bits": [
-                4,
                 5,
                 6,
                 7
               ]
             }
           ],
-          "description": "How many lines up the picture is moved, and its interlace: 0 on, 1 off, as *TV x,y."
+          "description": "How far the picture is moved up or down the screen."
+        },
+        {
+          "key": "tv_interlace",
+          "label": "Interlace",
+          "kind": "flag",
+          "choices": [
+            {
+              "value": true,
+              "configure": "0"
+            },
+            {
+              "value": false,
+              "configure": "1"
+            }
+          ],
+          "configure": [
+            "TV n,0",
+            "TV n,1"
+          ],
+          "default": false,
+          "occupies": [
+            {
+              "byte": 10,
+              "bits": [
+                4
+              ]
+            }
+          ],
+          "description": "Whether the display is interlaced."
         },
         {
           "key": "fdrive",
@@ -270,7 +315,7 @@
               ]
             }
           ],
-          "description": "The floppy drives' step rate and settling times, as the filing systems read it."
+          "description": "How fast the floppy drives step from track to track; each filing system reads the number in its own way."
         },
         {
           "key": "caps",
@@ -443,6 +488,40 @@
               "max": 8
             }
           ],
+          "values": [
+            {
+              "value": 1,
+              "label": "75 baud"
+            },
+            {
+              "value": 2,
+              "label": "150 baud"
+            },
+            {
+              "value": 3,
+              "label": "300 baud"
+            },
+            {
+              "value": 4,
+              "label": "1200 baud"
+            },
+            {
+              "value": 5,
+              "label": "2400 baud"
+            },
+            {
+              "value": 6,
+              "label": "4800 baud"
+            },
+            {
+              "value": 7,
+              "label": "9600 baud"
+            },
+            {
+              "value": 8,
+              "label": "19200 baud"
+            }
+          ],
           "configure": [
             "BAUD n"
           ],
@@ -457,7 +536,7 @@
               ]
             }
           ],
-          "description": "The serial port's receive and transmit speed, as *FX7 and *FX8 number them."
+          "description": "The serial port's receive and transmit speed."
         },
         {
           "key": "printer",
@@ -467,6 +546,28 @@
             {
               "min": 0,
               "max": 4
+            }
+          ],
+          "values": [
+            {
+              "value": 0,
+              "label": "None"
+            },
+            {
+              "value": 1,
+              "label": "Parallel port"
+            },
+            {
+              "value": 2,
+              "label": "Serial port"
+            },
+            {
+              "value": 3,
+              "label": "User routine"
+            },
+            {
+              "value": 4,
+              "label": "Network printer"
             }
           ],
           "configure": [
@@ -483,7 +584,7 @@
               ]
             }
           ],
-          "description": "Where printed output goes, as *FX5 numbers it: 0 nowhere, 1 the printer port, 2 the serial port, 3 a user routine, 4 the network printer."
+          "description": "Where printed output goes."
         },
         {
           "key": "boot",
@@ -524,6 +625,40 @@
               "max": 7
             }
           ],
+          "values": [
+            {
+              "value": 0,
+              "label": "7 bits, even parity, 2 stop bits"
+            },
+            {
+              "value": 1,
+              "label": "7 bits, odd parity, 2 stop bits"
+            },
+            {
+              "value": 2,
+              "label": "7 bits, even parity, 1 stop bit"
+            },
+            {
+              "value": 3,
+              "label": "7 bits, odd parity, 1 stop bit"
+            },
+            {
+              "value": 4,
+              "label": "8 bits, no parity, 2 stop bits"
+            },
+            {
+              "value": 5,
+              "label": "8 bits, no parity, 1 stop bit"
+            },
+            {
+              "value": 6,
+              "label": "8 bits, even parity, 1 stop bit"
+            },
+            {
+              "value": 7,
+              "label": "8 bits, odd parity, 1 stop bit"
+            }
+          ],
           "configure": [
             "DATA n"
           ],
@@ -538,7 +673,7 @@
               ]
             }
           ],
-          "description": "The serial port's word length, parity and stop bits, as *FX156 numbers them."
+          "description": "The serial port's word length, parity and stop bits."
         },
         {
           "key": "osmode",
@@ -548,6 +683,32 @@
             {
               "min": 0,
               "max": 5
+            }
+          ],
+          "values": [
+            {
+              "value": 0,
+              "label": "Model B"
+            },
+            {
+              "value": 1,
+              "label": "Model B with shadow RAM"
+            },
+            {
+              "value": 2,
+              "label": "Model B+ 128K"
+            },
+            {
+              "value": 3,
+              "label": "Master 128"
+            },
+            {
+              "value": 4,
+              "label": "Model B+"
+            },
+            {
+              "value": 5,
+              "label": "Master Compact"
             }
           ],
           "configure": [
@@ -564,7 +725,7 @@
               ]
             }
           ],
-          "description": "The machine IBOS answers as: 0 Model B, 1 Model B with shadow RAM, 2 Model B+ 128K, 3 Master 128, 4 Model B+, 5 Master Compact."
+          "description": "The machine IBOS presents itself as."
         },
         {
           "key": "shx",

@@ -713,7 +713,7 @@ refused with a sentence, and two more options reach the rest:
 
 | Option | Description |
 |--------|-------------|
-| `--configure <options>` | Start-up options as `*CONFIGURE` takes them, separated by commas: `--configure "BOOT, FILE 13, HARD"`. Repeatable; a later one wins. The words are the firmware's (`describe-preset-schema` lists them), case-insensitive |
+| `--configure <options>` | Start-up options as `*CONFIGURE` takes them, separated by commas: `--configure "BOOT, FILE 13, HARD"`. Repeatable; a later one wins. `TV -1,1` sets the picture's position and then its interlace (0 on, 1 off); the Master takes `TV -1` too, with interlace on. The words are the firmware's (`describe-preset-schema` lists them), case-insensitive |
 | `--nvram-byte <address>=<value>` | One byte of the memory, by address: `--nvram-byte 16=0x12`. Repeatable; laid over `--configure` |
 
 A number in either is read as the MOS reads it: all digits is decimal, a hex

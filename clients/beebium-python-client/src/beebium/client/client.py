@@ -971,7 +971,7 @@ class Beebium:
         The keys and values are those of a preset's ``nvram.configure``, which
         ``describe-preset-schema`` lists for the model, and ``station``::
 
-            bbc.configure({"boot": True, "mode": 135, "tv": [0, 1]})
+            bbc.configure({"boot": True, "mode": 135, "tv_interlace": False})
 
         They take effect at the next Ctrl-Break; returns the server's sentence
         saying so.

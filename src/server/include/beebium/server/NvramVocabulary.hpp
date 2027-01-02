@@ -101,6 +101,9 @@ struct NvramOption {
     std::vector<NvramChoice> choices{};
     std::vector<NvramNumber> numbers{};
     bool one_for_all = false;
+    // Number: what a user reads for each value of its ranges, in their order;
+    // empty when the numbers speak for themselves.
+    std::vector<std::string_view> value_labels{};
     // Number: the choice of no number at all, a flag bit of its own.
     std::optional<NvramChoice> none{};
     NvramField none_field{};
@@ -115,6 +118,12 @@ struct NvramOption {
     // Choice: *CONFIGURE has no word for this option, but takes its choices'
     // letters after the number of the option with this key: FILE 15N.
     std::string_view suffix_of{};
+    // Flag: *CONFIGURE has no word for this option, but takes its choices'
+    // words, numbers, as a second number after that of the option with this
+    // key: TV 0,1. Without the second it takes `second_if_absent`, or refuses
+    // when that is empty.
+    std::string_view second_of{};
+    std::string_view second_if_absent{};
 };
 
 // Bytes no option covers, which only the byte form reaches.
@@ -136,6 +145,25 @@ struct NvramVocabulary {
         return nullptr;
     }
 };
+
+// What a user reads for the values of the options both firmwares number alike.
+// A position above 0 is a later vertical sync, and so a higher picture.
+inline const std::vector<std::string_view> TV_POSITION_LABELS{
+    "4 lines down", "3 lines down", "2 lines down", "1 line down",
+    "Not moved",    "1 line up",    "2 lines up",   "3 lines up"};
+// As *FX7 and *FX8 number them.
+inline const std::vector<std::string_view> BAUD_LABELS{
+    "75 baud",   "150 baud",  "300 baud",  "1200 baud",
+    "2400 baud", "4800 baud", "9600 baud", "19200 baud"};
+// As *FX5 numbers them.
+inline const std::vector<std::string_view> PRINTER_LABELS{
+    "None", "Parallel port", "Serial port", "User routine", "Network printer"};
+// Bits 2 to 4 of the 6850's control register, as *FX156 takes them.
+inline const std::vector<std::string_view> SERIAL_DATA_LABELS{
+    "7 bits, even parity, 2 stop bits", "7 bits, odd parity, 2 stop bits",
+    "7 bits, even parity, 1 stop bit",  "7 bits, odd parity, 1 stop bit",
+    "8 bits, no parity, 2 stop bits",   "8 bits, no parity, 1 stop bit",
+    "8 bits, even parity, 1 stop bit",  "8 bits, odd parity, 1 stop bit"};
 
 // Acorn MOS 3.20 and 3.50 on the Master 128: the New Advanced User Guide's
 // 19.5, with the encodings settled against MOS 3.20's *STATUS
@@ -161,15 +189,17 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
             {.key = "mode", .kind = Kind::Number, .label = "Screen mode",
              .description = "The screen mode after a reset; 128 to 135 are the shadow modes.",
              .word = "MODE", .numbers = {{{10, 0, 4}, {{0, 7, 0}, {128, 135, 8}}}}},
-            {.key = "tv", .kind = Kind::Numbers, .label = "TV position and interlace",
-             .description = "How many lines up the picture is moved, and its interlace: 0 on, "
-                            "1 off, as *TV x,y.",
-             .word = "TV",
-             .numbers = {{{10, 5, 3}, {{-4, -1, 4}, {0, 3, 0}}, "x"},
-                         {{10, 4, 1}, {{0, 1, 0}}, "y"}}},
+            {.key = "tv_position", .kind = Kind::Number, .label = "TV position",
+             .description = "How far the picture is moved up or down the screen.",
+             .word = "TV", .numbers = {{{10, 5, 3}, {{-4, -1, 4}, {0, 3, 0}}}},
+             .value_labels = TV_POSITION_LABELS},
+            {.key = "tv_interlace", .kind = Kind::Flag, .label = "Interlace",
+             .description = "Whether the display is interlaced.",
+             .field = {10, 4, 1}, .choices = {{"0", "true", 0}, {"1", "false", 1}},
+             .second_of = "tv_position", .second_if_absent = "0"},
             {.key = "fdrive", .kind = Kind::Number, .label = "Floppy drive timing",
-             .description = "The floppy drives' step rate and settling times, as the filing "
-                            "systems read it.",
+             .description = "How fast the floppy drives step from track to track; each filing "
+                            "system reads the number in its own way.",
              .word = "FDRIVE", .numbers = {{{11, 0, 3}, {{0, 7, 0}}}}},
             {.key = "caps", .kind = Kind::Choice, .label = "Caps Lock",
              .description = "The keyboard's lock after a reset: Caps Lock, none, or Caps Lock "
@@ -199,14 +229,13 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .description = "Whether a coprocessor on the Tube is used.",
              .field = {15, 0, 1}, .choices = {{"TUBE", "true", 1}, {"NOTUBE", "false", 0}}},
             {.key = "baud", .kind = Kind::Number, .label = "Serial speed",
-             .description = "The serial port's receive and transmit speed, as *FX7 and *FX8 "
-                            "number them.",
-             .word = "BAUD", .numbers = {{{15, 2, 3}, {{1, 8, 0}}}}},
+             .description = "The serial port's receive and transmit speed.",
+             .word = "BAUD", .numbers = {{{15, 2, 3}, {{1, 8, 0}}}},
+             .value_labels = BAUD_LABELS},
             {.key = "print", .kind = Kind::Number, .label = "Printer",
-             .description = "Where printed output goes, as *FX5 numbers it: 0 nowhere, 1 the "
-                            "printer port, 2 the serial port, 3 a user routine, 4 the network "
-                            "printer.",
-             .word = "PRINT", .numbers = {{{15, 5, 3}, {{0, 4, 0}}}}},
+             .description = "Where printed output goes.",
+             .word = "PRINT", .numbers = {{{15, 5, 3}, {{0, 4, 0}}}},
+             .value_labels = PRINTER_LABELS},
             {.key = "loud", .kind = Kind::Flag, .label = "Loud bell",
              .description = "Whether the bell (VDU 7) is loud.",
              .field = {16, 1, 1}, .choices = {{"LOUD", "true", 1}, {"QUIET", "false", 0}}},
@@ -225,9 +254,9 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
                             "the reverse of usual.",
              .field = {16, 4, 1}, .choices = {{"BOOT", "true", 1}, {"NOBOOT", "false", 0}}},
             {.key = "data", .kind = Kind::Number, .label = "Serial data format",
-             .description = "The serial port's word length, parity and stop bits, as *FX156 "
-                            "numbers them.",
-             .word = "DATA", .numbers = {{{16, 5, 3}, {{0, 7, 0}}}}},
+             .description = "The serial port's word length, parity and stop bits.",
+             .word = "DATA", .numbers = {{{16, 5, 3}, {{0, 7, 0}}}},
+             .value_labels = SERIAL_DATA_LABELS},
         },
         {
             {1, 4, "Filing system (file and print servers)"},
@@ -273,15 +302,17 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
             {.key = "mode", .kind = Kind::Number, .label = "Screen mode",
              .description = "The screen mode after a reset; 128 to 135 are the shadow modes.",
              .word = "MODE", .numbers = {{{10, 0, 4}, {{0, 7, 0}, {128, 135, 8}}}}},
-            {.key = "tv", .kind = Kind::Numbers, .label = "TV position and interlace",
-             .description = "How many lines up the picture is moved, and its interlace: 0 on, "
-                            "1 off, as *TV x,y.",
-             .word = "TV",
-             .numbers = {{{10, 5, 3}, {{-4, -1, 4}, {0, 3, 0}}, "x"},
-                         {{10, 4, 1}, {{0, 1, 0}}, "y"}}},
+            {.key = "tv_position", .kind = Kind::Number, .label = "TV position",
+             .description = "How far the picture is moved up or down the screen.",
+             .word = "TV", .numbers = {{{10, 5, 3}, {{-4, -1, 4}, {0, 3, 0}}}},
+             .value_labels = TV_POSITION_LABELS},
+            {.key = "tv_interlace", .kind = Kind::Flag, .label = "Interlace",
+             .description = "Whether the display is interlaced.",
+             .field = {10, 4, 1}, .choices = {{"0", "true", 0}, {"1", "false", 1}},
+             .second_of = "tv_position"},
             {.key = "fdrive", .kind = Kind::Number, .label = "Floppy drive timing",
-             .description = "The floppy drives' step rate and settling times, as the filing "
-                            "systems read it.",
+             .description = "How fast the floppy drives step from track to track; each filing "
+                            "system reads the number in its own way.",
              .word = "FDRIVE", .numbers = {{{11, 0, 3}, {{0, 7, 0}}}}},
             {.key = "caps", .kind = Kind::Choice, .label = "Caps Lock",
              .description = "The keyboard's lock after a reset: Caps Lock, none, or Caps Lock "
@@ -303,26 +334,26 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
              .description = "Whether a coprocessor on the Tube is used.",
              .field = {15, 0, 1}, .choices = {{"TUBE", "true", 0}, {"NOTUBE", "false", 1}}},
             {.key = "baud", .kind = Kind::Number, .label = "Serial speed",
-             .description = "The serial port's receive and transmit speed, as *FX7 and *FX8 "
-                            "number them.",
-             .word = "BAUD", .numbers = {{{15, 2, 3}, {{1, 8, 0}}}}},
+             .description = "The serial port's receive and transmit speed.",
+             .word = "BAUD", .numbers = {{{15, 2, 3}, {{1, 8, 0}}}},
+             .value_labels = BAUD_LABELS},
             {.key = "printer", .kind = Kind::Number, .label = "Printer",
-             .description = "Where printed output goes, as *FX5 numbers it: 0 nowhere, 1 the "
-                            "printer port, 2 the serial port, 3 a user routine, 4 the network "
-                            "printer.",
-             .word = "PRINTER", .numbers = {{{15, 5, 3}, {{0, 4, 0}}}}},
+             .description = "Where printed output goes.",
+             .word = "PRINTER", .numbers = {{{15, 5, 3}, {{0, 4, 0}}}},
+             .value_labels = PRINTER_LABELS},
             {.key = "boot", .kind = Kind::Flag, .label = "Auto-boot",
              .description = "Whether a reset or Break boots the disc and with SHIFT does not, "
                             "the reverse of usual.",
              .field = {16, 4, 1}, .choices = {{"BOOT", "true", 1}, {"NOBOOT", "false", 0}}},
             {.key = "data", .kind = Kind::Number, .label = "Serial data format",
-             .description = "The serial port's word length, parity and stop bits, as *FX156 "
-                            "numbers them.",
-             .word = "DATA", .numbers = {{{16, 5, 3}, {{0, 7, 0}}}}},
+             .description = "The serial port's word length, parity and stop bits.",
+             .word = "DATA", .numbers = {{{16, 5, 3}, {{0, 7, 0}}}},
+             .value_labels = SERIAL_DATA_LABELS},
             {.key = "osmode", .kind = Kind::Number, .label = "Operating system mode",
-             .description = "The machine IBOS answers as: 0 Model B, 1 Model B with shadow RAM, 2 "
-                            "Model B+ 128K, 3 Master 128, 4 Model B+, 5 Master Compact.",
-             .word = "OSMODE", .numbers = {{{50, 0, 3}, {{0, 5, 0}}}}},
+             .description = "The machine IBOS presents itself as.",
+             .word = "OSMODE", .numbers = {{{50, 0, 3}, {{0, 5, 0}}}},
+             .value_labels = {"Model B", "Model B with shadow RAM", "Model B+ 128K", "Master 128",
+                              "Model B+", "Master Compact"}},
             {.key = "shx", .kind = Kind::Flag, .label = "Shadow memory exchange",
              .description = "Whether main memory is copied to shadow memory, and back, when the "
                             "screen mode changes between a shadow mode and another.",
@@ -761,11 +792,15 @@ inline std::string unknown_nvram_option(const NvramVocabulary& vocabulary, std::
 }
 
 // The *CONFIGURE words, each with what follows it, as the MOS spells them.
-inline std::vector<std::string> nvram_configure_words(const NvramOption& option) {
+inline std::vector<std::string> nvram_configure_words(const NvramVocabulary& vocabulary,
+                                                      const NvramOption& option) {
     std::vector<std::string> words;
     for (const auto& choice : option.choices) {
         if (!option.suffix_of.empty()) {
             words.push_back(nvram_vocabulary_detail::upper(option.suffix_of) + " n" +
+                            std::string(choice.word));
+        } else if (!option.second_of.empty()) {
+            words.push_back(std::string(vocabulary.find(option.second_of)->word) + " n," +
                             std::string(choice.word));
         } else {
             words.emplace_back(choice.word);
@@ -776,6 +811,9 @@ inline std::vector<std::string> nvram_configure_words(const NvramOption& option)
         if (option.numbers.size() == 1) word += " n";
         for (std::size_t i = 0; option.numbers.size() > 1 && i < option.numbers.size(); ++i) {
             word += (i == 0 ? " " : ",") + std::string(option.numbers[i].name);
+        }
+        for (const auto& other : vocabulary.options) {
+            if (other.second_of == option.key && other.second_if_absent.empty()) word += ",y";
         }
         words.push_back(std::move(word));
     }
@@ -810,7 +848,10 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                 return failed(word + " takes no value, so '" + std::string(part) + "' is not one.");
             };
             for (const auto& choice : option.choices) {
-                if (choice.word != word || !option.suffix_of.empty()) continue;
+                if (choice.word != word || !option.suffix_of.empty() ||
+                    !option.second_of.empty()) {
+                    continue;
+                }
                 if (!argument.empty()) return takes_no_value();
                 lay_over(result.bits, option.field.byte, option.field.holding(choice.bits));
                 found = true;
@@ -867,6 +908,29 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                     if (!number.name.empty()) ranges += std::string(number.name) + " ";
                     ranges += ranges_text(number);
                 }
+                // A second number is another option's value.
+                for (const auto& other : vocabulary.options) {
+                    if (other.second_of != option.key) continue;
+                    auto second = std::string(other.second_if_absent);
+                    if (i + 1 < parts.size()) {
+                        if (const auto given = mos_number(parts[i + 1])) {
+                            second = std::to_string(*given);
+                            ++i;
+                        }
+                    }
+                    std::vector<std::string> takes;
+                    bool known = false;
+                    for (const auto& choice : other.choices) {
+                        takes.emplace_back(choice.word);
+                        if (choice.word != second) continue;
+                        lay_over(result.bits, other.field.byte, other.field.holding(choice.bits));
+                        known = true;
+                    }
+                    good = good && known;
+                    ranges += (other.second_if_absent.empty() ? ", and a second, "
+                                                              : ", and takes a second, ") +
+                              either(takes);
+                }
                 if (!good) {
                     return failed(word + (option.numbers.size() == 1 ? " needs a number "
                                                                      : " needs numbers, ") +
@@ -882,7 +946,7 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
         if (!found) {
             std::string words;
             for (const auto& option : vocabulary.options) {
-                for (const auto& known : nvram_configure_words(option)) {
+                for (const auto& known : nvram_configure_words(vocabulary, option)) {
                     if (!words.empty()) words += ", ";
                     words += known;
                 }
@@ -979,6 +1043,16 @@ inline nlohmann::ordered_json nvram_schema(const NvramModel& model) {
         }
         return out;
     };
+    auto values = [](const NvramOption& option) {
+        ojson out = ojson::array();
+        auto label = option.value_labels.begin();
+        for (const auto& range : option.numbers.front().ranges) {
+            for (int n = range.min; n <= range.max && label != option.value_labels.end(); ++n) {
+                out.push_back({{"value", n}, {"label", std::string(*label++)}});
+            }
+        }
+        return out;
+    };
     auto choice_json = [](const NvramOption& option, const NvramChoice& choice) {
         ojson entry{{"value", option.kind == NvramOption::Kind::Flag
                                   ? ojson(choice.value == "true")
@@ -1002,6 +1076,9 @@ inline nlohmann::ordered_json nvram_schema(const NvramModel& model) {
                 case NvramOption::Kind::Number:
                     entry["kind"] = "number";
                     entry["ranges"] = ranges(option.numbers.front());
+                    if (!option.value_labels.empty()) {
+                        entry["values"] = values(option);
+                    }
                     if (option.none) entry["none"] = choice_json(option, *option.none);
                     break;
                 case NvramOption::Kind::Numbers:
@@ -1019,7 +1096,7 @@ inline nlohmann::ordered_json nvram_schema(const NvramModel& model) {
                         {{{"min", 0}, {"max", nvram_vocabulary_detail::bank_count(option) - 1}}});
                     break;
             }
-            entry["configure"] = nvram_configure_words(option);
+            entry["configure"] = nvram_configure_words(*model.vocabulary, option);
             const auto value = decode_nvram_option(option, model.seed);
             entry["default"] = value ? *value : ojson(nullptr);
             ojson occupies = ojson::array();

@@ -117,12 +117,13 @@ TEST_CASE("NonvolatileService reads back the bytes and options it set", "[grpc][
     CHECK(byte_of(store, 46) == 0xA5);
     CHECK(master.options().at("delay") == "40");
 
-    REQUIRE(master.set_options({{"boot", "true"}, {"mode", "135"}, {"tv", "-1,1"}}).ok());
+    REQUIRE(master.set_options({{"boot", "true"}, {"mode", "135"}, {"tv_position", "-1"}, {"tv_interlace", "true"}}).ok());
     CHECK_THAT(master.message, ContainsSubstring("next Ctrl-Break"));
     const auto options = master.options();
     CHECK(options.at("boot") == "true");
     CHECK(options.at("mode") == "135");
-    CHECK(options.at("tv") == "-1,1");
+    CHECK(options.at("tv_position") == "-1");
+    CHECK(options.at("tv_interlace") == "true");
     // Another option in the same byte as one set keeps its bits.
     const std::map<std::string, std::string> before(seed.configuration().begin(),
                                                     seed.configuration().end());

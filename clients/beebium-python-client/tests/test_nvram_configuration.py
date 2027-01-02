@@ -261,7 +261,8 @@ def test_create_preset_writes_what_resolve_preset_fills_in(run, tmp_path: Path) 
     resolved = json.loads(run("resolve-preset", output).stdout)["nvram"]
     assert resolved["bytes"] == {"46": 255}
     assert resolved["configure"] == {
-        "file": 13, "lang": 12, "unplug": [], "mode": 135, "tv": [0, 1], "fdrive": 3,
+        "file": 13, "lang": 12, "unplug": [], "mode": 135, "tv_position": 0,
+        "tv_interlace": False, "fdrive": 3,
         "caps": "lock", "dir": False, "drive": "hard", "delay": 50, "repeat": 10, "ignore": 10,
         "tube": True, "baud": 4, "print": 1, "loud": True, "tube_location": "internal",
         "scroll": True, "boot": True, "data": 4}
@@ -280,11 +281,30 @@ def test_the_schema_describes_every_option(run) -> None:
         "configure": ["BOOT", "NOBOOT"], "default": False,
         "occupies": [{"byte": 16, "bits": [4]}], "description": ""}
     assert options["mode"]["ranges"] == [{"min": 0, "max": 7}, {"min": 128, "max": 135}]
+    assert options["print"]["kind"] == "number"
+    assert options["print"]["values"] == [
+        {"value": 0, "label": "None"}, {"value": 1, "label": "Parallel port"},
+        {"value": 2, "label": "Serial port"}, {"value": 3, "label": "User routine"},
+        {"value": 4, "label": "Network printer"}]
+    assert "values" not in options["delay"]
     assert options["station"]["preset_key"] == "econet.station"
     assert all(option["description"].endswith(".") for option in section["options"])
 
     model_b = json.loads(run("describe-preset-schema", variant="model-b").stdout)
     assert "nvram" not in [s["type"] for s in model_b["sections"]]
+
+
+def test_tv_on_the_command_line_is_position_and_interlace(run, tmp_path: Path) -> None:
+    output = tmp_path / "tv.beebium-preset"
+    created = run("create-preset", "--name", "TV", "--output", output, "--configure", "TV -1,1")
+    assert created.returncode == 0, created.stderr
+    assert json.loads(run("show-preset", output).stdout)["nvram"] == {
+        "configure": {"tv_position": -1, "tv_interlace": False}}
+
+    # The MOS's own pair is not a preset's key.
+    refused = run("start", "--preset", _preset(tmp_path, nvram={"configure": {"tv": [0, 1]}}))
+    assert refused.returncode != 0
+    assert "'tv' is not one of this model's configuration options" in refused.stderr
 
 
 def _kept_configuration(machine: Path) -> bytes:
@@ -333,14 +353,16 @@ def test_a_running_master_is_configured_by_option_and_by_byte(launch_bbc, boot_d
     assert store.configuration["boot"] == "false"
     assert store.configuration["unplug"] == ""
 
-    message = bbc.configure({"boot": True, "file": DFS_BANK, "tv": [-1, 1], "unplug": [1, 2], "caps": "none"})
+    message = bbc.configure({"boot": True, "file": DFS_BANK, "tv_position": -1, "tv_interlace": True,
+                             "unplug": [1, 2], "caps": "none"})
     assert message == "The change takes effect at the next Ctrl-Break."
     bbc.set_nvram_bytes({46: 0xA5, 12: 40})
 
     store = bbc.get_nvram()
     assert store.bytes[46] == 0xA5
-    assert {key: store.configuration[key] for key in ("boot", "tv", "unplug", "caps", "delay")} == {
-        "boot": "true", "tv": "-1,1", "unplug": "1,2", "caps": "none", "delay": "40"}
+    assert {key: store.configuration[key] for key in (
+            "boot", "tv_position", "tv_interlace", "unplug", "caps", "delay")} == {
+        "boot": "true", "tv_position": "-1", "tv_interlace": "true", "unplug": "1,2", "caps": "none", "delay": "40"}
 
     # And the MOS boots the disc at the next Ctrl-Break.
     assert _settles_showing(bbc, NOT_BOOTED), _screen(bbc)
