@@ -10,7 +10,8 @@
   100 REM PB0=DATA, PB1=CLB, PB2=DLEN
   110 :
   120 REM --- Dongle detection test ---
-  130 PROCwrite(7, 71)
+  125 REM As the Level 3 File Server (Uade04, RTC): &71 is 113, sent as BCD &13
+  130 PROCwrite(7, &71)
   140 V%=FNread(7)
   150 IF V%=13 THEN PRINT "TEST:DONGLE1:PASS" ELSE PRINT "TEST:DONGLE1:FAIL:";V%
   160 PROCwrite(7, 0)
@@ -84,8 +85,8 @@
   840 REM =============================================
   850 DEF PROCwrite(R%, V%)
   860 LOCAL I%, B%
-  870 REM Convert binary to BCD
-  880 B%=((V% DIV 10)*16)+(V% MOD 10)
+  870 REM Convert binary to BCD, losing hundreds as a decimal mode count does
+  880 B%=((V% DIV 10 MOD 10)*16)+(V% MOD 10)
   890 REM DNG55: Set DDRB=&07
   900 PROCwrvia(&62, &07)
   910 REM DNG05: Send 4-bit address

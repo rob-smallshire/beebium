@@ -14,9 +14,34 @@
 
 namespace beebium {
 
-static constexpr uint8_t PB_DATA = 0x01;  // bit 0
-static constexpr uint8_t PB_CLB  = 0x02;  // bit 1
-static constexpr uint8_t PB_DLEN = 0x04;  // bit 2
+namespace {
+
+// The CBUS lines as the module wires them to Port B of the user VIA.
+constexpr uint8_t kData = 0x01;
+constexpr uint8_t kClockBurst = 0x02;
+constexpr uint8_t kDataLineEnable = 0x04;
+
+// The valid word lengths, start bit included (datasheet, "CBUS interface").
+constexpr int kTimeAddressLength = 1 + 3;
+constexpr int kTimeSetLength = 1 + 10;
+
+// A TIME READ sends seven bits, LA to UC (Fig. 4).
+constexpr int kTimeReadLength = 7;
+
+// UC, the last data bit of a TIME SET, which selects special functions.
+constexpr uint8_t kUc = 0x40;
+
+// The data bits each pair of counter and register holds (Tables 2 and 3): all
+// four units bits, and as many of the tens bits UA, UB and UC as the field
+// needs. Indexed by the address bits A0 and A1.
+constexpr std::array<uint8_t, 4> kFieldMask = {
+    0x1F,  // month: UA
+    0x3F,  // date: UA, UB
+    0x3F,  // hours: UA, UB
+    0x7F,  // minutes: UA, UB, UC
+};
+
+}  // namespace
 
 Saf3019p::Saf3019p()
     : last_advance_time_(std::chrono::steady_clock::now()) {
@@ -27,78 +52,101 @@ Saf3019p::Saf3019p()
 // CBUS protocol
 //////////////////////////////////////////////////////////////////////////////
 
-void Saf3019p::write(uint8_t value) {
-    // Detect rising edge on CLB (was low, now high) for read phase
-    if (in_read_phase_ && (last_value_ & PB_CLB) == 0 && (value & PB_CLB) != 0) {
-        // In read phase: shift out the next data bit on each CLB rising edge.
-        // Per SAF3019P datasheet Fig. 3, DATA changes on CLB rising edge during TIME READ.
-        data_output_bit_ = data_shift_register_ & 0x01;
-        data_shift_register_ >>= 1;
-    }
+void Saf3019p::write(uint8_t lines) {
+    const uint8_t rising = static_cast<uint8_t>(lines & ~lines_);
+    const uint8_t falling = static_cast<uint8_t>(lines_ & ~lines);
+    lines_ = lines;
 
-    // Detect falling edge on CLB (was high, now low) for address/write phases
-    if ((last_value_ & PB_CLB) != 0 && (value & PB_CLB) == 0) {
-        if (in_read_phase_) {
-            // Read phase: falling edge does nothing (data shifted on rising edge)
-        } else if ((value & PB_DLEN) != 0) {
-            // DLEN high: shift DATA into command register
-            command_shift_register_ = (command_shift_register_ >> 1)
-                | ((value & PB_DATA) << 15);
-            bit_count_++;
+    if (rising & kDataLineEnable) begin_transmission();
+    if (falling & kDataLineEnable) end_transmission();
+
+    const bool enabled = (lines & kDataLineEnable) != 0;
+    if (enabled && bus_ == Bus::Sending) {
+        // Each clock pulse of a TIME READ brings out the next bit (Fig. 4).
+        if (rising & kClockBurst) ++bits_sent_;
+    } else if (falling & kClockBurst) {
+        // DATA is set up before the clock falls and held after it (Fig. 3).
+        // With DLEN LOW the same edge ends the load pulse (Fig. 2).
+        if (enabled) {
+            receive_bit((lines & kData) != 0);
         } else {
-            // DLEN low: end of transmission
-            if (bit_count_ == 11) {
-                // WRITE operation: 4 address bits + 7 data bits
-                int cmd = command_shift_register_ >> 5;
-                int reg = (cmd & 0x0F) >> 1;
-                auto data = static_cast<uint8_t>(cmd >> 4);
-
-                {
-                    std::lock_guard lock(mutex_);
-                    write_register(reg, data);
-                }
-                if (activity_callback_) {
-                    activity_callback_(false, reg, data);
-                }
-            } else {
-                // READ operation: extract address, load register into shift register
-                int cmd = command_shift_register_ >> 12;
-                int reg = (cmd & 0x0F) >> 1;
-
-                uint8_t reg_value;
-                {
-                    std::lock_guard lock(mutex_);
-                    reg_value = read_register(reg);
-                    data_shift_register_ = reg_value;
-                    // Enter read phase -- subsequent CLB edges shift out data bits
-                    in_read_phase_ = true;
-                    // First bit is immediately available
-                    data_output_bit_ = data_shift_register_ & 0x01;
-                    data_shift_register_ >>= 1;
-                }
-                if (activity_callback_) {
-                    activity_callback_(true, reg, reg_value);
-                }
-            }
-            // The pulse has loaded the word, so the next one starts afresh.
-            // Software writing several registers in a row sets DDRB once and
-            // relies on this; reset_protocol() need not come between words.
-            bit_count_ = 0;
-            command_shift_register_ = 0;
+            load_word();
         }
     }
-    last_value_ = value;
+}
+
+void Saf3019p::begin_transmission() {
+    if (bus_ == Bus::Addressed) {
+        bus_ = Bus::Sending;
+        bits_sent_ = 0;
+    } else {
+        word_ = 0;
+        word_length_ = 0;
+    }
+}
+
+void Saf3019p::end_transmission() {
+    if (bus_ == Bus::Sending) bus_ = Bus::Receiving;
+}
+
+void Saf3019p::receive_bit(bool bit) {
+    // Bits past the longest valid word are counted once, which is enough to
+    // make the word invalid.
+    if (word_length_ > kTimeSetLength) return;
+    if (bit) word_ = static_cast<uint16_t>(word_ | (1u << word_length_));
+    ++word_length_;
+}
+
+void Saf3019p::load_word() {
+    const uint16_t word = std::exchange(word_, uint16_t{0});
+    const int length = std::exchange(word_length_, 0);
+
+    // The word format check: the chip shares the bus with others, and takes
+    // only words of its own two lengths whose start bit is LOW (Fig. 2).
+    const bool started = (word & 1) == 0;
+    if (!started || (length != kTimeAddressLength && length != kTimeSetLength)) return;
+
+    // The address bits follow in the order S, A0, A1, then the data from LA
+    // to UC (Figs 4 and 5).
+    const int reg = (word >> 1) & 0x07;
+    const bool is_read = length == kTimeAddressLength;
+    uint8_t value;
+    {
+        std::lock_guard lock(mutex_);
+        if (is_read) {
+            value = read_register(reg);
+            read_value_ = value;
+            bus_ = Bus::Addressed;
+        } else {
+            value = static_cast<uint8_t>((word >> kTimeAddressLength) & 0x7F);
+            time_set(reg, value);
+        }
+        minute_signal_ = false;
+    }
+    if (activity_callback_) activity_callback_(is_read, reg, value);
+}
+
+void Saf3019p::time_set(int reg, uint8_t data) {
+    if (reg == 0 && (data & kUc) == 0) {
+        // Table 3: addressed to the month counter, UC LOW resets the prescaler
+        // and the seconds counter, whatever the other bits are. From 30
+        // seconds on it also moves the minutes counter on.
+        if (accumulated_seconds_ >= 30) advance_one_minute();
+        accumulated_seconds_ = 0;
+        return;
+    }
+
+    // For the month register UC chooses whether the comparator looks at the
+    // date. The comparator is not modelled, so that bit is not kept.
+    write_register(reg, data);
 }
 
 uint8_t Saf3019p::read_data_bit() const {
-    return data_output_bit_;
-}
-
-void Saf3019p::reset_protocol() {
-    bit_count_ = 0;
-    command_shift_register_ = 0;
-    in_read_phase_ = false;
-    data_output_bit_ = 1;
+    // DATA is an open drain output: it is HIGH unless the chip pulls it LOW.
+    if (bus_ == Bus::Sending) {
+        return bits_sent_ < kTimeReadLength ? (read_value_ >> bits_sent_) & 1 : 1;
+    }
+    return minute_signal_ ? 0 : 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -130,6 +178,10 @@ void Saf3019p::advance_by_minutes(int minutes) {
 }
 
 void Saf3019p::advance_one_minute() {
+    // Each transfer to the minutes counter sets DATA LOW, unless a
+    // transmission has the bus; the next instruction sets it HIGH again.
+    if ((lines_ & kDataLineEnable) == 0) minute_signal_ = true;
+
     // Increment minutes (register 6)
     int min = from_bcd(registers_[6]);
     min++;
@@ -267,44 +319,10 @@ uint8_t Saf3019p::read_register(int reg) const {
     return registers_[static_cast<size_t>(reg)];
 }
 
-void Saf3019p::write_register(int reg, uint8_t bcd_value) {
+void Saf3019p::write_register(int reg, uint8_t data) {
     if (reg < 0 || reg > 7) return;
-
-    switch (reg) {
-        case 0:  // Month counter
-        {
-            // Strip the UC bit (bit 6) -- it controls the comparator mode,
-            // not part of the stored counter value (SAF3019P datasheet Table 3).
-            uint8_t data = bcd_value & 0x3F;
-            if (data == 0) {
-                // Prescaler reset: writing 0 to month resets seconds counter.
-                // If accumulated seconds >= 30, increment minutes (coarse correction).
-                if (accumulated_seconds_ >= 30) {
-                    advance_one_minute();
-                }
-                accumulated_seconds_ = 0;
-                return;  // Do not store 0 as month
-            }
-            registers_[0] = wrap_month_counter(data);
-            break;
-        }
-
-        case 1:  // Month alarm (year storage)
-            registers_[1] = wrap_month_alarm(bcd_value);
-            break;
-
-        case 2:  // Date counter
-        case 3:  // Date alarm
-        case 4:  // Hour counter
-        case 5:  // Hour alarm
-            registers_[static_cast<size_t>(reg)] = wrap_date_hour(bcd_value);
-            break;
-
-        case 6:  // Minute counter
-        case 7:  // Minute alarm
-            registers_[static_cast<size_t>(reg)] = wrap_minute(bcd_value);
-            break;
-    }
+    const auto index = static_cast<size_t>(reg);
+    registers_[index] = data & kFieldMask[index / 2];
 }
 
 Saf3019p::DateTime Saf3019p::current_datetime() const {
@@ -334,55 +352,6 @@ Saf3019p::DateTime Saf3019p::current_datetime() const {
         .hour = from_bcd(registers_[4]),
         .minute = from_bcd(registers_[6])
     };
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// BCD wrapping (from BeebEm's empirical findings on real hardware)
-//////////////////////////////////////////////////////////////////////////////
-
-uint8_t Saf3019p::wrap_month_counter(uint8_t value) {
-    // Register 0 (month counter): complex wrapping on raw byte values.
-    // Empirically derived from real hardware (BeebEm).
-    if (value == 0) return 0;  // prescaler reset (handled by caller)
-    if (value >= 1 && value < 20) return value;
-    if (value >= 20 && value < 60) return 19;
-    if (value >= 60 && value < 80) return static_cast<uint8_t>(value - 60);
-    if (value >= 80 && value < 100) return static_cast<uint8_t>(value - 80);
-    if (value >= 100 && value < 120) return static_cast<uint8_t>(value - 100);
-    if (value >= 120 && value < 160) return 19;
-    if (value >= 160 && value < 180) return static_cast<uint8_t>(value - 160);
-    if (value >= 180 && value < 200) return static_cast<uint8_t>(value - 180);
-    if (value >= 200 && value < 220) return static_cast<uint8_t>(value - 200);
-    return 19;  // >= 220
-}
-
-uint8_t Saf3019p::wrap_month_alarm(uint8_t value) {
-    // Register 1 (month alarm / year): raw byte modulo 20.
-    // Empirically derived from real hardware (BeebEm).
-    return static_cast<uint8_t>(value % 20);
-}
-
-uint8_t Saf3019p::wrap_date_hour(uint8_t value) {
-    // Registers 2-5 (date counter/alarm, hour counter/alarm):
-    // raw byte wrapping with ranges. Empirically derived (BeebEm).
-    if (value < 40) return value;
-    if (value < 80) return static_cast<uint8_t>(value - 40);
-    if (value < 100) return static_cast<uint8_t>(value - 80);
-    if (value < 140) return static_cast<uint8_t>(value - 100);
-    if (value < 180) return static_cast<uint8_t>(value - 140);
-    if (value < 200) return static_cast<uint8_t>(value - 180);
-    if (value < 240) return static_cast<uint8_t>(value - 200);
-    return static_cast<uint8_t>(value - 240);
-}
-
-uint8_t Saf3019p::wrap_minute(uint8_t value) {
-    // Registers 6-7 (minute counter/alarm): raw byte wrapping
-    // with ranges. Empirically derived (BeebEm).
-    if (value < 80) return value;
-    if (value < 100) return static_cast<uint8_t>(value - 80);
-    if (value < 180) return static_cast<uint8_t>(value - 100);
-    if (value < 200) return static_cast<uint8_t>(value - 180);
-    return static_cast<uint8_t>(value - 200);
 }
 
 //////////////////////////////////////////////////////////////////////////////

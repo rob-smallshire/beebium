@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -90,7 +90,6 @@ private:
 
     Saf3019p chip_;
     ClockUnit clock_unit_{*this};
-    bool ddr_reset_armed_ = false;
     std::unique_ptr<AcornRtcDispatcher> dispatcher_;
     AcornRtcUi ui_{*this};
 };

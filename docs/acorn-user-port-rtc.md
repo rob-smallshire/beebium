@@ -98,35 +98,45 @@ not SPI):
 
 ### Word Formats
 
-The CBUS defines three word types:
+The start bit is LOW. The chip acts only on words of two lengths, and ignores
+any other, so that the bus can be shared with other circuits:
 
-**TIME ADDRESS** (register selection for reading):
-- 4 CLB pulses: start bit + 3 address bits (S, A0, A1)
-- Followed immediately by a TIME READ
+**TIME ADDRESS** (selects a register for reading): 4 bits, the start bit and
+3 address bits (S, A0, A1). It is always followed by a TIME READ.
 
-**TIME READ** (returns register data):
-- 8 CLB pulses: start bit + 7 BCD data bits
-- Data is driven by the SAF3019P (BBC reads PB0)
+**TIME SET** (writes a register): 11 bits, the start bit, 3 address bits and
+7 data bits.
 
-**TIME SET** (write a value to a register):
-- 12 CLB pulses: start bit + 3 address bits + 7 BCD data bits + 1 bit
+The third transmission, **TIME READ**, is the chip's answer to a TIME ADDRESS:
+7 data bits, which the chip drives and the BBC reads on PB0.
+
+The data bits go in the order LA, LB, LC, LD (the units) and UA, UB, UC (the
+tens).
 
 ### Protocol Sequence (Read)
 
-1. BBC sets DDRB to `&A7` (PB0/1/2 as outputs, PB5/7 as inputs)
-2. DLEN goes HIGH (PB2 = 1)
-3. BBC clocks out the 3-bit register address on DATA (PB0), toggling CLB (PB1)
-4. BBC switches DDRB to `&06` (PB0 becomes input for reading)
-5. BBC clocks CLB while reading DATA (PB0) for 7 bits
-6. Load pulse: CLB LOW while DLEN goes LOW
-7. Minimum 2 us busy period before next transmission
+1. BBC makes PB0, PB1 and PB2 outputs
+2. DLEN goes HIGH, and the BBC clocks out the 4 bits of the TIME ADDRESS. The
+   chip takes each bit as CLB falls
+3. BBC makes PB0 an input
+4. DLEN goes LOW, and one more CLB pulse, the load pulse, hands the word to
+   the chip
+5. DLEN goes HIGH again, and the first data bit is on DATA. Each CLB pulse
+   brings out the next
+6. DLEN goes LOW
 
 ### Protocol Sequence (Write)
 
-1. BBC sets DDRB to `&A7`
-2. DLEN goes HIGH
-3. BBC clocks out 3 address bits + 7 BCD data bits on DATA, toggling CLB
-4. Load pulse and busy period as above
+1. BBC makes PB0, PB1 and PB2 outputs
+2. DLEN goes HIGH, and the BBC clocks out the 11 bits of the TIME SET
+3. DLEN goes LOW, and the load pulse hands the word to the chip
+
+After a load pulse the chip is busy for 2 us.
+
+### DATA Between Transmissions
+
+The chip pulls DATA LOW each time a minute begins, unless a transmission has
+DLEN HIGH at that moment. The next TIME ADDRESS or TIME SET releases it.
 
 ### Timing Parameters
 
@@ -149,7 +159,7 @@ Acorn:
 | Reg | S,A0,A1 | Datasheet Name      | BCD Range | Acorn's Use                       |
 |-----|---------|---------------------|-----------|-----------------------------------|
 | 0   | 0,0,0   | Month counter       | 01--12    | Current month                     |
-| 1   | 1,0,0   | Month alarm register| 00--19    | Year (offset from 1981)           |
+| 1   | 1,0,0   | Month alarm register| 01--12    | Year (offset from 1981)           |
 | 2   | 0,1,0   | Date counter        | 01--31    | Current day of month              |
 | 3   | 1,1,0   | Date alarm register | 01--31    | Previously stored month (rollover)|
 | 4   | 0,0,1   | Hours counter       | 00--23    | Current hour                      |
@@ -159,31 +169,34 @@ Acorn:
 
 ### Register Peculiarities
 
-**Month counter (register 0):** Writing `0` does not set the month to zero.
-Instead it resets the internal prescaler and seconds counter. If the seconds
-counter was between 30 and 59, the minutes counter is incremented (a coarse
-time correction feature).
+**Month counter (register 0):** A TIME SET sets the month only when its last
+data bit, UC, is HIGH. With UC LOW it resets the prescaler and the seconds
+counter instead, whatever the other bits are. If the seconds counter was
+between 30 and 59, the minutes counter is incremented (a coarse time correction
+feature).
 
-**Month alarm register (register 1):** Only accepts values 0--19. Values 20+
-are wrapped using a complex modular scheme (see the wrapping behaviour section
-below). Acorn stores the year here as an offset from 1981, giving a range of
-1981--2000.
+**Month alarm register (register 1):** Acorn stores the year here as a BCD
+offset from 1981. The register holds 00 to 19, so 1981--2000 fit. UC is not
+stored: it chooses whether the alarm comparison includes the date.
 
 **Minutes alarm register (register 7):** Used by the Level 3 file server for
 dongle detection (see below).
 
-### BCD Value Wrapping
+### Field Widths
 
-When writing to registers, the SAF3019P wraps out-of-range values rather than
-rejecting them. The wrapping rules differ by register type:
+A register holds the four units bits and as many tens bits as its field needs
+(datasheet Tables 2 and 3). The other tens bits of a TIME SET are not stored,
+and read back as 0:
 
-- **Month counter/alarm (regs 0, 1):** Values wrap modulo 20 with specific
-  range-dependent offsets
-- **Date/hour registers (regs 2--5):** Values wrap modulo 40
-- **Minute registers (regs 6, 7):** Values wrap modulo 80/100
+| Registers | Field   | Tens bits held | Holds   |
+|-----------|---------|----------------|---------|
+| 0, 1      | Month   | UA             | 00--19  |
+| 2, 3      | Date    | UA, UB         | 00--39  |
+| 4, 5      | Hours   | UA, UB         | 00--39  |
+| 6, 7      | Minutes | UA, UB, UC     | 00--79  |
 
-BeebEm's implementation encodes the exact wrapping behaviour observed through
-testing, which follows a repeating pattern of subtract-offset-modulo operations.
+Every date and time is therefore stored unchanged. For a nibble that is not a
+decimal digit the datasheet does not say what happens; nothing writes one.
 
 
 ## BBC Software Interface
@@ -212,6 +225,9 @@ Each bit is sent as a two-byte sequence to ORB (User VIA register &60):
 
 The end-of-transmission sequence is: `&00, &02, &00, &00`.
 
+The Level 3 File Server 1.26 uses `&07` rather than `&A7` in the address phase,
+and sets DDRB once for a run of register writes.
+
 
 ## Dongle Detection (Copy Protection)
 
@@ -221,6 +237,11 @@ The Level 3 File Server performs a hardware presence check at startup:
 2. Read register 7 and verify it equals `&13`
 3. Write `&00` to register 7
 4. Read register 7 and verify it equals `&00`
+
+The source loads `&71`, which is 113, but the write routine converts it to BCD
+by counting in decimal mode. The count passes 99 and loses the hundred, so `&13`
+is what reaches the chip. Version 1.26 uses register 5 and does only the first
+two steps.
 
 If any step fails, the server displays "Clock failure" and halts. This is
 effectively a hardware dongle -- without the physical module (or emulation),
@@ -305,21 +326,28 @@ connector).
 
 The `Saf3019p` class faithfully emulates the chip's behaviour:
 
-- **CBUS protocol state machine:** Detects CLB edges on VIA Port B writes.
-  Data is sampled on CLB falling edges during address/write phases. During
-  TIME READ, data shifts on CLB **rising** edges (per datasheet Fig. 3).
-- **Register wrapping:** Raw-byte wrapping per register type, matching
-  BeebEm's empirical findings (month counter complex ranges, month alarm
-  mod 20, date/hour ranges, minute ranges).
-- **UC bit handling:** Register 0 (month counter) writes strip bit 6 (the
-  UC comparator control bit) before applying wrapping.
+- **CBUS:** The chip is given the levels on its three lines and acts on their
+  edges. It takes each bit as CLB falls with DLEN HIGH, and acts on the word at
+  the load pulse if the start bit is LOW and the length is 4 or 11. During a
+  TIME READ each rising edge of CLB brings out the next bit (datasheet Figs 2
+  to 5). It knows nothing of DDRB: DLEN alone marks out the words.
+- **DATA between transmissions:** LOW from the start of a minute until the next
+  instruction.
+- **Field widths:** Each register keeps the data bits its field has and drops
+  the others, as in the table above. No value is checked or adjusted. An
+  earlier version applied decimal thresholds to the byte, which had no basis in
+  the datasheet and stored days 28 to 31 and minutes 50 to 59 wrongly.
+- **UC bit:** A TIME SET to register 0 sets the month with UC HIGH and resets
+  the seconds with UC LOW. The gRPC `SetRegister` stores in a register directly,
+  so a month needs no UC there.
 - **Internal counter advancement:** Counters advance at wall-clock rate
   following the chip's own month-length table. February is always 28 days
   (no year awareness). The FS's `REDFIX` routine compensates for this in
   leap years.
-- **Prescaler reset:** Writing BCD 0 to register 0 resets the internal
-  seconds accumulator. If accumulated seconds >= 30, minutes are incremented
-  (coarse time correction per datasheet).
+- **Prescaler reset:** The seconds reset clears the internal seconds
+  accumulator. If accumulated seconds >= 30, minutes are incremented (coarse
+  time correction per datasheet).
+- **Not modelled:** the alarm comparator; COMP stays LOW.
 
 ### Time Model
 
@@ -396,8 +424,8 @@ service AcornRtcService {
 ```
 
 `SetTime` validates the year is representable for the current layout and
-returns `INVALID_ARGUMENT` if not. `SetRegister` applies chip wrapping
-faithfully with no validation (allowing testing of wrapping behaviour).
+returns `INVALID_ARGUMENT` if not. `SetRegister` stores a value directly,
+without validation: the register keeps the bits its field has.
 
 ### Differences from BeebEm
 
@@ -406,10 +434,11 @@ faithfully with no validation (allowing testing of wrapping behaviour).
    following the SAF3019P's own calendar rules, avoiding conflicts with
    the FS's leap year fixup and year rollover detection.
 2. **CLB edge polarity:** BeebEm shifts data on CLB falling edges in
-   all phases. Beebium correctly shifts on CLB rising edges during
-   TIME READ (per datasheet Fig. 3).
-3. **UC bit:** BeebEm passes the full byte including bit 6 to the month
-   counter wrapping. Beebium strips the UC bit before wrapping.
+   all phases. Beebium shifts on CLB rising edges during TIME READ (per
+   datasheet Fig. 4).
+3. **Register contents:** BeebEm reduces a written byte by ranges of its
+   value. Beebium keeps the bits of the datasheet's Table 3, and takes UC as
+   the choice between setting the month and resetting the seconds.
 4. **Register layouts:** BeebEm supports only the original Acorn layout.
    Beebium supports both 4-bit and 7-bit year layouts.
 
@@ -515,13 +544,17 @@ voltage.
 
 ### C++ Unit Tests
 
-- `test_saf3019p.cpp`: BCD wrapping, counter advancement (including 28-day
-  February rollover), CBUS write/read protocol, dongle detection, prescaler
-  reset, initialisation with leap flag. 13 test cases, 109 assertions.
+- `test_saf3019p.cpp`: every valid BCD value of every register stored
+  unchanged, the tens bits each field drops, the month set and the seconds
+  reset, the word format check, the DATA line between transmissions, counter
+  advancement (including 28-day February and a day set to the 29th), dongle
+  detection, and initialisation with leap flag.
 - `test_saf3019p_v126.cpp`: Exact replication of the L3 v1.26 CBUS byte
   sequences (DNG05, DNG30, DNG10, DNG00) at the raw ORB level. Dongle
-  detection on register 5, RDDONG/WRDONG with both register layouts.
-  6 test cases, 36 assertions.
+  detection on register 5, RDDONG/WRDONG with both register layouts, and its
+  corrections at the end of a year and on 29 February.
+- `test_acorn_rtc_user_port.cpp`: runs of register reads and writes through
+  Port B, with DDRB set as the file server sets it.
 - `test_user_port.cpp`: UserPort framework (device attachment, CB1/CB2
   forwarding, Port A isolation, single-device constraint). 5 test cases.
 - `test_time_parser.cpp`: ISO 8601 parsing (standard and compact formats),

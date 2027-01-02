@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -130,20 +130,11 @@ std::vector<ExtensionRpcDispatcher*> AcornRtcExtension::rpc_dispatchers() {
 }
 
 uint8_t AcornRtcExtension::update_port_b(uint8_t output, uint8_t ddr) {
-    // Detect DDRB reset pattern: bits 0-2 all set to output
-    bool ddr_outputs = (ddr & 0x07) == 0x07;
-    if (ddr_outputs && !ddr_reset_armed_) {
-        chip_.reset_protocol();
-        ddr_reset_armed_ = true;
-    } else if (!ddr_outputs) {
-        ddr_reset_armed_ = false;
-    }
-
     // Advance counters to current wall-clock time
     chip_.advance_counters();
 
-    // Forward Port B output to chip (CBUS protocol)
-    chip_.write(output);
+    // The chip sees the pins: a bit that is not an output is pulled up.
+    chip_.write(static_cast<uint8_t>(output | ~ddr));
 
     // Return input pin state:
     // PB0 = DATA from chip (read back during TIME READ)

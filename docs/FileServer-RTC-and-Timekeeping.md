@@ -580,11 +580,12 @@ RTCX RTS              ; returns EQ if dongle present
 ```
 
 The write routine `#95` (`Uade04` line 1369) first converts the value to BCD
-via `#85` (`Uade04` lines 1398-1407), so binary 71 becomes BCD `&71`. On
-readback, `#70` (`Uade04` lines 1385-1396) converts BCD back to binary by
-counting -- but the register truncates or wraps the 7-bit alarm field, yielding
-`&0D` (13 decimal) after conversion. The second write/read cycle with zero
-confirms the register is genuinely writable.
+via `#85` (`Uade04` lines 1398-1407), which counts up in decimal mode. `&71` is
+113, so the count passes 99 and loses the hundred: BCD `&13` is what reaches the
+register. That fits its 7 bits and reads back unchanged, and `#70` (`Uade04`
+lines 1385-1396) converts it to 13, which is `&0D`. The trick is in the
+conversion, not in the chip. The second write/read cycle with zero confirms the
+register is genuinely writable.
 
 
 ### BCD Conversion Routines
@@ -660,12 +661,11 @@ The write routine `#95` (`Uade04` lines 1369-1383):
 
 1. Converts the value to BCD via `#85`
 2. If writing to register 0 (months), OR's in bit 6 (`&40`) -- this is the UC
-   bit from the SAF3019P datasheet's Table 3, which controls the comparison
-   mode (compare with date: UC=0 and NODA=LOW; compare daily: UC=1 or
-   NODA=HIGH)
+   bit from the SAF3019P datasheet's Table 3. Addressed to the month counter,
+   UC=1 sets the month and UC=0 resets the seconds counter instead
 3. Calls `#05` (`Uade04` lines 1279-1290) to set DDRB to `&A7` and shift out
    the 4-bit register address
-4. Shifts out the 7 data bits plus UC via `#30` (`Uade04` lines 1286-1290)
+4. Shifts out the 7 data bits, UC last, via `#30` (`Uade04` lines 1286-1290)
 5. Completes the transfer with a clock/load sequence
 
 ### Read Sequence

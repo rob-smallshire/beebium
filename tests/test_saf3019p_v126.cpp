@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -27,7 +27,7 @@ using namespace beebium;
 //
 // DNG45: write byte to ORB (we call chip.write())
 // DNG50: read IRB bit 0 into shift register
-// DNG55: write DDRB (we call chip.reset_protocol() on appropriate transitions)
+// DNG55: write DDRB, which the chip does not see
 //////////////////////////////////////////////////////////////////////////////
 
 // DNG30: Send one bit via CBUS. Carry (data) is inserted into bit 0 by ROL.
@@ -65,8 +65,6 @@ static void dng10_load_pulse(Saf3019p& chip) {
 // For register 0, OR with &40 (UC bit).
 // Sequence: DNG05 (address), DNG30 (7 data bits), DNG10 (load pulse), DNG15 (reset)
 static void tbset(Saf3019p& chip, int reg, uint8_t value) {
-    chip.reset_protocol();  // Simulates DNG55 writing DDRB=&07
-
     if (reg == 0) {
         value |= 0x40;  // Set UC bit for month register
     }
@@ -84,15 +82,16 @@ static void tbset(Saf3019p& chip, int reg, uint8_t value) {
     chip.write(0x00);  // DNG15: reset ORB
 }
 
-// TSET: Convert binary to BCD, then call TBSET.
+// TOBCD: counts up in decimal mode, so 100 and over lose the hundreds.
 static uint8_t to_bcd(int binary) {
-    return static_cast<uint8_t>(((binary / 10) << 4) | (binary % 10));
+    return static_cast<uint8_t>(((binary / 10 % 10) << 4) | (binary % 10));
 }
 
 static int from_bcd(uint8_t bcd) {
     return ((bcd >> 4) & 0x0F) * 10 + (bcd & 0x0F);
 }
 
+// TSET: Convert binary to BCD, then call TBSET.
 static void tset(Saf3019p& chip, int reg, int binary_value) {
     tbset(chip, reg, to_bcd(binary_value));
 }
@@ -108,13 +107,8 @@ static void tset(Saf3019p& chip, int reg, int binary_value) {
 //   7. Write &00 (reset)
 //   8. Return SR >> 1
 static uint8_t tbread(Saf3019p& chip, int reg) {
-    chip.reset_protocol();  // DNG55: DDRB=&07
-
     // DNG05: send address
     dng05_address(chip, reg);
-
-    // DNG55: DDRB=&06 (PB0 becomes input) - no chip.reset_protocol() here
-    // because DDRB &06 has (ddr & 0x07) = 0x06, not 0x07
 
     // DNG10: load pulse
     dng10_load_pulse(chip);
@@ -157,18 +151,12 @@ static int tread(Saf3019p& chip, int reg) {
 TEST_CASE("v1.26 dongle detection on register 5", "[saf3019p][v126][dongle]") {
     Saf3019p chip;
 
-    SECTION("Write BCD 0x71 to reg 5, read back, expect binary 13") {
-        tset(chip, 5, 71);  // Binary 71 → BCD &71 → TSET to register 5
-
-        int result = tread(chip, 5);  // Read back, BCD→binary
-        REQUIRE(result == 13);
-    }
-
-    SECTION("Full dongle sequence: write 71, verify, (second test compiled out)") {
-        tset(chip, 5, 71);
-        int result = tread(chip, 5);
-        REQUIRE((result ^ 0x0D) == 0);  // EOR #&0D should be 0
-    }
+    // DONGLE (Uade04) passes &71, which is 113, to TSET. TOBCD makes that &13,
+    // and the value read back must be &0D. The second test, with zero, is
+    // compiled out.
+    tset(chip, 5, 0x71);
+    CHECK(chip.read_register(5) == 0x13);
+    CHECK((tread(chip, 5) ^ 0x0D) == 0);
 }
 
 TEST_CASE("v1.26 RDDONG reads all registers correctly (Acorn layout)", "[saf3019p][v126][rddong]") {
@@ -290,39 +278,91 @@ TEST_CASE("V126 layout: year range extended to 1981-2080", "[saf3019p][v126][lay
     }
 }
 
-TEST_CASE("v1.26 TBSET month register sets UC bit", "[saf3019p][v126][uc]") {
+TEST_CASE("v1.26 TBSET sets every month", "[saf3019p][v126][uc]") {
     Saf3019p chip;
+    for (int month = 1; month <= 12; ++month) {
+        tset(chip, 0, month);  // sent with UC HIGH
+        CHECK(tread(chip, 0) == month);
+    }
+}
 
-    // TBSET to register 0 ORs in &40 (UC bit)
-    // Writing BCD month 6 (June): value = 0x06 | 0x40 = 0x46
-    // The chip receives 0x46. Month counter wrapping should handle this.
-    // The UC bit is bit 6 of the 7-bit data word.
-    tset(chip, 0, 6);
+namespace {
 
-    // Read back: the chip stores the wrapped value
-    [[maybe_unused]] int month = tread(chip, 0);
-    // The UC bit may affect wrapping. Let's just verify we get a valid month.
-    // With UC bit set, the raw BCD is 0x06 | 0x40 = 0x46.
-    // Month counter wrapping: 0x46 = 70 decimal. 70 >= 60 && < 80: 70-60=10.
-    // Wait, that wraps to 10! That's wrong for month 6.
-    // Actually, TSET converts binary 6 → BCD &06, then TBSET ORs &40 → &46.
-    // &46 through wrap_month_counter: raw byte 70, falls in 60-79 range,
-    // result = 70-60 = 10. So the stored value is raw byte 10 = BCD &10 = decimal 10.
-    // That's October, not June!
-    //
-    // But the original Acorn code does the same thing. The FS writes month
-    // with UC set, reads it back, and gets the correct month because the
-    // read path doesn't include UC. The wrapping corrupts the value, but
-    // the FS overwrites it with the correct month via RDDONG which reads
-    // from the hardware counter (which is not affected by the UC bit).
-    //
-    // For the counter register, the UC bit is consumed by the chip's
-    // synchronisation logic, not stored in the counter.
-    //
-    // This means our wrapping is wrong for register 0 when UC is set.
-    // The real chip's month counter ignores (or strips) the UC bit.
-    // We need to mask off bit 6 before wrapping for register 0.
+struct FileServerDate {
+    int year;
+    int month;
+    int day;
+};
 
-    // For now, just document the behavior
-    INFO("Month write with UC: raw stored value = " << chip.read_register(0));
+// WRDONG, with SETMFX: the old month goes to register 3, with &10 added in a
+// leap year before 29 February.
+void wrdong(Saf3019p& chip, const FileServerDate& date, int hour, int minute) {
+    const bool leap_pending =
+        date.year % 4 == 0 && (date.month == 1 || (date.month == 2 && date.day < 29));
+    tbset(chip, 7, static_cast<uint8_t>(date.year));
+    tset(chip, 0, date.month);
+    tset(chip, 3, date.month | (leap_pending ? 0x10 : 0));
+    tset(chip, 6, minute);
+    tset(chip, 4, hour);
+    tset(chip, 2, date.day);
+}
+
+// RDDONG, with its year and leap year corrections. They are written back to
+// the chip, as the file server does.
+FileServerDate rddong(Saf3019p& chip) {
+    const int minute = tread(chip, 6);
+    const int hour = tread(chip, 4);
+    FileServerDate date{0, 0, tread(chip, 2)};
+    date.month = tread(chip, 0);
+    const int old_month = tread(chip, 3);
+    date.year = tbread(chip, 7);
+
+    bool corrected = false;
+    if (date.month < (old_month & 0x0F)) {
+        date.year = (date.year + 1) % 100;
+        corrected = true;
+    } else if ((old_month & 0x10) != 0 && date.month >= 3) {
+        if (--date.day == 0) {
+            --date.month;
+            date.day = date.month == 2 ? 29 : (date.month == 4 || date.month == 6 ||
+                                               date.month == 9 || date.month == 11) ? 30 : 31;
+        }
+        corrected = true;
+    }
+    if (corrected) wrdong(chip, date, hour, minute);
+    return date;
+}
+
+void check_date(const FileServerDate& date, int year, int month, int day) {
+    CHECK(date.year == year);
+    CHECK(date.month == month);
+    CHECK(date.day == day);
+}
+
+}  // namespace
+
+TEST_CASE("v1.26 passes 28 February of a leap year to the 29th", "[saf3019p][v126][leap]") {
+    Saf3019p chip;
+    chip.set_layout(RegisterLayout::SevenBitYearInR7);
+    wrdong(chip, {28, 2, 28}, 23, 59);
+    check_date(rddong(chip), 28, 2, 28);
+
+    chip.advance_by_minutes(1);
+    check_date(rddong(chip), 28, 2, 29);
+    check_date(rddong(chip), 28, 2, 29);  // the correction is kept
+
+    chip.advance_by_minutes(24 * 60);
+    check_date(rddong(chip), 28, 3, 1);
+    check_date(rddong(chip), 28, 3, 1);
+    CHECK(tread(chip, 4) == 0);
+    CHECK(tread(chip, 6) == 0);
+}
+
+TEST_CASE("v1.26 passes the end of a year", "[saf3019p][v126][leap]") {
+    Saf3019p chip;
+    chip.set_layout(RegisterLayout::SevenBitYearInR7);
+    wrdong(chip, {27, 12, 31}, 23, 59);
+    chip.advance_by_minutes(1);
+    check_date(rddong(chip), 28, 1, 1);
+    check_date(rddong(chip), 28, 1, 1);
 }

@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -38,51 +38,6 @@ static void clock_bit(Saf3019p& chip, int bit) {
     chip.write(DLEN | data);
 }
 
-// Send TIME ADDRESS: 3 address bits (S, A0, A1) + start bit
-// The start bit is always 1 and goes first.
-// Address encoding: register = (S | A0<<1 | A1<<2) but the CBUS sends
-// S first, then A0, then A1. The register number maps as:
-//   reg 0: S=0, A0=0 => bits: start=1, 0, 0
-//   reg 1: S=1, A0=0 => bits: start=1, 1, 0
-//   reg 2: S=0, A1=0, A0=1 => bits: start=1, 0, 1
-// Actually, from BeebEm: the command is shifted right, and address is
-// extracted as (cmd & 0x0f) >> 1. Let me trace through BeebEm's protocol.
-//
-// From BeebEm's UserPortRTCWrite:
-//   On falling CLB with DLEN high:
-//     RTC_cmd = (RTC_cmd >> 1) | ((Value & 0x01) << 15)
-//     RTC_bit++
-//   On falling CLB with DLEN low (end of transmission):
-//     if RTC_bit == 11: WRITE
-//       RTC_cmd >>= 5  (discard 5 positions)
-//       register = (RTC_cmd & 0x0f) >> 1
-//       data = RTC_cmd >> 4
-//     else: READ
-//       RTC_cmd >>= 12
-//       register = (RTC_cmd & 0x0f) >> 1
-//
-// For a WRITE (11 bits clocked with DLEN high):
-//   Bits 0-3: address (start, S, A0, A1) -- but shifted into position
-//   Bits 4-10: data (7 BCD bits, LSB first)
-//
-// For a READ (4 bits for TIME ADDRESS):
-//   Bits 0-3: address (start, S, A0, A1)
-//   Then DLEN goes low to trigger read
-//
-// The start bit is 1. For register N:
-//   S  = (N & 1)
-//   A0 = (N >> 1) & 1
-//   A1 = 0 (always, since we have 8 registers addressed by 3 bits)
-// Wait, registers 0-7 need 3 address bits (S, A0, A1):
-//   reg 0: S=0, A0=0, A1=0
-//   reg 1: S=1, A0=0, A1=0
-//   reg 2: S=0, A0=1, A1=0
-//   reg 3: S=1, A0=1, A1=0
-//   reg 4: S=0, A0=0, A1=1
-//   reg 5: S=1, A0=0, A1=1
-//   reg 6: S=0, A0=1, A1=1
-//   reg 7: S=1, A0=1, A1=1
-
 // End a transmission: DLEN goes low while CLB is pulsed
 static void end_transmission(Saf3019p& chip) {
     // CLB low, DLEN low
@@ -94,7 +49,7 @@ static void end_transmission(Saf3019p& chip) {
 }
 
 // Perform a CBUS WRITE (TIME SET): 11 bits clocked with DLEN high, then load pulse.
-// Bit layout: start(1), S, A0, A1, D0-D6 (7 data bits LSB first)
+// Bit layout: start(0), S, A0, A1, D0-D6 (7 data bits LSB first)
 // Register address: S selects counter(0)/alarm(1), A0 and A1 select the pair.
 //   reg 0: S=0, A0=0, A1=0  (month counter)
 //   reg 1: S=1, A0=0, A1=0  (month alarm)
@@ -103,7 +58,7 @@ static void end_transmission(Saf3019p& chip) {
 //   reg 7: S=1, A0=1, A1=1  (minute alarm)
 static void cbus_write(Saf3019p& chip, int reg, uint8_t bcd_value) {
     // 4 address bits
-    clock_bit(chip, 1);                  // start bit (always 1)
+    clock_bit(chip, 0);                  // start bit, LOW
     clock_bit(chip, reg & 1);            // S
     clock_bit(chip, (reg >> 1) & 1);     // A0
     clock_bit(chip, (reg >> 2) & 1);     // A1
@@ -113,7 +68,6 @@ static void cbus_write(Saf3019p& chip, int reg, uint8_t bcd_value) {
         clock_bit(chip, (bcd_value >> i) & 1);
     }
 
-    // End transmission (DLEN goes low -- this is the load pulse)
     end_transmission(chip);
 }
 
@@ -123,7 +77,7 @@ static void cbus_write(Saf3019p& chip, int reg, uint8_t bcd_value) {
 // Data shifts on CLB RISING edge during TIME READ (per SAF3019P datasheet).
 static uint8_t cbus_read(Saf3019p& chip, int reg) {
     // Send TIME ADDRESS (4 bits with DLEN high)
-    clock_bit(chip, 1);                  // start bit
+    clock_bit(chip, 0);                  // start bit, LOW
     clock_bit(chip, reg & 1);            // S
     clock_bit(chip, (reg >> 1) & 1);     // A0
     clock_bit(chip, (reg >> 2) & 1);     // A1
@@ -149,11 +103,6 @@ static uint8_t cbus_read(Saf3019p& chip, int reg) {
     return sr >> 1;    // Right-justify 7-bit value
 }
 
-// Reset the CBUS protocol (simulates DDRB being written with 0xA7)
-static void cbus_reset(Saf3019p& chip) {
-    chip.reset_protocol();
-}
-
 //////////////////////////////////////////////////////////////////////////////
 // BCD helper
 //////////////////////////////////////////////////////////////////////////////
@@ -167,126 +116,73 @@ static int from_bcd(uint8_t bcd) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-// BCD wrapping tests
+// What a register keeps of a TIME SET (datasheet Tables 2 and 3)
 //////////////////////////////////////////////////////////////////////////////
 
-// Wrapping tests operate on raw byte values, matching the SAF3019P's
-// internal behaviour as empirically determined (BeebEm). The CBUS
-// protocol delivers raw bytes; the wrapping operates on those bytes,
-// not on BCD-decoded integers.
+// UC, the last data bit: HIGH to set the month counter.
+static constexpr uint8_t UC = 0x40;
 
-TEST_CASE("SAF3019P register 1 (month alarm) wraps raw byte modulo 20", "[saf3019p][wrapping]") {
+TEST_CASE("SAF3019P registers store every valid BCD value unchanged", "[saf3019p][fields]") {
+    struct Field { int counter; int first; int last; };
+    constexpr Field fields[] = {{0, 1, 12}, {2, 1, 31}, {4, 0, 23}, {6, 0, 59}};
+
+    Saf3019p chip;
+    for (const auto& field : fields) {
+        for (int reg : {field.counter, field.counter + 1}) {
+            for (int value = field.first; value <= field.last; ++value) {
+                CAPTURE(reg, value);
+                cbus_write(chip, reg, to_bcd(value) | (reg == 0 ? UC : 0));
+                REQUIRE(chip.read_register(reg) == to_bcd(value));
+                REQUIRE(cbus_read(chip, reg) == to_bcd(value));
+
+                chip.write_register(reg, 0);
+                chip.write_register(reg, to_bcd(value));
+                REQUIRE(chip.read_register(reg) == to_bcd(value));
+            }
+        }
+    }
+}
+
+TEST_CASE("SAF3019P registers drop the tens bits their field does not have", "[saf3019p][fields]") {
     Saf3019p chip;
 
-    SECTION("Raw byte values 0-19 stored as-is") {
-        for (uint8_t i = 0; i <= 19; i++) {
-            chip.write_register(1, i);
-            REQUIRE(chip.read_register(1) == i);
+    SECTION("Date and hours have UA and UB") {
+        for (int reg : {2, 3, 4, 5}) {
+            CAPTURE(reg);
+            cbus_write(chip, reg, 0x40);
+            CHECK(chip.read_register(reg) == 0x00);
+            cbus_write(chip, reg, 0x71);
+            CHECK(chip.read_register(reg) == 0x31);
         }
     }
 
-    SECTION("Raw byte 20 wraps to 0") {
-        chip.write_register(1, 20);
-        REQUIRE(chip.read_register(1) == 0);
+    SECTION("The month has UA") {
+        cbus_write(chip, 0, 0x20 | UC);
+        CHECK(chip.read_register(0) == 0x00);
+        cbus_write(chip, 1, 0x20);
+        CHECK(chip.read_register(1) == 0x00);
+        cbus_write(chip, 1, 0x19 | UC);
+        CHECK(chip.read_register(1) == 0x19);
     }
 
-    SECTION("Raw byte 25 wraps to 5") {
-        chip.write_register(1, 25);
-        REQUIRE(chip.read_register(1) == 5);
-    }
-
-    SECTION("Raw byte 39 wraps to 19") {
-        chip.write_register(1, 39);
-        REQUIRE(chip.read_register(1) == 19);
-    }
-
-    SECTION("BCD 0x04 (year 4) stored correctly") {
-        chip.write_register(1, 0x04);
-        REQUIRE(chip.read_register(1) == 0x04);
-    }
-
-    SECTION("BCD 0x09 (year 9) stored correctly") {
-        chip.write_register(1, 0x09);
-        REQUIRE(chip.read_register(1) == 0x09);
-    }
-
-    SECTION("BCD 0x13 (year 13, raw byte 19) stored correctly") {
-        chip.write_register(1, 0x13);
-        REQUIRE(chip.read_register(1) == 0x13);
-    }
-}
-
-TEST_CASE("SAF3019P registers 2-5 (date/hour) raw byte wrapping", "[saf3019p][wrapping]") {
-    Saf3019p chip;
-
-    SECTION("Register 2: BCD 0x31 (day 31, raw byte 49) stored (< 40 check on raw byte)") {
-        // raw byte 0x31 = 49, which is >= 40, so it wraps to 49-40=9
-        chip.write_register(2, 0x31);
-        REQUIRE(chip.read_register(2) == 9);
-    }
-
-    SECTION("Register 2: raw byte values 0-39 stored as-is") {
-        chip.write_register(2, 31);
-        REQUIRE(chip.read_register(2) == 31);
-    }
-
-    SECTION("Register 2: raw byte 40 wraps to 0") {
-        chip.write_register(2, 40);
-        REQUIRE(chip.read_register(2) == 0);
-    }
-
-    SECTION("Register 4: BCD 0x23 (hour 23, raw byte 35) stored as-is") {
-        chip.write_register(4, 0x23);
-        REQUIRE(chip.read_register(4) == 0x23);
-    }
-}
-
-TEST_CASE("SAF3019P registers 6-7 (minute) raw byte wrapping", "[saf3019p][wrapping]") {
-    Saf3019p chip;
-
-    SECTION("Register 6: raw byte values 0-79 stored as-is") {
-        chip.write_register(6, 0x59);  // BCD 59, raw byte 89 -- but 89 >= 80!
-        // raw byte 0x59 = 89, wraps to 89-80 = 9
-        REQUIRE(chip.read_register(6) == 9);
-    }
-
-    SECTION("Register 6: raw byte 59 stored as-is") {
-        chip.write_register(6, 59);  // raw byte 59 < 80
-        REQUIRE(chip.read_register(6) == 59);
-    }
-
-    SECTION("Register 7: value 0 stored") {
-        chip.write_register(7, 0);
-        REQUIRE(chip.read_register(7) == 0);
-    }
-
-    SECTION("Register 7: BCD 0x71 (raw byte 113) wraps to 13") {
-        // 113 >= 100 && < 180: 113 - 100 = 13
-        chip.write_register(7, 0x71);
-        REQUIRE(chip.read_register(7) == 13);
-    }
-}
-
-TEST_CASE("SAF3019P register 0 (month counter) wrapping", "[saf3019p][wrapping]") {
-    Saf3019p chip;
-
-    SECTION("Raw byte values 1-19 stored as-is") {
-        for (uint8_t i = 1; i <= 19; i++) {
-            chip.write_register(0, i);
-            REQUIRE(chip.read_register(0) == i);
+    SECTION("Minutes have all three") {
+        for (int reg : {6, 7}) {
+            CAPTURE(reg);
+            cbus_write(chip, reg, 0x7F);
+            CHECK(chip.read_register(reg) == 0x7F);
+            chip.write_register(reg, 0x80);
+            CHECK(chip.read_register(reg) == 0x00);
         }
     }
+}
 
-    SECTION("Value 0 does not change month (prescaler reset)") {
-        chip.write_register(0, to_bcd(6));  // June = BCD 0x06
-        uint8_t before = chip.read_register(0);
-        chip.write_register(0, 0);  // prescaler reset
-        REQUIRE(chip.read_register(0) == before);
-    }
-
-    SECTION("Raw byte values 20-59 clamp to 19") {
-        chip.write_register(0, 25);
-        REQUIRE(chip.read_register(0) == 19);
+TEST_CASE("SAF3019P holds the last years of the 4-bit layout", "[saf3019p][fields]") {
+    Saf3019p chip;
+    REQUIRE(chip.initialise({1985, 6, 15, 10, 30}));
+    for (int offset : {14, 15}) {
+        cbus_write(chip, 1, to_bcd(offset));
+        CHECK(cbus_read(chip, 1) == to_bcd(offset));
+        CHECK(chip.current_datetime().year == 1981 + offset);
     }
 }
 
@@ -346,6 +242,18 @@ TEST_CASE("SAF3019P counter advancement", "[saf3019p][counters]") {
         REQUIRE(result.day == 1);
     }
 
+    SECTION("February 29, once set, is followed by March 1 (Table 1, note)") {
+        REQUIRE(chip.initialise({1984, 2, 28, 23, 58}));
+        cbus_write(chip, 2, 0x29);
+        CHECK(chip.current_datetime().day == 29);
+
+        chip.advance_by_minutes(3);
+
+        auto result = chip.current_datetime();
+        REQUIRE(result.month == 3);
+        REQUIRE(result.day == 1);
+    }
+
     SECTION("30-day months: April, June, September, November") {
         Saf3019p::DateTime dt{1985, 4, 30, 23, 58};
         chip.initialise(dt);
@@ -383,33 +291,43 @@ TEST_CASE("SAF3019P counter advancement", "[saf3019p][counters]") {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-// Register 0 write-zero (prescaler reset) tests
+// TIME SET addressed to the month counter (datasheet Table 3)
 //////////////////////////////////////////////////////////////////////////////
 
-TEST_CASE("SAF3019P register 0 write-zero prescaler reset", "[saf3019p][prescaler]") {
+TEST_CASE("SAF3019P month counter with UC LOW resets the seconds", "[saf3019p][prescaler]") {
     Saf3019p chip;
+    REQUIRE(chip.initialise({1985, 6, 15, 10, 30}));
 
-    SECTION("Prescaler reset with accumulated seconds < 30 does not increment minutes") {
-        Saf3019p::DateTime dt{1985, 6, 15, 10, 30};
-        chip.initialise(dt);
-        chip.set_accumulated_seconds(15);
+    // The other bits do not matter, so a month sent without UC is not stored.
+    for (uint8_t data : {0x00, 0x09}) {
+        CAPTURE(data);
+        chip.initialise({1985, 6, 15, 10, 30});
 
-        chip.write_register(0, to_bcd(0));
+        chip.set_accumulated_seconds(29);
+        cbus_write(chip, 0, data);
+        CHECK(chip.accumulated_seconds() == 0);
+        CHECK(chip.read_register(6) == 0x30);
 
-        REQUIRE(from_bcd(chip.read_register(6)) == 30);  // minutes unchanged
-        REQUIRE(chip.accumulated_seconds() == 0);          // prescaler reset
+        chip.set_accumulated_seconds(30);
+        cbus_write(chip, 0, data);
+        CHECK(chip.accumulated_seconds() == 0);
+        CHECK(chip.read_register(6) == 0x31);
+
+        CHECK(chip.read_register(0) == 0x06);
     }
+}
 
-    SECTION("Prescaler reset with accumulated seconds >= 30 increments minutes") {
-        Saf3019p::DateTime dt{1985, 6, 15, 10, 30};
-        chip.initialise(dt);
-        chip.set_accumulated_seconds(45);
+TEST_CASE("SAF3019P month counter with UC HIGH sets the month and keeps the seconds",
+          "[saf3019p][prescaler]") {
+    Saf3019p chip;
+    REQUIRE(chip.initialise({1985, 6, 15, 10, 30}));
+    chip.set_accumulated_seconds(45);
 
-        chip.write_register(0, to_bcd(0));
+    cbus_write(chip, 0, 0x12 | UC);
 
-        REQUIRE(from_bcd(chip.read_register(6)) == 31);  // minutes incremented
-        REQUIRE(chip.accumulated_seconds() == 0);          // prescaler reset
-    }
+    CHECK(chip.read_register(0) == 0x12);
+    CHECK(chip.read_register(6) == 0x30);
+    CHECK(chip.accumulated_seconds() == 45);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -518,28 +436,22 @@ TEST_CASE("SAF3019P CBUS write and readback", "[saf3019p][cbus]") {
     Saf3019p chip;
 
     SECTION("Write to alarm register 7 and read back") {
-        cbus_reset(chip);
         cbus_write(chip, 7, to_bcd(13));
 
-        cbus_reset(chip);
         uint8_t value = cbus_read(chip, 7);
         REQUIRE(from_bcd(value) == 13);
     }
 
     SECTION("Write zero to register 7 and read back") {
-        cbus_reset(chip);
         cbus_write(chip, 7, 0x00);
 
-        cbus_reset(chip);
         uint8_t value = cbus_read(chip, 7);
         REQUIRE(value == 0x00);
     }
 
     SECTION("Write to register 1 (year) and read back") {
-        cbus_reset(chip);
         cbus_write(chip, 1, to_bcd(4));  // year offset 4 = 1985
 
-        cbus_reset(chip);
         uint8_t value = cbus_read(chip, 1);
         REQUIRE(from_bcd(value) == 4);
     }
@@ -551,25 +463,21 @@ TEST_CASE("SAF3019P CBUS read of counter registers", "[saf3019p][cbus]") {
     chip.initialise(dt);
 
     SECTION("Read month register via CBUS") {
-        cbus_reset(chip);
         uint8_t value = cbus_read(chip, 0);
         REQUIRE(from_bcd(value) == 6);
     }
 
     SECTION("Read day register via CBUS") {
-        cbus_reset(chip);
         uint8_t value = cbus_read(chip, 2);
         REQUIRE(from_bcd(value) == 15);
     }
 
     SECTION("Read hour register via CBUS") {
-        cbus_reset(chip);
         uint8_t value = cbus_read(chip, 4);
         REQUIRE(from_bcd(value) == 14);
     }
 
     SECTION("Read minute register via CBUS") {
-        cbus_reset(chip);
         uint8_t value = cbus_read(chip, 6);
         REQUIRE(from_bcd(value) == 30);
     }
@@ -579,78 +487,118 @@ TEST_CASE("SAF3019P CBUS read of counter registers", "[saf3019p][cbus]") {
 // Dongle detection test
 //////////////////////////////////////////////////////////////////////////////
 
-TEST_CASE("SAF3019P dongle detection sequence", "[saf3019p][dongle]") {
+TEST_CASE("SAF3019P passes the file server's dongle detection", "[saf3019p][dongle]") {
     Saf3019p chip;
 
-    // The Level 3 FS's RTC routine:
-    // 1. Convert binary 71 to BCD via counting in decimal mode -> 0x71
-    // 2. Write 0x71 to register 7
-    // 3. Read register 7 back
-    // 4. Convert BCD to binary via counting -> the result after wrapping
-    // 5. XOR with 0x0D -- must be zero
+    // The Level 3 File Server's RTC routine (Uade04) loads A with &71, which
+    // is 113, and its write routine converts that to BCD by counting in
+    // decimal mode. The count passes 99, so what reaches the chip is &13. It
+    // then reads the register, converts from BCD and expects 13 (&0D).
+    cbus_write(chip, 7, 0x13);
+    CHECK(from_bcd(cbus_read(chip, 7)) == 0x0D);
 
-    SECTION("Write BCD 0x71 to register 7, read back, verify wrapping") {
-        cbus_reset(chip);
-        cbus_write(chip, 7, 0x71);  // BCD 0x71 = 71 decimal
-
-        cbus_reset(chip);
-        uint8_t readback = cbus_read(chip, 7);
-
-        // The minute alarm register wraps 0x71. After wrapping,
-        // BCD-to-binary conversion should yield 13 (0x0D).
-        int binary = from_bcd(readback);
-        REQUIRE(binary == 13);
-    }
-
-    SECTION("Write zero to register 7, read back zero") {
-        cbus_reset(chip);
-        cbus_write(chip, 7, 0x00);
-
-        cbus_reset(chip);
-        uint8_t readback = cbus_read(chip, 7);
-        REQUIRE(readback == 0x00);
-    }
-
-    SECTION("Full dongle sequence passes") {
-        // Phase 1: write 0x71, verify readback XOR 0x0D == 0
-        cbus_reset(chip);
-        cbus_write(chip, 7, 0x71);
-
-        cbus_reset(chip);
-        uint8_t read1 = cbus_read(chip, 7);
-        int binary1 = from_bcd(read1);
-        REQUIRE((binary1 ^ 0x0D) == 0);
-
-        // Phase 2: write 0, verify readback == 0
-        cbus_reset(chip);
-        cbus_write(chip, 7, 0x00);
-
-        cbus_reset(chip);
-        uint8_t read2 = cbus_read(chip, 7);
-        REQUIRE(read2 == 0x00);
-    }
+    // Then it writes zero and expects zero back.
+    cbus_write(chip, 7, 0x00);
+    CHECK(cbus_read(chip, 7) == 0x00);
 }
 
 //////////////////////////////////////////////////////////////////////////////
-// Protocol reset tests
+// Word format and the DATA line (datasheet, "CBUS interface", Figs 2 to 4)
 //////////////////////////////////////////////////////////////////////////////
 
-TEST_CASE("SAF3019P protocol reset clears state", "[saf3019p][protocol]") {
+// Sends the low `length` bits of `word`, first bit lowest, and a load pulse.
+static void send_word(Saf3019p& chip, uint32_t word, int length) {
+    for (int i = 0; i < length; ++i) clock_bit(chip, static_cast<int>((word >> i) & 1));
+    end_transmission(chip);
+}
+
+TEST_CASE("SAF3019P ignores words that are not its own", "[saf3019p][cbus][format]") {
     Saf3019p chip;
+    chip.write_register(7, 0x25);
+    int instructions = 0;
+    chip.set_activity_callback([&](bool, int, uint8_t) { ++instructions; });
 
-    SECTION("Reset allows fresh command after partial transmission") {
-        // Start a command but don't finish
-        chip.write(DLEN | CLB | DATA);  // clock a bit
-        chip.write(DLEN | DATA);
+    SECTION("Only 4 and 11 bits are valid lengths") {
+        // Start bit LOW, then the address of register 7, then data.
+        constexpr uint32_t word = 0x5E;
+        for (int length = 0; length <= 32; ++length) {
+            if (length == 4 || length == 11) continue;
+            CAPTURE(length);
+            send_word(chip, word, length);
+            CHECK(instructions == 0);
+            CHECK(chip.read_register(7) == 0x25);
+        }
+    }
 
-        // Reset
-        chip.reset_protocol();
+    SECTION("The start bit must be LOW") {
+        send_word(chip, 0x5F, 11);
+        send_word(chip, 0x0F, 4);
+        CHECK(instructions == 0);
+        CHECK(chip.read_register(7) == 0x25);
+    }
 
-        // Should be able to do a clean write/read now
-        cbus_write(chip, 7, to_bcd(5));
+    SECTION("A load pulse with no word does nothing") {
+        end_transmission(chip);
+        end_transmission(chip);
+        CHECK(instructions == 0);
+    }
 
-        cbus_reset(chip);
-        uint8_t value = cbus_read(chip, 7);
-        REQUIRE(from_bcd(value) == 5);
+    // The next word of the chip's own is taken as usual.
+    instructions = 0;
+    cbus_write(chip, 7, 0x42);
+    CHECK(instructions == 1);
+    CHECK(cbus_read(chip, 7) == 0x42);
+}
+
+TEST_CASE("SAF3019P takes a word after one cut short", "[saf3019p][cbus][format]") {
+    Saf3019p chip;
+    clock_bit(chip, 0);
+    clock_bit(chip, 1);
+    chip.write(0x00);  // DLEN LOW, with no load pulse
+
+    cbus_write(chip, 7, 0x05);
+    CHECK(cbus_read(chip, 7) == 0x05);
+}
+
+TEST_CASE("SAF3019P releases DATA after the seven bits of a TIME READ", "[saf3019p][cbus]") {
+    Saf3019p chip;
+    chip.write_register(7, 0x00);
+    send_word(chip, 0x0E, 4);
+    chip.write(DLEN);
+    for (int i = 0; i < 7; ++i) {
+        CHECK(chip.read_data_bit() == 0);
+        chip.write(DLEN | CLB);
+        if (i < 6) chip.write(DLEN);
+    }
+    CHECK(chip.read_data_bit() == 1);
+    chip.write(0x00);
+    CHECK(chip.read_data_bit() == 1);
+}
+
+TEST_CASE("SAF3019P sets DATA LOW as each minute begins", "[saf3019p][cbus][minute]") {
+    Saf3019p chip;
+    REQUIRE(chip.initialise({1985, 6, 15, 14, 30}));
+    REQUIRE(chip.read_data_bit() == 1);
+
+    SECTION("until a TIME SET") {
+        chip.advance_by_minutes(1);
+        CHECK(chip.read_data_bit() == 0);
+        cbus_write(chip, 7, 0x00);
+        CHECK(chip.read_data_bit() == 1);
+    }
+
+    SECTION("until a TIME ADDRESS and TIME READ, which reads true") {
+        chip.advance_by_minutes(1);
+        CHECK(chip.read_data_bit() == 0);
+        CHECK(cbus_read(chip, 6) == 0x31);
+        CHECK(chip.read_data_bit() == 1);
+    }
+
+    SECTION("but not while a transmission has the bus") {
+        chip.write(DLEN);
+        chip.advance_by_minutes(1);
+        CHECK(chip.read_data_bit() == 1);
+        chip.write(0x00);
+        CHECK(chip.read_data_bit() == 1);
     }
 }

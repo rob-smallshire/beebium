@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -221,26 +221,36 @@ TEST_CASE("AcornRtcService GetRegisters returns 8 values",
     REQUIRE(response.registers(1) == 0x04);
 }
 
-TEST_CASE("AcornRtcService SetRegister applies wrapping",
+TEST_CASE("AcornRtcService SetRegister stores the bits the register has",
           "[grpc][extension][acorn-rtc]") {
     AcornRtcGrpcFixture fixture;
 
-    // Write BCD 0x71 to register 7 (minute alarm, wrapping test)
+    // The hours register has only two tens bits.
     {
         beebium::SetRtcRegisterRequest request;
         beebium::SetRtcRegisterResponse response;
-        request.set_register_index(7);
+        request.set_register_index(5);
         request.set_bcd_value(0x71);
         auto status = fixture.invoke("SetRegister", request, &response);
         REQUIRE(status.ok());
     }
 
-    // Read back and verify wrapping: 0x71 (113) wraps to 13 (0x0D)
+    // A month is stored without the bit a bus write needs to set it.
+    {
+        beebium::SetRtcRegisterRequest request;
+        beebium::SetRtcRegisterResponse response;
+        request.set_register_index(0);
+        request.set_bcd_value(0x12);
+        auto status = fixture.invoke("SetRegister", request, &response);
+        REQUIRE(status.ok());
+    }
+
     {
         beebium::GetRtcRegistersRequest request;
         beebium::GetRtcRegistersResponse response;
         auto status = fixture.invoke("GetRegisters", request, &response);
         REQUIRE(status.ok());
-        REQUIRE(response.registers(7) == 13);  // raw byte 13 = 0x0D
+        REQUIRE(response.registers(5) == 0x31);
+        REQUIRE(response.registers(0) == 0x12);
     }
 }
