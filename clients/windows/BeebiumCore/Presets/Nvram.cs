@@ -53,10 +53,15 @@ public sealed record NvramOption
     public IReadOnlyList<NvramRange> Ranges { get; init; } = [];
     public IReadOnlyList<NvramNumber> Numbers { get; init; } = [];
     public IReadOnlyList<NvramChoice> Choices { get; init; } = [];
+    /// <summary>The names of a number's values, when each has one.</summary>
+    public IReadOnlyList<NvramChoice> Values { get; init; } = [];
     /// <summary>What a number can be in place of one.</summary>
     public NvramChoice? None { get; init; }
     /// <summary>The key of the preset that owns the option instead.</summary>
     public string? PresetKey { get; init; }
+
+    /// <summary>Whether it is picked from a list, not typed: a choice, or a number whose values have names.</summary>
+    public bool IsPicked => Kind == "choice" || (Kind == "number" && Values.Count > 0);
 
     public bool IsEditable => Kind is "flag" or "choice" or "number" or "numbers" or "banks";
 
@@ -125,7 +130,20 @@ public sealed class NvramDraft(MachineDraft draft, JsonObject seed)
 
     public bool IsOn(NvramOption option) => Value(option) is JsonValue value && value.TryGetValue<bool>(out var isOn) && isOn;
 
-    public int ChoiceIndex(NvramOption option) => option.Choices.ToList().FindIndex(c => JsonNode.DeepEquals(c.Value, Value(option)));
+    /// <summary>The list an option is picked from. A number that the schema has no name for is in it while the option has that value.</summary>
+    public IReadOnlyList<NvramChoice> Picks(NvramOption option)
+    {
+        if (option.Kind == "choice")
+        {
+            return option.Choices;
+        }
+        IReadOnlyList<NvramChoice> named = option.None is { } none ? [.. option.Values, none] : option.Values;
+        return IndexIn(named, option) >= 0 ? named : [.. named, new() { Value = Value(option)?.DeepClone() }];
+    }
+
+    public int PickIndex(NvramOption option) => IndexIn(Picks(option), option);
+
+    public void Pick(NvramOption option, int index) => Set(option, Picks(option)[index].Value);
 
     public bool IsNone(NvramOption option) => option.None is { } none && JsonNode.DeepEquals(Value(option), none.Value);
 
@@ -166,6 +184,8 @@ public sealed class NvramDraft(MachineDraft draft, JsonObject seed)
         var others = ListedBanks(option).Where(b => b != bank);
         Set(option, new JsonArray([.. (isListed ? others.Append(bank) : others).Order().Select(b => (JsonNode)b)]));
     }
+
+    private int IndexIn(IEnumerable<NvramChoice> picks, NvramOption option) => picks.ToList().FindIndex(p => JsonNode.DeepEquals(p.Value, Value(option)));
 
     private static JsonObject? Tidy(JsonObject nvram)
     {

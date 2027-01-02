@@ -35,7 +35,7 @@ public class NvramTests
     [Fact]
     public void The_options_are_the_schemas_in_its_order_but_for_one_another_key_owns()
     {
-        Assert.Equal(["file", "lang", "unplug", "mode", "tv", "fdrive", "caps", "dir", "drive", "delay", "repeat", "ignore", "tube", "baud", "print", "loud", "tube_location", "scroll", "boot", "data"],
+        Assert.Equal(["file", "lang", "unplug", "mode", "tv_position", "tv_interlace", "fdrive", "caps", "dir", "drive", "delay", "repeat", "ignore", "tube", "baud", "print", "loud", "tube_location", "scroll", "boot", "data"],
             Master.Options.Select(o => o.Key));
         Assert.All(Master.Options.Concat(IntegraB.Options), o => Assert.True(o.IsEditable && o.Label.Length > 0 && o.Description.Length > 0, o.Key));
     }
@@ -114,12 +114,12 @@ public class NvramTests
     [Fact]
     public void One_of_several_numbers_is_typed_and_all_are_written()
     {
-        var (draft, tv, lang) = (Schemas.Draft("{}"), Option(Master, "tv"), Option(IntegraB, "lang"));
+        var (draft, lang) = (Schemas.Draft("{}"), Option(IntegraB, "lang"));
         var nvram = On(draft);
-        Assert.Null(nvram.Enter(tv, 0, "-4"));
-        Schemas.AssertJson("""{"configure": {"tv": [-4, 1]}}""", draft.Get("/nvram"));
-        Schemas.AssertJson("[-4, 2]", nvram.Enter(tv, 1, "2"));
-        nvram.Enter(tv, 0, "0");
+        Assert.Null(nvram.Enter(lang, 0, "4"));
+        Schemas.AssertJson("""{"configure": {"lang": [4, 3]}}""", draft.Get("/nvram"));
+        Schemas.AssertJson("[4, 16]", nvram.Enter(lang, 1, "16"));
+        nvram.Enter(lang, 0, "3");
         Assert.Null(draft.Get("/nvram"));
 
         // One number stands for both.
@@ -129,6 +129,36 @@ public class NvramTests
         single.Enter(lang, 1, "3");
         Assert.Null(draft.Get("/nvram"));
     }
+
+    [Fact]
+    public void A_number_with_named_values_is_picked_by_name_and_written_as_the_number()
+    {
+        var (draft, baud) = (Schemas.Draft("{}"), Option(Master, "baud"));
+        var nvram = On(draft);
+        Assert.Equal("1200 baud", Shown(nvram, baud));
+        nvram.Pick(baud, nvram.Picks(baud).ToList().FindIndex(p => p.Title == "9600 baud"));
+        Schemas.AssertJson("""{"configure": {"baud": 7}}""", draft.Get("/nvram"));
+        Assert.Equal("9600 baud", Shown(nvram, baud));
+        nvram.Pick(baud, 3);
+        Assert.Null(draft.Get("/nvram"));
+
+        Assert.Equal("1 line down", Shown(On(draft, """{"tv_position": -1}"""), Option(Master, "tv_position")));
+        Assert.All(new[] { "baud", "print", "data", "tv_position" }, key => Assert.True(Option(Master, key).IsPicked, key));
+        Assert.False(Option(Master, "mode").IsPicked);
+    }
+
+    [Fact]
+    public void A_number_that_has_no_name_is_shown_as_the_number()
+    {
+        var (draft, baud) = (Schemas.Draft("""{"nvram": {"configure": {"baud": 12}}}"""), Option(Master, "baud"));
+        var nvram = On(draft);
+        Assert.Equal("12", Shown(nvram, baud));
+        nvram.Pick(baud, 0);
+        Assert.Equal("75 baud", Shown(nvram, baud));
+        Assert.Equal(baud.Values, nvram.Picks(baud));
+    }
+
+    private static string Shown(NvramDraft nvram, NvramOption option) => nvram.Picks(option)[nvram.PickIndex(option)].Title;
 
     [Fact]
     public void A_bank_is_unplugged_and_put_back()

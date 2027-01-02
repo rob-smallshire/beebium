@@ -73,7 +73,7 @@ internal sealed partial class NvramSectionView : SectionView
             Children.Add(option.Kind switch
             {
                 "flag" => Flag(),
-                "choice" => Choice(),
+                _ when option.IsPicked => Picker(),
                 "number" => Number(),
                 "numbers" => Numbers(),
                 "banks" => Banks(),
@@ -107,12 +107,12 @@ internal sealed partial class NvramSectionView : SectionView
             return box;
         }
 
-        private PickList Choice()
+        private PickList Picker()
         {
             var list = new PickList();
             AutomationProperties.SetName(list, _option.Label);
-            list.Picked += index => Set(n => n.Set(_option, _option.Choices[index].Value));
-            _shows.Add(n => list.Show(_option.Choices.Select(c => c.Title), n.ChoiceIndex(_option)));
+            list.Picked += index => Set(n => n.Pick(_option, index));
+            _shows.Add(n => list.Show(n.Picks(_option).Select(p => p.Title), n.PickIndex(_option)));
             return list;
         }
 
