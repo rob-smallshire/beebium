@@ -716,6 +716,19 @@ invents none of them. A preset whose executable is absent from this build is
 omitted. A preset marked as having no thumbnail is shown with a placeholder and
 never triggers a thumbnail fetch.
 
+Order of the catalogue and of the preset pop-up in New Machine (Core). Within
+the built-in group the base machines come first, then the rest, the two
+separated; within the user group, all the user's presets. A base machine is a
+preset the server marks `base` in its `list-presets` row (the preset key of the
+same name): the plainest machine of each model or board, with nothing fitted
+beyond what the board itself brings, so that a person looking for "a Model B"
+or "a Master 128" finds it at the top rather than among its variants. Every
+group is sorted by name with natural ordering, so that "Model B+ 64K" precedes
+"Model B+ 128K" and "Station 81" follows "Station 80"; the client uses its
+platform's numeric-aware, case-insensitive comparison. The client derives none
+of this from a preset's content or its name: the flag is the server's, and the
+order is the rule above applied to the rows as listed.
+
 Filtering the catalogue (Core). Above the catalogue the client offers one search
 field and nothing else. The search matches a preset on its name, its description,
 every value of its facets and every entry of its `keywords`, case-insensitively,
@@ -757,6 +770,9 @@ Conformance:
 - MANDATORY: the catalogue comes from `list-presets`, thumbnails from
   `show-preset`, model names from `describe-preset-schema`; a preset whose
   executable is absent is omitted; a no-thumbnail preset is never fetched.
+- MANDATORY: in the catalogue and the New Machine preset pop-up, built-in
+  base machines (the rows' `base`) first, then the other built-ins, then the
+  user's presets, each group in natural, case-insensitive order by name.
 - MANDATORY: one search field over name, description, the rows' `facets`
   values and `keywords`, every query word matching somewhere; no per-facet filter
   controls.
