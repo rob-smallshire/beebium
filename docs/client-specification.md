@@ -1321,7 +1321,11 @@ the schema gives one and its value otherwise; a `number` a field checked
 against its `ranges`, or a pop-up of its `values` by their labels when the
 schema gives them (the serial speed, the printer destination and the data
 format are numbers to the firmware but named choices to a user); `numbers`
-one field per named number; `banks` sixteen
+one field per named number, each captioned by its schema name with
+underscores as spaces and the first letter capitalised (the Master's file
+and printer servers: "Network" and "Station"; the value is always the array,
+and a client never shows the text form the schema's `separator` describes);
+`banks` sixteen
 check boxes numbered 0 to 15, a ticked box meaning unplugged. An option with
 a `none` form (the Master's `ignore`) has a box beside its field that hides
 the field.
