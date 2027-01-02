@@ -63,9 +63,19 @@ TEST_CASE("A model with links has no nvram section", "[nvram]") {
 TEST_CASE("The Master's options are read in the schema's order, each by its kind", "[nvram]") {
     const NvramSchema schema = schema_of("master-128");
     CHECK(schema.label == "Configuration");
-    REQUIRE(schema.options.size() >= 3);
-    CHECK(schema.options[0].key == "station");
-    CHECK(schema.options[1].key == "file");
+    // By key, not position: the vocabulary gains options.
+    const auto position = [&](const std::string& key) {
+        for (std::size_t i = 0; i < schema.options.size(); ++i) {
+            if (schema.options[i].key == key) {
+                return static_cast<int>(i);
+            }
+        }
+        FAIL("no option " << key);
+        return -1;
+    };
+    CHECK(position("station") < position("file"));
+    CHECK(position("file") < position("lang"));
+    CHECK(position("lang") < position("mode"));
 
     const auto& mode = option(schema, "mode");
     CHECK(mode.kind == NvramOption::Kind::number);
