@@ -138,7 +138,7 @@ internal sealed partial class NvramSectionView : SectionView
             for (var i = 0; i < _option.Numbers.Count; i++)
             {
                 var list = Picker(i, $"{_option.Label}, {_option.Numbers[i].Title}");
-                list.Header = _option.Numbers[i].Title;
+                list.Header = _option.Numbers[i].Caption;
                 lists.Children.Add(list);
             }
             return lists;
@@ -169,7 +169,7 @@ internal sealed partial class NvramSectionView : SectionView
             for (var i = 0; i < _option.Numbers.Count; i++)
             {
                 var field = Field(i, $"{_option.Label}, {_option.Numbers[i].Title}");
-                field.Header = _option.Numbers[i].Title;
+                field.Header = _option.Numbers[i].Caption;
                 row.Children.Add(field);
             }
             return row;

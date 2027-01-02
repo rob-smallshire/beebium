@@ -29,6 +29,8 @@ public sealed record NvramNumber
     public string Name { get; init; } = "";
     public IReadOnlyList<NvramRange> Ranges { get; init; } = [];
     public string Title => Name.Replace('_', ' ');
+    /// <summary>The title as it stands above a field, with a capital.</summary>
+    public string Caption => Title.Length > 0 ? char.ToUpperInvariant(Title[0]) + Title[1..] : "";
 }
 
 public sealed record NvramChoice

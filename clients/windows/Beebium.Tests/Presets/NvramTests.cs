@@ -35,7 +35,7 @@ public class NvramTests
     [Fact]
     public void The_options_are_the_schemas_in_its_order_but_for_one_another_key_owns()
     {
-        Assert.Equal(["file", "lang", "unplug", "mode", "tv_position", "tv_interlace", "fdrive", "caps", "dir", "drive", "delay", "repeat", "ignore", "tube", "baud", "print", "loud", "tube_location", "scroll", "boot", "data"],
+        Assert.Equal(["fs", "ps", "file", "lang", "unplug", "mode", "tv_position", "tv_interlace", "fdrive", "caps", "dir", "drive", "delay", "repeat", "ignore", "tube", "baud", "print", "loud", "tube_location", "scroll", "boot", "data"],
             Master.Options.Select(o => o.Key));
         Assert.All(Master.Options.Concat(IntegraB.Options), o => Assert.True(o.IsEditable && o.Label.Length > 0 && o.Description.Length > 0, o.Key));
     }
@@ -46,6 +46,24 @@ public class NvramTests
         Assert.Equal(["Hard disc", "Floppy disc"], Option(Master, "drive").Choices.Select(c => c.Title));
         Assert.Equal("hard", new NvramChoice { Value = "hard" }.Title);
         Assert.Equal(["alone", "with coprocessor"], Option(IntegraB, "lang").Numbers.Select(n => n.Title));
+        Assert.Equal(["Alone", "With coprocessor"], Option(IntegraB, "lang").Numbers.Select(n => n.Caption));
+    }
+
+    [Fact]
+    public void The_Econet_servers_come_first_each_a_network_and_a_station()
+    {
+        var servers = Master.Options.Take(2).ToList();
+        Assert.Equal(["File server", "Printer server"], servers.Select(o => o.Label));
+        Assert.All(servers, o => Assert.Equal(["Network", "Station"], o.Numbers.Select(n => n.Caption)));
+        Assert.All(servers, o => Assert.False(o.IsPicked));
+
+        var draft = Schemas.Draft("{}");
+        var nvram = On(draft);
+        Assert.Equal([0, 254], nvram.Numbers(servers[0]));
+        Assert.Equal([0, 235], nvram.Numbers(servers[1]));
+        Assert.Null(nvram.Enter(servers[0], 1, "1"));
+        Schemas.AssertJson("""{"configure": {"fs": [0, 1]}}""", draft.Get("/nvram"));
+        Schemas.AssertJson("[255, 1]", nvram.Enter(servers[0], 0, "255"));
     }
 
     [Fact]
