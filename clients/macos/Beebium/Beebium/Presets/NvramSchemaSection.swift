@@ -42,6 +42,9 @@ struct NvramSchemaSection: Codable {
         var description: String?
         /// The values a `number` takes, or the banks a `banks` option lists.
         var ranges: [Range]?
+        /// The names of a `number` option's values, where each has one a user
+        /// reads ("9600 baud" for 7). The draft still holds the number.
+        var values: [Choice]?
         /// The parts of a `numbers` option, in order.
         var numbers: [Part]?
         /// The values of a `flag` or a `choice`.
@@ -54,7 +57,7 @@ struct NvramSchemaSection: Codable {
         var id: String { key }
 
         enum CodingKeys: String, CodingKey {
-            case key, label, kind, description, ranges, numbers, choices, none
+            case key, label, kind, description, ranges, values, numbers, choices, none
             case defaultValue = "default"
             case presetKey = "preset_key"
         }
@@ -109,7 +112,7 @@ struct NvramSchemaSection: Codable {
         var label: String?
 
         /// What the user reads: the label, or the value where there is none.
-        var displayName: String { label ?? value.stringValue ?? "" }
+        var displayName: String { label ?? value.stringValue ?? value.intValue.map(String.init) ?? "" }
     }
 }
 
@@ -191,6 +194,15 @@ extension NvramSchemaSection.Option {
         default:
             return Array(repeating: 0, count: count)
         }
+    }
+
+    /// What a pop-up of a `number` option's named values offers while `current` is
+    /// in force, or nil when its values have no names and it is edited as a number.
+    /// A current value that has no name is offered last, as its number.
+    func namedValues(showing current: Int) -> [NvramSchemaSection.Choice]? {
+        guard let values, !values.isEmpty else { return nil }
+        let isNamed = values.contains { $0.value.intValue == current }
+        return isNamed ? values : values + [NvramSchemaSection.Choice(value: .int(current))]
     }
 
     /// The banks a `banks` option can list.

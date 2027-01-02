@@ -83,9 +83,13 @@ final class NvramSectionTests: XCTestCase {
                 configuration: NvramConfiguration(seed: [:])))
 
             XCTAssertEqual(views.filter { $0 is NSSwitch }.count, count(.flag), model)
-            XCTAssertEqual(views.filter { $0 is NSPopUpButton }.count, count(.choice), model)
+            let namedNumbers = options.filter { $0.kind == .number && $0.values != nil }.count
+            XCTAssertGreaterThan(namedNumbers, 0, model)
+            XCTAssertEqual(views.filter { $0 is NSPopUpButton }.count,
+                           count(.choice) + namedNumbers, model)
             XCTAssertEqual(views.filter { $0 is NSTextView }.count,
-                           count(.number) + options.compactMap(\.numbers?.count).reduce(0, +), model)
+                           count(.number) - namedNumbers
+                               + options.compactMap(\.numbers?.count).reduce(0, +), model)
             XCTAssertEqual(
                 views.filter { $0 is NSButton && !($0 is NSPopUpButton) }.count,
                 options.filter { $0.kind == .banks }.map(\.allBanks.count).reduce(0, +)
@@ -96,15 +100,67 @@ final class NvramSectionTests: XCTestCase {
     /// A pop-up lists the schema's labels, and a choice without one by its value.
     func testChoicesAreShownByLabelElseValue() throws {
         let schema = try nvram("model-b-integra-b")
-        let labels = schema.editableOptions.filter { $0.kind == .choice }
-            .map { ($0.choices ?? []).compactMap(\.label) }
-        XCTAssertTrue(labels.allSatisfy { !$0.isEmpty })
-        let popUps = Self.rendered(NvramSectionView(
-            draft: .constant(MachineDraft()), schema: schema,
-            configuration: NvramConfiguration(seed: [:]))).compactMap { $0 as? NSPopUpButton }
-        XCTAssertEqual(popUps.map(\.titleOfSelectedItem), labels.map(\.first))
+        let choices = schema.editableOptions.filter { $0.kind == .choice }
+        XCTAssertFalse(choices.isEmpty)
+        for option in choices {
+            let labels = (option.choices ?? []).compactMap(\.label)
+            XCTAssertEqual(labels.count, option.choices?.count, option.key)
+            let popUp = try self.popUp(option.key, in: schema, draft: .constant(MachineDraft()))
+            XCTAssertEqual(popUp.itemTitles, labels, option.key)
+            XCTAssertEqual(popUp.titleOfSelectedItem, labels.first, option.key)
+        }
 
         XCTAssertEqual(NvramSchemaSection.Choice(value: .string("hard")).displayName, "hard")
+    }
+
+    /// A number whose values have names shows the name and stores the number.
+    func testNamedNumberShowsItsLabelAndWritesTheNumber() throws {
+        for model in ["master-128", "model-b-integra-b"] {
+            let schema = try nvram(model)
+            var draft = MachineDraft(model: model)
+            let binding = Binding(get: { draft }, set: { draft = $0 })
+
+            let baud = try popUp("baud", in: schema, draft: binding)
+            XCTAssertEqual(baud.titleOfSelectedItem, "1200 baud", model)
+            let index = baud.indexOfItem(withTitle: "9600 baud")
+            XCTAssertGreaterThanOrEqual(index, 0, model)
+            baud.menu?.performActionForItem(at: index)
+            XCTAssertEqual(draft.nvram, .init(configure: ["baud": .int(7)]), model)
+            XCTAssertEqual(try popUp("baud", in: schema, draft: binding).titleOfSelectedItem,
+                           "9600 baud", model)
+
+            draft.nvram = .init(configure: ["tv_position": .int(-1)])
+            XCTAssertEqual(try popUp("tv_position", in: schema, draft: binding).titleOfSelectedItem,
+                           "1 line down", model)
+        }
+    }
+
+    /// A number the schema does not name is shown as itself, not as another value.
+    func testNumberWithoutANameIsShownAsTheNumber() throws {
+        let schema = try nvram("master-128")
+        var draft = MachineDraft(nvram: .init(configure: ["baud": .int(12)]))
+        let binding = Binding(get: { draft }, set: { draft = $0 })
+        let baud = try popUp("baud", in: schema, draft: binding)
+        XCTAssertEqual(baud.titleOfSelectedItem, "12")
+        XCTAssertEqual(baud.itemTitles.last, "12")
+        // Offered only while it is in force: choosing a name drops it.
+        baud.menu?.performActionForItem(at: baud.indexOfItem(withTitle: "9600 baud"))
+        let chosen = try popUp("baud", in: schema, draft: binding)
+        XCTAssertEqual(chosen.titleOfSelectedItem, "9600 baud")
+        XCTAssertFalse(chosen.itemTitles.contains("12"))
+        XCTAssertNil(try option("mode", in: schema).namedValues(showing: 7))
+    }
+
+    /// The pop-up of one option, from a section holding only that option.
+    private func popUp(_ key: String, in schema: NvramSchemaSection,
+                       draft: Binding<MachineDraft>) throws -> NSPopUpButton {
+        let only = NvramSchemaSection(type: schema.type, label: schema.label,
+                                      options: [try option(key, in: schema)])
+        let popUps = Self.rendered(NvramSectionView(
+            draft: draft, schema: only, configuration: NvramConfiguration(seed: [:])))
+            .compactMap { $0 as? NSPopUpButton }
+        XCTAssertEqual(popUps.count, 1, key)
+        return try XCTUnwrap(popUps.first)
     }
 
     private static func rendered<V: View>(_ view: V) -> [NSView] {

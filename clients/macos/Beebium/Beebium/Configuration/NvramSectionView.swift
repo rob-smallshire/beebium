@@ -17,7 +17,8 @@ import SwiftUI
 ///
 /// It stands where the Keyboard links section does on a model with links. Every
 /// row comes from the schema, in the schema's order: a flag is a switch, a choice
-/// a pop-up, a number a field, several numbers a field each, and a list of banks
+/// a pop-up, a number a field or, where its values have names, a pop-up of
+/// those, several numbers a field each, and a list of banks
 /// a grid of check boxes. Only options that differ from the seed are written to
 /// the draft (see NvramConfiguration).
 struct NvramSectionView: View {
@@ -121,11 +122,16 @@ struct NvramSectionView: View {
 
     private func numberControl(_ option: NvramSchemaSection.Option) -> some View {
         let isNone = option.none.map { value(option) == $0.value } ?? false
+        let current = value(option).intValue ?? fallbackNumber(option)
         return HStack(spacing: 12) {
             if !isNone {
-                field(id: option.key, name: option.label, ranges: option.ranges ?? [],
-                      value: value(option).intValue ?? fallbackNumber(option)) {
-                    set(option, .int($0))
+                if let namedValues = option.namedValues(showing: current) {
+                    namedNumberPicker(option, current: current, namedValues: namedValues)
+                } else {
+                    field(id: option.key, name: option.label, ranges: option.ranges ?? [],
+                          value: current) {
+                        set(option, .int($0))
+                    }
                 }
             }
             if let none = option.none {
@@ -140,6 +146,19 @@ struct NvramSectionView: View {
                     .toggleStyle(.checkbox)
             }
         }
+    }
+
+    private func namedNumberPicker(_ option: NvramSchemaSection.Option, current: Int,
+                                   namedValues: [NvramSchemaSection.Choice]) -> some View {
+        Picker(option.label, selection: Binding(
+            get: { current },
+            set: { number in act { set(option, .int(number)) } })) {
+                ForEach(namedValues, id: \.value.intValue) { choice in
+                    Text(choice.displayName).tag(choice.value.intValue ?? current)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
     }
 
     /// The number shown when the option holds none: the seed's, else the lowest.
