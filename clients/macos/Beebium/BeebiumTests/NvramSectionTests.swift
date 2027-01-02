@@ -103,6 +103,38 @@ final class NvramSectionTests: XCTestCase {
         }
     }
 
+    /// The dialog at its least width, 520, leaves the section 329 points: its
+    /// padding takes 40, the section list 150 and the divider 1. A control that
+    /// will not shrink makes the section wider, and both its edges are cut off.
+    func testEveryControlFitsAtTheDialogsLeastWidth() async throws {
+        let width: CGFloat = 329
+        let titles = await titles()
+        for model in ["master-128", "model-b-integra-b"] {
+            let hosting = NSHostingView(rootView: NvramSectionView(
+                draft: .constant(masterDraft()), schema: try nvram(model),
+                configuration: NvramConfiguration(seed: [:]),
+                slotNames: try slotNames(model), titles: titles)
+                .frame(width: width, height: 1600).background(Color.white))
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 1600),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = hosting
+            hosting.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            func controls(in view: NSView) -> [NSView] {
+                let isControl = view is NSButton || view is NSSwitch || view is NSTextView
+                return (isControl ? [view] : []) + view.subviews.flatMap(controls)
+            }
+            let found = controls(in: hosting)
+            XCTAssertGreaterThan(found.count, 30, model)
+            for control in found {
+                let frame = control.convert(control.bounds, to: hosting)
+                XCTAssertGreaterThanOrEqual(frame.minX, 0, "\(model): \(control)")
+                XCTAssertLessThanOrEqual(frame.maxX, width, "\(model): \(control)")
+            }
+        }
+    }
+
     /// A pop-up lists the schema's labels, and a choice without one by its value.
     func testChoicesAreShownByLabelElseValue() throws {
         let schema = try nvram("model-b-integra-b")

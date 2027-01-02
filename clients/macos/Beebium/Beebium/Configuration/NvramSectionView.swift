@@ -40,7 +40,7 @@ struct NvramSectionView: View {
     /// focused field before it acts.
     @Environment(\.fieldEditCoordinator) private var fieldEditCoordinator
 
-    private static let labelWidth: CGFloat = 190
+    private static let labelWidth: CGFloat = 160
     private static let bankColumns = 2
     private static let pickerWidth: CGFloat = 260
 
@@ -136,7 +136,7 @@ struct NvramSectionView: View {
                 }
             }
             .labelsHidden()
-            .fixedSize()
+            .frame(maxWidth: Self.pickerWidth, alignment: .leading)
     }
 
     private func numberControl(_ option: NvramSchemaSection.Option) -> some View {
