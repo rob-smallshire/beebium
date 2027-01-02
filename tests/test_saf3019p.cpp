@@ -374,29 +374,23 @@ TEST_CASE("SAF3019P initialise sets all registers", "[saf3019p][init]") {
     }
 }
 
-TEST_CASE("SAF3019P initialise sets leap flag correctly", "[saf3019p][init][leap]") {
+TEST_CASE("SAF3019P initialise sets the leap flag as the file server writes it",
+          "[saf3019p][init][leap]") {
     Saf3019p chip;
+    const auto old_month = [&](Saf3019p::DateTime dt) {
+        REQUIRE(chip.initialise(dt));
+        return chip.read_register(3);
+    };
 
-    SECTION("Leap year, January: leap flag set in raw byte") {
-        Saf3019p::DateTime dt{1984, 1, 15, 10, 0};
-        chip.initialise(dt);
-        uint8_t reg3 = chip.read_register(3);
-        REQUIRE((reg3 & 0x10) == 0x10);  // bit 4 set in raw byte
-    }
+    // The month plus 16, in BCD, until 29 February of a leap year.
+    CHECK(old_month({1984, 1, 15, 10, 0}) == 0x17);
+    CHECK(old_month({1984, 2, 28, 10, 0}) == 0x18);
 
-    SECTION("Leap year, March: leap flag not set (past danger zone)") {
-        Saf3019p::DateTime dt{1984, 3, 15, 10, 0};
-        chip.initialise(dt);
-        uint8_t reg3 = chip.read_register(3);
-        REQUIRE((reg3 & 0x10) == 0x00);
-    }
-
-    SECTION("Non-leap year: leap flag not set") {
-        Saf3019p::DateTime dt{1985, 1, 15, 10, 0};
-        chip.initialise(dt);
-        uint8_t reg3 = chip.read_register(3);
-        REQUIRE((reg3 & 0x10) == 0x00);
-    }
+    // Otherwise the month alone.
+    CHECK(old_month({1984, 2, 29, 10, 0}) == 0x02);
+    CHECK(old_month({1984, 3, 15, 10, 0}) == 0x03);
+    CHECK(old_month({1984, 12, 15, 10, 0}) == 0x12);
+    CHECK(old_month({1985, 1, 15, 10, 0}) == 0x01);
 }
 
 TEST_CASE("SAF3019P initialise rejects unrepresentable years", "[saf3019p][init]") {

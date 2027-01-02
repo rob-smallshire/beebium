@@ -358,6 +358,30 @@ TEST_CASE("v1.26 passes 28 February of a leap year to the 29th", "[saf3019p][v12
     CHECK(tread(chip, 6) == 0);
 }
 
+TEST_CASE("v1.26 passes February of a leap year on a clock set by the host",
+          "[saf3019p][v126][leap]") {
+    Saf3019p chip;
+    chip.set_layout(RegisterLayout::SevenBitYearInR7);
+
+    SECTION("from 28 February") {
+        REQUIRE(chip.initialise({2028, 2, 28, 23, 59}));
+        check_date(rddong(chip), 28, 2, 28);
+        chip.advance_by_minutes(1);
+        check_date(rddong(chip), 28, 2, 29);
+        chip.advance_by_minutes(24 * 60);
+        check_date(rddong(chip), 28, 3, 1);
+    }
+
+    SECTION("from January") {
+        REQUIRE(chip.initialise({2028, 1, 31, 23, 59}));
+        check_date(rddong(chip), 28, 1, 31);
+        chip.advance_by_minutes(1);
+        check_date(rddong(chip), 28, 2, 1);
+        chip.advance_by_minutes(28 * 24 * 60);
+        check_date(rddong(chip), 28, 2, 29);
+    }
+}
+
 TEST_CASE("v1.26 passes the end of a year", "[saf3019p][v126][leap]") {
     Saf3019p chip;
     chip.set_layout(RegisterLayout::SevenBitYearInR7);

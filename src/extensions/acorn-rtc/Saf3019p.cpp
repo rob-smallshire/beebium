@@ -267,15 +267,12 @@ bool Saf3019p::initialise(const DateTime& dt) {
     registers_[4] = to_bcd(dt.hour);
     registers_[6] = to_bcd(dt.minute);
 
-    // Register 3: old month (low nibble) + leap flag (bit 4)
-    // This mirrors what the FS's SETMFX routine computes.
+    // Register 3: the old month, with &10 added while 29 February is still to
+    // come in a leap year. The file server's SETMFX adds it in binary and then
+    // converts the sum to BCD, so February is &18 and not &12.
     bool is_leap = (dt.year % 4 == 0);  // SAF3019P-era leap test: divisible by 4
     bool before_feb29 = (dt.month == 1) || (dt.month == 2 && dt.day < 29);
-    uint8_t reg3 = to_bcd(dt.month);
-    if (is_leap && before_feb29) {
-        reg3 |= 0x10;  // Set leap flag in bit 4
-    }
-    registers_[3] = reg3;
+    registers_[3] = to_bcd(is_leap && before_feb29 ? dt.month | 0x10 : dt.month);
 
     // Year and dongle registers depend on layout
     switch (layout_) {
