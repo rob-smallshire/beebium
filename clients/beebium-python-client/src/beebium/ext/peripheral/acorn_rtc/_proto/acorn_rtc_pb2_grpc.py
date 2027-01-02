@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -87,8 +87,8 @@ class AcornRtcServiceServicer(object):
 
     def SetTime(self, request, context):
         """Set the emulated date and time (writes all chip registers).
-        Returns INVALID_ARGUMENT if the year is outside the representable
-        range (1981-2000).
+        Returns INVALID_ARGUMENT if the year is outside the range the
+        register layout can hold.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -102,8 +102,8 @@ class AcornRtcServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def SetRegister(self, request, context):
-        """Write a single register with a raw BCD value.
-        The chip's per-register wrapping is applied faithfully.
+        """Store a raw BCD value in a single register, without validation.
+        The register keeps the bits its field has and drops the others.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

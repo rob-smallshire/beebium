@@ -7,15 +7,15 @@ service AcornRtcService {
     rpc GetTime(GetRtcTimeRequest) returns (GetRtcTimeResponse);
 
     // Set the emulated date and time (writes all chip registers).
-    // Returns INVALID_ARGUMENT if the year is outside the representable
-    // range (1981-2000).
+    // Returns INVALID_ARGUMENT if the year is outside the range the
+    // register layout can hold.
     rpc SetTime(SetRtcTimeRequest) returns (SetRtcTimeResponse);
 
     // Read all 8 raw BCD register values.
     rpc GetRegisters(GetRtcRegistersRequest) returns (GetRtcRegistersResponse);
 
-    // Write a single register with a raw BCD value.
-    // The chip's per-register wrapping is applied faithfully.
+    // Store a raw BCD value in a single register, without validation.
+    // The register keeps the bits its field has and drops the others.
     rpc SetRegister(SetRtcRegisterRequest) returns (SetRtcRegisterResponse);
 
     // Stream CBUS activity events (register reads and writes by the BBC).
@@ -52,7 +52,7 @@ message GetRtcRegistersResponse {
 
 message SetRtcRegisterRequest {
     uint32 register_index = 1;  // 0-7
-    uint32 bcd_value = 2;       // raw BCD byte (wrapping applied by chip)
+    uint32 bcd_value = 2;       // raw BCD byte; the register keeps the bits its field has
 }
 
 message SetRtcRegisterResponse {}

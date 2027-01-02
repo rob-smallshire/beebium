@@ -171,7 +171,7 @@ class SetRtcRegisterRequest(_message.Message):
     register_index: _builtins.int
     """0-7"""
     bcd_value: _builtins.int
-    """raw BCD byte (wrapping applied by chip)"""
+    """raw BCD byte; the register keeps the bits its field has"""
     def __init__(
         self,
         *,

@@ -49,14 +49,14 @@ class AcornRtcServiceStub:
     """Read the current emulated date and time (decoded from chip registers)."""
     SetTime: _grpc.UnaryUnaryMultiCallable[_acorn_rtc_pb2.SetRtcTimeRequest, _acorn_rtc_pb2.SetRtcTimeResponse]
     """Set the emulated date and time (writes all chip registers).
-    Returns INVALID_ARGUMENT if the year is outside the representable
-    range (1981-2000).
+    Returns INVALID_ARGUMENT if the year is outside the range the
+    register layout can hold.
     """
     GetRegisters: _grpc.UnaryUnaryMultiCallable[_acorn_rtc_pb2.GetRtcRegistersRequest, _acorn_rtc_pb2.GetRtcRegistersResponse]
     """Read all 8 raw BCD register values."""
     SetRegister: _grpc.UnaryUnaryMultiCallable[_acorn_rtc_pb2.SetRtcRegisterRequest, _acorn_rtc_pb2.SetRtcRegisterResponse]
-    """Write a single register with a raw BCD value.
-    The chip's per-register wrapping is applied faithfully.
+    """Store a raw BCD value in a single register, without validation.
+    The register keeps the bits its field has and drops the others.
     """
     WatchActivity: _grpc.UnaryStreamMultiCallable[_acorn_rtc_pb2.WatchActivityRequest, _acorn_rtc_pb2.RtcActivityEvent]
     """Stream CBUS activity events (register reads and writes by the BBC).
@@ -72,14 +72,14 @@ class AcornRtcServiceAsyncStub(AcornRtcServiceStub):
     """Read the current emulated date and time (decoded from chip registers)."""
     SetTime: _aio.UnaryUnaryMultiCallable[_acorn_rtc_pb2.SetRtcTimeRequest, _acorn_rtc_pb2.SetRtcTimeResponse]  # type: ignore[assignment]
     """Set the emulated date and time (writes all chip registers).
-    Returns INVALID_ARGUMENT if the year is outside the representable
-    range (1981-2000).
+    Returns INVALID_ARGUMENT if the year is outside the range the
+    register layout can hold.
     """
     GetRegisters: _aio.UnaryUnaryMultiCallable[_acorn_rtc_pb2.GetRtcRegistersRequest, _acorn_rtc_pb2.GetRtcRegistersResponse]  # type: ignore[assignment]
     """Read all 8 raw BCD register values."""
     SetRegister: _aio.UnaryUnaryMultiCallable[_acorn_rtc_pb2.SetRtcRegisterRequest, _acorn_rtc_pb2.SetRtcRegisterResponse]  # type: ignore[assignment]
-    """Write a single register with a raw BCD value.
-    The chip's per-register wrapping is applied faithfully.
+    """Store a raw BCD value in a single register, without validation.
+    The register keeps the bits its field has and drops the others.
     """
     WatchActivity: _aio.UnaryStreamMultiCallable[_acorn_rtc_pb2.WatchActivityRequest, _acorn_rtc_pb2.RtcActivityEvent]  # type: ignore[assignment]
     """Stream CBUS activity events (register reads and writes by the BBC).
@@ -104,8 +104,8 @@ class AcornRtcServiceServicer(metaclass=_abc_1.ABCMeta):
         context: _ServicerContext,
     ) -> _typing.Union[_acorn_rtc_pb2.SetRtcTimeResponse, _abc.Awaitable[_acorn_rtc_pb2.SetRtcTimeResponse]]:
         """Set the emulated date and time (writes all chip registers).
-        Returns INVALID_ARGUMENT if the year is outside the representable
-        range (1981-2000).
+        Returns INVALID_ARGUMENT if the year is outside the range the
+        register layout can hold.
         """
 
     @_abc_1.abstractmethod
@@ -122,8 +122,8 @@ class AcornRtcServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _acorn_rtc_pb2.SetRtcRegisterRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_acorn_rtc_pb2.SetRtcRegisterResponse, _abc.Awaitable[_acorn_rtc_pb2.SetRtcRegisterResponse]]:
-        """Write a single register with a raw BCD value.
-        The chip's per-register wrapping is applied faithfully.
+        """Store a raw BCD value in a single register, without validation.
+        The register keeps the bits its field has and drops the others.
         """
 
     @_abc_1.abstractmethod

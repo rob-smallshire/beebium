@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -88,8 +88,8 @@ class AcornRtc(PeripheralExtensionAdapter):
     def set_time(self, iso8601: str) -> None:
         """Set the emulated date and time from an ISO-8601 string.
 
-        Raises a gRPC error if the year is outside the representable range
-        (1981-2000).
+        Raises a gRPC error if the year is outside the range the register
+        layout can hold.
         """
         request = acorn_rtc_pb2.SetRtcTimeRequest(iso8601=iso8601)
         self._invoke_bytes(_SERVICE, "SetTime", request.SerializeToString())
