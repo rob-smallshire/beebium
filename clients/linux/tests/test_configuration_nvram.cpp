@@ -182,8 +182,9 @@ TEST_CASE("Every option is a row in the schema's order, the station left to Econ
             labels << label->text();
         }
     }
-    REQUIRE(labels.size() >= 4);
-    CHECK(labels.mid(0, 4) == QStringList({QStringLiteral("Filing system ROM"), QStringLiteral("Language ROM"),
+    REQUIRE(labels.size() >= 6);
+    CHECK(labels.mid(0, 6) == QStringList({QStringLiteral("File server"), QStringLiteral("Printer server"),
+                                           QStringLiteral("Filing system ROM"), QStringLiteral("Language ROM"),
                                            QStringLiteral("Unplugged ROMs"), QStringLiteral("Screen mode")}));
     CHECK_FALSE(labels.contains(QStringLiteral("Econet station")));
     CHECK_FALSE(section->findChild<QWidget*>(QStringLiteral("nvram.station")));
