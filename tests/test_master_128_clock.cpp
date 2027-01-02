@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -160,6 +160,10 @@ TEST_CASE("Master 128 CMOS seed: the Welcome Guide configuration",
     using namespace master_128_cmos_seed;
     const auto cmos = welcome_guide();
     CHECK(cmos[0] == 0x00);            // station 0
+    CHECK(cmos[1] == 254);             // FS 0.254
+    CHECK(cmos[2] == 0);
+    CHECK(cmos[3] == 235);             // PS 0.235
+    CHECK(cmos[4] == 0);
     CHECK(cmos[5] == 0xCD);            // LANG 12, FILE 13
     CHECK(cmos[6] == 0xFF);            // every ROM inserted
     CHECK(cmos[7] == 0xFF);

@@ -210,7 +210,8 @@ SQWE and the flags and leave the time and the RAM.
 
 `master_128_cmos_seed::welcome_guide` (`Master128CmosSeed.hpp`): the configuration Acorn's
 Welcome Guide tells a new owner to enter, with FLOPPY for its HARD and FILE 13 for its
-FILE 15, every ROM inserted and station 0. MOS 3.20's `*STATUS` reads it as:
+FILE 15, every ROM inserted, station 0, and the customary Econet servers, FS 0.254 and
+PS 0.235, which the guide does not give. MOS 3.20's `*STATUS` reads it as:
 
 ```
 Baud     4      No Boot       Caps         Data     4     Delay    50
@@ -224,6 +225,10 @@ Its encodings were settled against that `*STATUS`:
 - BAUD n is held as n - 1 in byte 15 bits 2-4;
 - byte 16 bit 2 set is EXTUBE, so INTUBE is the bit clear;
 - byte 11 bit 7 set is FLOPPY.
+
+The servers are in the seed because ANFS has none of its own to fall back on: it takes
+bytes 1 to 4 as they are when it starts, so with zeros there `*I AM` has no server to reach.
+With ANFS fitted, `*STATUS` also lists them, `FS 0.254` and `PS 0.235`.
 
 FILE 13 rather than the guide's FILE 15: bank 15 is Terminal, not a filing system, and
 MOS 3.20 does not fall back from it; it starts on tape.

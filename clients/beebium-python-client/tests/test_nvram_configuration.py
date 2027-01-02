@@ -261,7 +261,7 @@ def test_create_preset_writes_what_resolve_preset_fills_in(run, tmp_path: Path) 
     resolved = json.loads(run("resolve-preset", output).stdout)["nvram"]
     assert resolved["bytes"] == {"46": 255}
     assert resolved["configure"] == {
-        "fs": [0, 0], "ps": [0, 0], "file": 13, "lang": 12, "unplug": [], "mode": 135, "tv_position": 0,
+        "fs": [0, 254], "ps": [0, 235], "file": 13, "lang": 12, "unplug": [], "mode": 135, "tv_position": 0,
         "tv_interlace": False, "fdrive": 3,
         "caps": "lock", "dir": False, "drive": "hard", "delay": 50, "repeat": 10, "ignore": 10,
         "tube": True, "baud": 4, "print": 1, "loud": True, "tube_location": "internal",

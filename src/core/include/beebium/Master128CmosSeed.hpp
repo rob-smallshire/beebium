@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -37,6 +37,10 @@ namespace beebium::master_128_cmos_seed {
 using CmosBytes = std::array<uint8_t, 50>;
 
 inline constexpr uint8_t CMOS_STATION = 0;
+inline constexpr uint8_t CMOS_FILE_SERVER_STATION = 1;
+inline constexpr uint8_t CMOS_FILE_SERVER_NETWORK = 2;
+inline constexpr uint8_t CMOS_PRINTER_SERVER_STATION = 3;
+inline constexpr uint8_t CMOS_PRINTER_SERVER_NETWORK = 4;
 inline constexpr uint8_t CMOS_FILE_LANG = 5;
 inline constexpr uint8_t CMOS_ROMS_0_7 = 6;
 inline constexpr uint8_t CMOS_ROMS_8_15 = 7;
@@ -54,10 +58,15 @@ inline constexpr uint8_t CMOS_LOUD_TUBE_SCROLL_BOOT_DATA = 16;
 inline constexpr uint8_t RTC_REGISTER_A = 0x20;
 inline constexpr uint8_t RTC_REGISTER_B = 0x02;
 
-// The Welcome Guide's configuration, with `station` in byte 0.
+// The Welcome Guide's configuration, with `station` in byte 0 and the
+// customary Econet servers, which the guide does not give.
 constexpr CmosBytes welcome_guide(uint8_t station = 0) {
     CmosBytes cmos{};
     cmos[CMOS_STATION] = station;
+    cmos[CMOS_FILE_SERVER_STATION] = 254;            // FS 0.254
+    cmos[CMOS_FILE_SERVER_NETWORK] = 0;
+    cmos[CMOS_PRINTER_SERVER_STATION] = 235;         // PS 0.235
+    cmos[CMOS_PRINTER_SERVER_NETWORK] = 0;
     cmos[CMOS_FILE_LANG] = (12 << 4) | 13;           // LANG 12, FILE 13
     cmos[CMOS_ROMS_0_7] = 0xFF;                       // every ROM inserted
     cmos[CMOS_ROMS_8_15] = 0xFF;

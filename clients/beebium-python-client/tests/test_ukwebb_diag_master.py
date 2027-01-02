@@ -1,4 +1,4 @@
-# Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+# Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 #
 # This file is part of Beebium.
 #
@@ -79,6 +79,8 @@ HARDWARE_LINES = [
 # bytes 14-63; the ROM shows these as "CMOS RAM 14-63", ten to a row.
 WELCOME_GUIDE_CMOS = [0x00] * 50
 for index, value in {
+    1: 254,  # FS 0.254
+    3: 235,  # PS 0.235
     5: (12 << 4) | 13,  # LANG 12, FILE 13
     6: 0xFF,  # every ROM inserted, 0-7
     7: 0xFF,  # and 8-15
