@@ -18,7 +18,7 @@ import SwiftUI
 /// It stands where the Keyboard links section does on a model with links. Every
 /// row comes from the schema, in the schema's order: a flag is a switch, a choice
 /// a pop-up, a number a field or, where its values have names, a pop-up of
-/// those, several numbers a field each, and a list of banks
+/// those, several numbers a line each, and a list of banks
 /// a grid of check boxes. Only options that differ from the seed are written to
 /// the draft (see NvramConfiguration).
 struct NvramSectionView: View {
@@ -98,7 +98,7 @@ struct NvramSectionView: View {
 
     /// Whether an option's control has more than one line.
     private func isTall(_ option: NvramSchemaSection.Option) -> Bool {
-        option.kind == .numbers && option.namesSidewaysSlots
+        option.kind == .numbers
     }
 
     // Type-erased for the same reason as ConfigurationEditor.contentView: a
@@ -219,7 +219,7 @@ struct NvramSectionView: View {
         if option.namesSidewaysSlots {
             return AnyView(VStack(alignment: .leading, spacing: 4) {
                 ForEach(parts, id: \.offset) { index, part in
-                    Text(part.displayName).foregroundColor(.secondary)
+                    Text(part.caption).foregroundColor(.secondary)
                     numberPicker(name(part), current: values[index],
                                  choices: slotChoices(part.ranges, showing: values[index])) {
                         setPart(index, to: $0)
@@ -227,10 +227,12 @@ struct NvramSectionView: View {
                 }
             })
         }
-        return AnyView(HStack(spacing: 12) {
+        // A line each: side by side, two do not fit at the dialog's least width.
+        return AnyView(Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
             ForEach(parts, id: \.offset) { index, part in
-                HStack(spacing: 4) {
-                    Text(part.displayName).foregroundColor(.secondary)
+                GridRow {
+                    // Never wrapped or cut short: the section's fit counts it whole.
+                    Text(part.caption).foregroundColor(.secondary).fixedSize()
                     field(id: Self.partFieldID(option, index), name: name(part),
                           ranges: part.ranges, value: values[index]) { setPart(index, to: $0) }
                 }

@@ -111,7 +111,11 @@ struct NvramSchemaSection: Codable {
         let name: String
         let ranges: [Range]
 
+        /// The number's name within a sentence: "with coprocessor".
         var displayName: String { name.replacingOccurrences(of: "_", with: " ") }
+
+        /// The name standing alone beside its control: "With coprocessor".
+        var caption: String { displayName.prefix(1).uppercased() + displayName.dropFirst() }
     }
 
     struct Choice: Codable {

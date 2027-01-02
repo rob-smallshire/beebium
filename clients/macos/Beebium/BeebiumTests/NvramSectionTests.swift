@@ -135,6 +135,35 @@ final class NvramSectionTests: XCTestCase {
         }
     }
 
+    /// The Master's servers head the section, each with its network and station.
+    func testServersComeFirstWithTheirDefaults() throws {
+        let schema = try nvram("master-128")
+        let servers = Array(schema.editableOptions.prefix(2))
+        XCTAssertEqual(servers.map(\.label), ["File server", "Printer server"])
+        XCTAssertEqual(servers.map { $0.numbers?.map(\.caption) },
+                       [["Network", "Station"], ["Network", "Station"]])
+
+        var draft = MachineDraft(model: "master-128")
+        let views = Self.rendered(NvramSectionView(
+            draft: Binding(get: { draft }, set: { draft = $0 }), schema: schema,
+            configuration: NvramConfiguration(seed: [:]),
+            slotNames: SidewaysSlotNames(schema: nil), titles: RomTitleCache()))
+        // Window coordinates run upwards, so the top field has the greatest y.
+        let fields = views.compactMap { $0 as? NSTextView }
+            .map { (text: $0.string, top: $0.convert($0.bounds, to: nil).maxY) }
+            .sorted { $0.top > $1.top }
+        XCTAssertEqual(fields.prefix(4).map(\.text), ["0", "254", "0", "235"])
+        XCTAssertEqual(Set(fields.prefix(4).map(\.top)).count, 4, "one number on each line")
+        XCTAssertNil(draft.nvram)
+    }
+
+    /// Only the caption beside a number has a capital; a sentence names it in lower case.
+    func testNumberCaptionsStartWithACapital() throws {
+        let lang = try option("lang", in: nvram("model-b-integra-b"))
+        XCTAssertEqual(lang.numbers?.map(\.caption), ["Alone", "With coprocessor"])
+        XCTAssertEqual(lang.numbers?.map(\.displayName), ["alone", "with coprocessor"])
+    }
+
     /// A pop-up lists the schema's labels, and a choice without one by its value.
     func testChoicesAreShownByLabelElseValue() throws {
         let schema = try nvram("model-b-integra-b")
