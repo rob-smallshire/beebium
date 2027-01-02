@@ -59,6 +59,7 @@
               "max": 15
             }
           ],
+          "refers_to": "sideways_slot",
           "configure": [
             "FILE n"
           ],
@@ -86,6 +87,7 @@
               "max": 15
             }
           ],
+          "refers_to": "sideways_slot",
           "configure": [
             "LANG n"
           ],

@@ -223,6 +223,38 @@ TEST_CASE("an option's values, where the schema names them, are every value it t
     CHECK(named == expected);
 }
 
+TEST_CASE("the schema marks the options whose numbers are sideways slots",
+          "[nvram][vocabulary][schema]") {
+    const auto& model = *GENERATE(nvram_model<Master128Hardware>(),
+                                  nvram_model<ModelBIntegraBHardware>());
+    INFO(model.vocabulary->name);
+    const auto schema = nvram_schema(model);
+    std::vector<std::string> marked;
+    for (const auto& option : schema.at("options")) {
+        if (!option.contains("refers_to")) continue;
+        INFO(option.at("key"));
+        marked.push_back(option.at("key"));
+        CHECK(option.at("refers_to") == "sideways_slot");
+        // Every number it takes, of each it holds, is one of the sixteen.
+        std::vector<json> ranges;
+        if (option.at("kind") == "numbers") {
+            for (const auto& number : option.at("numbers")) ranges.push_back(number.at("ranges"));
+        } else {
+            REQUIRE(option.at("kind") == "number");
+            ranges.push_back(option.at("ranges"));
+        }
+        CHECK_FALSE(ranges.empty());
+        for (const auto& number_ranges : ranges) {
+            CHECK_FALSE(number_ranges.empty());
+            for (const auto& range : number_ranges) {
+                CHECK(range.at("min") >= 0);
+                CHECK(range.at("max") <= 15);
+            }
+        }
+    }
+    CHECK(marked == std::vector<std::string>{"file", "lang"});
+}
+
 TEST_CASE("a named value's label is what the firmware makes of the number",
           "[nvram][vocabulary][schema]") {
     const auto& model = *GENERATE(nvram_model<Master128Hardware>(),

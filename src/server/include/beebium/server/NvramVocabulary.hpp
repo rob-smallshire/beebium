@@ -83,6 +83,9 @@ struct NvramChoice {
     std::string_view label{};
 };
 
+// NvramOption::refers_to for a number that is a sideways slot's.
+inline constexpr std::string_view SIDEWAYS_SLOT = "sideways_slot";
+
 struct NvramOption {
     enum class Kind {
         Flag,     // true or false: two choices
@@ -104,6 +107,9 @@ struct NvramOption {
     // Number: what a user reads for each value of its ranges, in their order;
     // empty when the numbers speak for themselves.
     std::vector<std::string_view> value_labels{};
+    // Number, Numbers: what the numbers are numbers of, where that is a thing
+    // the machine has: SIDEWAYS_SLOT, or "" for plain numbers.
+    std::string_view refers_to{};
     // Number: the choice of no number at all, a flag bit of its own.
     std::optional<NvramChoice> none{};
     NvramField none_field{};
@@ -179,10 +185,12 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .preset_key = "econet.station"},
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",
              .description = "The ROM bank whose filing system the machine starts in.",
-             .word = "FILE", .numbers = {{{5, 0, 4}, {{0, 15, 0}}}}},
+             .word = "FILE", .numbers = {{{5, 0, 4}, {{0, 15, 0}}}},
+             .refers_to = SIDEWAYS_SLOT},
             {.key = "lang", .kind = Kind::Number, .label = "Language ROM",
              .description = "The ROM bank whose language the machine starts in.",
-             .word = "LANG", .numbers = {{{5, 4, 4}, {{0, 15, 0}}}}},
+             .word = "LANG", .numbers = {{{5, 4, 4}, {{0, 15, 0}}}},
+             .refers_to = SIDEWAYS_SLOT},
             {.key = "unplug", .kind = Kind::Banks, .label = "Unplugged ROMs",
              .description = "The ROM banks the MOS passes over as if their sockets were empty.",
              .bank_bytes = {6, 7}, .set_word = "INSERT", .clear_word = "UNPLUG"},
@@ -282,7 +290,8 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
         {
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",
              .description = "The ROM bank whose filing system the machine starts in.",
-             .word = "FILE", .numbers = {{{17, 0, 4}, {{0, 15, 0}}}}},
+             .word = "FILE", .numbers = {{{17, 0, 4}, {{0, 15, 0}}}},
+             .refers_to = SIDEWAYS_SLOT},
             {.key = "dnfs", .kind = Kind::Choice, .label = "DNFS filing system",
              .description = "Which of its filing systems an Acorn DNFS ROM starts in, when it is "
                             "the filing system ROM.",
@@ -294,7 +303,8 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
              .word = "LANG",
              .numbers = {{{5, 0, 4}, {{0, 15, 0}}, "alone"},
                          {{5, 4, 4}, {{0, 15, 0}}, "with_coprocessor"}},
-             .one_for_all = true},
+             .one_for_all = true,
+             .refers_to = SIDEWAYS_SLOT},
             {.key = "unplug", .kind = Kind::Banks, .label = "Unplugged ROMs",
              .description = "The ROM banks IBOS passes over as if their sockets were empty, as "
                             "its *INSERT and *UNPLUG set them.",
@@ -1096,6 +1106,7 @@ inline nlohmann::ordered_json nvram_schema(const NvramModel& model) {
                         {{{"min", 0}, {"max", nvram_vocabulary_detail::bank_count(option) - 1}}});
                     break;
             }
+            if (!option.refers_to.empty()) entry["refers_to"] = std::string(option.refers_to);
             entry["configure"] = nvram_configure_words(*model.vocabulary, option);
             const auto value = decode_nvram_option(option, model.seed);
             entry["default"] = value ? *value : ojson(nullptr);
