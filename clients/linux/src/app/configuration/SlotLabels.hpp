@@ -30,8 +30,9 @@ constexpr int SIDEWAYS_SLOTS = 16;
 QString rom_title(NewMachineDialog& dialog, const std::string& image_uri);
 
 // What the draft puts in each of the sixteen sideways slots, as "<n>:
-// <contents>" (client specification 5.11): a ROM by its title, "Sideways
-// RAM", "Cartridge" for a cartridge socket's slot, "Empty" for nothing.
+// <contents>" (client specification 5.11): a ROM by its title, RAM by the
+// title of the image preloaded into it, else "Sideways RAM", "Cartridge" for
+// a cartridge socket's slot that holds nothing, "Empty" for nothing.
 QStringList slot_labels(NewMachineDialog& dialog);
 
 }  // namespace beebium::linux_client

@@ -325,6 +325,20 @@ TEST_CASE("A slot option is a pop-up of the sixteen slots by what the draft puts
     CHECK(named<QLineEdit>(f, QStringLiteral("nvram.mode"))->text() == QStringLiteral("7"));
 }
 
+TEST_CASE("Preloaded RAM and a cartridge's bank show what they hold", "[configuration][nvram][slots]") {
+    ordered_json preset = master_document_with_slots();
+    preset["sideways_bank"]["slots"].push_back(
+        ordered_json::parse(R"({"slot": 0, "type": "rom", "image_uri": "/roms/dfs.rom"})"));
+    preset["sideways_bank"]["slots"][1]["image_uri"] = "/roms/basic4.rom";  // slot 5's RAM, preloaded
+    ConfigurationFixture f(preset, master_with_slots);
+    auto* file = named<QComboBox>(f, QStringLiteral("nvram.file"));
+    REQUIRE(wait_until([&] { return file->itemText(0) == QStringLiteral("0: DFS 2.24"); }));
+    CHECK(file->itemText(1) == QStringLiteral("1: Cartridge"));
+    CHECK(file->itemText(4) == QStringLiteral("4: Sideways RAM"));
+    CHECK(file->itemText(5) == QStringLiteral("5: BASIC 4"));
+    CHECK(named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank0"))->text() == QStringLiteral("0: DFS 2.24"));
+}
+
 TEST_CASE("The slots' labels follow the Memory section", "[configuration][nvram][slots]") {
     ConfigurationFixture f(master_document_with_slots(), master_with_slots);
     auto* file = named<QComboBox>(f, QStringLiteral("nvram.file"));

@@ -20,6 +20,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <vector>
 
 namespace beebium::linux_client {
 
@@ -51,6 +52,7 @@ QString rom_title(NewMachineDialog& dialog, const std::string& image_uri) {
 
 QStringList slot_labels(NewMachineDialog& dialog) {
     QStringList contents;
+    std::vector<bool> held(SIDEWAYS_SLOTS, false);
     for (int slot = 0; slot < SIDEWAYS_SLOTS; ++slot) {
         contents << QObject::tr("Empty");
     }
@@ -63,21 +65,25 @@ QStringList slot_labels(NewMachineDialog& dialog) {
             }
             const std::string type = entry.value("type", std::string("empty"));
             const auto uri = entry.value("image_uri", ordered_json());
+            const std::string image = uri.is_string() ? uri.get<std::string>() : std::string();
             if (type == "rom") {
-                contents[slot] = rom_title(dialog, uri.is_string() ? uri.get<std::string>() : std::string());
+                contents[slot] = rom_title(dialog, image);
+                held[slot] = true;
             } else if (type == "ram") {
-                contents[slot] = QObject::tr("Sideways RAM");
+                // Preloaded, by the image's title.
+                contents[slot] = image.empty() ? QObject::tr("Sideways RAM") : rom_title(dialog, image);
+                held[slot] = true;
             }
         }
     }
-    // A cartridge socket's slot is the cartridge's, whatever it holds.
+    // A cartridge socket's slot that holds nothing is the cartridge's.
     if (const auto& schema = dialog.schema()) {
         for (const SchemaSocket& socket : schema->sockets()) {
             if (socket.provided_by_point.empty()) {
                 continue;
             }
             for (int slot : socket.slots) {
-                if (slot >= 0 && slot < SIDEWAYS_SLOTS) {
+                if (slot >= 0 && slot < SIDEWAYS_SLOTS && !held[slot]) {
                     contents[slot] = QObject::tr("Cartridge");
                 }
             }
