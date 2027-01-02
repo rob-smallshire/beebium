@@ -73,7 +73,7 @@ final class NvramSectionTests: XCTestCase {
     /// The AppKit controls the section puts up, counted against the schema.
     func testEachKindRendersItsControl() throws {
         for model in ["master-128", "model-b-integra-b"] {
-            let schema = try markingSlotOptions(nvram(model))
+            let schema = try nvram(model)
             let options = schema.editableOptions
             func count(_ kind: NvramSchemaSection.Kind) -> Int {
                 options.filter { $0.kind == kind }.count
@@ -184,15 +184,6 @@ final class NvramSectionTests: XCTestCase {
 
     // MARK: - Options that name a sideways slot
 
-    /// `schema` with the mark the server puts on its slot options.
-    private func markingSlotOptions(_ schema: NvramSchemaSection) -> NvramSchemaSection {
-        NvramSchemaSection(type: schema.type, label: schema.label, options: schema.options.map {
-            var option = $0
-            if ["file", "lang"].contains(option.key) { option.refersTo = "sideways_slot" }
-            return option
-        })
-    }
-
     /// ROM titles as describe-rom gives them, already looked up.
     private func titles() async -> RomTitleCache {
         let names = ["acorn-adfs_1_50.rom": ("Acorn ADFS", "150"), "bbc-basic_4.rom": ("BASIC", ""),
@@ -224,7 +215,7 @@ final class NvramSectionTests: XCTestCase {
 
     private func slotViews(_ key: String, model: String, draft: Binding<MachineDraft>,
                            titles: RomTitleCache) throws -> [NSView] {
-        let schema = markingSlotOptions(try nvram(model))
+        let schema = try nvram(model)
         return Self.rendered(NvramSectionView(
             draft: draft,
             schema: NvramSchemaSection(type: schema.type, label: schema.label,
@@ -241,10 +232,10 @@ final class NvramSectionTests: XCTestCase {
     ]
 
     func testSlotMarkIsReadFromTheSchema() throws {
-        let json = #"{"key":"file","label":"Filing system ROM","kind":"number","default":13,"refers_to":"sideways_slot"}"#
-        let marked = try JSONDecoder().decode(NvramSchemaSection.Option.self, from: Data(json.utf8))
-        XCTAssertTrue(marked.namesSidewaysSlots)
-        XCTAssertFalse(try option("baud", in: nvram("master-128")).namesSidewaysSlots)
+        for model in ["master-128", "model-b-integra-b"] {
+            XCTAssertEqual(try nvram(model).options.filter(\.namesSidewaysSlots).map(\.key),
+                           ["file", "lang"], model)
+        }
     }
 
     /// The pop-up lists all sixteen slots by contents and writes the number, an
@@ -309,7 +300,7 @@ final class NvramSectionTests: XCTestCase {
     /// Titles arrive after the section is up; the pop-up then shows them.
     func testTitlesLookedUpLaterReplaceFileNames() async throws {
         let known = await titles(), cache = RomTitleCache()
-        let schema = markingSlotOptions(try nvram("master-128"))
+        let schema = try nvram("master-128")
         let hosting = NSHostingView(rootView: NvramSectionView(
             draft: .constant(masterDraft()),
             schema: NvramSchemaSection(type: schema.type, label: schema.label,
