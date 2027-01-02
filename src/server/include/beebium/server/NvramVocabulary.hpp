@@ -190,19 +190,19 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .numbers = {{{0, 0, 8}, {{0, 254, 0}}}},
              .preset_key = "econet.station"},
             // ANFS's words, not the MOS's: they reach it by service calls &28
-            // and &29.
+            // and &29. It refuses 255 for either number.
             {.key = "fs", .kind = Kind::Numbers, .label = "File server",
              .description = "The Econet file server the machine logs on to when ANFS starts: its "
                             "network, then its station. Network 0 is the machine's own.",
              .word = "FS",
-             .numbers = {{{2, 0, 8}, {{0, 255, 0}}, "network"},
+             .numbers = {{{2, 0, 8}, {{0, 254, 0}}, "network"},
                          {{1, 0, 8}, {{0, 254, 0}}, "station"}},
              .separator = '.'},
             {.key = "ps", .kind = Kind::Numbers, .label = "Printer server",
              .description = "The Econet printer server ANFS sends *PRINT output to: its network, "
                             "then its station.",
              .word = "PS",
-             .numbers = {{{4, 0, 8}, {{0, 255, 0}}, "network"},
+             .numbers = {{{4, 0, 8}, {{0, 254, 0}}, "network"},
                          {{3, 0, 8}, {{0, 254, 0}}, "station"}},
              .separator = '.'},
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",

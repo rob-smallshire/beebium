@@ -353,14 +353,14 @@ TEST_CASE("FS and PS take a network and a station as ANFS does", "[nvram][vocabu
     CHECK(configured("FS 42") == configured("FS 0.42"));  // the seed's network
     CHECK(configured("PS 5.17, PS 9") == configured("PS 5.9"));
     CHECK(configured("fs &3 . &C8") == configured("FS 3.200"));
-    CHECK(configured("PS 255.254")[4] == 255);
-    for (const char* text : {"FS", "FS 3.", "FS .200", "FS 1.2.3", "FS 256.1", "FS 0.255",
+    CHECK(configured("PS 254.254")[4] == 254);
+    for (const char* text : {"FS", "FS 3.", "FS .200", "FS 1.2.3", "FS 255.1", "FS 256.1", "FS 0.255",
                              "FS 255", "FS 3,200"}) {
         INFO(text);
         CHECK_FALSE(refusal(text).empty());
     }
     CHECK(refusal("PS 1.255") ==
-          "PS needs <network>.<station>, network from 0 to 255 and station from 0 to 254.");
+          "PS needs <network>.<station>, network from 0 to 254 and station from 0 to 254.");
 
     // A preset's value is the array; a number alone is a station again,
     // and the dot is *CONFIGURE's only.
@@ -372,11 +372,11 @@ TEST_CASE("FS and PS take a network and a station as ANFS does", "[nvram][vocabu
     lay_over(over, bare.bits);
     CHECK(decoded(nvram_image(master(), over), "fs") == ojson{3, 254});
     CHECK(nvram_value_from_text(fs, "254") == 254);
-    for (const auto& value : {json("0.254"), json(255), json{1, 255}, json{1}, json{1, 2, 3}}) {
+    for (const auto& value : {json("0.254"), json(255), json{1, 255}, json{255, 1}, json{1}, json{1, 2, 3}}) {
         INFO(value.dump());
         CHECK(encode_nvram_option(fs, value).error ==
               "'fs' must be <network>.<station> (in a preset, [network, station]), network from "
-              "0 to 255 and station from 0 to 254.");
+              "0 to 254 and station from 0 to 254.");
     }
 }
 

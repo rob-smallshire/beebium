@@ -113,8 +113,8 @@ lower case, with paired words (BOOT/NOBOOT) as one key.
 | Key | `*CONFIGURE` | Kind | Byte, bits | Encoding |
 |-----|--------------|------|------------|----------|
 | `station` | (none) | 0-254 | 0 | as is; the econet key's `station` |
-| `fs` | FS net.stn (ANFS's) | 0-255, 0-254 | 2, 1 | network in byte 2, station in byte 1, as is |
-| `ps` | PS net.stn (ANFS's) | 0-255, 0-254 | 4, 3 | network in byte 4, station in byte 3, as is |
+| `fs` | FS net.stn (ANFS's) | 0-254, 0-254 | 2, 1 | network in byte 2, station in byte 1, as is |
+| `ps` | PS net.stn (ANFS's) | 0-254, 0-254 | 4, 3 | network in byte 4, station in byte 3, as is |
 | `file` | FILE n | 0-15 | 5, d0-3 | n |
 | `lang` | LANG n | 0-15 | 5, d4-7 | n |
 | `unplug` | INSERT n, UNPLUG n | list of 0-15 | 6 (ROMs 0-7), 7 (ROMs 8-15) | bit clear = unplugged; the list is the whole state, `[]` every ROM inserted |
