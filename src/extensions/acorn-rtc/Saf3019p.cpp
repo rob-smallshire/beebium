@@ -133,6 +133,7 @@ void Saf3019p::time_set(int reg, uint8_t data) {
         // seconds on it also moves the minutes counter on.
         if (accumulated_seconds_ >= 30) advance_one_minute();
         accumulated_seconds_ = 0;
+        last_advance_time_ = std::chrono::steady_clock::now();
         return;
     }
 
@@ -153,13 +154,14 @@ uint8_t Saf3019p::read_data_bit() const {
 // Counter advancement
 //////////////////////////////////////////////////////////////////////////////
 
-void Saf3019p::advance_counters() {
-    auto now = std::chrono::steady_clock::now();
+void Saf3019p::advance_counters(std::chrono::steady_clock::time_point now) {
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
         now - last_advance_time_);
 
     if (elapsed.count() > 0) {
-        last_advance_time_ = now;
+        // Move on by the whole seconds counted, so that the fraction left over
+        // is part of the next second.
+        last_advance_time_ += elapsed;
         accumulated_seconds_ += static_cast<int>(elapsed.count());
 
         std::lock_guard lock(mutex_);

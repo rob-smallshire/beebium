@@ -89,8 +89,10 @@ public:
 
     // --- Counter advancement ---
 
-    // Advance counters based on elapsed wall-clock time since last call.
-    void advance_counters();
+    // Advance the counters to the given time, by default the present. A
+    // fraction of a second is kept until it makes a whole one.
+    void advance_counters(
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
     // Advance counters by a specific number of minutes (for testing).
     void advance_by_minutes(int minutes);

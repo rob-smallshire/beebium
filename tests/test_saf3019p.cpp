@@ -11,7 +11,10 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "Saf3019p.hpp"
+
+#include <chrono>
 
 using namespace beebium;
 
@@ -288,6 +291,22 @@ TEST_CASE("SAF3019P counter advancement", "[saf3019p][counters]") {
         // Year register is NOT incremented by the chip
         REQUIRE(result.year == 1985);
     }
+}
+
+TEST_CASE("SAF3019P loses no time however often it is advanced", "[saf3019p][counters]") {
+    using namespace std::chrono_literals;
+    Saf3019p chip;
+    REQUIRE(chip.initialise({1985, 6, 15, 10, 0}));
+
+    // A little after the clock started, so that each total is reached.
+    const auto start = std::chrono::steady_clock::now();
+    const auto step = GENERATE(900ms, 1500ms, 1900ms);
+    constexpr int kSteps = 1000;
+    for (int i = 1; i <= kSteps; ++i) chip.advance_counters(start + i * step);
+
+    const auto total = std::chrono::duration_cast<std::chrono::seconds>(kSteps * step).count();
+    CAPTURE(step.count());
+    CHECK(from_bcd(chip.read_register(6)) * 60 + chip.accumulated_seconds() == total);
 }
 
 //////////////////////////////////////////////////////////////////////////////
