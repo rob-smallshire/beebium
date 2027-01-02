@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -53,7 +53,8 @@ struct MemorySectionView: View {
     /// does not match the MOS).
     var diagnostics: [PresetManager.PresetDiagnostic] = []
 
-    @StateObject private var titles = RomTitleCache()
+    /// The ROM titles, shared with the Configuration section.
+    @ObservedObject var titles: RomTitleCache
 
     /// The Configurator's shared focus owner: Browse commits and releases a
     /// focused field before it opens the panel.
@@ -88,11 +89,6 @@ struct MemorySectionView: View {
     private var rows: [SidewaysSocketEditor.Row] {
         editor?.rows(currentSlots: currentSlots,
                      originalSlots: originalDraft.sidewaysBank?.slots ?? []) ?? []
-    }
-
-    /// A key over all loaded images, so title resolution re-runs when they change.
-    private var imagesKey: String {
-        rows.compactMap { $0.content.image }.sorted().joined(separator: "|")
     }
 
     /// The cartridge-socket projection, when the model has an extensions schema.
@@ -211,15 +207,8 @@ struct MemorySectionView: View {
                 }
             }
         }
-        .onAppear { titles.resolver = romResolver }
-        .task(id: imagesKey) {
-            for image in rows.compactMap({ $0.content.image }) {
-                await titles.resolve(image)
-            }
-        }
-        .task(id: effectiveMos) {
-            if let image = effectiveMos, !image.isEmpty { await titles.resolve(image) }
-        }
+        .resolvingRomTitles(of: draft.sidewaysImages + [effectiveMos].compactMap { $0 },
+                            in: titles, with: romResolver)
         .sheet(item: $withheldSheet) { model in
             WithheldRomsSheet(model: model) { withheldSheet = nil }
         }
@@ -446,7 +435,7 @@ struct MemorySectionView: View {
                     .fontWeight(.medium)
                     .frame(width: 52, alignment: .leading)
 
-                Text(rowContentText(row, setPart: setPart))
+                Text(titles.displayText(for: row.content, library: romLibrary))
                     .font(.subheadline)
                     .foregroundColor(row.content.kind == .empty ? .secondary : .primary)
                     .lineLimit(1)
@@ -657,32 +646,6 @@ struct MemorySectionView: View {
                 Button("Revert to Default") { revert(row) }
             }
         }
-    }
-
-    /// The text for a socket row's content. A set part shows the set's title on
-    /// its chosen bank and the title plus a part note on a lower bank, so the
-    /// user sees the pair. A single library ROM shows the server's listing title,
-    /// found by its id, so the row reads the same whether the draft holds the
-    /// bare id (just chosen) or its resolved "<id>.rom" file (loaded, or after a
-    /// re-resolve). Anything else -- a browsed file, RAM, empty -- shows the
-    /// server's ROM title or the socket kind, as before (`RomTitleCache`).
-    private func rowContentText(_ row: SidewaysSocketEditor.Row, setPart: RomSetPart?) -> String {
-        if let setPart {
-            return setPart.partNumber == 1
-                ? setPart.setTitle
-                : "\(setPart.setTitle) part \(setPart.partNumber)"
-        }
-        if let image = row.content.image, !image.isEmpty, !image.contains("/"),
-           let item = RomLibraryMenu.item(forID: libraryStem(of: image), in: romLibrary) {
-            return item.title
-        }
-        return titles.displayText(for: row.content)
-    }
-
-    /// A bare image's library id: its name with a trailing ".rom" dropped, so a
-    /// single ROM's id and its resolved "<id>.rom" file both resolve to the id.
-    private func libraryStem(of image: String) -> String {
-        image.hasSuffix(".rom") ? String(image.dropLast(".rom".count)) : image
     }
 
     private func captionText(for row: SidewaysSocketEditor.Row) -> String {

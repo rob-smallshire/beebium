@@ -353,6 +353,7 @@
 		EED3FE1B2C84F875665FC6FE /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7C5792BABD709C954B706793 /* Metal.framework */; };
 		EEF0F3BB880C14BB533152FE /* StructuredListAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B12B8134D637D81FD9FD50D /* StructuredListAdapterTests.swift */; };
 		EF8362333B41FBAA43E048B0 /* disc.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92BF9F9BD423BAC0EBD291A4 /* disc.pb.swift */; };
+		EF84D2482A87EE7C983B996A /* SidewaysSlotNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C4A18A8104D3681F16DBCD9 /* SidewaysSlotNames.swift */; };
 		EFC3EC242060E65DB39D5B9F /* ExtensionParameterForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DC9C04EC6C010373F7AF591 /* ExtensionParameterForm.swift */; };
 		F0902DD9A2EA9C9A8071A04F /* KeyboardMappingCorpusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38156B164E337693549CFB9C /* KeyboardMappingCorpusTests.swift */; };
 		F1007C97B24AA67ECDE8C619 /* PresetDiagnosticLocationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA381491DEE3F058B098A69B /* PresetDiagnosticLocationTests.swift */; };
@@ -549,6 +550,7 @@
 		7B03CB6D61C32284DED1F50E /* ScsiDiscEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScsiDiscEditorTests.swift; sourceTree = "<group>"; };
 		7BB655B9391362AB6D1F5101 /* KeyboardMappingFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMappingFileTests.swift; sourceTree = "<group>"; };
 		7C0D454E8A8AE8B2ACA6340F /* EconetTransportsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EconetTransportsClient.swift; sourceTree = "<group>"; };
+		7C4A18A8104D3681F16DBCD9 /* SidewaysSlotNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidewaysSlotNames.swift; sourceTree = "<group>"; };
 		7C5792BABD709C954B706793 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		7D174CDFCDCA4A6503D8EC7F /* PresetDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetDiagnosticsView.swift; sourceTree = "<group>"; };
 		7D2677DED8933B5E1A7D11D4 /* ModifierKeyStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModifierKeyStateTests.swift; sourceTree = "<group>"; };
@@ -966,6 +968,7 @@
 				D1D07C4A60DC07CF2E59160C /* ProcessorSectionView.swift */,
 				89D4F5285CFD741418E4365C /* RomTitleCache.swift */,
 				9A0C6F5673F086F459EA3FDC /* ScsiDiscEditor.swift */,
+				7C4A18A8104D3681F16DBCD9 /* SidewaysSlotNames.swift */,
 				AEEB6BB6DCFD584275228F28 /* SidewaysSocketEditor.swift */,
 				E1724F99FA9BFDDE24FF4F8A /* StorageSectionView.swift */,
 				98013E310ADF8A88A1E47008 /* StructuredListItem.swift */,
@@ -1725,6 +1728,7 @@
 				FFED4839C8FA82EBD68D55E8 /* SidebarModeToolbar.swift in Sources */,
 				79DB2DF04399A3F0579DA079 /* SidewaysClient.swift in Sources */,
 				02956037B5EAA66AA17BCBEB /* SidewaysSchemaSection.swift in Sources */,
+				EF84D2482A87EE7C983B996A /* SidewaysSlotNames.swift in Sources */,
 				1B4902343B55BDA1E75617D1 /* SidewaysSocketEditor.swift in Sources */,
 				6286ABC565FAA33F26C0BB1F /* SpeedControlModel.swift in Sources */,
 				F1C97066D79A492FB7FD76D1 /* SpeedControlView.swift in Sources */,

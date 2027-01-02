@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -292,7 +292,7 @@ final class CartridgeSocketsTests: XCTestCase {
     /// ROM cartridge that attaches to one of them and provides two ROM banks. A
     /// `not-a-cartridge` entry (hosted on the rear point, providing no sideways
     /// sockets) exercises the "only a cartridge makes the socket present" rule.
-    private static func masterCartridgeSchema() throws -> ExtensionsSchemaSection {
+    static func masterCartridgeSchema() throws -> ExtensionsSchemaSection {
         let json = #"""
         {
           "type": "extensions",

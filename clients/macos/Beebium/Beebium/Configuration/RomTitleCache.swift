@@ -1,4 +1,4 @@
-// Copyright © 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright © 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -13,7 +13,8 @@
 import Foundation
 
 /// Transient cache of parsed ROM headers, keyed by image reference, for the
-/// Memory section to show a ROM's title/version rather than its filename.
+/// Memory and Configuration sections to show a ROM's title/version rather than
+/// its filename.
 ///
 /// This is pure UI adornment over the draft (the draft itself stores only the
 /// image reference), so it lives outside the draft and is rebuilt on demand. A
@@ -46,6 +47,27 @@ final class RomTitleCache: ObservableObject {
             return info.title
         }
         return URL(fileURLWithPath: image).lastPathComponent
+    }
+
+    /// The display text for a socket's contents where the ROM library is known.
+    /// A set part shows the set's title on its chosen bank and the title plus a
+    /// part note on a lower bank, so the user sees the pair. A single library ROM
+    /// shows the listing's title, found by its id, so it reads the same whether
+    /// the draft holds the bare id (just chosen) or its resolved "<id>.rom" file.
+    /// Anything else (a browsed file, blank RAM, empty) is as `displayText(for:)`.
+    func displayText(for content: SidewaysSocketEditor.Content, library: [LibraryEntry]) -> String {
+        if let image = content.image, !image.isEmpty {
+            if let setPart = RomLibraryMenu.setPart(ofImage: image, in: library) {
+                return setPart.partNumber == 1
+                    ? setPart.setTitle
+                    : "\(setPart.setTitle) part \(setPart.partNumber)"
+            }
+            let id = image.hasSuffix(".rom") ? String(image.dropLast(".rom".count)) : image
+            if !image.contains("/"), let item = RomLibraryMenu.item(forID: id, in: library) {
+                return item.title
+            }
+        }
+        return displayText(for: content)
     }
 
     /// The display text for a ROM image reference: the resolved title (and

@@ -25,7 +25,13 @@ struct NvramSectionView: View {
     @Binding var draft: MachineDraft
     let schema: NvramSchemaSection
     let configuration: NvramConfiguration
+    /// Names the sideways slots for the options that take a slot's number.
+    let slotNames: SidewaysSlotNames
+    /// Resolves a ROM image to its header (describe-rom), supplied by the host.
+    var romResolver: (@MainActor (String) async -> RomHeaderInfo?)?
     var diagnostics: [PresetManager.PresetDiagnostic] = []
+    /// The ROM titles, shared with the Memory section.
+    @ObservedObject var titles: RomTitleCache
 
     /// Why each field's last entry was refused, by field id.
     @State private var refusals: [String: String] = [:]
@@ -35,7 +41,8 @@ struct NvramSectionView: View {
     @Environment(\.fieldEditCoordinator) private var fieldEditCoordinator
 
     private static let labelWidth: CGFloat = 190
-    private static let banksPerRow = 8
+    private static let bankColumns = 2
+    private static let pickerWidth: CGFloat = 260
 
     var body: some View {
         ScrollView {
@@ -55,15 +62,22 @@ struct NvramSectionView: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .resolvingRomTitles(of: draft.sidewaysImages, in: titles, with: romResolver)
     }
 
     private func row(_ option: NvramSchemaSection.Option) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            // Not on the text baseline: the fields are NSTextViews and have none.
-            HStack(alignment: option.kind == .banks ? .top : .center, spacing: 8) {
+            if option.kind == .banks {
+                // Under its label: the boxes' names need the section's full width.
                 Text(option.label)
-                    .frame(width: Self.labelWidth, alignment: .leading)
                 control(option)
+            } else {
+                // Not on the text baseline: the fields are NSTextViews and have none.
+                HStack(alignment: isTall(option) ? .top : .center, spacing: 8) {
+                    Text(option.label)
+                        .frame(width: Self.labelWidth, alignment: .leading)
+                    control(option)
+                }
             }
             if let description = option.description, !description.isEmpty {
                 Text(description)
@@ -80,6 +94,11 @@ struct NvramSectionView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(option.description ?? "")
+    }
+
+    /// Whether an option's control has more than one line.
+    private func isTall(_ option: NvramSchemaSection.Option) -> Bool {
+        option.kind == .numbers && option.namesSidewaysSlots
     }
 
     // Type-erased for the same reason as ConfigurationEditor.contentView: a
@@ -125,8 +144,12 @@ struct NvramSectionView: View {
         let current = value(option).intValue ?? fallbackNumber(option)
         return HStack(spacing: 12) {
             if !isNone {
-                if let namedValues = option.namedValues(showing: current) {
-                    namedNumberPicker(option, current: current, namedValues: namedValues)
+                if let choices = option.namesSidewaysSlots
+                    ? slotChoices(option.ranges ?? [], showing: current)
+                    : option.namedValues(showing: current) {
+                    numberPicker(option.label, current: current, choices: choices) {
+                        set(option, .int($0))
+                    }
                 } else {
                     field(id: option.key, name: option.label, ranges: option.ranges ?? [],
                           value: current) {
@@ -148,17 +171,31 @@ struct NvramSectionView: View {
         }
     }
 
-    private func namedNumberPicker(_ option: NvramSchemaSection.Option, current: Int,
-                                   namedValues: [NvramSchemaSection.Choice]) -> some View {
-        Picker(option.label, selection: Binding(
+    /// The slots in `ranges`, each named by what the draft puts in it.
+    private func slotChoices(_ ranges: [NvramSchemaSection.Range],
+                             showing current: Int) -> [NvramSchemaSection.Choice] {
+        ranges.allValues
+            .map { NvramSchemaSection.Choice(value: .int($0), label: slotLabel($0)) }
+            .including(current)
+    }
+
+    private func slotLabel(_ slot: Int) -> String {
+        slotNames.label(ofSlot: slot, in: draft, titles: titles)
+    }
+
+    private func numberPicker(_ label: String, current: Int,
+                              choices: [NvramSchemaSection.Choice],
+                              onSelect: @escaping (Int) -> Void) -> some View {
+        Picker(label, selection: Binding(
             get: { current },
-            set: { number in act { set(option, .int(number)) } })) {
-                ForEach(namedValues, id: \.value.intValue) { choice in
+            set: { number in act { onSelect(number) } })) {
+                ForEach(choices, id: \.value.intValue) { choice in
                     Text(choice.displayName).tag(choice.value.intValue ?? current)
                 }
             }
             .labelsHidden()
-            .fixedSize()
+            // Not its natural width: a long ROM name would push it out of the section.
+            .frame(maxWidth: Self.pickerWidth, alignment: .leading)
     }
 
     /// The number shown when the option holds none: the seed's, else the lowest.
@@ -169,43 +206,64 @@ struct NvramSectionView: View {
 
     private func numbersControl(_ option: NvramSchemaSection.Option) -> some View {
         let values = option.integers(value(option))
-        return HStack(spacing: 12) {
-            ForEach(Array((option.numbers ?? []).enumerated()), id: \.offset) { index, part in
-                HStack(spacing: 4) {
+        let parts = Array((option.numbers ?? []).enumerated())
+        func setPart(_ index: Int, to number: Int) {
+            // Read again: the other field may have committed since.
+            var current = option.integers(value(option))
+            current[index] = number
+            set(option, .array(current.map { .int($0) }))
+        }
+        func name(_ part: NvramSchemaSection.Part) -> String {
+            "\(option.label) (\(part.displayName))"
+        }
+        if option.namesSidewaysSlots {
+            return AnyView(VStack(alignment: .leading, spacing: 4) {
+                ForEach(parts, id: \.offset) { index, part in
                     Text(part.displayName).foregroundColor(.secondary)
-                    field(id: Self.partFieldID(option, index),
-                          name: "\(option.label) (\(part.displayName))",
-                          ranges: part.ranges, value: values[index]) { number in
-                        // Read again: the other field may have committed since.
-                        var current = option.integers(value(option))
-                        current[index] = number
-                        set(option, .array(current.map { .int($0) }))
+                    numberPicker(name(part), current: values[index],
+                                 choices: slotChoices(part.ranges, showing: values[index])) {
+                        setPart(index, to: $0)
                     }
                 }
-            }
+            })
         }
+        return AnyView(HStack(spacing: 12) {
+            ForEach(parts, id: \.offset) { index, part in
+                HStack(spacing: 4) {
+                    Text(part.displayName).foregroundColor(.secondary)
+                    field(id: Self.partFieldID(option, index), name: name(part),
+                          ranges: part.ranges, value: values[index]) { setPart(index, to: $0) }
+                }
+            }
+        })
     }
 
     private func banksControl(_ option: NvramSchemaSection.Option) -> some View {
         let listed = Set(NvramSchemaSection.Option.banks(value(option)))
         let banks = option.allBanks
-        let rows = stride(from: 0, to: banks.count, by: Self.banksPerRow).map {
-            Array(banks[$0..<min($0 + Self.banksPerRow, banks.count)])
+        // Numbered down each column.
+        let rowCount = (banks.count + Self.bankColumns - 1) / Self.bankColumns
+        let rows = (0..<rowCount).map { row in
+            stride(from: row, to: banks.count, by: rowCount).map { banks[$0] }
         }
         return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
             ForEach(rows, id: \.self) { row in
                 GridRow {
                     ForEach(row, id: \.self) { bank in
-                        Toggle("\(bank)", isOn: Binding(
+                        Toggle(isOn: Binding(
                             get: { listed.contains(bank) },
                             set: { on in
                                 act {
                                     set(option, NvramSchemaSection.Option.banks(
                                         value(option), setting: bank, listed: on))
                                 }
-                            }))
+                            })) {
+                                Text(slotLabel(bank)).lineLimit(1).truncationMode(.middle)
+                            }
+                            .help(slotLabel(bank))
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .toggleStyle(.checkbox)
-                            .accessibilityLabel("\(option.label), bank \(bank)")
+                            .accessibilityLabel("\(option.label), \(slotLabel(bank))")
                     }
                 }
             }

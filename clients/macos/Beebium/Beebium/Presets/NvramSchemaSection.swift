@@ -53,6 +53,12 @@ struct NvramSchemaSection: Codable {
         var none: Choice?
         /// The preset key that owns this option instead of `nvram.configure`.
         var presetKey: String?
+        /// What the option's numbers stand for, when they name something else in
+        /// the machine: "sideways_slot".
+        var refersTo: String?
+
+        /// Whether its numbers are offered by what is in the sideways slots.
+        var namesSidewaysSlots: Bool { refersTo == "sideways_slot" }
 
         var id: String { key }
 
@@ -60,6 +66,7 @@ struct NvramSchemaSection: Codable {
             case key, label, kind, description, ranges, values, numbers, choices, none
             case defaultValue = "default"
             case presetKey = "preset_key"
+            case refersTo = "refers_to"
         }
     }
 
@@ -118,7 +125,17 @@ struct NvramSchemaSection: Codable {
 
 // MARK: - Accepted numbers
 
+extension Array where Element == NvramSchemaSection.Choice {
+    /// These choices, with `number` offered last as itself when none has it.
+    func including(_ number: Int) -> [NvramSchemaSection.Choice] {
+        contains { $0.value.intValue == number }
+            ? self : self + [NvramSchemaSection.Choice(value: .int(number))]
+    }
+}
+
 extension Array where Element == NvramSchemaSection.Range {
+    var allValues: [Int] { flatMap { Array<Int>($0.min...$0.max) } }
+
     func accept(_ value: Int) -> Bool {
         contains { $0.min <= value && value <= $0.max }
     }
@@ -201,12 +218,11 @@ extension NvramSchemaSection.Option {
     /// A current value that has no name is offered last, as its number.
     func namedValues(showing current: Int) -> [NvramSchemaSection.Choice]? {
         guard let values, !values.isEmpty else { return nil }
-        let isNamed = values.contains { $0.value.intValue == current }
-        return isNamed ? values : values + [NvramSchemaSection.Choice(value: .int(current))]
+        return values.including(current)
     }
 
     /// The banks a `banks` option can list.
-    var allBanks: [Int] { (ranges ?? []).flatMap { Array($0.min...$0.max) } }
+    var allBanks: [Int] { (ranges ?? []).allValues }
 
     /// The list `value` with `bank` in it or not, in bank order.
     static func banks(_ value: JSONValue, setting bank: Int, listed: Bool) -> JSONValue {

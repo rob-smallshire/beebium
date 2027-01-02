@@ -105,6 +105,9 @@ struct ConfigurationEditor: View {
     /// share.
     @StateObject private var fieldEditCoordinator = FieldEditCoordinator()
 
+    /// ROM titles, kept here so that the Memory and Configuration sections share them.
+    @StateObject private var romTitles = RomTitleCache()
+
     /// A configuration section the dialog can show.
     enum ConfigSection: String, Identifiable, CaseIterable {
         case storage = "Storage"
@@ -277,7 +280,8 @@ struct ConfigurationEditor: View {
                 romResolver: romResolver,
                 romLibrary: romLibrary,
                 replaceRomLibraries: replaceRomLibraries,
-                diagnostics: diagnostics))
+                diagnostics: diagnostics,
+                titles: romTitles))
         case .peripherals:
             if let extensionsSchema = extensionsSchema {
                 return AnyView(PeripheralsSectionView(
@@ -322,7 +326,12 @@ struct ConfigurationEditor: View {
                     draft: $draft,
                     schema: nvramSchema,
                     configuration: NvramConfiguration(seed: nvramSeed),
-                    diagnostics: diagnostics))
+                    slotNames: SidewaysSlotNames(schema: memorySchema,
+                                                 extensionsSchema: extensionsSchema,
+                                                 library: romLibrary),
+                    romResolver: romResolver,
+                    diagnostics: diagnostics,
+                    titles: romTitles))
             }
             return AnyView(EmptyView())
         case nil:

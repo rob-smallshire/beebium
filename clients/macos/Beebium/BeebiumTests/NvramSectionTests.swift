@@ -73,23 +73,29 @@ final class NvramSectionTests: XCTestCase {
     /// The AppKit controls the section puts up, counted against the schema.
     func testEachKindRendersItsControl() throws {
         for model in ["master-128", "model-b-integra-b"] {
-            let schema = try nvram(model)
+            let schema = try markingSlotOptions(nvram(model))
             let options = schema.editableOptions
             func count(_ kind: NvramSchemaSection.Kind) -> Int {
                 options.filter { $0.kind == kind }.count
             }
+            func parts(namingSlots: Bool) -> Int {
+                options.filter { $0.namesSidewaysSlots == namingSlots }
+                    .compactMap(\.numbers?.count).reduce(0, +)
+            }
             let views = Self.rendered(NvramSectionView(
                 draft: .constant(MachineDraft(model: model)), schema: schema,
-                configuration: NvramConfiguration(seed: [:])))
+                configuration: NvramConfiguration(seed: [:]),
+                slotNames: SidewaysSlotNames(schema: nil), titles: RomTitleCache()))
 
             XCTAssertEqual(views.filter { $0 is NSSwitch }.count, count(.flag), model)
-            let namedNumbers = options.filter { $0.kind == .number && $0.values != nil }.count
+            let namedNumbers = options.filter {
+                $0.kind == .number && ($0.values != nil || $0.namesSidewaysSlots)
+            }.count
             XCTAssertGreaterThan(namedNumbers, 0, model)
             XCTAssertEqual(views.filter { $0 is NSPopUpButton }.count,
-                           count(.choice) + namedNumbers, model)
+                           count(.choice) + namedNumbers + parts(namingSlots: true), model)
             XCTAssertEqual(views.filter { $0 is NSTextView }.count,
-                           count(.number) - namedNumbers
-                               + options.compactMap(\.numbers?.count).reduce(0, +), model)
+                           count(.number) - namedNumbers + parts(namingSlots: false), model)
             XCTAssertEqual(
                 views.filter { $0 is NSButton && !($0 is NSPopUpButton) }.count,
                 options.filter { $0.kind == .banks }.map(\.allBanks.count).reduce(0, +)
@@ -157,7 +163,8 @@ final class NvramSectionTests: XCTestCase {
         let only = NvramSchemaSection(type: schema.type, label: schema.label,
                                       options: [try option(key, in: schema)])
         let popUps = Self.rendered(NvramSectionView(
-            draft: draft, schema: only, configuration: NvramConfiguration(seed: [:])))
+            draft: draft, schema: only, configuration: NvramConfiguration(seed: [:]),
+            slotNames: SidewaysSlotNames(schema: nil), titles: RomTitleCache()))
             .compactMap { $0 as? NSPopUpButton }
         XCTAssertEqual(popUps.count, 1, key)
         return try XCTUnwrap(popUps.first)
@@ -173,6 +180,181 @@ final class NvramSectionTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
         return all(hosting)
+    }
+
+    // MARK: - Options that name a sideways slot
+
+    /// `schema` with the mark the server puts on its slot options.
+    private func markingSlotOptions(_ schema: NvramSchemaSection) -> NvramSchemaSection {
+        NvramSchemaSection(type: schema.type, label: schema.label, options: schema.options.map {
+            var option = $0
+            if ["file", "lang"].contains(option.key) { option.refersTo = "sideways_slot" }
+            return option
+        })
+    }
+
+    /// ROM titles as describe-rom gives them, already looked up.
+    private func titles() async -> RomTitleCache {
+        let names = ["acorn-adfs_1_50.rom": ("Acorn ADFS", "150"), "bbc-basic_4.rom": ("BASIC", ""),
+                     "acorn-dfs_2_24.rom": ("DFS", "2.24"), "computech-ibos_1_26.rom": ("IBOS", "1.26")]
+        let cache = RomTitleCache()
+        cache.resolver = { image in
+            names[image].map {
+                RomHeaderInfo(recognised: true, title: $0.0, version: $0.1, copyright: "",
+                              isLanguage: false, isServiceOnly: false, containsRomfs: false, kinds: [])
+            }
+        }
+        for image in names.keys { await cache.resolve(image) }
+        return cache
+    }
+
+    private func masterDraft() -> MachineDraft {
+        MachineDraft(model: "master-128", sidewaysBank: .init(slots: [
+            .init(slot: 9, type: "rom", imageUri: "acorn-dfs_2_24.rom", source: "mos"),
+            .init(slot: 12, type: "rom", imageUri: "bbc-basic_4.rom", source: "mos"),
+            .init(slot: 13, type: "rom", imageUri: "acorn-adfs_1_50.rom", source: "mos"),
+            .init(slot: 15, type: "rom", imageUri: "/tmp/mine.rom"),
+        ]))
+    }
+
+    private func slotNames(_ model: String) throws -> SidewaysSlotNames {
+        SidewaysSlotNames(schema: try Self.section("sideways_bank", model: model),
+                          extensionsSchema: try Self.section("extensions", model: model))
+    }
+
+    private func slotViews(_ key: String, model: String, draft: Binding<MachineDraft>,
+                           titles: RomTitleCache) throws -> [NSView] {
+        let schema = markingSlotOptions(try nvram(model))
+        return Self.rendered(NvramSectionView(
+            draft: draft,
+            schema: NvramSchemaSection(type: schema.type, label: schema.label,
+                                       options: [try option(key, in: schema)]),
+            configuration: NvramConfiguration(seed: [:]),
+            slotNames: try slotNames(model), titles: titles))
+    }
+
+    private static let masterLabels = [
+        "0: Cartridge", "1: Cartridge", "2: Cartridge", "3: Cartridge",
+        "4: Sideways RAM", "5: Sideways RAM", "6: Sideways RAM", "7: Sideways RAM",
+        "8: Empty", "9: DFS 2.24", "10: Empty", "11: Empty",
+        "12: BASIC", "13: Acorn ADFS 150", "14: Empty", "15: mine.rom",
+    ]
+
+    func testSlotMarkIsReadFromTheSchema() throws {
+        let json = #"{"key":"file","label":"Filing system ROM","kind":"number","default":13,"refers_to":"sideways_slot"}"#
+        let marked = try JSONDecoder().decode(NvramSchemaSection.Option.self, from: Data(json.utf8))
+        XCTAssertTrue(marked.namesSidewaysSlots)
+        XCTAssertFalse(try option("baud", in: nvram("master-128")).namesSidewaysSlots)
+    }
+
+    /// The pop-up lists all sixteen slots by contents and writes the number, an
+    /// empty slot's as well as a fitted one's.
+    func testSlotOptionIsAPopUpOfSlotContents() async throws {
+        let titles = await titles()
+        var draft = masterDraft()
+        let binding = Binding(get: { draft }, set: { draft = $0 })
+        func file() throws -> NSPopUpButton {
+            try XCTUnwrap(slotViews("file", model: "master-128", draft: binding, titles: titles)
+                .compactMap { $0 as? NSPopUpButton }.first)
+        }
+        let popUp = try file()
+        XCTAssertEqual(popUp.itemTitles, Self.masterLabels)
+        XCTAssertEqual(popUp.titleOfSelectedItem, "13: Acorn ADFS 150")
+
+        popUp.menu?.performActionForItem(at: 8)
+        XCTAssertEqual(draft.nvram, .init(configure: ["file": .int(8)]))
+        XCTAssertEqual(try file().titleOfSelectedItem, "8: Empty")
+    }
+
+    /// The Integra-B's language option is two numbers, each a slot.
+    func testEachNumberOfASlotOptionIsAPopUp() async throws {
+        let titles = await titles()
+        var draft = MachineDraft(model: "model-b-integra-b", sidewaysBank: .init(slots: [
+            .init(slot: 3, type: "rom", imageUri: "bbc-basic_4.rom"),
+            .init(slot: 15, type: "rom", imageUri: "computech-ibos_1_26.rom"),
+        ]))
+        let binding = Binding(get: { draft }, set: { draft = $0 })
+        let popUps = try slotViews("lang", model: "model-b-integra-b", draft: binding, titles: titles)
+            .compactMap { $0 as? NSPopUpButton }
+        XCTAssertEqual(popUps.map(\.titleOfSelectedItem), ["3: BASIC", "3: BASIC"])
+        try XCTUnwrap(popUps.last).menu?.performActionForItem(at: 15)
+        XCTAssertEqual(draft.nvram, .init(configure: ["lang": .array([.int(3), .int(15)])]))
+    }
+
+    /// The names beside the boxes. SwiftUI draws a check box's text itself, so the
+    /// AppKit button has none to read back.
+    func testEveryUnpluggableBankHasItsSlotName() async throws {
+        let titles = await titles(), names = try slotNames("master-128")
+        let banks = try option("unplug", in: nvram("master-128")).allBanks
+        XCTAssertEqual(banks.map { names.label(ofSlot: $0, in: masterDraft(), titles: titles) },
+                       Self.masterLabels)
+    }
+
+    /// What the Memory section writes into the draft re-labels the slots.
+    func testFittingAndRemovingARomRelabelsItsSlot() async throws {
+        let titles = await titles(), names = try slotNames("master-128")
+        let schema = try XCTUnwrap(names.schema)
+        let memory = SidewaysSocketEditor(schema: schema)
+        let socket = try XCTUnwrap(schema.sockets.first { $0.slots == [8] })
+        var draft = masterDraft()
+        func fit(_ content: SidewaysSocketEditor.Content) -> String {
+            let slots = draft.sidewaysBank?.slots ?? []
+            draft.sidewaysBank?.slots = memory.slots(settingSocket: socket, to: content, in: slots)
+            return names.label(ofSlot: 8, in: draft, titles: titles)
+        }
+        XCTAssertEqual(fit(.init(kind: .rom, image: "acorn-dfs_2_24.rom")), "8: DFS 2.24")
+        XCTAssertEqual(fit(.empty), "8: Empty")
+    }
+
+    /// Titles arrive after the section is up; the pop-up then shows them.
+    func testTitlesLookedUpLaterReplaceFileNames() async throws {
+        let known = await titles(), cache = RomTitleCache()
+        let schema = markingSlotOptions(try nvram("master-128"))
+        let hosting = NSHostingView(rootView: NvramSectionView(
+            draft: .constant(masterDraft()),
+            schema: NvramSchemaSection(type: schema.type, label: schema.label,
+                                       options: [try option("file", in: schema)]),
+            configuration: NvramConfiguration(seed: [:]), slotNames: try slotNames("master-128"),
+            romResolver: { known.byImage[$0] }, titles: cache))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        func selected() -> String? {
+            func popUp(in view: NSView) -> NSPopUpButton? {
+                (view as? NSPopUpButton) ?? view.subviews.lazy.compactMap(popUp).first
+            }
+            return popUp(in: hosting)?.titleOfSelectedItem
+        }
+        XCTAssertEqual(selected(), "13: acorn-adfs_1_50.rom")
+        for _ in 0..<50 where selected() != "13: Acorn ADFS 150" {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(selected(), "13: Acorn ADFS 150")
+    }
+
+    /// A ROM in a fitted cartridge is named; without the cartridge there is only
+    /// the socket, whatever the draft still holds for it.
+    func testCartridgeSlotNamesItsRomOnlyWhileTheCartridgeIsFitted() async throws {
+        let titles = await titles()
+        var names = try slotNames("master-128")
+        names.extensionsSchema = try CartridgeSocketsTests.masterCartridgeSchema()
+        var draft = masterDraft()
+        draft.sidewaysBank?.slots.append(.init(slot: 0, type: "rom", imageUri: "acorn-dfs_2_24.rom"))
+        XCTAssertEqual(names.label(ofSlot: 0, in: draft, titles: titles), "0: Cartridge")
+        draft.extensions = [.init(name: "acorn-rom-cartridge")]
+        XCTAssertEqual(names.label(ofSlot: 0, in: draft, titles: titles), "0: DFS 2.24")
+        XCTAssertEqual(names.label(ofSlot: 1, in: draft, titles: titles), "1: Cartridge")
+    }
+
+    /// The library's title is used where it has one, as in the Memory section.
+    func testLibraryTitleComesBeforeTheHeader() async throws {
+        var names = try slotNames("master-128")
+        names.library = [LibraryEntry(id: "acorn-adfs_1_50", title: "Acorn ADFS 1.50", usable: true)]
+        let titles = await titles()
+        XCTAssertEqual(names.label(ofSlot: 13, in: masterDraft(), titles: titles),
+                       "13: Acorn ADFS 1.50")
     }
 
     // MARK: - What is written
