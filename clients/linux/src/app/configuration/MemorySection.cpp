@@ -276,9 +276,8 @@ void MemorySection::describe() {
         } else if (content.type == "empty") {
             title = tr("Empty");
         } else if (content.type == "ram") {
-            title = content.image_uri.empty()
-                        ? tr("Sideways RAM")
-                        : tr("Sideways RAM (preload: %1)").arg(file_name(content.image_uri));
+            // Preloaded, by the image's title, as the slots are named (5.11).
+            title = content.image_uri.empty() ? tr("Sideways RAM") : rom_title(dialog_, content.image_uri);
         } else {
             // A set's part, wherever it sits, reads as its set's.
             title = rom_title(dialog_, content.image_uri);

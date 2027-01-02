@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -374,16 +374,26 @@ TEST_CASE("Choosing ROM for an empty socket asks for its image first", "[configu
     CHECK(f.section_names().at(1) == QStringLiteral("Memory \u2022"));
 }
 
-TEST_CASE("A ROM's image stays as the RAM's preload", "[configuration][memory]") {
-    ConfigurationFixture f(model_b_with_dfs());
+TEST_CASE("A ROM's image stays as the RAM's preload, shown by its title", "[configuration][memory]") {
+    ConfigurationFixture f(model_b_with_dfs(), [](ConfigurationFixture& f) {
+        f.roms[QStringLiteral("acorn-dfs_2_26.rom")] = described("DFS", "2.26", {QStringLiteral("service")});
+    });
     auto* memory = f.section<MemorySection>();
     QComboBox* kind = memory->row_kind(1);
     Q_EMIT kind->activated(kind->findData(QStringLiteral("ram")));
-    CHECK(memory->row_title(1)->text() == QStringLiteral("Sideways RAM (preload: acorn-dfs_2_26.rom)"));
+    CHECK(memory->row_title(1)->text() == QStringLiteral("DFS 2.26"));
     Q_EMIT kind->activated(kind->findData(QStringLiteral("empty")));
     CHECK(memory->row_title(1)->text() == QStringLiteral("Empty"));
     Q_EMIT kind->activated(kind->findData(QStringLiteral("ram")));
     CHECK(memory->row_title(1)->text() == QStringLiteral("Sideways RAM"));
+}
+
+TEST_CASE("A preload with no title known shows by its file name", "[configuration][memory]") {
+    ConfigurationFixture f(model_b_with_dfs());
+    auto* memory = f.section<MemorySection>();
+    QComboBox* kind = memory->row_kind(1);
+    Q_EMIT kind->activated(kind->findData(QStringLiteral("ram")));
+    CHECK(memory->row_title(1)->text() == QStringLiteral("acorn-dfs_2_26.rom"));
 }
 
 TEST_CASE("Contents move between sockets, and a changed socket can be reverted",
