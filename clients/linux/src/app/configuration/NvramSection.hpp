@@ -67,6 +67,7 @@ private:
     void add_row(const NvramOption& option, int& grid_row);
     QWidget* flag_control(const NvramOption& option, Row& row);
     QWidget* choice_control(const NvramOption& option, Row& row);
+    QWidget* named_number_control(const NvramOption& option, Row& row);
     QWidget* number_control(const NvramOption& option, Row& row);
     QWidget* numbers_control(const NvramOption& option, Row& row);
     QWidget* banks_control(const NvramOption& option, Row& row);

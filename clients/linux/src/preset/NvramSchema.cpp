@@ -190,6 +190,13 @@ std::optional<NvramSchema> NvramSchema::from_schema(const PresetSchema& schema) 
                 }
             }
         }
+        if (const auto values = item.find("values"); values != item.end() && values->is_array()) {
+            for (const auto& named : *values) {
+                if (named.is_object() && named.contains("value")) {
+                    option.values.push_back(choice_of(named));
+                }
+            }
+        }
         if (const auto none = item.find("none"); none != item.end() && none->is_object()) {
             option.none = choice_of(*none);
         }

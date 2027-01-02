@@ -70,6 +70,9 @@ struct NvramOption {
     std::vector<NvramRange> ranges;  // a number's values, or the banks listed
     std::vector<Part> numbers;
     std::vector<Choice> choices;
+    // A number's every value by name, in order (the serial speed's "9600
+    // baud"); empty for a number whose values have none.
+    std::vector<Choice> values;
     std::optional<Choice> none;  // the word a number takes in place of one
     std::string preset_key;      // another key owns it; empty when none does
 

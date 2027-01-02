@@ -41,7 +41,8 @@ std::string schema_text_of(const std::string& model) {
 // What resolve-preset writes for the Master's nvram: every option, the
 // seed's values filled in.
 ordered_json master_seed() {
-    return ordered_json::parse(R"({"file": 13, "lang": 12, "unplug": [], "mode": 7, "tv": [0, 1],
+    return ordered_json::parse(R"({"file": 13, "lang": 12, "unplug": [], "mode": 7, "tv_position": 0,
+        "tv_interlace": false,
         "fdrive": 3, "caps": "lock", "dir": false, "drive": "floppy", "delay": 50, "repeat": 10,
         "ignore": 10, "tube": true, "baud": 4, "print": 1, "loud": true, "tube_location": "internal",
         "scroll": true, "boot": false, "data": 4})");
@@ -193,16 +194,58 @@ TEST_CASE("An option's none box hides its field", "[configuration][nvram]") {
     CHECK_FALSE(f.dialog->draft().get("/nvram"));
 }
 
-TEST_CASE("Several numbers are a field each, and banks a box each", "[configuration][nvram]") {
+TEST_CASE("A number with named values is a pop-up of them that writes the number", "[configuration][nvram]") {
     ConfigurationFixture f(document("master-128", master_seed()), master);
-    auto* x = named<QLineEdit>(f, QStringLiteral("nvram.tv.0"));
-    auto* y = named<QLineEdit>(f, QStringLiteral("nvram.tv.1"));
-    CHECK(x->text() == QStringLiteral("0"));
-    CHECK(y->text() == QStringLiteral("1"));
-    enter(x, QStringLiteral("-2"));
-    CHECK(*f.dialog->draft().get("/nvram/configure/tv") == ordered_json::parse("[-2, 1]"));
-    enter(y, QStringLiteral("2"));
-    CHECK(named<QLabel>(f, QStringLiteral("nvram.tv.refusal"))->text().contains(QStringLiteral("(y)")));
+    auto* baud = named<QComboBox>(f, QStringLiteral("nvram.baud"));
+    CHECK(baud->currentText() == QStringLiteral("1200 baud"));
+    CHECK(baud->count() == 8);
+    Q_EMIT baud->activated(baud->findText(QStringLiteral("9600 baud")));
+    CHECK(*f.dialog->draft().get("/nvram") == ordered_json::parse(R"({"configure": {"baud": 7}})"));
+    CHECK(baud->currentText() == QStringLiteral("9600 baud"));
+    Q_EMIT baud->activated(baud->findText(QStringLiteral("1200 baud")));
+    CHECK_FALSE(f.dialog->draft().get("/nvram"));
+
+    auto* position = named<QComboBox>(f, QStringLiteral("nvram.tv_position"));
+    Q_EMIT position->activated(position->findText(QStringLiteral("1 line down")));
+    CHECK(*f.dialog->draft().get("/nvram/configure/tv_position") == -1);
+    auto* interlace = named<QCheckBox>(f, QStringLiteral("nvram.tv_interlace"));
+    CHECK_FALSE(interlace->isChecked());
+    interlace->click();
+    CHECK(*f.dialog->draft().get("/nvram/configure/tv_interlace") == true);
+    // A number with no names keeps its field.
+    CHECK(named<QLineEdit>(f, QStringLiteral("nvram.mode"))->text() == QStringLiteral("7"));
+}
+
+TEST_CASE("A preset's number the names do not cover is shown as the number", "[configuration][nvram]") {
+    ordered_json configure = master_seed();
+    configure["tv_position"] = -1;
+    configure["data"] = 9;
+    ConfigurationFixture f(document("master-128", configure), master);
+    CHECK(named<QComboBox>(f, QStringLiteral("nvram.tv_position"))->currentText() ==
+          QStringLiteral("1 line down"));
+    auto* data = named<QComboBox>(f, QStringLiteral("nvram.data"));
+    CHECK(data->currentText() == QStringLiteral("9"));
+    CHECK(data->count() == 9);
+    // Chosen from the names, the number goes from the list.
+    Q_EMIT data->activated(data->findText(QStringLiteral("8 bits, no parity, 1 stop bit")));
+    CHECK(*f.dialog->draft().get("/nvram/configure/data") == 5);
+    CHECK(data->count() == 8);
+}
+
+TEST_CASE("Several numbers are a field each, and banks a box each", "[configuration][nvram]") {
+    const ordered_json seed = ordered_json::parse(R"({"file": 15, "lang": 3, "tube": false, "mode": 7})");
+    ConfigurationFixture f(document("model-b-integra-b", seed), [&](ConfigurationFixture& f) {
+        f.schema_text = schema_text_of("model-b-integra-b");
+        f.resolver = [seed](const ordered_json& sent) { return resolve_over(sent, seed, "tube"); };
+    });
+    auto* alone = named<QLineEdit>(f, QStringLiteral("nvram.lang.0"));
+    auto* with_coprocessor = named<QLineEdit>(f, QStringLiteral("nvram.lang.1"));
+    CHECK(alone->text() == QStringLiteral("3"));
+    CHECK(with_coprocessor->text() == QStringLiteral("3"));
+    enter(alone, QStringLiteral("12"));
+    CHECK(*f.dialog->draft().get("/nvram/configure/lang") == ordered_json::parse("[12, 3]"));
+    enter(with_coprocessor, QStringLiteral("16"));
+    CHECK(named<QLabel>(f, QStringLiteral("nvram.lang.refusal"))->text().contains(QStringLiteral("(with coprocessor)")));
 
     for (int bank = 0; bank < 16; ++bank) {
         CHECK_FALSE(named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank%1").arg(bank))->isChecked());

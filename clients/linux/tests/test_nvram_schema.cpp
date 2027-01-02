@@ -81,11 +81,19 @@ TEST_CASE("The Master's options are read in the schema's order, each by its kind
     CHECK(drive.choices[0].display_name() == "Hard disc");
     CHECK(drive.choices[0].value == "hard");
 
-    const auto& tv = option(schema, "tv");
-    CHECK(tv.kind == NvramOption::Kind::numbers);
-    REQUIRE(tv.numbers.size() == 2);
-    CHECK(tv.numbers[0].name == "x");
-    CHECK(ranges_accept(tv.numbers[0].ranges, -4));
+    const auto& tv_position = option(schema, "tv_position");
+    CHECK(tv_position.kind == NvramOption::Kind::number);
+    CHECK(ranges_accept(tv_position.ranges, -4));
+    CHECK(option(schema, "tv_interlace").kind == NvramOption::Kind::flag);
+    CHECK(option(schema, "mode").values.empty());
+
+    const auto& baud = option(schema, "baud");
+    CHECK(baud.kind == NvramOption::Kind::number);
+    REQUIRE(baud.values.size() == 8);
+    CHECK(baud.values[0].value == 1);
+    CHECK(baud.values[0].display_name() == "75 baud");
+    CHECK(baud.values[6].value == 7);
+    CHECK(baud.values[6].display_name() == "9600 baud");
 
     const auto& unplug = option(schema, "unplug");
     CHECK(unplug.kind == NvramOption::Kind::banks);

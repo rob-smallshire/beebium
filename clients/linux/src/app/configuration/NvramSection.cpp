@@ -127,7 +127,9 @@ void NvramSection::add_row(const NvramOption& option, int& grid_row) {
     switch (option.kind) {
     case NvramOption::Kind::flag: control = flag_control(option, row); break;
     case NvramOption::Kind::choice: control = choice_control(option, row); break;
-    case NvramOption::Kind::number: control = number_control(option, row); break;
+    case NvramOption::Kind::number:
+        control = option.values.empty() ? number_control(option, row) : named_number_control(option, row);
+        break;
     case NvramOption::Kind::numbers: control = numbers_control(option, row); break;
     case NvramOption::Kind::banks: control = banks_control(option, row); break;
     case NvramOption::Kind::unknown: {
@@ -201,6 +203,41 @@ QWidget* NvramSection::choice_control(const NvramOption& option, Row& row) {
         }
         const QSignalBlocker quiet(combo);
         combo->setCurrentIndex(index);
+    };
+    return combo;
+}
+
+QWidget* NvramSection::named_number_control(const NvramOption& option, Row& row) {
+    // The names are the values' labels; the number is what is written.
+    auto* combo = new QComboBox(content_);
+    combo->setObjectName(name_of(option));
+    for (const auto& named : option.values) {
+        combo->addItem(QString::fromStdString(named.display_name()));
+    }
+    const int named_count = combo->count();
+    connect(combo, &QComboBox::activated, this, [this, &option, named_count](int index) {
+        if (index >= 0 && index < named_count) {
+            set(option, option.values[static_cast<std::size_t>(index)].value);
+        }
+    });
+    row.show = [this, combo, named_count, &option] {
+        const ordered_json now = value(option);
+        const auto found = std::find_if(option.values.begin(), option.values.end(),
+                                        [&now](const NvramOption::Choice& named) { return named.value == now; });
+        const QSignalBlocker quiet(combo);
+        // A value the names do not cover (from a preset's bytes) is shown as
+        // itself, last, for as long as it is in force.
+        while (combo->count() > named_count) {
+            combo->removeItem(combo->count() - 1);
+        }
+        if (found != option.values.end()) {
+            combo->setCurrentIndex(static_cast<int>(found - option.values.begin()));
+        } else if (now.is_number_integer()) {
+            combo->addItem(QString::number(now.get<int>()));
+            combo->setCurrentIndex(named_count);
+        } else {
+            combo->setCurrentIndex(-1);
+        }
     };
     return combo;
 }
