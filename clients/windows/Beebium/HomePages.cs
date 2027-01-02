@@ -68,27 +68,32 @@ internal sealed partial class PresetsPage : Grid
         var catalogue = App.Current.Presets;
         var found = catalogue.Presets.Where(p => p.Matches(_search.Text)).ToList();
         _groups.Children.Clear();
-        AddGroup("Built In", found.Where(p => p.IsBuiltIn));
-        AddGroup("Your Presets", found.Where(p => !p.IsBuiltIn));
+        foreach (var group in PresetGroup.Of(found))
+        {
+            AddGroup(group);
+        }
         Say(catalogue.Failure.Length > 0 ? $"{catalogue.Failure}\nSettings has where to look for it."
             : !catalogue.IsLoaded ? "Loading the presets."
             : found.Count == 0 ? "No preset matches the search." : "");
     }
 
-    private void AddGroup(string title, IEnumerable<PresetListing> presets)
+    private void AddGroup(PresetGroup group)
     {
-        var grid = new CardGrid();
-        foreach (var preset in presets)
+        _groups.Children.Add(Controls.Heading(group.Title));
+        foreach (var part in group.Parts)
         {
-            grid.AddCard(preset, preset.Name, new[] { preset.Description }, App.Current.Presets.Thumbnail(preset), menu: Menu(preset));
+            if (part != group.Parts[0])
+            {
+                _groups.Children.Add(Controls.Divider());
+            }
+            var grid = new CardGrid();
+            foreach (var preset in part)
+            {
+                grid.AddCard(preset, preset.Name, new[] { preset.Description }, App.Current.Presets.Thumbnail(preset), menu: Menu(preset));
+            }
+            grid.Opened += preset => Launch((PresetListing)preset);
+            _groups.Children.Add(grid);
         }
-        if (grid.Items.Count == 0)
-        {
-            return;
-        }
-        grid.Opened += preset => Launch((PresetListing)preset);
-        _groups.Children.Add(Controls.Heading(title));
-        _groups.Children.Add(grid);
     }
 
     private MenuFlyout Menu(PresetListing preset)

@@ -127,20 +127,28 @@ internal sealed partial class NewMachineWindow : Window, ILaunchNotices
     private void Fill()
     {
         var presets = App.Current.Presets.Presets;
-        var groups = new[] { ("Built In", presets.Where(p => p.IsBuiltIn).ToList()), ("Your Presets", presets.Where(p => !p.IsBuiltIn).ToList()) };
-        if (groups.SelectMany(g => g.Item2).Select(p => (p.Id, p.Name)).SequenceEqual(
-            _picker.Items.OfType<ComboBoxItem>().Select(i => i.Tag).OfType<PresetListing>().Select(p => (p.Id, p.Name))))
+        if (presets.Select(p => (p.Id, p.Name, p.IsBase)).SequenceEqual(
+            _picker.Items.OfType<ComboBoxItem>().Select(i => i.Tag).OfType<PresetListing>().Select(p => (p.Id, p.Name, p.IsBase))))
         {
             return;
         }
         _isFilling = true;
         _picker.Items.Clear();
-        foreach (var (title, members) in groups.Where(g => g.Item2.Count > 0))
+        foreach (var group in PresetGroup.Of(presets))
         {
-            _picker.Items.Add(new ComboBoxItem { Content = title, IsEnabled = false });
-            foreach (var preset in members)
+            _picker.Items.Add(new ComboBoxItem { Content = group.Title, IsEnabled = false });
+            foreach (var part in group.Parts)
             {
-                _picker.Items.Add(new ComboBoxItem { Content = preset.Name, Tag = preset });
+                if (part != group.Parts[0])
+                {
+                    var separator = new ComboBoxItem { Content = Controls.Divider(), IsEnabled = false, MinHeight = 0, Padding = new Thickness(11, 0, 11, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                    AutomationProperties.SetAccessibilityView(separator, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                    _picker.Items.Add(separator);
+                }
+                foreach (var preset in part)
+                {
+                    _picker.Items.Add(new ComboBoxItem { Content = preset.Name, Tag = preset });
+                }
             }
         }
         _picker.SelectedItem = ItemFor(_preset);

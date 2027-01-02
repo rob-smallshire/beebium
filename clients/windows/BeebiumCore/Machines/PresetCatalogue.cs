@@ -41,12 +41,12 @@ public sealed class PresetCatalogue(ServerLocation? servers, RunCommand run, str
         }
         var result = await run(executable, ["list-presets", "--all-models", "--json"]);
         Failure = result.IsOk ? "" : result.Failure;
-        Presets = PresetListing.InLibraryOrder(PresetListing.Parse(result.IsOk ? result.Output : "").Where(p => servers.ExecutableFor(p.Model) is not null));
+        Presets = PresetListing.InCatalogueOrder(PresetListing.Parse(result.IsOk ? result.Output : "").Where(p => servers.ExecutableFor(p.Model) is not null));
         IsLoaded = true;
     }
 
-    /// <summary>The preset to offer first for a new machine: the one of that id, else the first built in. Null when there are none.</summary>
-    public PresetListing? StartingPoint(string lastId) => Presets.FirstOrDefault(p => p.Id == lastId) ?? Presets.FirstOrDefault(p => p.IsBuiltIn) ?? Presets.FirstOrDefault();
+    /// <summary>The preset to offer first for a new machine: the one of that id, else the first in order. Null when there are none.</summary>
+    public PresetListing? StartingPoint(string lastId) => Presets.FirstOrDefault(p => p.Id == lastId) ?? Presets.FirstOrDefault();
 
     /// <summary>Adds a preset file or archive to the user's own. What it is given is only read.</summary>
     /// <returns>What went wrong, or null; so for each of these.</returns>

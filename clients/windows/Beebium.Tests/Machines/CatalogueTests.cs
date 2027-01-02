@@ -67,8 +67,8 @@ public sealed class CatalogueTests : IDisposable
         Assert.Null(catalogue.StartingPoint("mine"));
         await catalogue.Load();
         Assert.Equal("mine", catalogue.StartingPoint("mine")!.Id);
-        Assert.Equal("b", catalogue.StartingPoint("deleted-since")!.Id);
-        Assert.Equal("b", catalogue.StartingPoint("")!.Id);
+        Assert.Equal("m", catalogue.StartingPoint("deleted-since")!.Id);
+        Assert.Equal("m", catalogue.StartingPoint("")!.Id);
     });
 
     [Fact]

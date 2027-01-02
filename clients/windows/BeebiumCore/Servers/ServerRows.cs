@@ -47,9 +47,10 @@ public sealed record PresetListing
     [JsonRequired] public string Model { get; init; } = "";
     public string Description { get; init; } = "";
     public string Source { get; init; } = "";
-    public string ReleaseDate { get; init; } = "";
     public string Filepath { get; init; } = "";
     [JsonPropertyName("thumbnail")] public bool HasThumbnail { get; init; }
+    /// <summary>Whether it is a base machine: the plainest of its model.</summary>
+    [JsonPropertyName("base")] public bool IsBase { get; init; }
     public IReadOnlyList<string> Keywords { get; init; } = [];
     public IReadOnlyDictionary<string, JsonElement> Facets { get; init; } = new Dictionary<string, JsonElement>();
 
@@ -71,10 +72,26 @@ public sealed record PresetListing
             .All(word => fields.Any(field => field.Contains(word, StringComparison.OrdinalIgnoreCase)));
     }
 
-    /// <summary>By the date of the machine, then by name as a person reads it; the undated last.</summary>
-    public static IReadOnlyList<PresetListing> InLibraryOrder(IEnumerable<PresetListing> presets) =>
-        presets.OrderBy(p => p.ReleaseDate.Length == 0).ThenBy(p => p.ReleaseDate, StringComparer.Ordinal)
-            .ThenBy(p => p.Name, StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering)).ToList();
+    /// <summary>The built-in base machines, the other built-ins, then the user's, each by name as a person reads it, so that 64K comes before 128K.</summary>
+    public static IReadOnlyList<PresetListing> InCatalogueOrder(IEnumerable<PresetListing> presets) =>
+        presets.OrderBy(p => !p.IsBuiltIn).ThenBy(p => p.IsBuiltIn && !p.IsBase)
+            .ThenBy(p => p.Name, StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering))
+            .ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
+}
+
+/// <summary>The presets under one heading, in the parts that a separator stands between.</summary>
+public sealed record PresetGroup(string Title, IReadOnlyList<IReadOnlyList<PresetListing>> Parts)
+{
+    /// <param name="presets">In catalogue order. A group or a part with none of them is left out.</param>
+    public static IReadOnlyList<PresetGroup> Of(IReadOnlyList<PresetListing> presets)
+    {
+        IReadOnlyList<PresetListing> Part(Func<PresetListing, bool> isIn) => presets.Where(isIn).ToList();
+        return new PresetGroup[]
+        {
+            new("Built In", [Part(p => p.IsBuiltIn && p.IsBase), Part(p => p.IsBuiltIn && !p.IsBase)]),
+            new("Your Presets", [Part(p => !p.IsBuiltIn)]),
+        }.Select(g => g with { Parts = g.Parts.Where(p => p.Count > 0).ToList() }).Where(g => g.Parts.Count > 0).ToList();
+    }
 }
 
 /// <summary>A saved machine, as describe-machine tells of it (client specification 5.3).</summary>

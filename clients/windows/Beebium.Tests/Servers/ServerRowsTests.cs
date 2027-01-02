@@ -35,10 +35,37 @@ public class ServerRowsTests
         Assert.Equal(["Master 128", "65C102", "1770", "None", "Floppy", "Cassette"], preset.FacetValues);
     }
 
+    private static PresetListing Listing(string name, bool isBase = false, string source = "system", string id = "") =>
+        PresetListing.Parse($$"""{"id":"{{(id.Length > 0 ? id : name)}}","name":"{{name}}","source":"{{source}}","model":"model-b"{{(isBase ? ",\"base\":true" : "")}}}""").Single();
+
+    private static readonly PresetListing[] Unsorted =
+    [
+        Listing("Station 81", source: "user"), Listing("Model B+ 128K", isBase: true), Listing("Model B, Station 81"), Listing("station 9", isBase: true, source: "user"),
+        Listing("master 128", isBase: true), Listing("Model B, station 80"), Listing("Station 80", source: "user"), Listing("Model B+ 64K", isBase: true),
+        Listing("Acorn User"), Listing("Model B", isBase: true),
+    ];
+
     [Fact]
-    public void Presets_are_in_order_of_date_then_name_and_the_undated_last() =>
-        Assert.Equal(["model-b-2", "model-b-9", "master-128-65c102-copro", "model-b-10"],
-            PresetListing.InLibraryOrder(PresetListing.Parse(Presets)).Select(p => p.Id));
+    public void Base_machines_come_first_then_the_other_built_ins_then_the_users_each_by_name_as_a_person_reads_it() =>
+        Assert.Equal(["master 128", "Model B", "Model B+ 64K", "Model B+ 128K", "Acorn User", "Model B, station 80", "Model B, Station 81", "station 9", "Station 80", "Station 81"],
+            PresetListing.InCatalogueOrder(Unsorted).Select(p => p.Name));
+
+    [Fact]
+    public void Presets_of_one_name_keep_an_order_of_their_own()
+    {
+        PresetListing[] twins = [Listing("Same", id: "b"), Listing("Same", id: "a")];
+        Assert.Equal(["a", "b"], PresetListing.InCatalogueOrder(twins).Select(p => p.Id));
+    }
+
+    [Fact]
+    public void A_group_is_in_parts_and_has_none_that_are_empty()
+    {
+        var groups = PresetGroup.Of(PresetListing.InCatalogueOrder(Unsorted));
+        Assert.Equal([("Built In", "4 3"), ("Your Presets", "3")], groups.Select(g => (g.Title, string.Join(' ', g.Parts.Select(p => p.Count)))));
+        // From a server that marks none, and a search that finds none of some.
+        Assert.Equal([1], Assert.Single(PresetGroup.Of([Listing("Model B")])).Parts.Select(p => p.Count));
+        Assert.Empty(PresetGroup.Of([]));
+    }
 
     [Theory]
     [InlineData("", 4)]
