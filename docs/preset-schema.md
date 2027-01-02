@@ -46,6 +46,7 @@ commands that list, show, create, import, export and delete presets are in
 - [resolve-preset](#resolve-preset)
 - [describe-preset-schema](#describe-preset-schema)
 - [Facets](#facets)
+- [Base presets](#base-presets)
 - [Not in a preset](#not-in-a-preset)
 
 ## An example
@@ -92,6 +93,7 @@ model's default, which `resolve-preset` shows.
 | `name` | string | The preset's display name. Default: the display name of its model (the model it names or, naming none, the one it runs as) |
 | `release_date` | string | `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, for sorting in a picker |
 | `description` | string | One line for a preset picker |
+| `base` | bool | Marks a base preset: the plainest machine of a model or board, with nothing fitted beyond what the board itself brings, for a picker to list first. It has no effect on the machine. Default: `false`. Exactly one built-in preset of each model has it (see [Base presets](#base-presets)) |
 | `machine_description` | string | The machine's description, shown beside its name: a template with `{key}` placeholders (see `list-description-placeholders` and [cli.md](cli.md#machine-name-and-description)). Default: none. The machine's name is not in the preset: it is the preset's `name` and the launcher's ordinal, or a saved machine's document name |
 | `speed` | number or `"unlimited"` | [Emulation speed](#speed) |
 | `startup` | object | [Startup keyboard links](#startup) |
@@ -726,6 +728,7 @@ configuration checks, but creates no extension), and prints the machine it descr
 every key is present:
 
 - `description`, `release_date`, `machine_description`, `thumbnail_capture_delay_seconds`: the value or `null`
+- `base`: `true` or `false`
 - `speed`: the value, `1.0` by default, `"unlimited"` for unlimited
 - `startup`: `{ "links": n }`, or `{ "screen_mode": m, "auto_boot": b }` with the defaults filled in
 - `nvram`: `null` on a model without it, else `configure` with every option of the vocabulary, the seed's values filled in, and `bytes` with only the bytes that were given or that no word expresses
@@ -860,6 +863,20 @@ registry, and an extension manifest's `keywords`) and gathered in facet order,
 each source's in the order it declares them, each word once. The L3 file server
 gives `["BBC", "Micro", "Acorn", "6502", "Second Processor", "WD1770",
 "Western Digital", "Econet", "Ethernet", "Winchester"]`.
+
+## Base presets
+
+Every `list-presets --json` row (with `--all-models` too) carries `base`, `true`
+or `false`: the preset's own `base` key. The TSV form has it as its last column
+and the pretty form marks such a preset `[base]`. A client groups and sorts its
+preset list by it, and works none of it out from a preset's content or name
+([client-specification.md](client-specification.md), section 5.1).
+
+The built-in base presets are `model-b`, `model-b-plus`, `model-b-plus-128k`,
+`master-128`, `model-b-romram-disc`, `model-b-atpl-sidewise-disc`,
+`model-b-watford-rom-ram-128k` and `model-b-integra-b-disc`, one for each model.
+`create-preset --base` marks a preset, and a copy made with `--from` keeps its
+source's mark, as it keeps its description.
 
 ## Not in a preset
 

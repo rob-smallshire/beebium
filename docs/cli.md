@@ -1139,7 +1139,7 @@ names or, naming none, this executable's).
 **`pretty`** (the id column is as wide as the longest id plus a two-space gap):
 ```
 Built-in presets:
-  model-b                 BBC Model B
+  model-b                 BBC Model B  [base]
   model-b-with-acorn-dfs  BBC Model B with Acorn DFS
 
 User presets:
@@ -1148,22 +1148,24 @@ User presets:
 
 **`tsv`**:
 ```
-id	name	source
-model-b	BBC Model B	system
-model-b-with-acorn-dfs	BBC Model B with Acorn DFS	system
-my-elite-setup	My Elite Setup	user
+id	name	source	base
+model-b	BBC Model B	system	true
+model-b-with-acorn-dfs	BBC Model B with Acorn DFS	system	false
+my-elite-setup	My Elite Setup	user	false
 ```
 
 **`jsonl`** (one object per preset). Each row has `id`, `name` and `source`,
 then whichever of `model`, `machine_description`, `description` and `release_date` the
 preset gives (a field it does not give is omitted, never `null`), then
-`filepath`, `thumbnail` (whether `show-preset --thumbnail` has one to write)
+`filepath`, `thumbnail` (whether `show-preset --thumbnail` has one to write),
+`base` (whether it is the plainest machine of its model, for a picker to list
+first; see [Base presets](preset-schema.md#base-presets)),
 `facets`, the values a catalogue filters by (see
 [Facets](preset-schema.md#facets) and `describe-facets` below), and `keywords`,
 the other words a search finds the preset by, in that order:
 ```json
-{"id":"model-b","name":"BBC Model B","source":"system","model":"model-b","description":"A standard Model B","release_date":"1981","filepath":"/usr/share/beebium/presets/model-b.beebium-preset","thumbnail":true,"facets":{"model":"Model B","coprocessor":"None","disc_controller":"None","network":"None","storage":["Cassette"],"peripherals":[]},"keywords":["BBC","Micro","Acorn"]}
-{"id":"my-elite-setup","name":"My Elite Setup","source":"user","model":"model-b","filepath":"/home/me/.config/beebium/presets/my-elite-setup.beebium-preset","thumbnail":false,"facets":{"model":"Model B","coprocessor":"None","disc_controller":"1770","network":"None","storage":["Floppy","Cassette"],"peripherals":[]},"keywords":["BBC","Micro","Acorn","WD1770","Western Digital"]}
+{"id":"model-b","name":"BBC Model B","source":"system","model":"model-b","description":"A standard Model B","release_date":"1981","filepath":"/usr/share/beebium/presets/model-b.beebium-preset","thumbnail":true,"base":true,"facets":{"model":"Model B","coprocessor":"None","disc_controller":"None","network":"None","storage":["Cassette"],"peripherals":[]},"keywords":["BBC","Micro","Acorn"]}
+{"id":"my-elite-setup","name":"My Elite Setup","source":"user","model":"model-b","filepath":"/home/me/.config/beebium/presets/my-elite-setup.beebium-preset","thumbnail":false,"base":false,"facets":{"model":"Model B","coprocessor":"None","disc_controller":"1770","network":"None","storage":["Floppy","Cassette"],"peripherals":[]},"keywords":["BBC","Micro","Acorn","WD1770","Western Digital"]}
 ```
 
 #### describe-facets
@@ -1217,6 +1219,7 @@ beebium-model-b create-preset --name "My Elite Setup" [--from <source-id>] [--ou
 |--------|-------------|
 | `--name <name>` | Display name for the preset (required) |
 | `--from <id\|path>` | Source preset to copy configuration from (optional). The files a directory or archive preset holds beside its document (not its thumbnail) come with it, still named as the source names them |
+| `--base` | Mark it a [base preset](preset-schema.md#base-presets), for a picker to list first. A copy made with `--from` keeps its source's mark |
 | `--output <path>` | Write preset to specified path instead of user presets directory; never the `--from` preset itself (`USAGE`) |
 | `--unpack` | With `--output`: write a new directory laid out as the archive is, for editing, instead of the archive |
 | `--station <1-254>\|auto[:lo-hi]` | Fit Econet, recorded as `econet.station` (`auto` is recorded verbatim and resolved at each launch) |

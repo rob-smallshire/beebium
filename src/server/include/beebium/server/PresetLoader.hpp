@@ -95,6 +95,7 @@ struct PresetConfig {
     std::string name;  // empty when the preset gives none (see preset_display_name)
     std::optional<std::string> description;       // One-line description shown in the picker
     std::optional<std::string> release_date;      // YYYY, YYYY-MM or YYYY-MM-DD
+    bool base = false;  // the plainest machine of its model, for a picker to list first
     std::optional<std::string> machine_description;  // The machine's description template
     std::optional<std::string> model;             // For validation against executable
     std::optional<PresetStorageConfig> storage;
@@ -213,6 +214,7 @@ enum class PresetKey {
     Name,
     ReleaseDate,
     Description,
+    Base,
     MachineDescription,
     Speed,
     Startup,
@@ -238,11 +240,12 @@ struct PresetKeyInfo {
                               // section label and a diagnostic's location
 };
 
-inline constexpr std::array<PresetKeyInfo, 16> kPresetKeys{{
+inline constexpr std::array<PresetKeyInfo, 17> kPresetKeys{{
     {PresetKey::Model, "model", "string", "", "(checked against the executable)", true, "Model"},
     {PresetKey::Name, "name", "string", "", "launch.preset_name", true, "Name"},
     {PresetKey::ReleaseDate, "release_date", "string", "", "", true, "Release date"},
     {PresetKey::Description, "description", "string", "", "", true, "Description"},
+    {PresetKey::Base, "base", "bool", "", "", true, "Base machine"},
     {PresetKey::MachineDescription, "machine_description", "string", "--machine-description",
      "machine.machine_description", true, "Machine description"},
     {PresetKey::Speed, "speed", "number or \"unlimited\"", "--speed",
@@ -753,6 +756,14 @@ inline PresetLoadResult load_preset(const PresetSource& source) {
                 break;
             case PresetKey::Description:
                 if (value.is_string()) config.description = value.get<std::string>();
+                break;
+            case PresetKey::Base:
+                // Descriptive, for front-ends' preset pickers.
+                if (value.is_boolean()) {
+                    config.base = value.get<bool>();
+                } else if (!value.is_null()) {
+                    error("/base", "Preset 'base' must be true or false");
+                }
                 break;
             case PresetKey::MachineDescription:
                 // The label the launched machine carries; a CLI --machine-description

@@ -245,6 +245,7 @@ void apply_preset(ServerConfig<MachineType>& config, const PresetConfig& preset)
             case PresetKey::Model:  // checked against the executable when loaded
             case PresetKey::ReleaseDate:
             case PresetKey::Description:
+            case PresetKey::Base:
             case PresetKey::ThumbnailCaptureDelaySeconds:  // read by capture-screenshot
             case PresetKey::AutoBoot:  // already folded into startup by the loader
                 break;
@@ -1335,6 +1336,7 @@ struct PresetDocumentHeader {
     std::optional<std::string> description;
     std::optional<std::string> release_date;
     std::optional<double> thumbnail_capture_delay_seconds;
+    bool base = false;
 };
 
 // An extension instance's config for preset_document: with Given, only the
@@ -1429,6 +1431,9 @@ std::optional<nlohmann::ordered_json> preset_document(const MachineDescription& 
                 break;
             case PresetKey::Description:
                 optional_string(key, header.description);
+                break;
+            case PresetKey::Base:
+                if (header.base || every) doc[key] = header.base;
                 break;
             case PresetKey::MachineDescription:
                 optional_string(key, machine.machine_description.empty()

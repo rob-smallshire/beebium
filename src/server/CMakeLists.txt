@@ -585,8 +585,10 @@ add_dependencies(beebium-server beebium-blank-templates beebium-bundled-roms
 # two presets: a bare cassette machine and a disc-equipped variant. A filing
 # system is provisioned explicitly via --sideways; no machine auto-loads DFS
 # except the Model B+, whose disc controller and DFS are integral hardware.
+# One preset of each model is marked --base: the plainest machine of it, with
+# nothing fitted beyond what the board itself brings, which a picker lists first.
 add_system_preset(model-b "model-b" "Model B" "1981-12"
-    DESCRIPTION "32K Model B, no disc")
+    --base DESCRIPTION "32K Model B, no disc")
 add_system_preset(model-b "model-b-disc" "Model B (Disc)" "1982"
     DESCRIPTION "32K Model B, 1770 DFS"
     --fdc acorn-1770 --sideways slot=14:type=rom:image=acorn-dfs_2_26.rom)
@@ -597,13 +599,13 @@ add_system_preset(model-b "model-b-8271-disc" "Model B (8271 Disc)" "1982"
     --fdc acorn-8271 --sideways slot=14:type=rom:image=acorn-dnfs_3_02.rom)
 add_system_preset(model-b-romram "model-b-romram-disc"
     "Model B with ROM/RAM Board (Disc)" "1984"
-    DESCRIPTION "Model B, ROM/RAM board, 1770 DFS"
+    --base DESCRIPTION "Model B, ROM/RAM board, 1770 DFS"
     --fdc acorn-1770 --sideways slot=14:type=rom:image=acorn-dfs_2_26.rom)
 # BASIC auto-loads into slot 14 (this machine's default language slot), so the
 # DFS goes in slot 13 and slot 15 is the board's sideways RAM.
 add_system_preset(model-b-atpl-sidewise "model-b-atpl-sidewise-disc"
     "Model B with ATPL Sidewise (Disc)" "1984"
-    DESCRIPTION "Model B, ATPL Sidewise board, 1770 DFS, 16K sideways RAM in slot 15"
+    --base DESCRIPTION "Model B, ATPL Sidewise board, 1770 DFS, 16K sideways RAM in slot 15"
     --fdc acorn-1770 --sideways slot=13:type=rom:image=acorn-dfs_2_26.rom --sideways slot=15:type=ram)
 # One preset for the Watford ROM/RAM board: the 128K sideways-RAM configuration
 # (all eight DRAM banks 0-7). BASIC auto-loads into slot 15 (this machine's
@@ -612,7 +614,7 @@ add_system_preset(model-b-atpl-sidewise "model-b-atpl-sidewise-disc"
 # --sideways slot=N:type=ram.
 add_system_preset(model-b-watford-rom-ram "model-b-watford-rom-ram-128k"
     "Model B with Watford ROM/RAM (128K)" "1985"
-    DESCRIPTION "Model B, Watford ROM/RAM board, 1770 DFS, 128K sideways RAM (banks 0-7)"
+    --base DESCRIPTION "Model B, Watford ROM/RAM board, 1770 DFS, 128K sideways RAM (banks 0-7)"
     --fdc acorn-1770 --sideways slot=13:type=rom:image=acorn-dfs_2_26.rom
     --sideways slot=0:type=ram --sideways slot=1:type=ram
     --sideways slot=2:type=ram --sideways slot=3:type=ram
@@ -623,15 +625,15 @@ add_system_preset(model-b-watford-rom-ram "model-b-watford-rom-ram-128k"
 # guide's own *ROMS example. Board RAM banks 4-7 are always fitted.
 add_system_preset(model-b-integra-b "model-b-integra-b-disc"
     "Model B with Integra-B (Disc)" "1988"
-    DESCRIPTION "Model B, Integra-B board (IBOS 1.26), 1770 DFS, shadow RAM, RTC"
+    --base DESCRIPTION "Model B, Integra-B board (IBOS 1.26), 1770 DFS, shadow RAM, RTC"
     --fdc acorn-1770 --sideways slot=1:type=rom:image=acorn-dfs_2_26.rom)
 add_system_preset(model-b-plus "model-b-plus" "Model B+ 64K" "1985-06"
-    DESCRIPTION "64K Model B+, integral DFS")
+    --base DESCRIPTION "64K Model B+, integral DFS")
 add_system_preset(model-b-plus-128k "model-b-plus-128k"
     "Model B+ 128K" "1985-06"
-    DESCRIPTION "128K Model B+, sideways RAM")
+    --base DESCRIPTION "128K Model B+, sideways RAM")
 add_system_preset(master-128 "master-128" "Master 128" "1986-01"
-    DESCRIPTION "BBC Master 128, MOS 3.20, Welcome Guide configuration")
+    --base DESCRIPTION "BBC Master 128, MOS 3.20, Welcome Guide configuration")
 add_system_preset(master-128 "master-128-mos-3-50" "Master 128 (MOS 3.50)" "1989"
     DESCRIPTION "BBC Master 128 with the MOS 3.50 ROM set"
     # Banks 9-15 follow the MOS: its ROM set fills them.

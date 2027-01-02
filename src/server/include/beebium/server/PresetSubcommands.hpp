@@ -546,6 +546,7 @@ private:
             case PresetKey::Name:
             case PresetKey::ReleaseDate:
             case PresetKey::Description:
+            case PresetKey::Base:
             case PresetKey::MachineDescription:
             case PresetKey::ThumbnailCaptureDelaySeconds:
             case PresetKey::AutoBoot:
@@ -569,11 +570,12 @@ public:
                   << "Lists presets compatible with this machine model, or with --all-models\n"
                   << "every model's. The output format follows the global --format option\n"
                   << "(pretty on a terminal, tsv when piped); rows carry the preset id, name\n"
-                  << "and source (system or user). A jsonl row also carries what the preset\n"
-                  << "gives of model, machine_description, description and release_date, its\n"
-                  << "filepath, whether it has a thumbnail (show-preset --thumbnail), and its\n"
-                  << "facets, the values a catalogue filters by (see describe-facets), and\n"
-                  << "keywords, other words a search finds it by.\n"
+                  << "and source (system or user), and whether it is a base preset, the\n"
+                  << "plainest machine of its model ([base] in the pretty form). A jsonl row\n"
+                  << "also carries what the preset gives of model, machine_description,\n"
+                  << "description and release_date, its filepath, whether it has a thumbnail\n"
+                  << "(show-preset --thumbnail), its facets, the values a catalogue filters\n"
+                  << "by (see describe-facets), and keywords, other words a search finds it by.\n"
                   << "A preset with no name is called by its model's display name.\n"
                   << "\n"
                   << "Options:\n"
@@ -621,6 +623,7 @@ public:
             std::optional<std::string> release_date;
             std::filesystem::path filepath;
             bool thumbnail = false;
+            bool base = false;
             nlohmann::ordered_json facets;
             nlohmann::ordered_json keywords;
         };
@@ -650,7 +653,7 @@ public:
                 .push_back({entry.id, preset_display_name<Memory>(preset),
                             system ? "system" : "user", preset.model, preset.machine_description,
                             preset.description, preset.release_date, entry.filepath,
-                            PresetPaths::find_thumbnail(*source).has_value(),
+                            PresetPaths::find_thumbnail(*source).has_value(), preset.base,
                             preset_facets(preset, model ? *model : *own_model, resolver),
                             preset_keywords(preset, model ? *model : *own_model, resolver)});
         }
@@ -677,7 +680,7 @@ public:
                     }
                     for (const auto& p : presets) {
                         std::cout << "  " << p.id << std::string(id_width - p.id.size(), ' ')
-                                  << p.name << "\n";
+                                  << p.name << (p.base ? "  [base]" : "") << "\n";
                     }
                 };
                 print_section("Built-in presets:", system_presets);
@@ -687,10 +690,11 @@ public:
             }
 
             case OutputFormat::Tsv:
-                std::cout << "id\tname\tsource\n";
+                std::cout << "id\tname\tsource\tbase\n";
                 for (const auto* presets : {&system_presets, &user_presets}) {
                     for (const auto& p : *presets) {
-                        std::cout << p.id << "\t" << p.name << "\t" << p.source << "\n";
+                        std::cout << p.id << "\t" << p.name << "\t" << p.source << "\t"
+                                  << (p.base ? "true" : "false") << "\n";
                     }
                 }
                 break;
@@ -709,6 +713,7 @@ public:
                         }
                         row["filepath"] = p.filepath.string();
                         row["thumbnail"] = p.thumbnail;
+                        row["base"] = p.base;
                         row["facets"] = p.facets;
                         row["keywords"] = p.keywords;
                         std::cout << row.dump() << "\n";
@@ -928,7 +933,8 @@ PresetDocumentHeader recorded_preset_header(const ServerConfig<MachineType>& con
     if (description.empty() && source && source->description) description = *source->description;
     if (release_date.empty() && source && source->release_date) release_date = *source->release_date;
     return {std::move(name), std::move(description), std::move(release_date),
-            source ? source->thumbnail_capture_delay_seconds : std::nullopt};
+            source ? source->thumbnail_capture_delay_seconds : std::nullopt,
+            source && source->base};
 }
 
 // The document of a preset recording `machine`, read through `config`'s
@@ -1069,6 +1075,9 @@ public:
                   << "  --name <name>         Display name for the preset (required)\n"
                   << "  --description <text>  Short one-line description shown in the picker\n"
                   << "  --release-date <date> Release date (YYYY, YYYY-MM, or YYYY-MM-DD)\n"
+                  << "  --base                Mark it a base preset, the plainest machine of its\n"
+                  << "                        model, for a picker to list first; a copy made with\n"
+                  << "                        --from keeps its source's mark\n"
                   << "  --from <id|path>      Source preset: the baseline the machine options\n"
                   << "                        override, as 'start --preset' does; the files it\n"
                   << "                        holds beside its document (not its thumbnail)\n"
@@ -1115,6 +1124,7 @@ public:
         std::string output_filepath;
         std::optional<std::filesystem::path> library_dirpath;
         bool unpack = false;
+        bool base = false;
         std::vector<std::string> machine_args{argv[0]};
         for (int i = global.subcommand_argv_start; i < argc; ++i) {
             std::string arg = argv[i];
@@ -1131,6 +1141,8 @@ public:
                 output_filepath = argv[++i];
             } else if (arg == "--unpack") {
                 unpack = true;
+            } else if (arg == "--base") {
+                base = true;
             } else if (arg == "--library" && i + 1 < argc) {
                 library_dirpath = std::filesystem::path(argv[++i]);
             } else if (arg == "--from" && i + 1 < argc) {
@@ -1235,10 +1247,11 @@ public:
         // descriptive fields are the copy's baseline).
         std::string members_error;
         int members_exit_code = ExitCode::OK;
-        const auto document = recorded_preset_document(
-            config, config.machine,
-            recorded_preset_header(config, preset_name, preset_description, release_date),
-            members_error);
+        auto header =
+            recorded_preset_header(config, preset_name, preset_description, release_date);
+        header.base = header.base || base;
+        const auto document =
+            recorded_preset_document(config, config.machine, header, members_error);
         if (!document) {
             std::cerr << "Error: " << members_error << "\n";
             return ExitCode::USAGE;
@@ -1504,7 +1517,7 @@ private:
             config.machine, config.launch.extension_resolver,
             PresetDocumentHeader{preset_display_name<Memory>(preset), preset.description,
                                  preset.release_date,
-                                 preset.thumbnail_capture_delay_seconds},
+                                 preset.thumbnail_capture_delay_seconds, preset.base},
             DocumentKeys::Every, write_error);
         if (!document) {
             error("/econet", write_error);

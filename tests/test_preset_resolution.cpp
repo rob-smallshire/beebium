@@ -511,7 +511,7 @@ Config populated_config() {
 TEST_CASE("preset_document writes every key in the one order, Given a subsequence of Every",
           "[preset-resolution][document]") {
     auto config = populated_config();
-    PresetDocumentHeader header{"Test", "A test", "1985", 1.5};
+    PresetDocumentHeader header{"Test", "A test", "1985", 1.5, true};
     std::string error;
 
     auto every = preset_document<MachineType>(config.machine, config.launch.extension_resolver, header, DocumentKeys::Every, error);
@@ -520,7 +520,7 @@ TEST_CASE("preset_document writes every key in the one order, Given a subsequenc
     REQUIRE(given.has_value());
 
     const std::vector<std::string> all_keys{
-        "model", "name", "release_date", "description", "machine_description", "speed", "startup",
+        "model", "name", "release_date", "description", "base", "machine_description", "speed", "startup",
         "mos_image_uri", "storage", "sideways_bank", "econet", "extensions", "library",
         "thumbnail_capture_delay_seconds"};
     CHECK(keys_of(*every) == all_keys);

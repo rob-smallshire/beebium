@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <beebium/KeyboardMatrix.hpp>
+#include <beebium/MachineModels.hpp>
 #include <beebium/PlatformUtils.hpp>
 #include <beebium/server/PresetLoader.hpp>
 #include <beebium/zip/ZipArchive.hpp>
@@ -260,9 +261,21 @@ TEST_CASE("list-presets: --format tsv yields tab-separated rows", "[integration]
 
     REQUIRE(result.exit_code == 0);
     INFO(result.stdout_output);
-    REQUIRE(result.stdout_output.rfind("id\tname\tsource\n", 0) == 0);
+    REQUIRE(result.stdout_output.rfind("id\tname\tsource\tbase\n", 0) == 0);
     REQUIRE(result.stdout_output.find("\nmodel-b\t") != std::string::npos);
-    REQUIRE(result.stdout_output.find("\n" + LONG_PRESET_ID + "\tLong Id Preset\tuser\n") != std::string::npos);
+    REQUIRE(result.stdout_output.find("\n" + LONG_PRESET_ID + "\tLong Id Preset\tuser\tfalse\n") != std::string::npos);
+    REQUIRE(result.stdout_output.find("\nmodel-b\tModel B\tsystem\ttrue\n") != std::string::npos);
+}
+
+TEST_CASE("list-presets: the pretty form marks the base presets", "[integration][preset][list-presets][base]") {
+    TempDirectory temp_dir;
+    auto result = run_command(EXECUTABLE + " --format pretty list-presets",
+                              {{"BEEBIUM_USER_DIRPATH", temp_dir.path().string()}});
+
+    REQUIRE(result.exit_code == 0);
+    INFO(result.stdout_output);
+    CHECK(result.stdout_output.find("Model B  [base]\n") != std::string::npos);
+    CHECK(result.stdout_output.find("Model B (Disc)\n") != std::string::npos);
 }
 
 namespace {
@@ -303,6 +316,7 @@ TEST_CASE("list-presets: --format jsonl and --json yield the same rows", "[integ
                                     {"filepath", (temp_dir.presets() /
                                                   (LONG_PRESET_ID + ".beebium-preset")).string()},
                                     {"thumbnail", false},
+                                    {"base", false},
                                     {"facets", plain_facets("Model B", "None")},
                                     {"keywords", nlohmann::ordered_json::array({"BBC", "Micro", "Acorn"})}};
     REQUIRE(jsonl.stdout_output.find(expected.dump() + "\n") != std::string::npos);
@@ -342,6 +356,7 @@ TEST_CASE("list-presets jsonl: every field a preset gives, in a fixed order, and
                                     {"release_date", "1984"},
                                     {"filepath", filepath.string()},
                                     {"thumbnail", true},
+                                    {"base", false},
                                     {"facets", plain_facets("Model B", "None")},
                                     {"keywords", nlohmann::ordered_json::array({"BBC", "Micro", "Acorn"})}};
     CHECK(jsonl_row(result.stdout_output, "full") == expected.dump());
@@ -369,6 +384,7 @@ TEST_CASE("list-presets jsonl: a field a preset does not give is omitted, and an
                                {"description", "Suits any model"},
                                {"filepath", any_filepath.string()},
                                {"thumbnail", false},
+                               {"base", false},
                                {"facets", plain_facets("Model B", "None")},
                                {"keywords", nlohmann::ordered_json::array({"BBC", "Micro", "Acorn"})}};
     CHECK(jsonl_row(own.stdout_output, "any") == any.dump());
@@ -382,6 +398,7 @@ TEST_CASE("list-presets jsonl: a field a preset does not give is omitted, and an
                                 {"model", "model-b-plus"},
                                 {"filepath", plus_filepath.string()},
                                 {"thumbnail", false},
+                                {"base", false},
                                 {"facets", plain_facets("Model B+", "1770")},
                                 {"keywords", nlohmann::ordered_json::array({"BBC", "Micro", "Acorn", "B+",
                                                                             "Plus", "WD1770",
@@ -504,6 +521,89 @@ TEST_CASE("list-presets: every bundled preset's facets are derived from what it 
             for (const auto& value : row_facets.at(key)) CHECK(value.is_string());
         }
     }
+}
+
+TEST_CASE("list-presets: the base presets are one plain machine for each model",
+          "[integration][preset][list-presets][base]") {
+    TempDirectory user_dir;
+    auto result = run_command(EXECUTABLE + " --format jsonl list-presets --all-models",
+                              {{"BEEBIUM_USER_DIRPATH", user_dir.path().string()}});
+    REQUIRE(result.exit_code == 0);
+
+    std::map<std::string, std::string> base_ids_by_model;
+    for (const auto& [id, row] : rows_by_id(result.stdout_output)) {
+        INFO(id);
+        REQUIRE(row.at("base").is_boolean());
+        if (!row.at("base").get<bool>()) continue;
+        // One per model: a second would find its model taken.
+        CHECK(base_ids_by_model.emplace(row.at("model").get<std::string>(), id).second);
+    }
+    CHECK(base_ids_by_model ==
+          std::map<std::string, std::string>{
+              {"model-b", "model-b"},
+              {"model-b-plus", "model-b-plus"},
+              {"model-b-plus-128k", "model-b-plus-128k"},
+              {"model-b-romram", "model-b-romram-disc"},
+              {"model-b-atpl-sidewise", "model-b-atpl-sidewise-disc"},
+              {"model-b-watford-rom-ram", "model-b-watford-rom-ram-128k"},
+              {"model-b-integra-b", "model-b-integra-b-disc"},
+              {"master-128", "master-128"}});
+    // Every model there is has its one.
+    CHECK(base_ids_by_model.size() == beebium::machine_models::kAll.size());
+}
+
+TEST_CASE("base: create-preset --base marks a preset, and every copy of it keeps the mark",
+          "[integration][preset][base]") {
+    TempDirectory user_dir;
+    const std::vector<std::pair<std::string, std::string>> env{
+        {"BEEBIUM_USER_DIRPATH", user_dir.path().string()}};
+    auto run = [&](const std::string& arguments) {
+        auto result = run_command(EXECUTABLE + " " + arguments, env);
+        INFO(arguments << "\n" << result.stderr_output);
+        REQUIRE(result.exit_code == 0);
+        return result.stdout_output;
+    };
+    auto shown = [&](const std::string& id) { return nlohmann::json::parse(run("show-preset " + id)); };
+
+    run("create-preset --name Plain --base");
+    CHECK(shown("plain").at("base") == true);
+    CHECK(nlohmann::json::parse(run("resolve-preset plain")).at("base") == true);
+
+    run("create-preset --name Copy --from plain");
+    CHECK(shown("copy").at("base") == true);
+
+    const auto exported_filepath = user_dir.path() / "taken.beebium-preset";
+    run("export-preset plain --output \"" + exported_filepath.string() + "\"");
+    run("import-preset \"" + exported_filepath.string() + "\"");
+    CHECK(shown("taken").at("base") == true);
+
+    const auto rows = rows_by_id(run("list-presets --json"));
+    for (const char* id : {"plain", "copy", "taken"}) CHECK(rows.at(id).at("base") == true);
+
+    // A preset not so marked says nothing of it, and is listed as false.
+    run("create-preset --name Other");
+    CHECK_FALSE(shown("other").contains("base"));
+    CHECK(nlohmann::json::parse(run("resolve-preset other")).at("base") == false);
+    CHECK(rows_by_id(run("list-presets --json")).at("other").at("base") == false);
+}
+
+TEST_CASE("base: a value that is not true or false is an error at the key",
+          "[integration][preset][resolve-preset][base]") {
+    TempDirectory temp_dir;
+    const auto preset_filepath = temp_dir.path() / "odd.preset.beebium";
+    std::ofstream(preset_filepath) << R"({"model": "model-b", "base": "yes"})";
+    auto result = run_command(EXECUTABLE + " resolve-preset \"" + preset_filepath.string() +
+                              "\" --json");
+    CHECK(result.exit_code == 78);
+    const auto diagnostics = nlohmann::json::parse(result.stdout_output).at("diagnostics");
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics[0].at("path") == "/base");
+    CHECK(diagnostics[0].at("location") == "Base machine");
+
+    // null is the key left out.
+    std::ofstream(preset_filepath) << R"({"model": "model-b", "base": null})";
+    CHECK(run_command(EXECUTABLE + " resolve-preset \"" + preset_filepath.string() + "\"")
+              .exit_code == 0);
 }
 
 TEST_CASE("list-presets: a user preset with no name still gets its facets",
@@ -3916,6 +4016,7 @@ TEST_CASE("resolve-preset --json output is stable, diagnostics included",
     "name": "Pinned",
     "release_date": null,
     "description": null,
+    "base": false,
     "machine_description": null,
     "speed": 1.0,
     "startup": {
