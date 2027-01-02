@@ -105,9 +105,9 @@ struct NvramOption {
     std::vector<NvramNumber> numbers{};
     bool one_for_all = false;
     // Numbers: what stands between them in *CONFIGURE's text. Those of a
-    // separator of their own are one argument, and one number alone is the
-    // last of them, the others 0: FS 254 is FS 0.254. A preset writes them as
-    // an array all the same.
+    // separator of their own are one argument, and one number alone sets the
+    // last of them and leaves the others: after FS 3.200, FS 42 is FS 3.42.
+    // A preset writes them as an array all the same.
     char separator = ',';
     bool has_own_separator() const { return separator != ','; }
     // Number: what a user reads for each value of its ranges, in their order;
@@ -714,12 +714,7 @@ inline NvramEncoding encode_nvram_option(const NvramOption& option, const nlohma
                 return result;
             }
             if (option.has_own_separator() && value.is_number_integer()) {
-                for (std::size_t i = 0; i < option.numbers.size(); ++i) {
-                    const bool last = i + 1 == option.numbers.size();
-                    if (!number(option.numbers[i], last ? value : nlohmann::json(0))) {
-                        return refused();
-                    }
-                }
+                if (!number(option.numbers.back(), value)) return refused();
                 return result;
             }
             if (!value.is_array() || value.size() != option.numbers.size()) return refused();
@@ -944,13 +939,19 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                 const bool own_separator = option.has_own_separator();
                 auto pieces = own_separator ? split(argument, option.separator)
                                             : std::vector<std::string_view>{};
-                if (pieces.size() == 1) pieces.insert(pieces.begin(), option.numbers.size() - 1, "0");
+                const bool last_alone = pieces.size() == 1;
                 auto values = nlohmann::json::array();
                 std::string ranges;
-                bool good = !own_separator || pieces.size() == option.numbers.size();
+                bool good = !own_separator || last_alone || pieces.size() == option.numbers.size();
                 for (std::size_t n = 0; n < option.numbers.size(); ++n) {
                     const auto& number = option.numbers[n];
-                    if (own_separator) {
+                    if (n > 0) ranges += " and ";
+                    if (!number.name.empty()) ranges += std::string(number.name) + " ";
+                    ranges += ranges_text(number);
+                    if (last_alone && n + 1 < option.numbers.size()) continue;
+                    if (last_alone) {
+                        argument = pieces.front();
+                    } else if (own_separator) {
                         argument = n < pieces.size() ? pieces[n] : std::string_view{};
                     } else if (n > 0) {
                         argument = i + 1 < parts.size() ? parts[i + 1] : std::string_view{};
@@ -967,9 +968,6 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                     if (n > 0 && value && !own_separator) ++i;
                     good = good && value && encode_number(number, *value).has_value();
                     values.push_back(value.value_or(0));
-                    if (n > 0) ranges += " and ";
-                    if (!number.name.empty()) ranges += std::string(number.name) + " ";
-                    ranges += ranges_text(number);
                 }
                 // A second number is another option's value.
                 for (const auto& other : vocabulary.options) {
@@ -1000,7 +998,7 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                     return failed(word + " needs " + needs + ranges + ".");
                 }
                 const auto encoded = encode_nvram_option(
-                    option, option.numbers.size() == 1 ? values.front() : values);
+                    option, option.numbers.size() == 1 || last_alone ? values.front() : values);
                 lay_over(result.bits, encoded.bits);
                 found = true;
             }

@@ -394,12 +394,15 @@ from the sections above, the build is right and this records it:
   prints `FS 3.200`. The dot belongs to `--configure`'s text and to the error
   sentences; a preset, `resolve-preset` and the schema's `default` have the
   array `[3, 200]`, and NonvolatileService its text form, `3,200`.
-- **A station alone is on network 0**, the machine's own, as a bare number is
-  elsewhere in Econet: `--configure "FS 254"` and a preset's `"fs": 254` are
-  both `[0, 254]`. This is Beebium's reading, not ANFS's: typed at ANFS 4.26,
-  `*CONFIGURE FS 42` after `FS 3.200` changes only the station and leaves
-  network 3. The two agree wherever the network is 0 already, and a
-  configuration that says what it means should not depend on what was there.
+- **A station alone keeps the network in force.** `--configure "FS 42"`, and a
+  preset's `"fs": 42`, set the station's byte alone, over whatever an earlier
+  word, the preset or the seed gave for the network; `resolve-preset` writes
+  the pair that results. This is what ANFS's `*FS 42` does with the server in
+  use, by its disassembly, and not what its `*CONFIGURE FS 42` does, which has
+  a fault: it reads the network there is, then writes a byte of workspace that
+  only a number before a dot sets. Typed at ANFS 4.26 with network 3 or 0
+  configured, it stored 155, or 7 after `*CONFIGURE PS 7.9`, or 0 after
+  `*HELP`. Given both numbers ANFS stores both, so type both there.
 - **TV is two options** (2 January 2027), not the pair of section 5:
   `tv_position`, a number from -4 to 3, and `tv_interlace`, a flag that is
   true when the bit is clear. The pair was the firmware's argument list, and

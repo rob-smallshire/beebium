@@ -262,7 +262,8 @@ configuration."
 
 The Master 128's vocabulary, `acorn-mos-3` (MOS 3.20 and 3.50), by key:
 `fs` and `ps` (ANFS's file server and printer server, each `[network, station]`,
-or a station alone for network 0; `resolve-preset` writes the array),
+or a station alone, which keeps the network the seed gives; `resolve-preset`
+writes the array),
 `file`, `lang`, `unplug`, `mode` (0-7, or 128-135 for a shadow mode),
 `tv_position` (-4 to 3, the lines the picture is moved up) and
 `tv_interlace` (the two numbers of `*CONFIGURE TV`, whose 1 for the second is

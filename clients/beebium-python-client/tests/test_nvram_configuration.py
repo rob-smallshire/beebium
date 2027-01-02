@@ -319,10 +319,20 @@ def test_fs_and_ps_on_the_command_line_are_networks_and_stations(run, tmp_path: 
     assert resolved["configure"]["ps"] == [0, 235]
     assert resolved["bytes"] == {}
 
-    # A station alone is on the machine's own network, and is filled in as a pair.
-    bare = _preset(tmp_path, nvram={"configure": {"fs": 254}})
+    # A station alone keeps the network in force, here the seed's, and is
+    # filled in as a pair.
+    bare = _preset(tmp_path, nvram={"configure": {"fs": 42}})
     resolved = json.loads(run("resolve-preset", bare).stdout)["nvram"]
-    assert resolved["configure"]["fs"] == [0, 254]
+    assert resolved["configure"]["fs"] == [0, 42]
+
+
+def test_a_station_alone_keeps_the_network(launch_bbc, tmp_path: Path) -> None:
+    """From the preset to the command line to the running machine."""
+    preset = _preset(tmp_path, nvram={"configure": {"fs": [3, 200], "ps": [5, 17]}})
+    bbc = launch_bbc(preset=str(preset), variant=VARIANT, extra_args=["--configure", "FS 42"])
+    assert bbc.get_nvram().configuration["fs"] == "3,42"
+    bbc.configure({"ps": 9})
+    assert bbc.get_nvram().configuration["ps"] == "5,9"
 
 
 def test_anfs_reads_the_servers_configured(launch_bbc) -> None:

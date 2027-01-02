@@ -348,8 +348,10 @@ TEST_CASE("FS and PS take a network and a station as ANFS does", "[nvram][vocabu
           std::vector<std::uint8_t>{200, 3, 17, 5});
     CHECK(decoded(store, "fs") == ojson{3, 200});
     CHECK(decoded(store, "ps") == ojson{5, 17});
-    // A station alone is on the machine's own network, whatever follows it.
-    CHECK(configured("FS 3.200, FS 42, BOOT") == configured("BOOT, FS 0.42"));
+    // A station alone keeps the network, as ANFS's own *FS does.
+    CHECK(configured("FS 3.200, FS 42, BOOT") == configured("BOOT, FS 3.42"));
+    CHECK(configured("FS 42") == configured("FS 0.42"));  // the seed's network
+    CHECK(configured("PS 5.17, PS 9") == configured("PS 5.9"));
     CHECK(configured("fs &3 . &C8") == configured("FS 3.200"));
     CHECK(configured("PS 255.254")[4] == 255);
     for (const char* text : {"FS", "FS 3.", "FS .200", "FS 1.2.3", "FS 256.1", "FS 0.255",
@@ -360,12 +362,15 @@ TEST_CASE("FS and PS take a network and a station as ANFS does", "[nvram][vocabu
     CHECK(refusal("PS 1.255") ==
           "PS needs <network>.<station>, network from 0 to 255 and station from 0 to 254.");
 
-    // A preset's value is the array; a number alone is a station again, and
-    // the dot is *CONFIGURE's only.
+    // A preset's value is the array; a number alone is a station again,
+    // and the dot is *CONFIGURE's only.
     const auto& fs = *words().find("fs");
     const auto bare = encode_nvram_option(fs, 254);
     REQUIRE(bare.ok());
     CHECK(decoded(nvram_image(master(), bare.bits), "fs") == ojson{0, 254});
+    auto over = parse_configure_words(words(), "FS 3.200").bits;
+    lay_over(over, bare.bits);
+    CHECK(decoded(nvram_image(master(), over), "fs") == ojson{3, 254});
     CHECK(nvram_value_from_text(fs, "254") == 254);
     for (const auto& value : {json("0.254"), json(255), json{1, 255}, json{1}, json{1, 2, 3}}) {
         INFO(value.dump());
