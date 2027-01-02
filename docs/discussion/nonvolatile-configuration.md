@@ -113,8 +113,6 @@ lower case, with paired words (BOOT/NOBOOT) as one key.
 | Key | `*CONFIGURE` | Kind | Byte, bits | Encoding |
 |-----|--------------|------|------------|----------|
 | `station` | (none) | 0-254 | 0 | as is; the econet key's `station` |
-| `fs` | FS net.stn (ANFS's) | 0-254, 0-254 | 2, 1 | network in byte 2, station in byte 1, as is |
-| `ps` | PS net.stn (ANFS's) | 0-254, 0-254 | 4, 3 | network in byte 4, station in byte 3, as is |
 | `file` | FILE n | 0-15 | 5, d0-3 | n |
 | `lang` | LANG n | 0-15 | 5, d4-7 | n |
 | `unplug` | INSERT n, UNPLUG n | list of 0-15 | 6 (ROMs 0-7), 7 (ROMs 8-15) | bit clear = unplugged; the list is the whole state, `[]` every ROM inserted |
@@ -135,6 +133,8 @@ lower case, with paired words (BOOT/NOBOOT) as one key.
 | `scroll` | SCROLL / NOSCROLL | bool | 16, d3 | 0 = SCROLL |
 | `boot` | BOOT / NOBOOT | bool | 16, d4 | 1 = BOOT |
 | `data` | DATA n | 0-7 | 16, d5-7 | n |
+| `fs` | FS net.stn (ANFS's) | 0-254, 0-254 | 2, 1 | network in byte 2, station in byte 1, as is |
+| `ps` | PS net.stn (ANFS's) | 0-254, 0-254 | 4, 3 | network in byte 4, station in byte 3, as is |
 
 Bytes the vocabulary does not define, which a preset reaches only as bytes:
 8 (Edit's), 9 (telecommunications), 17 (ANFS), 18 (the Compact's joystick), 19
@@ -370,9 +370,9 @@ from the sections above, the build is right and this records it:
   though IBOS 1.26's own help says 0-4. `--auto-boot` works on the Integra-B;
   before, it set the keyboard link, which IBOS ignores. `--nvram-byte 127=31`
   gives the 160K banner.
-- **Keys.** `acorn-mos-3`: station, fs, ps, file, lang, unplug, mode, tv_position, tv_interlace,
+- **Keys.** `acorn-mos-3`: station, file, lang, unplug, mode, tv_position, tv_interlace,
   fdrive, caps, dir, drive, delay, repeat, ignore, tube, baud, print, loud,
-  tube_location, scroll, boot, data. `integra-b-ibos`: file, dnfs, lang,
+  tube_location, scroll, boot, data, fs, ps. `integra-b-ibos`: file, dnfs, lang,
   unplug, mode, tv_position, tv_interlace, fdrive, caps, delay, repeat, ignore, tube, baud, printer,
   boot, data, osmode, shx, alarm.
 - **Schema.** Each option also carries `label`, `occupies` (the bytes and

@@ -189,22 +189,6 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .description = "The Econet station number the filing system takes as it starts.",
              .numbers = {{{0, 0, 8}, {{0, 254, 0}}}},
              .preset_key = "econet.station"},
-            // ANFS's words, not the MOS's: they reach it by service calls &28
-            // and &29. It refuses 255 for either number.
-            {.key = "fs", .kind = Kind::Numbers, .label = "File server",
-             .description = "The Econet file server the machine logs on to when ANFS starts: its "
-                            "network, then its station. Network 0 is the machine's own.",
-             .word = "FS",
-             .numbers = {{{2, 0, 8}, {{0, 254, 0}}, "network"},
-                         {{1, 0, 8}, {{0, 254, 0}}, "station"}},
-             .separator = '.'},
-            {.key = "ps", .kind = Kind::Numbers, .label = "Printer server",
-             .description = "The Econet printer server ANFS sends *PRINT output to: its network, "
-                            "then its station.",
-             .word = "PS",
-             .numbers = {{{4, 0, 8}, {{0, 254, 0}}, "network"},
-                         {{3, 0, 8}, {{0, 254, 0}}, "station"}},
-             .separator = '.'},
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",
              .description = "The ROM slot whose filing system the machine starts in.",
              .word = "FILE", .numbers = {{{5, 0, 4}, {{0, 15, 0}}}},
@@ -287,6 +271,22 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .description = "The serial port's word length, parity and stop bits.",
              .word = "DATA", .numbers = {{{16, 5, 3}, {{0, 7, 0}}}},
              .value_labels = SERIAL_DATA_LABELS},
+            // ANFS's words, not the MOS's: they reach it by service calls &28
+            // and &29. It refuses 255 for either number.
+            {.key = "fs", .kind = Kind::Numbers, .label = "File server",
+             .description = "The Econet file server the machine logs on to when ANFS starts: its "
+                            "network, then its station. Network 0 is the machine's own.",
+             .word = "FS",
+             .numbers = {{{2, 0, 8}, {{0, 254, 0}}, "network"},
+                         {{1, 0, 8}, {{0, 254, 0}}, "station"}},
+             .separator = '.'},
+            {.key = "ps", .kind = Kind::Numbers, .label = "Printer server",
+             .description = "The Econet printer server ANFS sends *PRINT output to: its network, "
+                            "then its station.",
+             .word = "PS",
+             .numbers = {{{4, 0, 8}, {{0, 254, 0}}, "network"},
+                         {{3, 0, 8}, {{0, 254, 0}}, "station"}},
+             .separator = '.'},
         },
         {
             {8, 8, "Edit"},
