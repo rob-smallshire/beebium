@@ -50,6 +50,130 @@
           "description": "The Econet station number the filing system takes as it starts."
         },
         {
+          "key": "fs",
+          "label": "File server",
+          "kind": "numbers",
+          "separator": ".",
+          "numbers": [
+            {
+              "name": "network",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 255
+                }
+              ]
+            },
+            {
+              "name": "station",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 254
+                }
+              ]
+            }
+          ],
+          "configure": [
+            "FS network.station"
+          ],
+          "default": [
+            0,
+            0
+          ],
+          "occupies": [
+            {
+              "byte": 1,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            },
+            {
+              "byte": 2,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The Econet file server the machine logs on to when ANFS starts: its network, then its station. Network 0 is the machine's own."
+        },
+        {
+          "key": "ps",
+          "label": "Printer server",
+          "kind": "numbers",
+          "separator": ".",
+          "numbers": [
+            {
+              "name": "network",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 255
+                }
+              ]
+            },
+            {
+              "name": "station",
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 254
+                }
+              ]
+            }
+          ],
+          "configure": [
+            "PS network.station"
+          ],
+          "default": [
+            0,
+            0
+          ],
+          "occupies": [
+            {
+              "byte": 3,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            },
+            {
+              "byte": 4,
+              "bits": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ]
+            }
+          ],
+          "description": "The Econet printer server ANFS sends *PRINT output to: its network, then its station."
+        },
+        {
           "key": "file",
           "label": "Filing system ROM",
           "kind": "number",
@@ -817,11 +941,6 @@
         }
       ],
       "undefined_bytes": [
-        {
-          "first": 1,
-          "last": 4,
-          "label": "Filing system (file and print servers)"
-        },
         {
           "first": 8,
           "last": 8,

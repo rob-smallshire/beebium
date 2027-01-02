@@ -104,6 +104,12 @@ struct NvramOption {
     std::vector<NvramChoice> choices{};
     std::vector<NvramNumber> numbers{};
     bool one_for_all = false;
+    // Numbers: what stands between them in *CONFIGURE's text. Those of a
+    // separator of their own are one argument, and one number alone is the
+    // last of them, the others 0: FS 254 is FS 0.254. A preset writes them as
+    // an array all the same.
+    char separator = ',';
+    bool has_own_separator() const { return separator != ','; }
     // Number: what a user reads for each value of its ranges, in their order;
     // empty when the numbers speak for themselves.
     std::vector<std::string_view> value_labels{};
@@ -183,6 +189,22 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .description = "The Econet station number the filing system takes as it starts.",
              .numbers = {{{0, 0, 8}, {{0, 254, 0}}}},
              .preset_key = "econet.station"},
+            // ANFS's words, not the MOS's: they reach it by service calls &28
+            // and &29.
+            {.key = "fs", .kind = Kind::Numbers, .label = "File server",
+             .description = "The Econet file server the machine logs on to when ANFS starts: its "
+                            "network, then its station. Network 0 is the machine's own.",
+             .word = "FS",
+             .numbers = {{{2, 0, 8}, {{0, 255, 0}}, "network"},
+                         {{1, 0, 8}, {{0, 254, 0}}, "station"}},
+             .separator = '.'},
+            {.key = "ps", .kind = Kind::Numbers, .label = "Printer server",
+             .description = "The Econet printer server ANFS sends *PRINT output to: its network, "
+                            "then its station.",
+             .word = "PS",
+             .numbers = {{{4, 0, 8}, {{0, 255, 0}}, "network"},
+                         {{3, 0, 8}, {{0, 254, 0}}, "station"}},
+             .separator = '.'},
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",
              .description = "The ROM slot whose filing system the machine starts in.",
              .word = "FILE", .numbers = {{{5, 0, 4}, {{0, 15, 0}}}},
@@ -267,7 +289,6 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .value_labels = SERIAL_DATA_LABELS},
         },
         {
-            {1, 4, "Filing system (file and print servers)"},
             {8, 8, "Edit"},
             {9, 9, "Telecommunications"},
             {17, 17, "ANFS"},
@@ -562,6 +583,16 @@ inline std::string upper(std::string_view text) {
     return out;
 }
 
+// How numbers with a separator of their own are written: <network>.<station>.
+inline std::string separated_names(const NvramOption& option) {
+    std::string text;
+    for (const auto& number : option.numbers) {
+        if (!text.empty()) text += option.separator;
+        text += "<" + std::string(number.name) + ">";
+    }
+    return text;
+}
+
 inline void clear_bank(const NvramOption& option, int bank, bool clear, NvramOverlay& bits) {
     const auto bit = static_cast<std::uint8_t>(1u << (bank % 8));
     lay_over(bits, option.bank_bytes[static_cast<std::size_t>(bank / 8)],
@@ -602,6 +633,9 @@ inline std::string nvram_value_text(const NvramOption& option) {
                 }
                 names += number.name;
                 ranges += std::string(number.name) + " " + ranges_text(number);
+            }
+            if (option.has_own_separator()) {
+                return separated_names(option) + " (in a preset, [" + names + "]), " + ranges;
             }
             return "the numbers [" + names + "], " + ranges +
                    (option.one_for_all ? ", or one number for them all" : "");
@@ -676,6 +710,15 @@ inline NvramEncoding encode_nvram_option(const NvramOption& option, const nlohma
             if (option.one_for_all && !value.is_array()) {
                 for (const auto& each : option.numbers) {
                     if (!number(each, value)) return refused();
+                }
+                return result;
+            }
+            if (option.has_own_separator() && value.is_number_integer()) {
+                for (std::size_t i = 0; i < option.numbers.size(); ++i) {
+                    const bool last = i + 1 == option.numbers.size();
+                    if (!number(option.numbers[i], last ? value : nlohmann::json(0))) {
+                        return refused();
+                    }
                 }
                 return result;
             }
@@ -780,7 +823,9 @@ inline nlohmann::json nvram_value_from_text(const NvramOption& option, std::stri
                 if (!number) return std::string(text);
                 values.push_back(*number);
             }
-            if (option.one_for_all && values.size() == 1) return values.front();
+            if ((option.one_for_all || option.has_own_separator()) && values.size() == 1) {
+                return values.front();
+            }
             return values;
         }
     }
@@ -820,7 +865,8 @@ inline std::vector<std::string> nvram_configure_words(const NvramVocabulary& voc
         std::string word(option.word);
         if (option.numbers.size() == 1) word += " n";
         for (std::size_t i = 0; option.numbers.size() > 1 && i < option.numbers.size(); ++i) {
-            word += (i == 0 ? " " : ",") + std::string(option.numbers[i].name);
+            word += i == 0 ? ' ' : option.separator;
+            word += option.numbers[i].name;
         }
         for (const auto& other : vocabulary.options) {
             if (other.second_of == option.key && other.second_if_absent.empty()) word += ",y";
@@ -893,13 +939,20 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                         break;
                     }
                 }
-                // Several numbers are themselves separated by commas.
+                // Several numbers are themselves separated by commas, unless
+                // they have a separator of their own.
+                const bool own_separator = option.has_own_separator();
+                auto pieces = own_separator ? split(argument, option.separator)
+                                            : std::vector<std::string_view>{};
+                if (pieces.size() == 1) pieces.insert(pieces.begin(), option.numbers.size() - 1, "0");
                 auto values = nlohmann::json::array();
                 std::string ranges;
-                bool good = true;
+                bool good = !own_separator || pieces.size() == option.numbers.size();
                 for (std::size_t n = 0; n < option.numbers.size(); ++n) {
                     const auto& number = option.numbers[n];
-                    if (n > 0) {
+                    if (own_separator) {
+                        argument = n < pieces.size() ? pieces[n] : std::string_view{};
+                    } else if (n > 0) {
                         argument = i + 1 < parts.size() ? parts[i + 1] : std::string_view{};
                     }
                     auto value = mos_number(argument);
@@ -911,7 +964,7 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                     if (value && *value > 127 && *value < 256 && number.ranges.front().min < 0) {
                         *value -= 256;
                     }
-                    if (n > 0 && value) ++i;
+                    if (n > 0 && value && !own_separator) ++i;
                     good = good && value && encode_number(number, *value).has_value();
                     values.push_back(value.value_or(0));
                     if (n > 0) ranges += " and ";
@@ -942,9 +995,9 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                               either(takes);
                 }
                 if (!good) {
-                    return failed(word + (option.numbers.size() == 1 ? " needs a number "
-                                                                     : " needs numbers, ") +
-                                  ranges + ".");
+                    std::string needs = option.numbers.size() == 1 ? "a number " : "numbers, ";
+                    if (own_separator) needs = separated_names(option) + ", ";
+                    return failed(word + " needs " + needs + ranges + ".");
                 }
                 const auto encoded = encode_nvram_option(
                     option, option.numbers.size() == 1 ? values.front() : values);
@@ -1094,6 +1147,9 @@ inline nlohmann::ordered_json nvram_schema(const NvramModel& model) {
                 case NvramOption::Kind::Numbers:
                     entry["kind"] = "numbers";
                     if (option.one_for_all) entry["one_for_all"] = true;
+                    if (option.has_own_separator()) {
+                        entry["separator"] = std::string(1, option.separator);
+                    }
                     entry["numbers"] = ojson::array();
                     for (const auto& number : option.numbers) {
                         entry["numbers"].push_back(

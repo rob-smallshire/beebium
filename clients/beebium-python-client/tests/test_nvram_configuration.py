@@ -261,7 +261,7 @@ def test_create_preset_writes_what_resolve_preset_fills_in(run, tmp_path: Path) 
     resolved = json.loads(run("resolve-preset", output).stdout)["nvram"]
     assert resolved["bytes"] == {"46": 255}
     assert resolved["configure"] == {
-        "file": 13, "lang": 12, "unplug": [], "mode": 135, "tv_position": 0,
+        "fs": [0, 0], "ps": [0, 0], "file": 13, "lang": 12, "unplug": [], "mode": 135, "tv_position": 0,
         "tv_interlace": False, "fdrive": 3,
         "caps": "lock", "dir": False, "drive": "hard", "delay": 50, "repeat": 10, "ignore": 10,
         "tube": True, "baud": 4, "print": 1, "loud": True, "tube_location": "internal",
@@ -305,6 +305,38 @@ def test_tv_on_the_command_line_is_position_and_interlace(run, tmp_path: Path) -
     refused = run("start", "--preset", _preset(tmp_path, nvram={"configure": {"tv": [0, 1]}}))
     assert refused.returncode != 0
     assert "'tv' is not one of this model's configuration options" in refused.stderr
+
+
+def test_fs_and_ps_on_the_command_line_are_networks_and_stations(run, tmp_path: Path) -> None:
+    output = tmp_path / "servers.beebium-preset"
+    created = run("create-preset", "--name", "Servers", "--output", output,
+                  "--configure", "FS 3.200, PS 0.235")
+    assert created.returncode == 0, created.stderr
+    assert json.loads(run("show-preset", output).stdout)["nvram"] == {
+        "configure": {"fs": [3, 200], "ps": [0, 235]}}
+    resolved = json.loads(run("resolve-preset", output).stdout)["nvram"]
+    assert resolved["configure"]["fs"] == [3, 200]
+    assert resolved["configure"]["ps"] == [0, 235]
+    assert resolved["bytes"] == {}
+
+    # A station alone is on the machine's own network, and is filled in as a pair.
+    bare = _preset(tmp_path, nvram={"configure": {"fs": 254}})
+    resolved = json.loads(run("resolve-preset", bare).stdout)["nvram"]
+    assert resolved["configure"]["fs"] == [0, 254]
+
+
+def test_anfs_reads_the_servers_configured(launch_bbc) -> None:
+    """ANFS's own *STATUS, so these are the bytes it takes them from."""
+    bbc = launch_bbc(variant=VARIANT, extra_args=[
+        "--station", "32", "--sideways", "slot=8:type=rom:image=acorn-anfs_4_26.rom",
+        "--configure", "FS 3.200, PS 5.17"])
+    assert _settles_showing(bbc, NOT_BOOTED), _screen(bbc)
+    bbc.keyboard.type("*STATUS\r")
+    assert bbc.run_until_or_timeout(
+        lambda: _at_prompt_with(bbc, "TV "), 15.0), _screen(bbc)
+    lines = [" ".join(line.split()) for line in _screen(bbc).splitlines()]
+    assert "FS 3.200" in lines, _screen(bbc)
+    assert "PS 5.17" in lines, _screen(bbc)
 
 
 def _kept_configuration(machine: Path) -> bytes:

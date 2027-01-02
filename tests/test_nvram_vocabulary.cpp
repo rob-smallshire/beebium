@@ -342,6 +342,61 @@ TEST_CASE("TV's words say whether the firmware takes one number", "[nvram][vocab
     }
 }
 
+TEST_CASE("FS and PS take a network and a station as ANFS does", "[nvram][vocabulary][cli][anfs]") {
+    const auto store = configured("FS 3.200, PS 5.17");
+    CHECK(std::vector<std::uint8_t>(store.begin() + 1, store.begin() + 5) ==
+          std::vector<std::uint8_t>{200, 3, 17, 5});
+    CHECK(decoded(store, "fs") == ojson{3, 200});
+    CHECK(decoded(store, "ps") == ojson{5, 17});
+    // A station alone is on the machine's own network, whatever follows it.
+    CHECK(configured("FS 3.200, FS 42, BOOT") == configured("BOOT, FS 0.42"));
+    CHECK(configured("fs &3 . &C8") == configured("FS 3.200"));
+    CHECK(configured("PS 255.254")[4] == 255);
+    for (const char* text : {"FS", "FS 3.", "FS .200", "FS 1.2.3", "FS 256.1", "FS 0.255",
+                             "FS 255", "FS 3,200"}) {
+        INFO(text);
+        CHECK_FALSE(refusal(text).empty());
+    }
+    CHECK(refusal("PS 1.255") ==
+          "PS needs <network>.<station>, network from 0 to 255 and station from 0 to 254.");
+
+    // A preset's value is the array; a number alone is a station again, and
+    // the dot is *CONFIGURE's only.
+    const auto& fs = *words().find("fs");
+    const auto bare = encode_nvram_option(fs, 254);
+    REQUIRE(bare.ok());
+    CHECK(decoded(nvram_image(master(), bare.bits), "fs") == ojson{0, 254});
+    CHECK(nvram_value_from_text(fs, "254") == 254);
+    for (const auto& value : {json("0.254"), json(255), json{1, 255}, json{1}, json{1, 2, 3}}) {
+        INFO(value.dump());
+        CHECK(encode_nvram_option(fs, value).error ==
+              "'fs' must be <network>.<station> (in a preset, [network, station]), network from "
+              "0 to 255 and station from 0 to 254.");
+    }
+}
+
+TEST_CASE("the schema gives the separator of numbers a comma does not separate",
+          "[nvram][vocabulary][schema][anfs]") {
+    const auto& model = *GENERATE(nvram_model<Master128Hardware>(),
+                                  nvram_model<ModelBIntegraBHardware>());
+    INFO(model.vocabulary->name);
+    std::map<std::string, std::string> separators;
+    const auto schema = nvram_schema(model);
+    for (const auto& option : schema.at("options")) {
+        if (!option.contains("separator")) continue;
+        CHECK(option.at("kind") == "numbers");
+        separators[option.at("key")] = option.at("separator");
+    }
+    const auto expected = model.size == 50
+                              ? std::map<std::string, std::string>{{"fs", "."}, {"ps", "."}}
+                              : std::map<std::string, std::string>{};
+    CHECK(separators == expected);
+    if (model.size == 50) {
+        CHECK(nvram_configure_words(words(), *words().find("fs")) ==
+              std::vector<std::string>{"FS network.station"});
+    }
+}
+
 TEST_CASE("the configure option reads a number as the MOS does", "[nvram][vocabulary][cli]") {
     CHECK(configured("UNPLUG 10") == configured("UNPLUG A"));
     CHECK(configured("UNPLUG 10") == configured("UNPLUG &a"));

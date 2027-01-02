@@ -113,6 +113,8 @@ lower case, with paired words (BOOT/NOBOOT) as one key.
 | Key | `*CONFIGURE` | Kind | Byte, bits | Encoding |
 |-----|--------------|------|------------|----------|
 | `station` | (none) | 0-254 | 0 | as is; the econet key's `station` |
+| `fs` | FS net.stn (ANFS's) | 0-255, 0-254 | 2, 1 | network in byte 2, station in byte 1, as is |
+| `ps` | PS net.stn (ANFS's) | 0-255, 0-254 | 4, 3 | network in byte 4, station in byte 3, as is |
 | `file` | FILE n | 0-15 | 5, d0-3 | n |
 | `lang` | LANG n | 0-15 | 5, d4-7 | n |
 | `unplug` | INSERT n, UNPLUG n | list of 0-15 | 6 (ROMs 0-7), 7 (ROMs 8-15) | bit clear = unplugged; the list is the whole state, `[]` every ROM inserted |
@@ -135,8 +137,7 @@ lower case, with paired words (BOOT/NOBOOT) as one key.
 | `data` | DATA n | 0-7 | 16, d5-7 | n |
 
 Bytes the vocabulary does not define, which a preset reaches only as bytes:
-1-4 (file and printer server stations and networks, the filing system's), 8
-(Edit's), 9 (telecommunications), 17 (ANFS), 18 (the Compact's joystick), 19
+8 (Edit's), 9 (telecommunications), 17 (ANFS), 18 (the Compact's joystick), 19
 to 29 (reserved), 30 to 45 (one per sideways ROM), 46 to 49 (the user's).
 
 The keys are named for what a user types, not for the bits: `boot`, not
@@ -192,9 +193,9 @@ not configuration and is not carried.
 `describe-preset-schema` gains a section `nvram`: `size`, `vocabulary` (its
 name), `options` (each key with its `configure` word or words, kind, range or
 choices, default from the seed, byte and bits, and a one-sentence
-description), and `undefined_bytes` (ranges, each with a label: "Filing
-system", "Edit", "Sideways ROM n", "User"). That is what the clients build a
-configurator section from.
+description), and `undefined_bytes` (ranges, each with a label: "Edit",
+"Sideways ROM n", "User"). That is what the clients build a configurator
+section from.
 
 ## 7. Command line
 
@@ -369,7 +370,7 @@ from the sections above, the build is right and this records it:
   though IBOS 1.26's own help says 0-4. `--auto-boot` works on the Integra-B;
   before, it set the keyboard link, which IBOS ignores. `--nvram-byte 127=31`
   gives the 160K banner.
-- **Keys.** `acorn-mos-3`: station, file, lang, unplug, mode, tv_position, tv_interlace,
+- **Keys.** `acorn-mos-3`: station, fs, ps, file, lang, unplug, mode, tv_position, tv_interlace,
   fdrive, caps, dir, drive, delay, repeat, ignore, tube, baud, print, loud,
   tube_location, scroll, boot, data. `integra-b-ibos`: file, dnfs, lang,
   unplug, mode, tv_position, tv_interlace, fdrive, caps, delay, repeat, ignore, tube, baud, printer,
@@ -382,6 +383,23 @@ from the sections above, the build is right and this records it:
   disc"; "Shift reverses Caps Lock"; "Internal Tube"), and `ignore`'s `none`
   is labelled "None"; the configurators show the label and write the value.
   The section's `label` is "Configuration".
+- **FS and PS are ANFS's words, not the MOS's** (2 January 2027): the MOS
+  offers a word it does not know to the ROMs, by service calls &28 and &29,
+  and ANFS answers these. They are in `acorn-mos-3` all the same, because the
+  Reference Manual reserves bytes 1 to 4 for them and the vocabulary is the
+  map of the Master's CMOS, not the MOS's list of words; `station` is there on
+  the same footing. ANFS has no servers of its own to fall back on: it takes
+  the four bytes as they are when it starts. Each option is `numbers` named
+  `network` and `station`, and its `separator` is ".", because ANFS takes and
+  prints `FS 3.200`. The dot belongs to `--configure`'s text and to the error
+  sentences; a preset, `resolve-preset` and the schema's `default` have the
+  array `[3, 200]`, and NonvolatileService its text form, `3,200`.
+- **A station alone is on network 0**, the machine's own, as a bare number is
+  elsewhere in Econet: `--configure "FS 254"` and a preset's `"fs": 254` are
+  both `[0, 254]`. This is Beebium's reading, not ANFS's: typed at ANFS 4.26,
+  `*CONFIGURE FS 42` after `FS 3.200` changes only the station and leaves
+  network 3. The two agree wherever the network is 0 already, and a
+  configuration that says what it means should not depend on what was there.
 - **TV is two options** (2 January 2027), not the pair of section 5:
   `tv_position`, a number from -4 to 3, and `tv_interlace`, a flag that is
   true when the bit is clear. The pair was the firmware's argument list, and
