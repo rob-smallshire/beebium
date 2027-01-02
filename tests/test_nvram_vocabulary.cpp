@@ -348,7 +348,7 @@ TEST_CASE("the configure option reads a number as the MOS does", "[nvram][vocabu
     CHECK(configured("UNPLUG 10") == configured("UNPLUG 0xA"));
     CHECK(configured("DELAY 50") != configured("DELAY &50"));
     CHECK(configured("DELAY &50")[12] == 0x50);
-    CHECK_THAT(refusal("UNPLUG G"), ContainsSubstring("UNPLUG needs a ROM bank from 0 to 15"));
+    CHECK_THAT(refusal("UNPLUG G"), ContainsSubstring("UNPLUG needs a ROM slot from 0 to 15"));
     CHECK_THAT(refusal("FILE 1Z"), ContainsSubstring("FILE needs a number from 0 to 15"));
 }
 
@@ -393,7 +393,7 @@ TEST_CASE("an option's refusal names it and what it takes", "[nvram][vocabulary]
     CHECK(error("ignore", 256) == "'ignore' must be a number from 0 to 255, or \"none\".");
     CHECK(error("tv_position", 4) == "'tv_position' must be a number from -4 to 3.");
     CHECK(error("tv_interlace", 1) == "'tv_interlace' must be true or false.");
-    CHECK(error("unplug", {16}) == "'unplug' must be a list of ROM banks, each from 0 to 15.");
+    CHECK(error("unplug", {16}) == "'unplug' must be a list of ROM slots, each from 0 to 15.");
     CHECK(error("file", 1.5) == "'file' must be a number from 0 to 15.");
 }
 

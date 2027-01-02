@@ -45,7 +45,7 @@
               ]
             }
           ],
-          "description": "The ROM bank whose filing system the machine starts in."
+          "description": "The ROM slot whose filing system the machine starts in."
         },
         {
           "key": "dnfs",
@@ -171,7 +171,7 @@
               ]
             }
           ],
-          "description": "The ROM banks IBOS passes over as if their sockets were empty, as its *INSERT and *UNPLUG set them."
+          "description": "The ROM slots IBOS passes over as if their sockets were empty, as its *INSERT and *UNPLUG set them."
         },
         {
           "key": "mode",

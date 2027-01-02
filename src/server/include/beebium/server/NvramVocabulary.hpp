@@ -184,15 +184,15 @@ inline const NvramVocabulary& acorn_mos_3_vocabulary() {
              .numbers = {{{0, 0, 8}, {{0, 254, 0}}}},
              .preset_key = "econet.station"},
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",
-             .description = "The ROM bank whose filing system the machine starts in.",
+             .description = "The ROM slot whose filing system the machine starts in.",
              .word = "FILE", .numbers = {{{5, 0, 4}, {{0, 15, 0}}}},
              .refers_to = SIDEWAYS_SLOT},
             {.key = "lang", .kind = Kind::Number, .label = "Language ROM",
-             .description = "The ROM bank whose language the machine starts in.",
+             .description = "The ROM slot whose language the machine starts in.",
              .word = "LANG", .numbers = {{{5, 4, 4}, {{0, 15, 0}}}},
              .refers_to = SIDEWAYS_SLOT},
             {.key = "unplug", .kind = Kind::Banks, .label = "Unplugged ROMs",
-             .description = "The ROM banks the MOS passes over as if their sockets were empty.",
+             .description = "The ROM slots the MOS passes over as if their sockets were empty.",
              .bank_bytes = {6, 7}, .set_word = "INSERT", .clear_word = "UNPLUG"},
             {.key = "mode", .kind = Kind::Number, .label = "Screen mode",
              .description = "The screen mode after a reset; 128 to 135 are the shadow modes.",
@@ -289,7 +289,7 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
         "integra-b-ibos",
         {
             {.key = "file", .kind = Kind::Number, .label = "Filing system ROM",
-             .description = "The ROM bank whose filing system the machine starts in.",
+             .description = "The ROM slot whose filing system the machine starts in.",
              .word = "FILE", .numbers = {{{17, 0, 4}, {{0, 15, 0}}}},
              .refers_to = SIDEWAYS_SLOT},
             {.key = "dnfs", .kind = Kind::Choice, .label = "DNFS filing system",
@@ -306,7 +306,7 @@ inline const NvramVocabulary& integra_b_ibos_vocabulary() {
              .one_for_all = true,
              .refers_to = SIDEWAYS_SLOT},
             {.key = "unplug", .kind = Kind::Banks, .label = "Unplugged ROMs",
-             .description = "The ROM banks IBOS passes over as if their sockets were empty, as "
+             .description = "The ROM slots IBOS passes over as if their sockets were empty, as "
                             "its *INSERT and *UNPLUG set them.",
              .bank_bytes = {6, 7}, .set_word = "INSERT", .clear_word = "UNPLUG"},
             {.key = "mode", .kind = Kind::Number, .label = "Screen mode",
@@ -607,7 +607,7 @@ inline std::string nvram_value_text(const NvramOption& option) {
                    (option.one_for_all ? ", or one number for them all" : "");
         }
         case NvramOption::Kind::Banks:
-            return "a list of ROM banks, each from 0 to " +
+            return "a list of ROM slots, each from 0 to " +
                    std::to_string(bank_count(option) - 1);
     }
     return {};
@@ -875,7 +875,7 @@ inline NvramEncoding parse_configure_words(const NvramVocabulary& vocabulary,
                 (option.set_word == word || option.clear_word == word)) {
                 const auto bank = mos_number(argument);
                 if (!bank || *bank < 0 || *bank >= bank_count(option)) {
-                    return failed(word + " needs a ROM bank from 0 to " +
+                    return failed(word + " needs a ROM slot from 0 to " +
                                   std::to_string(bank_count(option) - 1) + ".");
                 }
                 clear_bank(option, static_cast<int>(*bank), option.clear_word == word, result.bits);

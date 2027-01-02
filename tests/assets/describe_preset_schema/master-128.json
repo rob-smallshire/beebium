@@ -75,7 +75,7 @@
               ]
             }
           ],
-          "description": "The ROM bank whose filing system the machine starts in."
+          "description": "The ROM slot whose filing system the machine starts in."
         },
         {
           "key": "lang",
@@ -103,7 +103,7 @@
               ]
             }
           ],
-          "description": "The ROM bank whose language the machine starts in."
+          "description": "The ROM slot whose language the machine starts in."
         },
         {
           "key": "unplug",
@@ -148,7 +148,7 @@
               ]
             }
           ],
-          "description": "The ROM banks the MOS passes over as if their sockets were empty."
+          "description": "The ROM slots the MOS passes over as if their sockets were empty."
         },
         {
           "key": "mode",
