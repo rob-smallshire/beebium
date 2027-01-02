@@ -201,6 +201,7 @@ std::optional<NvramSchema> NvramSchema::from_schema(const PresetSchema& schema) 
             option.none = choice_of(*none);
         }
         option.preset_key = text_of(item, "preset_key");
+        option.refers_to = text_of(item, "refers_to");
         result.options.push_back(std::move(option));
     }
     return result;

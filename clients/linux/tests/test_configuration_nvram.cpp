@@ -38,6 +38,24 @@ std::string schema_text_of(const std::string& model) {
     return text.str();
 }
 
+// The schema with the filing system and language options marked as naming
+// a sideways slot, or with no option so marked.
+std::string slot_marked(const std::string& text, bool marked) {
+    ordered_json document = ordered_json::parse(text);
+    for (auto& section : document["sections"]) {
+        if (section["type"] != "nvram") {
+            continue;
+        }
+        for (auto& item : section["options"]) {
+            item.erase("refers_to");
+            if (marked && (item["key"] == "file" || item["key"] == "lang")) {
+                item["refers_to"] = "sideways_slot";
+            }
+        }
+    }
+    return document.dump();
+}
+
 // What resolve-preset writes for the Master's nvram: every option, the
 // seed's values filled in.
 ordered_json master_seed() {
@@ -80,8 +98,48 @@ ordered_json resolve_over(const ordered_json& sent, ordered_json seed, const std
 }
 
 void master(ConfigurationFixture& f) {
-    f.schema_text = schema_text_of("master-128");
+    f.schema_text = slot_marked(schema_text_of("master-128"), false);
     f.resolver = [](const ordered_json& sent) { return resolve_over(sent, master_seed(), {}); };
+}
+
+// The Master with its slot options marked, and a draft whose slots hold a
+// ROM the server describes, a library ROM, the firmware's own and RAM.
+void master_with_slots(ConfigurationFixture& f) {
+    master(f);
+    f.schema_text = slot_marked(schema_text_of("master-128"), true);
+    f.roms[QStringLiteral("/roms/adfs.rom")] = RomDescription{true, QStringLiteral("ADFS"), QStringLiteral("2.03"), {}};
+    f.roms[QStringLiteral("/roms/basic4.rom")] = RomDescription{true, QStringLiteral("BASIC"), QStringLiteral("4"), {}};
+    f.roms[QStringLiteral("/roms/dfs.rom")] = RomDescription{true, QStringLiteral("DFS"), QStringLiteral("2.24"), {}};
+    RomLibraryItem view;
+    view.id = QStringLiteral("acorn-view-3.0");
+    view.title = QStringLiteral("View 3.0");
+    f.library = {view};
+}
+
+ordered_json master_slots() {
+    return ordered_json::parse(R"([
+        {"slot": 4, "type": "ram", "image_uri": null, "write_protected": false},
+        {"slot": 5, "type": "ram", "image_uri": null, "write_protected": false},
+        {"slot": 6, "type": "ram", "image_uri": null, "write_protected": false},
+        {"slot": 7, "type": "ram", "image_uri": null, "write_protected": false},
+        {"slot": 8, "type": "rom", "image_uri": "/roms/adfs.rom"},
+        {"slot": 9, "type": "rom", "image_uri": "/roms/dfs.rom", "source": "mos"},
+        {"slot": 10, "type": "rom", "image_uri": "acorn-view-3.0", "source": "mos"},
+        {"slot": 12, "type": "rom", "image_uri": "/roms/basic4.rom", "source": "mos"}])");
+}
+
+ordered_json master_document_with_slots() {
+    ordered_json d = document("master-128", master_seed());
+    d["sideways_bank"]["slots"] = master_slots();
+    return d;
+}
+
+QStringList items_of(QComboBox* combo) {
+    QStringList items;
+    for (int i = 0; i < combo->count(); ++i) {
+        items << combo->itemText(i);
+    }
+    return items;
 }
 
 template <typename Widget>
@@ -232,10 +290,88 @@ TEST_CASE("A preset's number the names do not cover is shown as the number", "[c
     CHECK(data->count() == 8);
 }
 
+TEST_CASE("A slot option is a pop-up of the sixteen slots by what the draft puts in each",
+          "[configuration][nvram][slots]") {
+    ConfigurationFixture f(master_document_with_slots(), master_with_slots);
+    auto* file = named<QComboBox>(f, QStringLiteral("nvram.file"));
+    REQUIRE(wait_until([&] { return file->itemText(8) == QStringLiteral("8: ADFS 2.03"); }));
+    CHECK(items_of(file) == QStringList({
+                                QStringLiteral("0: Cartridge"), QStringLiteral("1: Cartridge"),
+                                QStringLiteral("2: Cartridge"), QStringLiteral("3: Cartridge"),
+                                QStringLiteral("4: Sideways RAM"), QStringLiteral("5: Sideways RAM"),
+                                QStringLiteral("6: Sideways RAM"), QStringLiteral("7: Sideways RAM"),
+                                QStringLiteral("8: ADFS 2.03"), QStringLiteral("9: DFS 2.24"),
+                                QStringLiteral("10: View 3.0"), QStringLiteral("11: Empty"),
+                                QStringLiteral("12: BASIC 4"), QStringLiteral("13: Empty"),
+                                QStringLiteral("14: Empty"), QStringLiteral("15: Empty"),
+                            }));
+    // The seed's slot is chosen, and the number is what is written.
+    CHECK(file->currentIndex() == 13);
+    Q_EMIT file->activated(9);
+    CHECK(*f.dialog->draft().get("/nvram") == ordered_json::parse(R"({"configure": {"file": 9}})"));
+    CHECK(file->currentText() == QStringLiteral("9: DFS 2.24"));
+    // An empty slot may be chosen too: the firmware decides what it means.
+    Q_EMIT file->activated(14);
+    CHECK(*f.dialog->draft().get("/nvram/configure/file") == 14);
+
+    auto* lang = named<QComboBox>(f, QStringLiteral("nvram.lang"));
+    CHECK(lang->currentText() == QStringLiteral("12: BASIC 4"));
+    CHECK(lang->count() == 16);
+    // The banks' boxes carry the same labels.
+    CHECK(named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank8"))->text() == QStringLiteral("8: ADFS 2.03"));
+    CHECK(named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank0"))->text() == QStringLiteral("0: Cartridge"));
+    CHECK(named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank11"))->text() == QStringLiteral("11: Empty"));
+    // A number with no mark keeps its field.
+    CHECK(named<QLineEdit>(f, QStringLiteral("nvram.mode"))->text() == QStringLiteral("7"));
+}
+
+TEST_CASE("The slots' labels follow the Memory section", "[configuration][nvram][slots]") {
+    ConfigurationFixture f(master_document_with_slots(), master_with_slots);
+    auto* file = named<QComboBox>(f, QStringLiteral("nvram.file"));
+    auto* bank8 = named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank8"));
+    REQUIRE(wait_until([&] { return file->itemText(8) == QStringLiteral("8: ADFS 2.03"); }));
+    // IC27's kind set to Empty under Memory.
+    QComboBox* kind = nullptr;
+    for (QComboBox* combo : f.dialog->findChildren<QComboBox*>()) {
+        if (!combo->objectName().startsWith(QStringLiteral("socketKind"))) {
+            continue;
+        }
+        for (QLabel* label : combo->parentWidget()->findChildren<QLabel*>()) {
+            if (label->text() == QStringLiteral("IC27")) {
+                kind = combo;
+            }
+        }
+    }
+    REQUIRE(kind);
+    Q_EMIT kind->activated(kind->findText(QStringLiteral("Empty")));
+    CHECK(file->itemText(8) == QStringLiteral("8: Empty"));
+    CHECK(bank8->text() == QStringLiteral("8: Empty"));
+    CHECK(file->currentIndex() == 13);
+}
+
+TEST_CASE("The Integra-B's language slots are a pop-up each", "[configuration][nvram][slots]") {
+    const ordered_json seed = ordered_json::parse(R"({"file": 15, "lang": 3, "tube": false, "mode": 7})");
+    ordered_json preset = document("model-b-integra-b", seed);
+    preset["sideways_bank"]["slots"] =
+        ordered_json::parse(R"([{"slot": 3, "type": "rom", "image_uri": "/roms/basic2.rom"}])");
+    ConfigurationFixture f(preset, [&](ConfigurationFixture& f) {
+        f.schema_text = slot_marked(schema_text_of("model-b-integra-b"), true);
+        f.resolver = [seed](const ordered_json& sent) { return resolve_over(sent, seed, "tube"); };
+        f.roms[QStringLiteral("/roms/basic2.rom")] = RomDescription{true, QStringLiteral("BASIC"), QStringLiteral("2"), {}};
+    });
+    auto* alone = named<QComboBox>(f, QStringLiteral("nvram.lang.0"));
+    auto* with_coprocessor = named<QComboBox>(f, QStringLiteral("nvram.lang.1"));
+    REQUIRE(wait_until([&] { return alone->currentText() == QStringLiteral("3: BASIC 2"); }));
+    CHECK(with_coprocessor->currentText() == QStringLiteral("3: BASIC 2"));
+    CHECK(alone->itemText(4) == QStringLiteral("4: Empty"));
+    Q_EMIT with_coprocessor->activated(4);
+    CHECK(*f.dialog->draft().get("/nvram/configure/lang") == ordered_json::parse("[3, 4]"));
+}
+
 TEST_CASE("Several numbers are a field each, and banks a box each", "[configuration][nvram]") {
     const ordered_json seed = ordered_json::parse(R"({"file": 15, "lang": 3, "tube": false, "mode": 7})");
     ConfigurationFixture f(document("model-b-integra-b", seed), [&](ConfigurationFixture& f) {
-        f.schema_text = schema_text_of("model-b-integra-b");
+        f.schema_text = slot_marked(schema_text_of("model-b-integra-b"), false);
         f.resolver = [seed](const ordered_json& sent) { return resolve_over(sent, seed, "tube"); };
     });
     auto* alone = named<QLineEdit>(f, QStringLiteral("nvram.lang.0"));

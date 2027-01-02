@@ -75,6 +75,11 @@ struct NvramOption {
     std::vector<Choice> values;
     std::optional<Choice> none;  // the word a number takes in place of one
     std::string preset_key;      // another key owns it; empty when none does
+    // What the option's numbers name: "sideways_slot" for a slot (the
+    // filing system and language ROMs); empty for a plain number.
+    std::string refers_to;
+
+    bool names_slot() const { return refers_to == "sideways_slot"; }
 
     // The value as the numbers of a `numbers` option; one number fills all.
     std::vector<int> integers(const nlohmann::ordered_json& value) const;

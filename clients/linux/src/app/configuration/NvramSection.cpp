@@ -14,6 +14,7 @@
 
 #include "app/Tones.hpp"
 #include "app/configuration/SectionWidgets.hpp"
+#include "app/configuration/SlotLabels.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -73,6 +74,12 @@ NvramSection::NvramSection(NewMachineDialog& dialog) : dialog_(dialog) {
 
     // The seed followed the hardware: the defaults, and what is in force, move.
     connect(&dialog_, &NewMachineDialog::nvram_seeded, this, &NvramSection::show_values);
+    // The slots are named by the Memory section's contents, as they change
+    // and as their ROMs are described.
+    connect(&dialog_, &NewMachineDialog::draft_changed, this, &NvramSection::relabel_slots);
+    connect(&dialog_, &NewMachineDialog::draft_rederived, this, &NvramSection::relabel_slots);
+    connect(&dialog_, &NewMachineDialog::rom_described, this, &NvramSection::relabel_slots);
+    connect(&dialog_, &NewMachineDialog::rom_library_listed, this, &NvramSection::relabel_slots);
 }
 
 QString NvramSection::label() const {
@@ -102,6 +109,7 @@ void NvramSection::reload() {
     for (const NvramOption* option : schema_->editable_options()) {
         add_row(*option, grid_row);
     }
+    relabel_slots();
     show_values();
     set_diagnostics(dialog_.diagnostics());
 }
@@ -128,9 +136,13 @@ void NvramSection::add_row(const NvramOption& option, int& grid_row) {
     case NvramOption::Kind::flag: control = flag_control(option, row); break;
     case NvramOption::Kind::choice: control = choice_control(option, row); break;
     case NvramOption::Kind::number:
-        control = option.values.empty() ? number_control(option, row) : named_number_control(option, row);
+        control = option.names_slot()       ? slot_control(option, row)
+                  : option.values.empty() ? number_control(option, row)
+                                          : named_number_control(option, row);
         break;
-    case NvramOption::Kind::numbers: control = numbers_control(option, row); break;
+    case NvramOption::Kind::numbers:
+        control = option.names_slot() ? slots_control(option, row) : numbers_control(option, row);
+        break;
     case NvramOption::Kind::banks: control = banks_control(option, row); break;
     case NvramOption::Kind::unknown: {
         auto* unknown = section_caption(content_);
@@ -378,6 +390,12 @@ QWidget* NvramSection::banks_control(const NvramOption& option, Row& row) {
         grid->addWidget(box, static_cast<int>(i) / BANKS_PER_ROW, static_cast<int>(i) % BANKS_PER_ROW);
         boxes.emplace_back(bank, box);
     }
+    row.relabel = [this, boxes] {
+        const QStringList labels = slot_labels(dialog_);
+        for (const auto& [bank, box] : boxes) {
+            box->setText(bank >= 0 && bank < labels.size() ? labels[bank] : QString::number(bank));
+        }
+    };
     row.show = [this, boxes, &option] {
         const std::vector<int> listed = listed_banks(value(option));
         for (const auto& [bank, box] : boxes) {
@@ -385,6 +403,98 @@ QWidget* NvramSection::banks_control(const NvramOption& option, Row& row) {
         }
     };
     return holder;
+}
+
+QComboBox* NvramSection::slot_combo(const QString& object_name, QWidget* parent, std::function<int()> current,
+                                    std::function<void(int)> commit, Row& row) {
+    auto* combo = new QComboBox(parent);
+    combo->setObjectName(object_name);
+    for (int slot = 0; slot < SIDEWAYS_SLOTS; ++slot) {
+        combo->addItem(QString::number(slot));
+    }
+    connect(combo, &QComboBox::activated, this, [commit](int index) {
+        if (index >= 0 && index < SIDEWAYS_SLOTS) {
+            commit(index);
+        }
+    });
+    auto relabel = [this, combo] {
+        const QStringList labels = slot_labels(dialog_);
+        for (int slot = 0; slot < SIDEWAYS_SLOTS && slot < labels.size(); ++slot) {
+            combo->setItemText(slot, labels[slot]);
+        }
+    };
+    auto show = [combo, current] {
+        const int now = current();
+        const QSignalBlocker quiet(combo);
+        while (combo->count() > SIDEWAYS_SLOTS) {
+            combo->removeItem(combo->count() - 1);
+        }
+        if (now >= 0 && now < SIDEWAYS_SLOTS) {
+            combo->setCurrentIndex(now);
+        } else {
+            combo->addItem(QString::number(now));
+            combo->setCurrentIndex(SIDEWAYS_SLOTS);
+        }
+    };
+    // A row may hold several: each part's on to the row's.
+    row.relabel = [before = row.relabel, relabel] {
+        if (before) {
+            before();
+        }
+        relabel();
+    };
+    row.show = [before = row.show, show] {
+        if (before) {
+            before();
+        }
+        show();
+    };
+    return combo;
+}
+
+QWidget* NvramSection::slot_control(const NvramOption& option, Row& row) {
+    const auto current = [this, &option] {
+        const ordered_json now = value(option);
+        return now.is_number_integer() ? now.get<int>() : fallback_number(option);
+    };
+    QComboBox* combo = slot_combo(name_of(option), content_, current,
+                                  [this, &option](int slot) { set(option, slot); }, row);
+    combo->setAccessibleName(QString::fromStdString(option.label));
+    return combo;
+}
+
+QWidget* NvramSection::slots_control(const NvramOption& option, Row& row) {
+    auto* holder = new QWidget(content_);
+    auto* layout = new QHBoxLayout(holder);
+    layout->setContentsMargins(0, 0, 0, 0);
+    for (std::size_t i = 0; i < option.numbers.size(); ++i) {
+        auto* part_label = new QLabel(QString::fromStdString(option.numbers[i].display_name()), holder);
+        make_secondary(part_label);
+        layout->addWidget(part_label);
+        QComboBox* combo = slot_combo(
+            name_of(option, std::to_string(i).c_str()), holder,
+            [this, &option, i] { return option.integers(value(option))[i]; },
+            [this, &option, i](int slot) {
+                // As the fields do: the whole list, read again.
+                std::vector<int> values = option.integers(value(option));
+                values[i] = slot;
+                set(option, ordered_json(values));
+            },
+            row);
+        combo->setAccessibleName(QString::fromStdString(option.label + " (" + option.numbers[i].display_name() + ")"));
+        part_label->setBuddy(combo);
+        layout->addWidget(combo);
+    }
+    layout->addStretch(1);
+    return holder;
+}
+
+void NvramSection::relabel_slots() {
+    for (const Row& row : rows_) {
+        if (row.relabel) {
+            row.relabel();
+        }
+    }
 }
 
 ordered_json NvramSection::value(const NvramOption& option) const {

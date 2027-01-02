@@ -38,6 +38,8 @@ class DiagnosticLine;
 // Keyboard links section has on other models. Every row comes from the
 // schema, in its order: a flag is a check box, a choice a pop-up, a number
 // a field, several numbers a field each, and the banks sixteen check boxes.
+// A number that names a sideways slot is a pop-up of the slots, each by what
+// the draft puts in it, as the banks' boxes are labelled.
 // Only options that differ from the seed are written (NvramConfiguration).
 //
 // Its widgets are named for tests: "nvram.<key>" for an option's control
@@ -62,6 +64,8 @@ private:
         QLabel* refusal = nullptr;
         DiagnosticLine* diagnostic = nullptr;
         std::function<void()> show;  // show the value in force
+        // Name the slots again by what the draft puts in them.
+        std::function<void()> relabel;
     };
 
     void add_row(const NvramOption& option, int& grid_row);
@@ -71,6 +75,12 @@ private:
     QWidget* number_control(const NvramOption& option, Row& row);
     QWidget* numbers_control(const NvramOption& option, Row& row);
     QWidget* banks_control(const NvramOption& option, Row& row);
+    QWidget* slot_control(const NvramOption& option, Row& row);
+    QWidget* slots_control(const NvramOption& option, Row& row);
+    // A pop-up of the sixteen slots by their contents; a number outside
+    // them shows as itself, last, while it is in force.
+    QComboBox* slot_combo(const QString& object_name, QWidget* parent, std::function<int()> current,
+                          std::function<void(int)> commit, Row& row);
     // A field for a number in ranges: a refused entry goes back, with the
     // sentence under the row; a blank one goes back silently.
     QLineEdit* number_field(const QString& object_name, const std::vector<NvramRange>& ranges,
@@ -83,6 +93,7 @@ private:
     nlohmann::ordered_json value(const NvramOption& option) const;
     void set(const NvramOption& option, const nlohmann::ordered_json& value);
     void show_values();
+    void relabel_slots();
 
     NewMachineDialog& dialog_;
     std::optional<NvramSchema> schema_;

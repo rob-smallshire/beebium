@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -15,6 +15,7 @@
 #include "app/FileReveal.hpp"
 #include "app/LibraryListing.hpp"
 #include "app/configuration/SectionWidgets.hpp"
+#include "app/configuration/SlotLabels.hpp"
 #include "app/configuration/WithheldRomsDialog.hpp"
 
 #include <QApplication>
@@ -278,19 +279,9 @@ void MemorySection::describe() {
             title = content.image_uri.empty()
                         ? tr("Sideways RAM")
                         : tr("Sideways RAM (preload: %1)").arg(file_name(content.image_uri));
-        } else if (content.image_uri.empty()) {
-            title = tr("ROM (no image)");
-        } else if (const RomLibraryItem* item = library_item(static_cast<int>(i))) {
-            title = item->title;
-        } else if (const auto part = part_of(static_cast<int>(i))) {
-            // A set's part, wherever it sits; part 1 reads as the set.
-            title = part->number == 1 ? part->set->title
-                                      : tr("%1 part %2").arg(part->set->title).arg(part->number);
         } else {
-            title = rom ? rom->display_title() : QString();
-            if (title.isEmpty()) {
-                title = file_name(content.image_uri);
-            }
+            // A set's part, wherever it sits, reads as its set's.
+            title = rom_title(dialog_, content.image_uri);
         }
         // A set's further part is the set's: its kind is not the row's to change.
         const auto part = unfitted ? std::nullopt : part_of(static_cast<int>(i));

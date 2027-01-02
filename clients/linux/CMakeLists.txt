@@ -324,6 +324,7 @@ add_library(beebium_linux_app STATIC
     src/app/configuration/AttachmentPointGroup.cpp
     src/app/configuration/KeyboardSection.cpp
     src/app/configuration/NvramSection.cpp
+    src/app/configuration/SlotLabels.cpp
     src/app/configuration/MemorySection.cpp
     src/app/configuration/NetworkSection.cpp
     src/app/configuration/PeripheralsSection.cpp

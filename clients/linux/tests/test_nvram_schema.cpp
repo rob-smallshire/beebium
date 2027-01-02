@@ -105,6 +105,31 @@ TEST_CASE("The Master's options are read in the schema's order, each by its kind
     CHECK(ignore.none->display_name() == "None");
 }
 
+TEST_CASE("An option that names a sideways slot is marked so, and others are not", "[nvram]") {
+    std::ifstream file(std::filesystem::path(BEEBIUM_PRESET_SCHEMA_FIXTURES_DIRPATH) / "model-b-integra-b.json");
+    std::stringstream text;
+    text << file.rdbuf();
+    ordered_json document = ordered_json::parse(text.str());
+    for (auto& section : document["sections"]) {
+        if (section["type"] == "nvram") {
+            for (auto& item : section["options"]) {
+                if (item["key"] == "file" || item["key"] == "lang") {
+                    item["refers_to"] = "sideways_slot";
+                }
+            }
+        }
+    }
+    const auto schema = PresetSchema::parse(document.dump());
+    REQUIRE(schema);
+    const auto nvram = NvramSchema::from_schema(*schema);
+    REQUIRE(nvram);
+    CHECK(option(*nvram, "file").names_slot());
+    CHECK(option(*nvram, "lang").names_slot());
+    CHECK(option(*nvram, "lang").kind == NvramOption::Kind::numbers);
+    CHECK_FALSE(option(*nvram, "mode").names_slot());
+    CHECK_FALSE(option(*nvram, "unplug").names_slot());
+}
+
 TEST_CASE("The station belongs to Econet and is not edited here", "[nvram]") {
     const NvramSchema schema = schema_of("master-128");
     CHECK(option(schema, "station").preset_key == "econet.station");
