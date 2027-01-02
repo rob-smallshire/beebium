@@ -33,7 +33,8 @@ using nlohmann::ordered_json;
 
 namespace {
 
-constexpr int BANKS_PER_ROW = 8;
+// The banks boxes go down two columns of eight, as the other clients have them.
+constexpr int BANKS_PER_COLUMN = 8;
 
 QString name_of(const NvramOption& option, const char* part = nullptr) {
     QString name = QStringLiteral("nvram.") + QString::fromStdString(option.key);
@@ -397,7 +398,7 @@ QWidget* NvramSection::banks_control(const NvramOption& option, Row& row) {
         connect(box, &QCheckBox::clicked, this, [this, &option, bank](bool on) {
             set(option, with_bank(value(option), bank, on));
         });
-        grid->addWidget(box, static_cast<int>(i) / BANKS_PER_ROW, static_cast<int>(i) % BANKS_PER_ROW);
+        grid->addWidget(box, static_cast<int>(i) % BANKS_PER_COLUMN, static_cast<int>(i) / BANKS_PER_COLUMN);
         boxes.emplace_back(bank, box);
     }
     row.relabel = [this, boxes] {

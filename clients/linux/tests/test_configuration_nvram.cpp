@@ -21,6 +21,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -437,8 +438,16 @@ TEST_CASE("Several numbers are a field each, and banks a box each", "[configurat
     enter(with_coprocessor, QStringLiteral("16"));
     CHECK(named<QLabel>(f, QStringLiteral("nvram.lang.refusal"))->text().contains(QStringLiteral("(with coprocessor)")));
 
+    // Two columns of eight: 0 to 7 down the left, 8 to 15 down the right.
+    auto* grid = qobject_cast<QGridLayout*>(named<QWidget>(f, QStringLiteral("nvram.unplug"))->layout());
+    REQUIRE(grid);
     for (int bank = 0; bank < 16; ++bank) {
-        CHECK_FALSE(named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank%1").arg(bank))->isChecked());
+        auto* box = named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank%1").arg(bank));
+        CHECK_FALSE(box->isChecked());
+        int grid_row = -1, grid_column = -1, row_span = 0, column_span = 0;
+        grid->getItemPosition(grid->indexOf(box), &grid_row, &grid_column, &row_span, &column_span);
+        CHECK(grid_row == bank % 8);
+        CHECK(grid_column == bank / 8);
     }
     named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank3"))->click();
     named<QCheckBox>(f, QStringLiteral("nvram.unplug.bank1"))->click();
