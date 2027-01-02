@@ -1300,7 +1300,10 @@ labelled by the option's `label`, its `description` shown as the other
 sections show theirs. The control follows the option's `kind`: a `flag` is a
 switch; a `choice` a pop-up of its choices, by each choice's `label` where
 the schema gives one and its value otherwise; a `number` a field checked
-against its `ranges`; `numbers` one field per named number; `banks` sixteen
+against its `ranges`, or a pop-up of its `values` by their labels when the
+schema gives them (the serial speed, the printer destination and the data
+format are numbers to the firmware but named choices to a user); `numbers`
+one field per named number; `banks` sixteen
 check boxes numbered 0 to 15, a ticked box meaning unplugged. An option with
 a `none` form (the Master's `ignore`) has a box beside its field that hides
 the field. An option with `preset_key` belongs to another section (`station`
@@ -1347,7 +1350,8 @@ Conformance:
 
 - MANDATORY: the section present exactly when the schema has an `nvram`
   section, and the Keyboard links section absent then; every option in the
-  schema's order, each kind editable as above; differences from the seed
+  schema's order, each kind editable as above, a number with `values`
+  offered by their labels; differences from the seed
   written as `nvram.configure` by key and nothing else, a user-set option
   kept when the seed later comes to equal it; the seed re-learned
   when the extensions change; `station` not shown; `bytes` carried through;
