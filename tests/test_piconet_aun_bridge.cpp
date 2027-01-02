@@ -126,6 +126,12 @@ PeerPair make_peer_pair(std::uint8_t a_stn = 32, std::uint8_t b_stn = 254) {
         PiconetConfig{"<aun-bridge-B>", b_stn},
         std::make_unique<BorrowedSerialPort>(p.b_bridge.get()));
 
+    // Each backend puts its adapter in LISTEN from its writer thread. Until it
+    // has, the adapter drops what arrives.
+    REQUIRE(wait_for([&] {
+        return p.a_bridge->mode() == Mode::Listen && p.b_bridge->mode() == Mode::Listen;
+    }));
+
     return p;
 }
 

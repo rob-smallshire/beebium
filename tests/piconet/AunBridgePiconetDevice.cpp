@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -94,6 +94,11 @@ void AunBridgePiconetDevice::add_peer(std::uint8_t net, std::uint8_t stn,
 
 std::uint16_t AunBridgePiconetDevice::local_port() const {
     return aun_.local_port();
+}
+
+Mode AunBridgePiconetDevice::mode() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return mode_;
 }
 
 void AunBridgePiconetDevice::process_command_locked(std::string_view line) {

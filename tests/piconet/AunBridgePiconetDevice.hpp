@@ -1,4 +1,4 @@
-// Copyright 2026 Robert Smallshire <robert@smallshire.org.uk>
+// Copyright 2027 Robert Smallshire <robert@smallshire.org.uk>
 //
 // This file is part of Beebium.
 //
@@ -100,6 +100,9 @@ public:
     // Local AUN UDP port (useful when local_port=0 was passed to discover
     // the OS-assigned port).
     std::uint16_t local_port() const;
+
+    // The mode last set. Frames that arrive in STOP are dropped.
+    Mode mode() const;
 
     // Sentinel version that tests can assert against to confirm they're
     // speaking to the bridge rather than a real device.
