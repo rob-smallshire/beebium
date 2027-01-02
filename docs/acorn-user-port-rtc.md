@@ -427,21 +427,6 @@ service AcornRtcService {
 returns `INVALID_ARGUMENT` if not. `SetRegister` stores a value directly,
 without validation: the register keeps the bits its field has.
 
-### Differences from BeebEm
-
-1. **Faithful counter advancement:** BeebEm derives time counters from
-   the host clock on every read. Beebium advances counters internally
-   following the SAF3019P's own calendar rules, avoiding conflicts with
-   the FS's leap year fixup and year rollover detection.
-2. **CLB edge polarity:** BeebEm shifts data on CLB falling edges in
-   all phases. Beebium shifts on CLB rising edges during TIME READ (per
-   datasheet Fig. 4).
-3. **Register contents:** BeebEm reduces a written byte by ranges of its
-   value. Beebium keeps the bits of the datasheet's Table 3, and takes UC as
-   the choice between setting the month and resetting the seconds.
-4. **Register layouts:** BeebEm supports only the original Acorn layout.
-   Beebium supports both 4-bit and 7-bit year layouts.
-
 
 ## Year Storage Schemes
 
