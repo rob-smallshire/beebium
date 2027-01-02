@@ -108,18 +108,18 @@
         },
         {
             "key": "chip_revision",
-            "label": "Chip revisions",
+            "label": "CPU and FPU revisions",
             "type": "string",
             "default": "K/D",
             "choices": [
                 {
                     "value": "K/D",
-                    "label": "Rev K and Rev D",
+                    "label": "CPU Rev K, FPU Rev D",
                     "description": "An NS32016 Rev K with an NS32081 Rev D."
                 },
                 {
                     "value": "R/E",
-                    "label": "Rev R and Rev E",
+                    "label": "CPU Rev R, FPU Rev E",
                     "description": "An NS32016 Rev R with an NS32081 Rev E, as fitted to some 10 MHz boards."
                 }
             ],

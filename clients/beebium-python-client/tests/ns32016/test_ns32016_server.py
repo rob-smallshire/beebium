@@ -16,6 +16,8 @@ Says what Beebium's server does with the plugin; not evidence of what a 32016 bo
 """
 import json
 
+import pytest
+
 import ns32016_host as host
 
 
@@ -36,3 +38,19 @@ def test_described():
         assert f"\n{key}\t" in text
     assert "tube.access_ns" not in text
     assert "nmi.nesting" not in text
+
+
+@pytest.mark.parametrize("extension", ["acorn-32016-coprocessor", "acorn-acw-32016-coprocessor"])
+def test_the_revisions_say_which_chips_they_are(extension):
+    """The schema every client builds its Configuration pane from names the chips whose revisions
+    the chip_revision setting chooses, on either 32016 board."""
+    host.need_extension()
+    schema = json.loads(host.server("describe-preset-schema").stdout)
+    catalogue = next(s["catalogue"] for s in schema["sections"] if s["type"] == "extensions")
+    parameters = next(e["parameters"] for e in catalogue if e["name"] == extension)
+    setting = next(p for p in parameters if p["key"] == "chip_revision")
+    assert setting["label"] == "CPU and FPU revisions"
+    assert [(c["value"], c["label"]) for c in setting["choices"]] == [
+        ("K/D", "CPU Rev K, FPU Rev D"),
+        ("R/E", "CPU Rev R, FPU Rev E"),
+    ]
