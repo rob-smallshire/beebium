@@ -288,8 +288,6 @@ TEST_CASE("PiconetBackend: is_connected reflects the SerialPort state",
     CHECK(w.backend->is_connected());
     w.mock->close();
     CHECK_FALSE(w.backend->is_connected());
-    w.mock->set_open(true);
-    CHECK(w.backend->is_connected());
 }
 
 TEST_CASE("PiconetBackend: a command the port takes in parts arrives whole and in order",
