@@ -1333,7 +1333,10 @@ numbers) and the `banks` option. For such an option the client offers the
 sixteen slots as a pop-up, each labelled with its number and what the draft
 puts there: the fitted ROM's title as the Memory section shows it (from the
 ROM's header by `describe-rom`, the same cache), "Sideways RAM" for a RAM
-slot, "Cartridge" for a cartridge socket's slot, "Empty" for nothing; the
+slot with nothing loaded into it (a RAM slot preloaded with an image shows
+that image's title, as the Memory section does), "Cartridge" for a cartridge
+socket's slot unless a fitted cartridge's bank holds something, which is then
+shown, "Empty" for nothing; the
 `banks` check boxes carry the same labels. The contents come from the
 resolved draft's `sideways_bank` (section 5.2), so the labels follow the
 Memory section as the user fits and removes ROMs, and a slot the firmware
