@@ -42,7 +42,24 @@ public sealed partial class FittedRoms(SidewaysDraft sideways, IReadOnlyList<Lib
             return part.Number == 1 ? part.Set.Title : $"{part.Set.Title} part {part.Number}";
         }
         var content = sideways.Content(socket);
-        return content.Type == "rom" ? library.FirstOrDefault(r => r.Id == content.Image)?.Title ?? "" : "";
+        return content.Image.Length > 0 ? library.FirstOrDefault(r => r.Id == content.Image)?.Title ?? "" : "";
+    }
+
+    /// <summary>What is in a slot, in a word or two (client specification 5.11).</summary>
+    /// <param name="titleOf">The title of an image that is not the library's.</param>
+    public string NameOf(int slot, Func<string, string> titleOf)
+    {
+        if (sideways.Sockets.FirstOrDefault(s => s.Slots.Contains(slot)) is not { } socket)
+        {
+            return "Empty";
+        }
+        return sideways.Content(socket) switch
+        {
+            { Image.Length: > 0 } loaded => TitleAt(socket) is { Length: > 0 } title ? title : titleOf(loaded.Image),
+            { Type: "rom" } => "ROM (no image)",
+            { Type: "ram" } => "Sideways RAM",
+            _ => socket.PointId.Length > 0 ? "Cartridge" : "Empty",
+        };
     }
 
     public void Fit(DraftSocket socket, LibraryRom rom)

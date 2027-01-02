@@ -48,6 +48,19 @@ public class LibraryRomsTests
     }
 
     [Fact]
+    public void A_cartridge_sockets_slot_is_named_by_its_rom_or_as_a_cartridge()
+    {
+        const string Fitted = """, "extensions": [{"name": "acorn-rom-cartridge", "config": {"at": "cartridge-front"}}], "sideways_bank": {"slots": [{"slot": 2, "type": "rom", "image_uri": "view"}]}""";
+        string[] Names(string more)
+        {
+            var roms = new FittedRoms(new(Schemas.Draft($$"""{"model": "master-128"{{more}}}"""), Schemas.Master128), [View]);
+            return [.. Enumerable.Range(0, 5).Select(slot => roms.NameOf(slot, image => image))];
+        }
+        Assert.Equal(["Cartridge", "Cartridge", "Cartridge", "Cartridge", "Sideways RAM"], Names(""));
+        Assert.Equal(["Cartridge", "Cartridge", "View", "Cartridge", "Sideways RAM"], Names(Fitted));
+    }
+
+    [Fact]
     public void Replacing_or_clearing_one_part_empties_the_others()
     {
         _roms.Fit(_sideways.Sockets[1], Logo);

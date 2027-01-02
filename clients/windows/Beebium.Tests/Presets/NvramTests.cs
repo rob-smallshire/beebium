@@ -136,10 +136,10 @@ public class NvramTests
         var (draft, baud) = (Schemas.Draft("{}"), Option(Master, "baud"));
         var nvram = On(draft);
         Assert.Equal("1200 baud", Shown(nvram, baud));
-        nvram.Pick(baud, nvram.Picks(baud).ToList().FindIndex(p => p.Title == "9600 baud"));
+        nvram.Pick(baud, 0, nvram.Picks(baud).ToList().FindIndex(p => p.Title == "9600 baud"));
         Schemas.AssertJson("""{"configure": {"baud": 7}}""", draft.Get("/nvram"));
         Assert.Equal("9600 baud", Shown(nvram, baud));
-        nvram.Pick(baud, 3);
+        nvram.Pick(baud, 0, 3);
         Assert.Null(draft.Get("/nvram"));
 
         Assert.Equal("1 line down", Shown(On(draft, """{"tv_position": -1}"""), Option(Master, "tv_position")));
@@ -153,12 +153,49 @@ public class NvramTests
         var (draft, baud) = (Schemas.Draft("""{"nvram": {"configure": {"baud": 12}}}"""), Option(Master, "baud"));
         var nvram = On(draft);
         Assert.Equal("12", Shown(nvram, baud));
-        nvram.Pick(baud, 0);
+        nvram.Pick(baud, 0, 0);
         Assert.Equal("75 baud", Shown(nvram, baud));
         Assert.Equal(baud.Values, nvram.Picks(baud));
     }
 
-    private static string Shown(NvramDraft nvram, NvramOption option) => nvram.Picks(option)[nvram.PickIndex(option)].Title;
+    private static string Shown(NvramDraft nvram, NvramOption option, int part = 0) => nvram.Picks(option, part)[nvram.PickIndex(option, part)].Title;
+
+    private static readonly string[] Slots = [.. Enumerable.Range(0, 16).Select(n => n switch { 3 => "BBC BASIC 2", 4 => "Sideways RAM", 15 => "IBOS 1.26", _ => "Empty" })];
+
+    [Fact]
+    public void An_option_that_names_a_slot_is_picked_by_what_is_in_it_and_written_as_the_number()
+    {
+        var draft = Schemas.Draft("{}");
+        var file = Option(Master, "file");
+        var nvram = new NvramDraft(draft, [], Slots);
+        Assert.Equal(16, nvram.Picks(file).Count);
+        Assert.Equal("13: Empty", Shown(nvram, file));
+        nvram.Pick(file, 0, 3);
+        Schemas.AssertJson("""{"configure": {"file": 3}}""", draft.Get("/nvram"));
+        Assert.Equal("3: BBC BASIC 2", Shown(nvram, file));
+        Assert.All(new[] { Option(Master, "lang"), Option(IntegraB, "file") }, o => Assert.True(o.IsOfSlots, o.Key));
+    }
+
+    [Fact]
+    public void Each_of_two_numbers_that_name_slots_is_picked()
+    {
+        var draft = Schemas.Draft("{}");
+        var lang = Option(IntegraB, "lang");
+        var nvram = new NvramDraft(draft, [], Slots);
+        Assert.True(lang.IsPicked);
+        nvram.Pick(lang, 1, 15);
+        Schemas.AssertJson("""{"configure": {"lang": [3, 15]}}""", draft.Get("/nvram"));
+        Assert.Equal(("3: BBC BASIC 2", "15: IBOS 1.26"), (Shown(nvram, lang), Shown(nvram, lang, 1)));
+        nvram.Pick(lang, 1, 3);
+        Assert.Null(draft.Get("/nvram"));
+    }
+
+    [Fact]
+    public void A_slot_is_labelled_by_its_number_and_by_what_is_in_it_when_that_is_known()
+    {
+        Assert.Equal("4: Sideways RAM", new NvramDraft(Schemas.Draft("{}"), [], Slots).SlotLabel(4));
+        Assert.Equal("4", On(Schemas.Draft("{}")).SlotLabel(4));
+    }
 
     [Fact]
     public void A_bank_is_unplugged_and_put_back()

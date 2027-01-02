@@ -215,7 +215,7 @@ with the reason shown:
 - A name that cannot be a folder's in Windows is adapted when a machine is first
   saved: "ROM/RAM" is offered as "ROM-RAM" (5.4).
 - The Configuration section has each option's description under it, and the
-  banks as two rows of eight boxes. An option changed from the preset is not
+  banks as two columns of eight boxes. An option changed from the preset is not
   marked, only the section (5.11).
 - A question whose yes loses something is answered Cancel by Return (4.5, 5.1).
 - One renderer, `Beebium/ControlView.cs`, draws the server's parameter forms, and

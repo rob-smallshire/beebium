@@ -236,6 +236,28 @@ public sealed class MachineConfigurationTests : IDisposable
     });
 
     [Fact]
+    public void A_slot_is_named_by_what_the_draft_puts_in_it() => Run(async () =>
+    {
+        var configuration = await LoadIntegraB("""
+            {"model": "model-b-integra-b", "sideways_bank": {"slots": [
+                {"slot": 3, "type": "rom", "image_uri": "roms/basic.rom"}, {"slot": 5, "type": "ram", "image_uri": null}, {"slot": 6, "type": "ram", "image_uri": "roms/loaded.rom"},
+                {"slot": 8, "type": "rom", "image_uri": null}, {"slot": 15, "type": "rom", "image_uri": "view"}]}}
+            """);
+        await Until(() => configuration.LibraryRoms.Count == 1, "the listing");
+        string[] Names() => [.. new[] { 0, 3, 5, 6, 8, 15 }.Select(s => configuration.SlotNames()[s])];
+        Assert.Equal(16, configuration.SlotNames().Count);
+        // The file's name until the server has read the ROM.
+        Assert.Equal(["Empty", "basic.rom", "Sideways RAM", "loaded.rom", "ROM (no image)", "View"], Names());
+        Assert.True(await configuration.DescribeSlots());
+        Assert.Equal(["Empty", "Mine 1.0", "Sideways RAM", "Mine 1.0", "ROM (no image)", "View"], Names());
+        Assert.False(await configuration.DescribeSlots());
+
+        var sideways = new SidewaysDraft(configuration.Draft!, configuration.Schema!);
+        sideways.Set(sideways.Sockets.Single(s => s.Slots.Contains(3)), SocketContent.Empty);
+        Assert.Equal("Empty", Names()[1]);
+    });
+
+    [Fact]
     public void Why_a_value_is_refused_is_the_servers_to_say_and_leaves_the_draft_alone() => Run(async () =>
     {
         var configuration = await LoadIntegraB("""{"model": "model-b-integra-b"}""");

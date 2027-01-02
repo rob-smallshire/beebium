@@ -13,6 +13,7 @@
 using System.Text.Json.Nodes;
 using Beebium.Client.Machines;
 using Beebium.Client.Servers;
+using Beebium.Client.Storage;
 
 namespace Beebium.Client.Presets;
 
@@ -30,6 +31,7 @@ using BlankHardDisc = Beebium.Client.Servers.BlankHardDisc;
 public sealed class MachineConfiguration(ServerLocation servers, RunCommand run, string draftsDirpath, TimeSpan pause)
 {
     private const string NvramKey = "nvram";
+    private const int SlotCount = 16;
     private readonly Dictionary<string, Task<RomDescription?>> _descriptions = [];
     private string _executable = "";
     private int _edits;
@@ -118,6 +120,25 @@ public sealed class MachineConfiguration(ServerLocation servers, RunCommand run,
     {
         async Task<RomDescription?> Ask() => await run(_executable, ["describe-rom", image]) is { IsOk: true } result ? RomDescription.Parse(result.Output) : null;
         return _descriptions.TryGetValue(image, out var known) ? known : _descriptions[image] = Ask();
+    }
+
+    /// <summary>What the draft has in each of the sixteen slots. A ROM that the server has yet to describe goes by its file's name.</summary>
+    public IReadOnlyList<string> SlotNames()
+    {
+        var roms = new FittedRoms(new(Draft!, Schema!), LibraryRoms);
+        return Enumerable.Range(0, SlotCount).Select(slot => roms.NameOf(slot, image =>
+            _descriptions.TryGetValue(image, out var asked) && asked is { IsCompletedSuccessfully: true, Result.DisplayTitle: { Length: > 0 } title } ? title : ServerPath.FilenameOf(image))).ToList();
+    }
+
+    /// <summary>Has the server describe the images in the slots.</summary>
+    /// <returns>Whether any had not been, so that the names may be others now.</returns>
+    public async Task<bool> DescribeSlots()
+    {
+        var sideways = new SidewaysDraft(Draft!, Schema!);
+        var images = sideways.Sockets.Select(sideways.Content).Select(c => c.Image).Where(i => i.Length > 0).Distinct();
+        var unknown = images.Where(i => !_descriptions.TryGetValue(i, out var asked) || !asked.IsCompleted).ToList();
+        await Task.WhenAll(unknown.Select(Describe));
+        return unknown.Count > 0;
     }
 
     /// <summary>

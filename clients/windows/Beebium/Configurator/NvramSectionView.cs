@@ -39,22 +39,37 @@ internal sealed partial class NvramSectionView : SectionView
         Children.Add(_problems);
     }
 
-    private NvramDraft Nvram => new(Draft, Configuration.NvramSeed);
+    private NvramDraft Nvram => new(Draft, Configuration.NvramSeed, Configuration.SlotNames());
 
     public override void Update()
+    {
+        UpdateRows();
+        _ = NameSlots();
+        // What is wrong with an option is shown with it.
+        _problems.Show(Configuration.Diagnostics.Where(d => d.IsAt(NvramDraft.Pointer) && !_rows.Any(r => d.IsAt(r.Pointer))));
+    }
+
+    private void UpdateRows()
     {
         foreach (var row in _rows)
         {
             row.Update();
         }
-        // What is wrong with an option is shown with it.
-        _problems.Show(Configuration.Diagnostics.Where(d => d.IsAt(NvramDraft.Pointer) && !_rows.Any(r => d.IsAt(r.Pointer))));
+    }
+
+    // A slot goes by its file's name until the server has read the ROM.
+    private async Task NameSlots()
+    {
+        if (await Configuration.DescribeSlots())
+        {
+            UpdateRows();
+        }
     }
 
     /// <summary>An option's label, the control for its kind, its description and why what was typed was refused.</summary>
     private sealed partial class Row : StackPanel
     {
-        private const int BanksAcross = 8;
+        private const int BankColumns = 2;
         private readonly NvramSectionView _section;
         private readonly NvramOption _option;
         private readonly DiagnosticLine _problems = new();
@@ -73,7 +88,8 @@ internal sealed partial class NvramSectionView : SectionView
             Children.Add(option.Kind switch
             {
                 "flag" => Flag(),
-                _ when option.IsPicked => Picker(),
+                _ when option.IsPicked && option.Kind == "numbers" => Pickers(),
+                _ when option.IsPicked => Picker(0, option.Label),
                 "number" => Number(),
                 "numbers" => Numbers(),
                 "banks" => Banks(),
@@ -107,13 +123,25 @@ internal sealed partial class NvramSectionView : SectionView
             return box;
         }
 
-        private PickList Picker()
+        private PickList Picker(int part, string name)
         {
             var list = new PickList();
-            AutomationProperties.SetName(list, _option.Label);
-            list.Picked += index => Set(n => n.Pick(_option, index));
-            _shows.Add(n => list.Show(n.Picks(_option).Select(p => p.Title), n.PickIndex(_option)));
+            AutomationProperties.SetName(list, name);
+            list.Picked += index => Set(n => n.Pick(_option, part, index));
+            _shows.Add(n => list.Show(n.Picks(_option, part).Select(p => p.Title), n.PickIndex(_option, part)));
             return list;
+        }
+
+        private StackPanel Pickers()
+        {
+            var lists = new StackPanel { Spacing = 8 };
+            for (var i = 0; i < _option.Numbers.Count; i++)
+            {
+                var list = Picker(i, $"{_option.Label}, {_option.Numbers[i].Title}");
+                list.Header = _option.Numbers[i].Title;
+                lists.Children.Add(list);
+            }
+            return lists;
         }
 
         private StackPanel Number()
@@ -156,27 +184,34 @@ internal sealed partial class NvramSectionView : SectionView
             return field;
         }
 
+        // Down the first column and then the second.
         private Grid Banks()
         {
-            var grid = new Grid { ColumnSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+            var grid = new Grid { ColumnSpacing = 12 };
             var banks = _option.Banks.ToList();
-            for (var i = 0; i < BanksAcross; i++)
+            var down = (banks.Count + BankColumns - 1) / BankColumns;
+            for (var i = 0; i < BankColumns; i++)
             {
-                grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            }
+            for (var i = 0; i < down; i++)
+            {
+                grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
             }
             for (var i = 0; i < banks.Count; i++)
             {
-                if (i % BanksAcross == 0)
-                {
-                    grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
-                }
                 var bank = banks[i];
-                var box = new CheckBox { Content = $"{bank}", MinWidth = 54 };
-                AutomationProperties.SetName(box, $"{_option.Label}, bank {bank}");
+                var label = new TextBlock { TextWrapping = TextWrapping.Wrap };
+                var box = new CheckBox { Content = label };
                 box.Click += (_, _) => Set(n => n.SetBank(_option, bank, box.IsChecked == true));
-                _shows.Add(n => box.IsChecked = n.ListedBanks(_option).Contains(bank));
-                Grid.SetColumn(box, i % BanksAcross);
-                Grid.SetRow(box, i / BanksAcross);
+                _shows.Add(n =>
+                {
+                    label.Text = n.SlotLabel(bank);
+                    AutomationProperties.SetName(box, $"{_option.Label}, {label.Text}");
+                    box.IsChecked = n.ListedBanks(_option).Contains(bank);
+                });
+                Grid.SetColumn(box, i / down);
+                Grid.SetRow(box, i % down);
                 grid.Children.Add(box);
             }
             return grid;
